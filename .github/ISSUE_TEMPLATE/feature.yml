@@ -1,6 +1,6 @@
 name: 'Feature Report'
-description: '화면 · 기능을 추가합니다. 생성된 이슈는 Jira(SCRUM)에 같은 제목으로 등록됩니다.'
-title: '[feature] '
+description: '기능을 추가합니다. 생성된 이슈는 Jira(SCRUM)에 같은 제목으로 등록됩니다.'
+title: '[FE/feat] '
 labels: [feat]
 body:
   - type: input
@@ -23,17 +23,27 @@ body:
     id: description
     attributes:
       label: '✨ 기능 설명'
-      placeholder: '추가하려는 화면 / 기능을 간단히 설명해주세요 (Figma 링크가 있으면 함께)'
+      placeholder: '추가하려는 화면 / 기능을 설명해주세요'
     validations:
       required: true
 
   - type: textarea
-    id: tasks
+    id: requirements
     attributes:
-      label: '✅ 체크리스트'
+      label: '🧩 상세 요구사항'
       value: |
-        - [ ] 화면 구현
+        - [ ] 요구사항 1
+        - [ ] 요구사항 2
+    validations:
+      required: true
+
+  - type: textarea
+    id: done
+    attributes:
+      label: '✅ 완료 조건'
+      value: |
+        - [ ] 화면 구현 완료
         - [ ] API 연동
-        - [ ] 반응형 확인
+        - [ ] 반응형 · 예외 상태 확인
     validations:
       required: true
