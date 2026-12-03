@@ -1,0 +1,7 @@
+{
+  "editor.codeActionsOnSave": { "source.fixAll.eslint": "explicit" },
+  "eslint.validate": ["javascript", "vue"],
+  "[javascript]": { "editor.defaultFormatter": "esbenp.prettier-vscode", "editor.formatOnSave": true },
+  "[vue]": { "editor.formatOnSave": false },
+  "files.eol": "\n"
+}

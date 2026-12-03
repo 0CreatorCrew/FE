@@ -1,0 +1,7 @@
+dist
+node_modules
+src/_removed
+_removed
+_unused
+package-lock.json
+src/data/yieldRuns.json
