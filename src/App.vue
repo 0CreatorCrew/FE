@@ -1,26 +1,25 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import NotificationCenter from './components/NotificationCenter.vue'
 import Toast from './components/Toast.vue'
+import Alarm from './components/Alarm.vue'
+import { alarm } from './alarm'
 import { toast } from './toast'
+import { flow } from './flow'
 import { clock } from './clock'
+import { notify } from './notify'
 
 const route = useRoute()
 const menu = computed(() => route.meta.menu)
+// 사이트를 열면 처음 들어온 수율 일탈을 화면 한가운데에 크게 알린다
+alarm.arm()
 const index = computed(() => Math.max(0, ['monitoring', 'reports', 'rca'].indexOf(menu.value)))
 // 물방울이 옮겨 가는 동안만 늘어나는 움직임을 건다
 const moving = ref(false)
-watch(index, () => {
-  moving.value = false
-  requestAnimationFrame(() => {
-    moving.value = true
-  })
-})
+watch(index, () => { moving.value = false; requestAnimationFrame(() => { moving.value = true }) })
 const router = useRouter()
-function resetAll() {
-  router.push('/monitoring')
-  toast.show('ok', '처음 상태로 되돌렸습니다')
-}
+function resetAll() { flow.reset(); alarm.reset(); notify.loaded = false; if (notify.open) notify.load(); router.push('/monitoring'); toast.show('ok', '처음 상태로 되돌렸습니다') }
 </script>
 
 <template>
@@ -34,10 +33,12 @@ function resetAll() {
         <RouterLink to="/monitoring" :class="{ on: menu === 'monitoring' }">
           <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 1v16h16" /><path d="M4 12l4-5 3 3 5-6" /></svg>
           수율 대시보드
+          <span v-if="!flow.confirmed && menu !== 'monitoring'" class="dot" aria-label="할 일 있음"></span>
         </RouterLink>
         <RouterLink to="/reports" :class="{ on: menu === 'reports' }">
           <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 1h8l4 4v12H3z" /><path d="M6 9h6M6 12h6" /></svg>
           보고서 관리
+          <span v-if="flow.analysed && !flow.sent && menu !== 'reports'" class="dot" aria-label="할 일 있음"></span>
         </RouterLink>
         <RouterLink to="/rca" :class="{ on: menu === 'rca' }">
           <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="5.5" /><path d="M11.5 11.5L17 17" /></svg>
@@ -57,9 +58,11 @@ function resetAll() {
     </aside>
 
     <div class="main">
-      <RouterView :key="route.path" />
+      <RouterView :key="route.meta.menu === 'monitoring' ? 'monitoring' : (route.matched[0]?.path ?? route.path)" />
     </div>
 
+    <NotificationCenter />
     <Toast />
+    <Alarm />
   </div>
 </template>
