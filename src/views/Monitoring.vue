@@ -184,7 +184,7 @@ async function fitPage() {
   fitScale.value = Math.max(0.55, Math.min(1, room / el.scrollHeight))
 }
 watch([month, code, data], fitPage, { flush: 'post' })
-// 지금 아래 카드에 나와 있는 배치. 고르면 위에는 그 묶음 줄만 남겨서 두 카드가 한 화면에 보이게 한다
+// 지금 아래 카드에 나와 있는 배치. 끝난 배치의 카드를 열면 위에는 그 묶음 줄만 남겨서(alone) 두 카드가 한 화면에 보이게 한다
 const pickNo = computed(() => (detail.value ? detail.value.no : pendingInfo.value ? picked.value : null))
 // 처음 고르는 배치: 맨 위 연속 생산에서 조치할 배치, 없으면 타정 중인 배치, 없으면 마지막으로 끝난 배치
 const pickedNo = computed(() => {
