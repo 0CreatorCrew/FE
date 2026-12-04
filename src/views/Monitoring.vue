@@ -13,7 +13,9 @@ import Sk from '../components/Sk.vue'
 import { nowMs } from '../clock'
 
 const { data, loading, error, reload } = useLoad(api.monitoring)
-const code = ref('13')
+// 처음 보이는 제품은 자료의 첫 제품이다. 주소에 배치나 제품이 있으면 그쪽을 따른다
+const code = ref('')
+watch(data, (d) => { if (d && !d.products[code.value]) code.value = Object.keys(d.products)[0] })
 const open = ref(null) // 펼친 배치 번호
 const hover = ref(null) // 올려 둔 배치 번호
 
@@ -52,7 +54,11 @@ function setMonth(m) {
   const [y, mo] = m.split('-').map(Number), last = iso(new Date(y, mo, 0))
   from.value = m + '-01'; to.value = last < today.value ? last : today.value
 }
-function leaveMonth() { month.value = ''; setSpan(3) }
+// 달 보기에서 나온다. 주소의 달도 같이 지워서 새로 고쳐도 돌아가지 않게 한다
+function leaveMonth() {
+  month.value = ''; setSpan(3)
+  if (route.query.month) router.replace({ query: { ...route.query, month: undefined, code: undefined } })
+}
 const sections = computed(() => (month.value ? [{ kind: 'month', runs: monthRuns.value }] : route.path.endsWith('/history') ? [{ kind: 'past', runs: pastRuns.value }] : [{ kind: 'live', runs: liveRuns.value }]).map((q) => ({ ...q, has: q.runs.some((r) => r.batches.some((b) => b.no === pickNo.value)) })))
 const batchesOf = (c) => (data.value?.products[c]?.runs ?? []).flatMap((r) => r.batches)
 const hm = (m) => (m >= 60 ? `${Math.floor(m / 60)}시간 ${Math.round(m % 60)}분` : `${Math.max(1, Math.round(m))}분`)
@@ -91,7 +97,8 @@ const bandSteps = computed(() => {
 })
 // 타정 중이거나 예정인 배치를 골랐을 때 아래에 보일 짧은 안내
 const pendingInfo = computed(() => {
-  const b = bandBatch.value
+  // 직접 고른 배치일 때만 보인다. 처음에 기본으로 잡힌 배치로는 안내를 띄우지 않는다
+  const b = picked.value ? bandBatch.value : null
   if (!b || b.state === 'done') return null
   const run = runs.value.find((r) => r.batches.some((v) => v.no === b.no))
   if (b.state === 'running') {
@@ -185,7 +192,9 @@ function toggle(b) {
   picked.value = b.no
   if (b.state === 'done') open.value = open.value === b.no ? null : b.no
   else open.value = null
-  if (open.value || b.state !== 'done') focusRun(b.no)
+  if (open.value || b.state !== 'done') focusRun()
+  // 주소에 남은 배치 번호가 지금 고른 배치와 다르면 지운다. 남겨 두면 알림에서 그 주소로 다시 올 때 카드가 안 바뀐다
+  if (route.query.batch && Number(route.query.batch) !== b.no) router.replace({ query: { ...route.query, batch: undefined } })
 }
 function pick(c) { code.value = c; open.value = null; picked.value = null }
 // 묶음을 누르면 그 묶음에서 먼저 봐야 할 배치를 연다: 조치할 일탈, 없으면 하한 아래, 없으면 마지막으로 끝난 배치
@@ -195,7 +204,7 @@ function openRun(r) {
   if (!target) return
   open.value = r.batches.some((b) => b.no === open.value) ? null : target.no
   picked.value = target.no
-  focusRun(target.no)
+  focusRun()
 }
 
 // 펼친 배치의 내용. 모든 값이 자료에서 나온다.
@@ -214,27 +223,39 @@ const alone = (sec, r) => open.value == null || !sec.runs.some((q) => q.batches.
 // 발생 보고서를 승인한다. 승인 뒤에 이어지는 RCA 분석은 이 화면의 범위 밖이다
 function approve(no) { flow.confirmed = true; toast.show('ok', `Batch ${no} 발생 보고서를 승인했습니다`) }
 const route = useRoute()
-// 배치 카드 머리에 쓰는 값(유사 사례 목록, 원료 번호 설명)은 배치를 열 때 api로 받는다
+const router = useRouter()
+// 배치 카드 머리의 유사 사례 고르기에 쓰는 값. 배치 카드(BatchCase)가 받은 것을 올려 준다(호출은 한 번)
 const batchCase = reactive({})
-watch(open, async (no) => { if (no == null || no in batchCase) return; try { batchCase[no] = await api.batchCase(no) } catch { batchCase[no] = null } }, { immediate: true })
 function openFromQuery() {
+  if (!data.value) return
   const no = Number(route.query.batch)
-  if (data.value && !no && /^\d{4}-\d{2}$/.test(route.query.month ?? '')) {
-    if (data.value.products[route.query.code]) code.value = String(route.query.code)
-    return setMonth(route.query.month)
+  const m = /^\d{4}-\d{2}$/.test(route.query.month ?? '') ? route.query.month : ''
+  if (!no) {
+    // 배치가 없으면 달 보기는 주소를 따른다: 달이 있으면 들어가고, 없으면 나온다
+    if (m) {
+      if (data.value.products[route.query.code]) code.value = String(route.query.code)
+      if (month.value !== m) setMonth(m)
+    } else if (month.value) leaveMonth()
+    return
   }
-  if (!data.value || !no) return
-  if (month.value) leaveMonth()
   const c = codes.value.find((k) => data.value.products[k].runs.some((r) => r.batches.some((b) => b.no === no)))
   if (!c) return
+  if (month.value) leaveMonth()
+  code.value = c
+  // 그 배치가 든 연속 생산이 있는 탭으로 맞춘다(진행 중이면 수율 대시보드, 끝났으면 과거 이력)
+  const want = liveRuns.value.some((r) => r.batches.some((b) => b.no === no)) ? '/monitoring' : '/monitoring/history'
+  if (route.path !== want) return router.replace({ path: want, query: route.query })
   // 끝난 배치만 카드를 연다. 타정 중이거나 시작 전인 배치는 값이 없으므로 고르기만 한다
   const b = data.value.products[c].runs.flatMap((r) => r.batches).find((v) => v.no === no)
-  code.value = c; picked.value = no; open.value = b.state === 'done' ? no : null
+  picked.value = no; open.value = b.state === 'done' ? no : null
   if (![...liveRuns.value, ...pastRuns.value].some((r) => r.batches.some((b) => b.no === no))) setSpan(0)
-  focusRun(no)
+  focusRun()
 }
-watch([data, () => route.query.batch, () => route.query.month, () => route.query.code], openFromQuery)
-const router = useRouter()
+// 탭을 옮기면 펼친 카드를 비운 뒤 주소를 다시 읽는다. 주소에 배치가 있으면 그 카드가 다시 열린다
+watch([data, () => route.path, () => route.query.batch, () => route.query.month, () => route.query.code], (now, old) => {
+  if (old && now[1] !== old[1]) { open.value = null; picked.value = null }
+  openFromQuery()
+})
 watch(open, (v) => { if (v == null && route.query.batch) router.replace({ query: { ...route.query, batch: undefined } }) })
 // 주소에 배치가 없으면 조치할 배치를 처음부터 펼쳐 둔다
 // 처음에는 아무 배치도 펼치지 않는다. 배치를 누르거나, 알림과 대시보드에서 배치 번호를 달고 들어왔을 때만 펼친다
@@ -288,12 +309,12 @@ watch(open, (v) => { if (v == null && route.query.batch) router.replace({ query:
       </header>
       <header v-else class="chart-head">
         <h2>과거 이력</h2>
-        <span class="pcode num">Code {{ code }}</span>
+        <span v-if="code" class="pcode num">Code {{ code }}</span>
         <div class="tabs" aria-label="기간">
           <button v-for="m in [3, 6, 12, 0]" :key="m" type="button" class="tab" :class="{ on: span === m }" :aria-pressed="span === m" @click="setSpan(m)">{{ m ? (m === 12 ? '1년' : m + '달') : '전체' }}</button>
         </div>
         <label class="dates num"><input v-model="from" type="date" :max="to" aria-label="조회 시작 날짜" @change="span = null" /><i>~</i><input v-model="to" type="date" :min="from" :max="today" aria-label="조회 끝 날짜" @change="span = null" /></label>
-        <span v-if="!loading" class="pstat num"><b>{{ pastStat.n }}</b>배치<template v-if="pastStat.low">, 하한 아래 <b class="red">{{ pastStat.low }}</b></template></span>
+        <span v-if="!loading && !error" class="pstat num"><b>{{ pastStat.n }}</b>배치<template v-if="pastStat.low">, 하한 아래 <b class="red">{{ pastStat.low }}</b></template></span>
       </header>
 
       <div v-if="loading" class="runs"><ChartSk v-for="i in 2" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
@@ -412,7 +433,7 @@ v-if="hover === b.no" class="tip btip" :class="{ flip: i > r.batches.length - 3 
                   </div>
                 </template>
               </div>
-              <div v-if="!(detail.kind === 'active' && batchCase[detail.no])" class="sum">
+              <div v-if="detail.kind !== 'active'" class="sum">
                 <p class="big num">{{ fx(detail.yield) }}<small>%</small></p>
                 <p class="line kw"><span>하한 {{ fx(limit, 3) }}</span><b :class="{ bad: below(detail) }"><svg width="9" height="8" viewBox="0 0 10 8" :class="{ dn: below(detail) }"><path d="M5 0l5 8H0z" fill="currentColor" /></svg>{{ gap(detail) }}%p</b></p>
                 <dl>
@@ -421,7 +442,7 @@ v-if="hover === b.no" class="tip btip" :class="{ flip: i > r.batches.length - 3 
                   <dt>생산 기간</dt><dd class="num">{{ detail.start.slice(5, 10).replace('-', '.') }} ~ {{ detail.end.slice(5, 10).replace('-', '.') }}</dd>
                 </dl>
               </div>
-              <BatchCase v-if="detail.kind === 'active'" :no="detail.no" />
+              <BatchCase v-if="detail.kind === 'active'" :no="detail.no" @loaded="(d) => (batchCase[detail.no] = d)" />
             </div>
           </Transition>
     </section>

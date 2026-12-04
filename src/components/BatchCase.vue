@@ -9,8 +9,11 @@ import { similar } from '../similar'
 
 const props = defineProps({ no: { type: Number, required: true } })
 // 배치 카드의 값은 api로 받는다. 받는 동안에는 같은 자리에 같은 모양의 스켈레톤을 보여 준다
+const emit = defineEmits(['loaded'])
 const { data: got, loading, error, reload } = useLoad(() => api.batchCase(props.no))
 watch(() => props.no, reload)
+// 받은 값을 화면(Monitoring)에도 올린다. 다시 받는 동안과 실패했을 때는 null을 올려 유사 사례 고르기를 숨긴다
+watch([got, loading], () => emit('loaded', loading.value ? null : got.value))
 const c = computed(() => (loading.value ? null : got.value))
 const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 const g = computed(() => c.value.glance)

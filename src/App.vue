@@ -9,6 +9,7 @@ import { toast } from './toast'
 import { flow } from './flow'
 import { clock } from './clock'
 import { notify } from './notify'
+import { similar } from './similar'
 
 const route = useRoute()
 const menu = computed(() => route.meta.menu)
@@ -19,7 +20,17 @@ const index = computed(() => Math.max(0, ['monitoring', 'reports', 'rca'].indexO
 const moving = ref(false)
 watch(index, () => { moving.value = false; requestAnimationFrame(() => { moving.value = true }) })
 const router = useRouter()
-function resetAll() { flow.reset(); alarm.reset(); notify.loaded = false; if (notify.open) notify.load(); router.push('/monitoring'); toast.show('ok', '처음 상태로 되돌렸습니다') }
+// 처음으로 되돌린다: 승인, 지운 알림, 닫은 알림 창, 고른 유사 사례, 펼친 배치 카드까지
+const fresh = ref(0)
+function resetAll() {
+  flow.reset()
+  Object.assign(similar, { no: null, shut: false })
+  notify.loaded = false // 알림을 다시 받게 한 뒤에 알림 창을 다시 건다
+  alarm.reset()
+  fresh.value++ // 수율 대시보드를 새로 그려 펼친 카드와 고른 제품을 비운다
+  router.push('/monitoring')
+  toast.show('ok', '처음 상태로 되돌렸습니다')
+}
 </script>
 
 <template>
@@ -58,7 +69,7 @@ function resetAll() { flow.reset(); alarm.reset(); notify.loaded = false; if (no
     </aside>
 
     <div class="main">
-      <RouterView :key="route.meta.menu === 'monitoring' ? 'monitoring' : (route.matched[0]?.path ?? route.path)" />
+      <RouterView :key="route.meta.menu === 'monitoring' ? 'monitoring' + fresh : (route.matched[0]?.path ?? route.path)" />
     </div>
 
     <NotificationCenter />
