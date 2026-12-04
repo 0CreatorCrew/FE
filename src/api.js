@@ -5,6 +5,7 @@
 // 가짜 응답도 서버처럼 늦게 오고, 서버가 줄 모양 그대로 준다. 화면은 둘을 구분하지 못한다.
 import { ref } from 'vue'
 import { http } from './http'
+import { flow } from './flow'
 
 const REAL = new Set(
   (import.meta.env.VITE_API_REAL ?? '')
@@ -18,6 +19,7 @@ const load = {
   monitoring: () => Promise.all([import('./data/yieldRuns.json'), import('./data/monitoring')]),
   sources: () => import('./data/sources'),
   rca: () => import('./data/rca'),
+  reports: () => import('./data/reports'),
   notifications: () => import('./data/notifications'),
   rcaRuns: () => import('./data/rcaRuns'),
   batchCase: () => import('./data/batchCase'),
@@ -34,6 +36,9 @@ const real = {
   rca: (batch) => orNull(http.get(`/batches/${batch}/rca`)),
   rcaSources: (batch) => orNull(http.get(`/batches/${batch}/rca/sources`)),
   rcaRuns: () => http.get('/rca-runs'),
+  reportList: () => http.get('/reports'),
+  incidentReport: (batch) => orNull(http.get(`/batches/${batch}/incident-report`)),
+  rcaReport: (batch) => orNull(http.get(`/batches/${batch}/rca-report`)),
 }
 
 const mock = {
@@ -46,6 +51,13 @@ const mock = {
   rca: async (batch) => wait((await load.rca()).rca[batch] ?? null),
   rcaSources: async (batch) => wait((await load.sources()).sources[batch] ?? null),
   rcaRuns: async () => wait((await load.rcaRuns()).rcaRuns, 500),
+  // 승인하고 분석이 끝나면 서버의 목록도 바뀐다. 가짜 응답은 그 변화를 흐름 상태로 흉내 낸다
+  reportList: async () => {
+    const m = await load.reports()
+    return wait({ ...m.reportList, rows: m.liveReportRows(flow) })
+  },
+  incidentReport: async (batch) => wait((await load.reports()).incidentReport[batch] ?? null),
+  rcaReport: async (batch) => wait((await load.reports()).rcaReport[batch] ?? null),
 }
 
 export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REAL.has('all') || REAL.has(name) ? real[name] : mock[name]]))
