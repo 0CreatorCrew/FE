@@ -1,0 +1,202 @@
+<script setup>
+// 근거 자료. 6M 여섯 탭마다 그래프 하나, 값 표, 기록 한 묶이 나온다. 원인 후보가 쓴 값에는 그 번호(R1, R2)가 붙는다.
+import { computed, nextTick, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { api, useLoad } from '../api'
+import TopBar from '../components/TopBar.vue'
+import Sk from '../components/Sk.vue'
+import LoadFail from '../components/LoadFail.vue'
+import CompareBars from '../components/CompareBars.vue'
+
+const route = useRoute()
+const batch = route.params.batch
+const { data, loading, error, reload } = useLoad(() => api.rcaSources(batch))
+const tab = computed(() => data.value?.tabs.find((t) => t.id === (route.params.tab || 'material')) ?? data.value?.tabs[0])
+const pct = (v, lo, hi) => ((v - lo) / (hi - lo)) * 100
+const comma = (v) => v.toLocaleString('ko-KR')
+
+// 그래프마다 미리 셈해 둔다(템플릿에서 줄마다 다시 세지 않게)
+const batches = computed(() => {
+  const bars = tab.value?.chart?.type === 'batches' ? tab.value.chart.bars : []
+  const top = Math.max(1, ...bars.map((b) => b.value))
+  const groups = [...new Set(bars.map((b) => b.group))].map((name) => ({ name, span: bars.filter((b) => b.group === name).length }))
+  return { bars: bars.map((b) => ({ ...b, text: comma(b.value), height: (b.value / top) * 150 + 'px', other: b.group !== bars[0].group })), groups }
+})
+const segments = computed(() => {
+  const rows = tab.value?.chart?.type === 'segments' ? tab.value.chart.rows : []
+  const top = Math.max(1, ...rows.map((r) => r.total))
+  return rows.map((r) => ({ ...r, width: (r.total / top) * 100 + '%' }))
+})
+const ranges = computed(() => {
+  const rows = tab.value?.chart?.type === 'ranges' ? tab.value.chart.rows : []
+  const line = (r, name, v) => ({ name, lo: v[0], hi: v[1] + (name === '이번' ? ' ' + r.unit : ''), left: pct(v[0], r.lo, r.hi) + '%', width: pct(v[1], r.lo, r.hi) - pct(v[0], r.lo, r.hi) + '%', loRight: 100 - pct(v[0], r.lo, r.hi) + '%', hiLeft: pct(v[1], r.lo, r.hi) + '%' })
+  return rows.map((r) => ({ label: r.label, lines: [line(r, '이번', r.now), line(r, '평소', r.usual)] }))
+})
+
+// 고른 탭 밑의 흰 알약. 탭마다 너비가 달라서, 고른 탭의 자리와 너비를 재서 그리로 옮긴다
+const bar = ref(null)
+const pill = ref(null)
+async function place() {
+  await nextTick()
+  const el = bar.value?.querySelector('[aria-current]')
+  if (el) pill.value = { width: el.offsetWidth + 'px', transform: `translateX(${el.offsetLeft}px)` }
+}
+watch(() => tab.value?.id, place, { immediate: true })
+</script>
+
+<template>
+  <TopBar :crumbs="[{ label: 'RCA 분석', to: '/rca/' + batch }, { label: 'Batch ' + batch, to: '/rca/' + batch }, { label: '근거 자료' }]" />
+  <div class="body">
+    <LoadFail v-if="error || (!loading && !tab)" @retry="reload" />
+    <template v-else>
+      <nav ref="bar" class="rsrc-tabs" aria-label="6M">
+        <span v-if="pill" class="rsrc-pill" :style="pill" aria-hidden="true"></span>
+        <template v-if="loading"><Sk v-for="i in 6" :key="i" w="56px" h="20px" /></template>
+        <template v-else>
+          <RouterLink v-for="t in data.tabs" :key="t.id" :to="`/rca/${batch}/sources/${t.id}`" :aria-current="t.id === tab.id ? 'page' : undefined" replace>
+            {{ t.name }}<span v-for="r in t.usedBy" :key="r" class="rsrc-used">{{ r }}</span>
+          </RouterLink>
+        </template>
+      </nav>
+
+      <div v-if="loading" class="rsrc-grid" aria-hidden="true">
+        <div class="rsrc-left"><div class="card sk-stack"><Sk w="200px" h="18px" /><Sk h="150px" /></div><div class="card sk-stack"><Sk w="100px" h="18px" /><Sk v-for="i in 3" :key="i" h="24px" /></div></div>
+        <div class="card sk-stack"><Sk v-for="i in 6" :key="i" h="28px" /></div>
+      </div>
+
+      <div v-else class="rsrc-grid">
+        <div class="rsrc-left">
+          <section v-if="tab.chart" class="card">
+            <header><h2>{{ tab.chart.title }}</h2></header>
+            <div class="rsrc-chart">
+              <CompareBars v-if="tab.chart.type === 'compare'" :bars="tab.chart.bars" />
+
+              <template v-else-if="tab.chart.type === 'batches'">
+                <p class="rsrc-unit">{{ tab.chart.unit }}</p>
+                <div class="rsrc-cols">
+                  <div v-for="b in batches.bars" :key="b.batch" class="rsrc-col" :class="{ now: b.now, other: b.other }">
+                    <b class="num">{{ b.text }}</b><i :style="{ height: b.height }"></i><span class="num">Batch {{ b.batch }}</span>
+                  </div>
+                </div>
+                <div class="rsrc-groups"><span v-for="g in batches.groups" :key="g.name" :style="{ flex: g.span }">{{ g.name }}</span></div>
+              </template>
+
+              <div v-else-if="tab.chart.type === 'segments'" class="rsrc-segs">
+                <div v-for="r in segments" :key="r.label" class="rsrc-seg">
+                  <p class="rsrc-seg-name"><b>{{ r.label }}</b><small class="num">{{ r.total }}분</small></p>
+                  <div>
+                    <div class="rsrc-seg-bar" :style="{ width: r.width }"><i class="stop" :style="{ flex: r.stop }"></i><i class="run" :style="{ flex: r.run }"></i></div>
+                    <p class="rsrc-seg-key num"><b>멈춤 {{ r.stop }}분</b><span>운전 {{ r.run }}분</span></p>
+                  </div>
+                </div>
+              </div>
+
+              <div v-else-if="tab.chart.type === 'ranges'" class="rsrc-ranges">
+                <div v-for="r in ranges" :key="r.label" class="rsrc-range">
+                  <b>{{ r.label }}</b>
+                  <div class="rsrc-lines">
+                    <div v-for="l in r.lines" :key="l.name" class="rsrc-line" :class="{ usual: l.name === '평소' }">
+                      <span class="rsrc-line-name">{{ l.name }}</span>
+                      <div class="rsrc-rail">
+                        <i :style="{ left: l.left, width: l.width }"></i>
+                        <span class="rsrc-lo num" :style="{ right: l.loRight }">{{ l.lo }}</span>
+                        <span class="rsrc-hi num" :style="{ left: l.hiLeft }">{{ l.hi }}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section v-if="tab.extra" class="card">
+            <header><h2>{{ tab.extra.title }}</h2></header>
+            <dl class="rsrc-kv">
+              <template v-for="r in tab.extra.rows" :key="r.k">
+                <dt>{{ r.k }}</dt>
+                <dd><span v-if="r.unconfirmed" class="rsrc-todo">확인할 것</span><b v-else>{{ r.v }}</b></dd>
+              </template>
+            </dl>
+          </section>
+        </div>
+
+        <section v-if="tab.table" class="card rsrc-table">
+          <table>
+            <thead><tr><th scope="col"><span class="rsrc-hide">쓴 원인 후보</span></th><th v-for="h in tab.table.head" :key="h" scope="col">{{ h }}</th></tr></thead>
+            <tbody>
+              <tr v-for="r in tab.table.rows" :key="r.cells[0]">
+                <td class="rsrc-mark"><span v-if="r.used" class="rsrc-used">{{ r.used }}</span></td>
+                <td>{{ r.cells[0] }}</td><td class="num"><b>{{ r.cells[1] }}</b></td><td class="num rsrc-ref">{{ r.cells[2] }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.rsrc-tabs { position: relative; display: flex; gap: 6px; padding: 5px; background: var(--surface-muted); border-radius: 24px; width: fit-content; max-width: 100%; overflow-x: auto; }
+.rsrc-tabs a { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 18px; border-radius: 19px; font-size: 17px; color: var(--text-sub-strong); white-space: nowrap; text-decoration: none; }
+.rsrc-tabs a:hover, .rsrc-tabs a[aria-current] { color: var(--text-primary); }
+.rsrc-tabs a[aria-current] { font-weight: 700; }
+.rsrc-tabs a:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: -2px; }
+.rsrc-pill { position: absolute; left: 0; top: 5px; height: 38px; border-radius: 19px; background: #fff; box-shadow: 0 1px 2px rgba(25, 31, 40, 0.12); pointer-events: none; transition: transform 0.3s var(--ease-out), width 0.3s var(--ease-out); }
+.rsrc-used { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 9px; background: #e8f3ff; color: #1b64da; font-size: 13px; font-weight: 700; }
+.rsrc-grid { display: grid; grid-template-columns: minmax(0, 708fr) minmax(0, 452fr); gap: 24px; align-items: start; }
+.rsrc-left { display: grid; gap: 24px; }
+.rsrc-chart { padding: 12px 24px 32px; }
+/* 배치별 세로 막대 */
+.rsrc-unit { margin: 0 0 8px; font-size: 14px; color: var(--text-secondary); }
+.rsrc-cols { display: flex; align-items: flex-end; gap: 14px; height: 210px; }
+.rsrc-col { flex: 1; display: grid; justify-items: center; gap: 8px; }
+.rsrc-col i { width: 100%; max-width: 56px; border-radius: 28px; background: #f04452; opacity: 0.6; }
+.rsrc-col.now i { opacity: 1; }
+.rsrc-col.other i { background: var(--text-tertiary); }
+.rsrc-col b { font-size: 16px; font-weight: 500; }
+.rsrc-col.now b { color: #d22030; font-weight: 700; }
+.rsrc-col span { font-size: 14px; color: var(--text-secondary); }
+.rsrc-groups { display: flex; gap: 14px; margin-top: 10px; }
+.rsrc-groups span { text-align: center; font-size: 15px; font-weight: 500; padding-top: 8px; border-top: 2px solid var(--border-line); color: var(--text-sub-strong); }
+.rsrc-groups span:first-child { border-top-color: #f04452; color: #d22030; }
+/* 멈춤과 운전 */
+.rsrc-segs { display: grid; gap: 28px; }
+.rsrc-seg { display: grid; grid-template-columns: 64px 1fr; gap: 12px; }
+.rsrc-seg-name { margin: 0; display: grid; align-content: start; gap: 2px; }
+.rsrc-seg-name small { font-size: 14px; color: var(--text-secondary); }
+.rsrc-seg-bar { display: flex; gap: 2px; height: 32px; min-width: 40px; }
+.rsrc-seg-bar i { border-radius: 6px; }
+.rsrc-seg-bar .stop { background: #f04452; }
+.rsrc-seg-bar .run { background: #e8f3ff; border: 1px solid #3182f6; }
+.rsrc-seg-key { margin: 8px 0 0; display: flex; gap: 16px; font-size: 14px; }
+.rsrc-seg-key span { color: var(--text-secondary); }
+/* 최소부터 최대까지 */
+.rsrc-ranges { display: grid; gap: 36px; }
+.rsrc-range { display: grid; grid-template-columns: 44px 1fr; }
+.rsrc-lines { display: grid; gap: 22px; }
+.rsrc-line { display: grid; grid-template-columns: 44px 1fr; align-items: center; }
+.rsrc-line-name { font-size: 14px; color: var(--text-secondary); }
+.rsrc-rail { position: relative; height: 14px; margin: 0 70px 0 36px; }
+.rsrc-rail i { position: absolute; top: 0; height: 14px; border-radius: 3px; background: var(--primary); }
+.rsrc-rail span { position: absolute; top: -3px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.rsrc-line.usual .rsrc-rail i { background: var(--text-tertiary); }
+.rsrc-line.usual .rsrc-rail span { font-weight: 400; color: var(--text-secondary); }
+.rsrc-lo { padding-right: 6px; }
+.rsrc-hi { padding-left: 6px; }
+/* 기록 한 묶과 값 표 */
+.rsrc-kv { display: grid; grid-template-columns: 1fr auto; margin: 0; padding: 0 24px 14px; }
+.rsrc-kv dt, .rsrc-kv dd { margin: 0; padding: 11px 0; border-top: 1px solid var(--border-line); }
+.rsrc-kv dt { color: var(--text-secondary); }
+.rsrc-kv dd { text-align: right; }
+.rsrc-todo { display: inline-flex; align-items: center; height: 26px; padding: 0 11px; border-radius: 13px; border: 1px dashed #b45f00; background: #fff9e7; color: #8f4a00; font-size: 14px; font-weight: 500; }
+.rsrc-table { padding: 10px 20px 14px; }
+.rsrc-table table { width: 100%; border-collapse: collapse; }
+.rsrc-table th { text-align: left; font-size: 14px; font-weight: 400; color: var(--text-secondary); padding: 12px 0; }
+.rsrc-table td { padding: 12px 8px 12px 0; border-top: 1px solid var(--border-line); }
+.rsrc-mark { width: 40px; }
+.rsrc-ref { color: var(--text-secondary); }
+.rsrc-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 1100px) { .rsrc-grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .rsrc-pill { transition: none; } }
+</style>
