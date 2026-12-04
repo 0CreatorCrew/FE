@@ -68,6 +68,14 @@ AGENTS.md           코드 규칙, 깃 규칙, 아직 안 된 것
 - 깃허브 이슈를 먼저 만든다(`[FE/Feat] 한 줄`). 이슈를 만들면 지라 티켓과 브랜치(`feat/SCRUM-12-하는-일`)가 저절로 생긴다. 그 브랜치에서 일하고 `develop`으로 PR을 연다. 커밋은 `feat(SCRUM-12) : 한 일`, PR 본문에 `Closes #이슈번호`.
 - PR 전에 `npm run lint`, `npm test`, `npm run build`를 돌리고 고친 화면을 직접 열어 본다.
 
+## 자료 출처
+
+`src/data/yieldRuns.json`의 배치별 수율과 셋업 값은 Lek(슬로베니아)의 정제 제조 공개 자료에서 뽑았다. 제품과 배치 번호는 원자료에서 이미 익명 처리되어 있다.
+
+- Žagar, J., Mihelič, J. "Big data collection in pharmaceutical manufacturing and its use for product quality predictions." Scientific Data (2022). https://doi.org/10.1038/s41597-022-01203-x (CC BY 4.0)
+
+하한 97.684처럼 화면에 나오는 판정 값은 이 자료로 팀이 계산한 것이다. 보고서 상태나 알림 문장처럼 원자료에 없는 업무 값은 `src/data`에 손으로 적은 가짜 값이다.
+
 ## 아직 안 된 것
 
 화면 네 개(보고서 관리, RCA 분석, 근거 자료, 물어보기)가 아직 없다. 배치 카드의 "발생 보고서 보기"는 준비 중 화면으로 간다. 승인 뒤에 배치 카드에 이어지는 RCA Agent 분석 구역(진행 줄, 6M 여섯 칸, 원인 후보와 CAPA 요청)은 이 가지에 없고 Agent를 잇는 작업에서 붙인다.
