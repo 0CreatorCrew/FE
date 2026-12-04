@@ -298,7 +298,7 @@ README.md           시작하는 법과 화면 주소
 - `styles.css`는 같은 선택자를 뒤에서 덮어쓴 층이 쌓여 있다(`.card`, `.side`, `.btn.primary`, `body`). 화면 PR에서 쓰는 규칙도 일부 먼저 들어와 있다. 화면이 다 올라온 뒤에 걷어 낸다.
 - `tokens.css`의 이름을 직접 쓰는 곳이 아직 적다. `styles.css`에는 16진수 색과 목록 밖 모서리가 남아 있다.
 - 글꼴 `Lufga`와 `Gowun Dodum`은 불러오지 않는다. 컴퓨터에 깔려 있을 때만 보이고, 없으면 `Outfit`과 `Noto Sans KR`로 보인다.
-- 물어보기 창의 얼굴은 `bot-avatars`(128 kB)로 그린다. 창을 처음 열 때 받고, 빈 창에서만 움직인다. 이 패키지가 찾는 React는 `src/shims/react-stub.js`로 돌린다(`vite.config.js`의 alias).
+- 물어보기는 단추(`Ask.vue`)만 첫 묶음에 있고 창 안쪽(`AskPanel.vue`)은 처음 열 때 받는다. 얼굴은 `bot-avatars`(128 kB)로 그리고, 나눈 말이 없는 창에서만 받아 움직인다. 이 패키지가 찾는 React는 `src/shims/react-stub.js`로 돌린다(`vite.config.js`의 alias).
 
 **팀과 정할 것**
 - Pinia(같이 보는 상태)와 TanStack Query(서버 값의 캐시, 다시 받기)를 넣을지. 백엔드를 붙여 화면끼리 같은 값을 다시 받기 시작하면 필요해진다.

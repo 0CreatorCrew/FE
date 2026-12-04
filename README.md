@@ -88,7 +88,7 @@ AGENTS.md           코드 규칙, 깃 규칙, 아직 안 된 것
 
 ## 자료 출처
 
-`src/data/yieldRuns.json`의 배치별 수율, `src/data/chatRuns.json`의 끝난 배치 목록과 셋업 값, `src/data/batchCase.js`의 셋업 값은 Lek(슬로베니아)의 정제 제조 공개 자료에서 뽑았다. 제품과 배치 번호는 원자료에서 이미 익명 처리되어 있다.
+`src/data/yieldRuns.json`의 배치별 수율, `src/data/chatRuns.json`의 셋업 값과 평소 범위, `src/data/batchCase.js`의 셋업 값은 Lek(슬로베니아)의 정제 제조 공개 자료에서 뽑았다. 제품과 배치 번호는 원자료에서 이미 익명 처리되어 있다.
 
 - Žagar, J., Mihelič, J. "Big data collection in pharmaceutical manufacturing and its use for product quality predictions." Scientific Data (2022). https://doi.org/10.1038/s41597-022-01203-x (CC BY 4.0)
 
