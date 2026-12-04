@@ -100,12 +100,11 @@ const pendingInfo = computed(() => {
   // 직접 고른 배치일 때만 보인다. 처음에 기본으로 잡힌 배치로는 안내를 띄우지 않는다
   const b = picked.value ? bandBatch.value : null
   if (!b || b.state === 'done') return null
-  const run = runs.value.find((r) => r.batches.some((v) => v.no === b.no))
   if (b.state === 'running') {
     const start = new Date(b.start.replace(' ', 'T')).getTime(), el = (nowMs.value - start) / 60000
-    return { run, no: b.no, title: `Batch ${b.no}, 타정 ${hm(el)}째`, text: '끝나면 수율이 나옵니다' }
+    return { title: `Batch ${b.no}, 타정 ${hm(el)}째` }
   }
-  return { run, no: b.no, title: `Batch ${b.no}, 예정`, text: '' }
+  return { title: `Batch ${b.no}, 예정` }
 })
 // 지금 보기에서 배치를 누르면 추이 보기로 넘어가 그 배치가 펼쳐진다
 const chartCard = ref(null)
@@ -340,7 +339,7 @@ watch(open, (v) => { if (v == null && route.query.batch) router.replace({ query:
                   <line x1="0" :x2="r.batches.length * cw(r)" :y1="y(limit)" :y2="y(limit)" :stroke="summary(r).active ? 'var(--danger)' : '#c9a09b'" :stroke-width="summary(r).active ? 1.5 : 1.2" stroke-dasharray="5 4" />
                   <polyline :points="points(r)" fill="none" stroke="var(--data)" stroke-width="2" stroke-linejoin="round" />
                   <g
-v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month && !inMonth(b), can: true, sel: b.no === open, pick: b.no === pickedNo, act: active(b), low: below(b) && !active(b) }]"
+v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month && !inMonth(b), sel: b.no === open, pick: b.no === pickedNo, act: active(b), low: below(b) && !active(b) }]"
                     :tabindex="0" role="button" :aria-label="'Batch ' + b.no + (b.yield != null ? ', 수율 ' + fx(b.yield) : '')"
                     @click="toggle(b)" @keydown.enter="toggle(b)" @keydown.space.prevent="toggle(b)" @mouseenter="hover = b.no" @mouseleave="hover = null" @focus="hover = b.no" @blur="hover = null">
                     <rect class="hit" :x="i * cw(r) + 3" y="0" :width="cw(r) - 6" :height="H" rx="14" />
@@ -385,7 +384,7 @@ v-if="hover === b.no" class="tip btip" :class="{ flip: i > r.batches.length - 3 
     </template>
 
     <!-- 고른 배치: 위의 줄과 떨어진 따로 된 카드 -->
-    <section v-if="(detail || pendingInfo) && !(month && !picked)" class="card pickedcard" :style="{ order: sections[1]?.has ? 4 : 2 }">
+    <section v-if="(detail || pendingInfo) && !(month && !picked)" class="card pickedcard" :style="{ order: 2 }">
           <!-- 타정 중이거나 예정인 배치를 골랐을 때: 값이 아직 없다는 것을 알린다 -->
           <div v-if="pendingInfo" class="pending">
             <b>{{ pendingInfo.title }}</b>
@@ -438,7 +437,7 @@ v-if="hover === b.no" class="tip btip" :class="{ flip: i > r.batches.length - 3 
                 <p class="line kw"><span>하한 {{ fx(limit, 3) }}</span><b :class="{ bad: below(detail) }"><svg width="9" height="8" viewBox="0 0 10 8" :class="{ dn: below(detail) }"><path d="M5 0l5 8H0z" fill="currentColor" /></svg>{{ gap(detail) }}%p</b></p>
                 <dl>
                   <dt>평소 수율</dt><dd class="num">{{ fx(product.median, 2) }}% <small>{{ Math.abs(product.median - detail.yield).toFixed(2) }} {{ product.median > detail.yield ? '낮음' : '높음' }}</small></dd>
-                  <dt>원료 번호</dt><dd class="num">{{ detail.lot }}<small v-if="batchCase[detail.no]">{{ batchCase[detail.no].lotNote }}</small></dd>
+                  <dt>원료 번호</dt><dd class="num">{{ detail.lot }}</dd>
                   <dt>생산 기간</dt><dd class="num">{{ detail.start.slice(5, 10).replace('-', '.') }} ~ {{ detail.end.slice(5, 10).replace('-', '.') }}</dd>
                 </dl>
               </div>
@@ -456,10 +455,6 @@ v-if="hover === b.no" class="tip btip" :class="{ flip: i > r.batches.length - 3 
 .chartcard .num, .chartcard text { font-family: var(--soft-num); letter-spacing: 0; }
 .chartcard .info b { font-weight: 500; }
 .chartcard .chip.danger { font-weight: 500; }
-.chartcard .who b { font-weight: 500; }
-.chartcard .big { font-weight: 600; letter-spacing: -0.01em; }
-.chartcard .line b { font-weight: 500; }
-.chartcard .sum dt { color: var(--mid); }
 .chartcard .when, .chartcard .no { fill: var(--gray); color: var(--gray); }
 .chartcard g.pick .no, .chartcard g.low .no { font-weight: 600; }
 /* 펼친 칸 안의 공정: 다섯 칸이 가로로 고르게 놓이고 줄로 이어진다 */
@@ -526,7 +521,7 @@ v-if="hover === b.no" class="tip btip" :class="{ flip: i > r.batches.length - 3 
 .run { border-radius: 16px; padding: 10px 8px 6px 20px; position: relative; transition: background 0.15s ease; scroll-margin-top: 108px; }
 .run:hover { background: var(--soft); }
 .hit { fill: transparent; transition: fill 0.12s ease; }
-g.can:hover .hit, g.can:focus-visible .hit { fill: rgba(63, 81, 72, 0.07); }
+g.b:hover .hit, g.b:focus-visible .hit { fill: rgba(63, 81, 72, 0.07); }
 g.sel .hit { fill: rgba(131, 162, 219, 0.08); }
 .run.hot::before { content: ''; position: absolute; left: 4px; top: 18px; height: 84px; width: 4px; border-radius: 2px; background: var(--danger); }
 .run.open { background: var(--soft); }
@@ -539,24 +534,23 @@ g.sel .hit { fill: rgba(131, 162, 219, 0.08); }
 .when { font-size: 14px; color: var(--gray); grid-row: 2; }
 .info > p { grid-row: 1; }
 .info > .chip { grid-row: 3; }
-.info > .going { grid-row: 4; }
 .plot { position: relative; padding-left: 84px; overflow-x: auto; overflow-y: visible; padding-top: 8px; margin-top: -8px; }
 .canvas { position: relative; }
 .plot svg { display: block; overflow: visible; }
 .limit-tag { position: absolute; left: 0; margin-top: 8px; height: 24px; padding: 0 7px; border-radius: 12px; background: var(--card); border: 1px solid #e3c4c0; color: #9a4a42; font-size: 13px; display: inline-flex; align-items: center; white-space: nowrap; }
 .limit-tag.hot { background: var(--danger); border-color: var(--danger); color: #fff; }
 g.b { outline: none; }
-g.can { cursor: pointer; }
+g.b { cursor: pointer; }
 .pt { fill: #fff; stroke: var(--data); stroke-width: 2; transition: r 0.15s ease; }
 g.low .pt { stroke: var(--danger); stroke-width: 2.5; }
 g.act .pt { fill: var(--danger); stroke: #fff; }
-g.can:hover .pt, g.can:focus-visible .pt { stroke-width: 3; }
+g.b:hover .pt, g.b:focus-visible .pt { stroke-width: 3; }
 .tag { fill: #fff; stroke: var(--line); stroke-width: 1; transition: fill 0.15s ease, stroke 0.15s ease; }
 .no { font-size: 13px; fill: var(--gray); }
 .st { font-size: 13px; fill: var(--mid); }
 .st.running { fill: var(--accent-ink); font-weight: 700; }
 .stem { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
-g.can:hover .tag, g.can:focus-visible .tag { stroke: var(--primary); stroke-width: 1.5; }
+g.b:hover .tag, g.b:focus-visible .tag { stroke: var(--primary); stroke-width: 1.5; }
 g.sel .tag { stroke: var(--primary); stroke-width: 2; fill: var(--primary-tint); }
 /* 고른 배치: 번호 둘레에 고리 하나 더 */
 g.pick .tag { stroke: var(--ink); stroke-width: 2.5; }
@@ -580,8 +574,6 @@ g.planned .no { fill: var(--mid); }
 /* 값 풍선: 올려 둔 점의 오른쪽 위에, 조금 띄워서 */
 .tip { position: absolute; transform: translateX(18px); z-index: 3; display: flex; align-items: baseline; gap: 12px; height: 34px; padding: 0 16px; border-radius: 17px; background: var(--card); border: 1.5px solid var(--line); box-shadow: var(--float); white-space: nowrap; font-size: 14px; color: var(--gray); pointer-events: none; animation: tip 0.14s ease both; align-items: center; }
 .tip b { font-size: 17px; color: var(--ink); font-weight: 500; }
-.tip.hot { border-color: var(--danger); }
-.tip.hot b { color: var(--danger); }
 .tip.flip { transform: translateX(calc(-100% - 18px)); }
 @keyframes tip { from { opacity: 0; margin-top: 4px; } to { opacity: 1; margin-top: 0; } }
 
@@ -589,12 +581,6 @@ g.planned .no { fill: var(--mid); }
 .detail.active { border-color: var(--danger); }
 .dhead { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-bottom: -8px; }
 .dhead > .sp { flex: 1; }
-/* 단추 셋: 채운 것(승인, 보고서 열기), 옅게 채운 것(RCA 분석), 테두리만(초안 보기) */
-.btn.tonal { background: rgba(100, 168, 255, 0.15); border-color: transparent; color: #2272eb; font-weight: 600; gap: 7px; }
-.btn.tonal:hover { background: #d9eaff; }
-.btn.tonal:active { background: #c9e2ff; }
-.btn.tonal:disabled { background: #e8f3ff; border-color: transparent; color: #2272eb; opacity: 0.8; cursor: progress; }
-.btn.tonal .spin { width: 13px; height: 13px; border-color: rgba(34, 114, 235, 0.25); border-top-color: #2272eb; }
 .btn.btn-lg:active { transform: translateY(0.5px); }
 .fold { width: 48px; height: 48px; margin-left: 4px; border-radius: 50%; border: 1px solid rgba(31, 38, 45, 0.14); background: #fff; color: var(--ink); display: grid; place-items: center; cursor: pointer; transition: background 0.15s ease, transform 0.15s ease; }
 .fold:hover { background: #f4f5f6; transform: translateY(-1px); }
@@ -603,7 +589,6 @@ g.planned .no { fill: var(--mid); }
 .who b { font-size: 18px; }
 .big { font-size: 44px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; margin-top: 6px; }
 .big small { font-size: 20px; font-weight: 400; color: var(--gray); margin-left: 4px; }
-.detail.active .big { color: var(--danger); }
 .line { margin: 2px 0 8px; }
 .sum dl { display: grid; grid-template-columns: 92px 1fr; gap: 6px 0; margin: 0; font-size: 15px; }
 .sum dt { color: var(--gray); }
@@ -638,13 +623,12 @@ g.planned .no { fill: var(--mid); }
 .step.alert b { color: var(--ink); }
 .step.alert strong, .step.alert small { color: var(--danger); }
 .detail { border: 0 !important; background: #fafbfb; box-shadow: 0 0 0 1px rgba(31, 38, 45, 0.07); border-radius: 26px; }
-.chartcard .chip.on, .chartcard .chip[aria-pressed="true"], .chartcard .chip[aria-selected="true"] { background: var(--cta); border-color: var(--cta); color: #fff; }
-.sum strong, .sum .big { font-weight: 300; letter-spacing: -0.03em; }
+.sum .big { font-weight: 300; letter-spacing: -0.03em; }
 .val { font-weight: 500; }
 /* 묶음 줄을 크게 */
 .info { grid-template-rows: 32px 24px 32px; gap: 8px; padding-top: 14px; }
 .info b { font-size: 22px; }
-.info .when, .info small { font-size: 16px; }
+.info .when { font-size: 16px; }
 .info .chip { height: 30px; font-size: 15px; padding: 0 14px; border-radius: 15px; }
 .no { font-size: 15px; } .val { font-size: 16px; } .st { font-size: 15px; }
 /* 연속 생산마다 칸으로 띄운다 */
@@ -693,7 +677,7 @@ g.b.off { opacity: 0.32; }
 /* 2026-12-02 토스식: 배치 번호는 둥근 네모 칩, 올리면 한 줄씩 견주는 카드가 뜬다 */
 .tag { fill: #f2f4f6; stroke: none; stroke-width: 0; }
 .no { fill: #4e5968; font-weight: 600; }
-g.can:hover .tag, g.can:focus-visible .tag { fill: #e5e8eb; stroke: none; }
+g.b:hover .tag, g.b:focus-visible .tag { fill: #e5e8eb; stroke: none; }
 g.sel .tag, g.pick .tag { fill: #e8f3ff; stroke: none; }
 g.sel .no, g.pick .no { fill: #2272eb; font-weight: 700; }
 g.low .tag { fill: #ffeeee; stroke: none; }

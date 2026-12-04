@@ -86,8 +86,6 @@ const gp = (v) => { const pad = (g.value.limit - g.value.y) * 0.42; return ((v -
 .kv dd { gap: 10px; font-size: 20px; font-weight: 400; color: var(--ink); white-space: nowrap; }
 .kv dd b { font-weight: 500; }
 .kv dd b.red { color: var(--danger); }
-.kv dd small { font-size: 14px; color: var(--mid); white-space: normal; }
-.kv dd small.red { color: var(--danger); font-size: 16px; font-weight: 500; }
 .kv dd i { font-style: normal; color: var(--gray); }
 .kv dd { flex-wrap: wrap; }
 @media (max-width: 1100px) { .glance { grid-template-columns: 1fr; } .bcase-now { padding: 0 0 24px; } .side2 { padding: 0; border-left: 0; } }
