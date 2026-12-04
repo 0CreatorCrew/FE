@@ -31,16 +31,14 @@ for code in ['13', '17', '23']:
         runs.append({'from': min(x['no'] for x in bs), 'to': max(x['no'] for x in bs), 'batches': bs})
         # 과거 이력 조회에서 날짜로 거르므로 모든 묶음을 넣는다
     out[code] = {'limit': round(med - 3 * 1.4826 * mad, 3), 'median': round(med, 3), 'runs': runs}
-    # 물어보기용: 제품의 배치 수, 지표별 평소 범위(가운데 값과 5%, 95% 자리), 끝난 배치 전부, 끝난 배치의 지표 값
+    # 물어보기용: 지표별 평소 범위(가운데 값과 5%, 95% 자리), 끝난 배치의 지표 값
     stats = {}
     for k, col in METRICS.items():
         v = sorted(x for x in (f(r, col) for r in rs) if x is not None); q = st.quantiles(v, n=20)
         stats[k] = {'med': round(st.median(v), 2), 'lo': round(q[0], 2), 'hi': round(q[18], 2)}
-    span = {c: (min(int(x['batch']) for x in b), max(int(x['batch']) for x in b)) for c, b in camps.items()}
-    hist = [{'no': int(r['batch']), 'yield': f(r, 'tbl_yield'), 'run': '%d~%d' % span[r['campaign']], 'end': r['end_dt'][:10]} for r in sorted(rs, key=lambda r: r['end_dt']) if r['end_dt'] <= NOW]
     shown = {x['no'] for r in runs for x in r['batches'] if x['state'] == 'done'}
     m = {str(int(r['batch'])): {k: (round(f(r, col), 2) if f(r, col) is not None else None) for k, col in METRICS.items()} for r in rs if int(r['batch']) in shown}
-    chat[code] = {'n': len(rs), 'stats': stats, 'history': hist, 'm': m}
+    chat[code] = {'stats': stats, 'm': m}
 json.dump(out, open('src/data/yieldRuns.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 json.dump(chat, open('src/data/chatRuns.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 for c, v in out.items(): print(c, v['limit'], [(r['from'], r['to'], ''.join(x['state'][0] for x in r['batches'])) for r in v['runs']])
