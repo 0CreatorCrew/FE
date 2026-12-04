@@ -35,6 +35,7 @@ const isMine = (g) => g.owner === data.value?.me
 
 // 거르기: 여러 개를 고르고 "적용"을 눌러야 바뀐다
 const todo = ref(false)
+const picked = ref('') // 눌러서 켠 요약 칸의 key
 const applied = reactive({ type: [], code: [], status: [] })
 const draft = ref([])
 const openMenu = ref('')
@@ -55,6 +56,7 @@ function toggleMenu(key) {
 }
 function apply(key, list) {
   applied[key] = [...list]
+  if (key === 'status') picked.value = '' // 상태를 손으로 고르면 요약 칸은 꺼진다(남의 줄도 보인다)
   closeMenu()
 }
 // 창을 닫으면 그 안의 단추가 사라진다. 초점이 창 안에 있었으면 창을 연 단추로 돌려 준다
@@ -77,11 +79,13 @@ const cards = computed(() =>
   CARDS.map((c) => ({
     ...c,
     count: groups.value.filter((g) => isMine(g) && c.statuses.includes(g.status)).length,
-    on: applied.status.length === c.statuses.length && c.statuses.every((s) => applied.status.includes(s)),
+    on: picked.value === c.key,
   })),
 )
+// 요약 칸을 누르면 건수와 같은 조건(내 것, 그 상태)으로 줄을 거른다. 보낸 뒤의 조사 보고서는 상태는 같아도 담당자가 품질 담당자라 빠진다
 function pickCard(c) {
   applied.status = c.on ? [] : [...c.statuses]
+  picked.value = c.on ? '' : c.key
 }
 
 const columns = [
@@ -105,6 +109,7 @@ const rows = computed(() => {
     .filter(
       (g) =>
         (!todo.value || (isMine(g) && g.status !== '완료')) &&
+        (!picked.value || isMine(g)) &&
         (!applied.type.length || applied.type.includes(g.type)) &&
         (!applied.code.length || applied.code.includes(`Code ${g.code}`)) &&
         (!applied.status.length || applied.status.includes(g.status)) &&
