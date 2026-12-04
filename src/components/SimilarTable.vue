@@ -9,7 +9,6 @@ const fmt = (v) => (typeof v === 'number' && v >= 1000 ? v.toLocaleString('ko-KR
 // 수율은 값이 서로 가까워서 95부터 재고, 나머지는 0부터 잰다
 const base = (key) => (key === 'y' ? 95 : 0)
 const w = (key, v) => Math.max(2, ((v - base(key)) / (Math.max(props.data.now[key], sim.value[key]) - base(key))) * 100) + '%'
-const longer = (key) => (props.data.now[key] >= sim.value[key] ? 'now' : 'sim')
 // 나쁜 쪽: 수율은 낮을수록, 셋업 폐기와 셋업 시간과 시운전 횟수는 높을수록
 const BAD = { y: -1, waste: 1, setup: 1, runs: 1 }
 const worse = (key) => BAD[key] && (props.data.now[key] - sim.value[key]) * BAD[key] > 0
@@ -30,10 +29,10 @@ function gap(key) {
     </button>
     <p v-for="r in data.rows" v-show="!similar.shut" :key="r[2]" class="num">
       <span>{{ r[0] }}</span>
-      <!-- 두 막대를 같은 자리에서 겹친다. 긴 쪽이 뒤, 짧은 쪽이 앞이라 얼마나 더 긴지가 바로 보인다 -->
+      <!-- 막대 둘을 위아래로 놓는다. 위가 이번 배치, 아래가 고른 배치. 같은 눈금이라 길이를 바로 견줄 수 있다 -->
       <span v-if="r[2] !== 'lot'" class="simtable-track">
-        <i class="simtable-bar" :class="{ hot: longer(r[2]) === 'now' }" :style="{ width: w(r[2], Math.max(data.now[r[2]], sim[r[2]])) }"></i>
-        <i class="simtable-bar front" :class="{ hot: longer(r[2]) !== 'now' }" :style="{ width: w(r[2], Math.min(data.now[r[2]], sim[r[2]])) }"></i>
+        <i class="simtable-bar hot" :style="{ width: w(r[2], data.now[r[2]]) }"></i>
+        <i class="simtable-bar" :style="{ width: w(r[2], sim[r[2]]) }"></i>
       </span>
       <span v-else class="simtable-track none"></span>
       <b class="hot">{{ fmt(data.now[r[2]]) }}<small>{{ r[1] }}</small></b>
@@ -47,7 +46,7 @@ function gap(key) {
 <style scoped>
 .simtable { margin-top: 10px; padding: 6px 18px; border-radius: 16px; background: #fff; border: 1px solid #e5e8eb; animation: in 0.3s ease both; }
 .simtable.none { padding: 18px; font-size: 14px; color: #8b95a1; text-align: center; border-style: dashed; }
-.simtable p { margin: 0; display: grid; grid-template-columns: 140px 1fr 130px 130px 84px 18px; gap: 24px; align-items: center; min-height: 52px; border-top: 1px solid #f2f4f6; font-size: 14px; color: #6b7684; }
+.simtable p { margin: 0; display: grid; grid-template-columns: 140px 1fr 130px 130px 84px 18px; gap: 24px; align-items: center; min-height: 56px; border-top: 1px solid #f2f4f6; font-size: 14px; color: #6b7684; }
 .simtable-hd { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 140px 1fr 130px 130px 84px 18px; gap: 24px; align-items: center; min-height: 48px; font-size: 14px; color: #6b7684; cursor: pointer; border-radius: 10px; }
 .simtable-hd:focus-visible { outline: 2px solid #3182f6; outline-offset: 2px; }
 .simtable-hd span { font-weight: 600; color: #333d4b; }
@@ -61,11 +60,10 @@ function gap(key) {
 .simtable-who i { width: 10px; height: 10px; border-radius: 3px; background: #b0b8c1; margin-left: 10px; }
 .simtable-who i:first-child { margin-left: 0; }
 .simtable-who i.hot { background: #f04452; }
-.simtable-track { position: relative; height: 16px; border-radius: 8px; background: #f2f4f6; }
+.simtable-track { display: grid; gap: 4px; }
 .simtable-track.none { background: none; }
-.simtable-bar { position: absolute; left: 0; top: 0; height: 16px; border-radius: 8px; background: #b0b8c1; transition: width 0.35s ease; }
+.simtable-bar { display: block; height: 10px; border-radius: 5px; background: #b0b8c1; transition: width 0.35s ease; }
 .simtable-bar.hot { background: #f04452; }
-.simtable-bar.front { box-shadow: 2px 0 0 #fff; }
 .simtable em { font-style: normal; text-align: right; font-size: 14px; font-weight: 500; color: #8b95a1; }
 .simtable em.bad { color: #f04452; font-weight: 700; }
 .simtable b.hot { color: #f04452; }
