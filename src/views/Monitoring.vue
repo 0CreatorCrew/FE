@@ -541,6 +541,7 @@ class="tip btip" :class="{ flip: i > r.batches.length - 3 && i > 2 }"
 @media (prefers-reduced-motion: reduce) { .ping { display: none; } }
 .chart-head { flex-wrap: wrap; row-gap: 12px; }
 .think-btn { background: #f3f6ff; cursor: default; }
+.btn.think-btn[aria-disabled='true']:active { transform: none; }
 .sk-tabs { display: inline-flex; gap: 8px; }
 .sk-tabs :deep(.sk) { border-radius: 14px; }
 .chart-head h2 { font-size: 20px; margin-right: 12px; }

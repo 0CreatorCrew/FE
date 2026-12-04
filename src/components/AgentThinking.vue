@@ -25,7 +25,7 @@ defineProps({
 .thinking-ring { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid rgb(0 179 255 / 0.18); border-top-color: #00d5ff; border-right-color: #b6ff00; animation: thinking-turn 0.8s linear infinite; }
 @keyframes thinking-turn { to { transform: rotate(360deg); } }
 .thinking-text { display: grid; text-align: left; line-height: 1.25; min-width: 0; }
-.thinking-text b { font-weight: 600; white-space: nowrap; color: var(--action-primary, #3182f6); }
+.thinking-text b { font-weight: 600; white-space: nowrap; color: #1b64da; }
 .thinking-text small { font-size: 13px; font-weight: 400; color: var(--text-secondary, #6b7684); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 막대는 이 표시를 감싼 상자(position: relative)의 아래 가장자리에 붙는다 */
 .thinking-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgb(49 130 246 / 0.12); overflow: hidden; }

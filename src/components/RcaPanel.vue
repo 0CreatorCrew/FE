@@ -107,7 +107,8 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
 .rp-top { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
 .rp-top.gap { margin-top: 28px; height: 30px; }
 .rp h3 { margin: 0; font-size: 20px; font-weight: 600; line-height: 28px; color: #191f28; }
-.rp h3:focus { outline: 0; }
+.rp h3:focus:not(:focus-visible) { outline: 0; }
+.rp h3:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 4px; border-radius: 8px; }
 .rp h4 { margin: 14px 0 10px; font-size: 16px; font-weight: 600; line-height: 24px; color: #191f28; }
 .rp h4.gap { margin-top: 28px; margin-bottom: 14px; }
 .rp-top h4 { margin: 0; }
@@ -116,23 +117,23 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
 .rp-btn:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 2px; }
 button.rp-btn { border: 0; cursor: pointer; font-family: inherit; }
 button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
-.rp-done { font-size: 13px; font-weight: 500; color: #2272eb; background: #e8f3ff; height: 30px; padding: 0 14px; border-radius: 15px; display: inline-flex; align-items: center; }
+.rp-done { font-size: 13px; font-weight: 500; color: #1b64da; background: #e8f3ff; height: 30px; padding: 0 14px; border-radius: 15px; display: inline-flex; align-items: center; }
 /* 원인 후보 카드. 근거 한 줄이 잘리지 않게 두 줄까지 내려 쓴다 */
 .rp-causes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
 .rp-cause { display: flex; align-items: center; gap: 12px; min-height: 80px; padding: 12px 20px 12px 14px; border-radius: 12px; background: #fff; border: 1px solid rgba(25, 31, 40, 0.08); }
-.rp-id { flex: none; display: grid; place-items: center; width: 44px; height: 28px; border-radius: 14px; background: var(--primary, #3182f6); color: #fff; font-size: 14px; font-weight: 700; }
+.rp-id { flex: none; display: grid; place-items: center; width: 44px; height: 28px; border-radius: 14px; background: #1b64da; color: #fff; font-size: 14px; font-weight: 700; }
 .rp-cause .rp-id { height: 30px; border-radius: 15px; background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 60%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -3px 5px rgba(0, 30, 110, 0.2), 0 6px 10px -5px rgba(49, 130, 246, 0.7); }
 .rp-cause.open .rp-id, .rp-id.q { background: #fff; color: #6b7684; box-shadow: inset 0 0 0 1.5px #c9cdd5; }
 .rp-id.sm { width: 34px; height: 22px; font-size: 11px; }
 .rp-tx { display: grid; gap: 6px; min-width: 0; }
 .rp-tx b { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; font-size: 16px; font-weight: 700; color: #191f28; }
 .rp-tx small { font-size: 13px; line-height: 18px; color: #6b7684; }
-.rp-tx em, .rp-chart figcaption i { font-style: normal; font-size: 14px; font-weight: 500; height: 24px; padding: 0 9px; border-radius: 12px; display: inline-flex; align-items: center; background: #eef1f6; color: #6b7684; }
+.rp-tx em, .rp-chart figcaption i { font-style: normal; font-size: 14px; font-weight: 500; height: 24px; padding: 0 9px; border-radius: 12px; display: inline-flex; align-items: center; background: #eef1f6; color: #4e5968; }
 .rp-val { margin: 0 0 0 auto; display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
 .rp-val strong { font-size: 30px; font-weight: 300; line-height: 1.15; letter-spacing: -0.02em; color: #191f28; }
 .rp-val span { font-size: 13px; color: #6b7684; }
 /* 영향을 준 인자 */
-.rp-lg { margin: 0; display: flex; gap: 18px; font-size: 14px; color: #6b7684; }
+.rp-lg { margin: 0; display: flex; gap: 18px; font-size: 14px; color: #4e5968; }
 .rp-lg span { display: inline-flex; align-items: center; gap: 8px; }
 .rp-lg i { width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box; }
 .rp-lg-now { background: #f04452; box-shadow: 0 0 0 5px rgba(240, 68, 82, 0.18); margin: 0 5px; }
@@ -141,9 +142,9 @@ button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-chart { margin: 0; padding: 14px 0 0; border-radius: 14px; background: #fff; border: 1px solid #e9ebef; overflow: hidden; }
 .rp-chart figcaption { display: flex; align-items: center; justify-content: space-between; padding: 0 18px 0 16px; }
 .rp-chart figcaption b { display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 500; color: #191f28; }
-.rp-chart figcaption i { background: #e8f3ff; color: #2272eb; }
-.rp-chart figcaption i.hold { background: #fff9e7; color: #b45f00; }
-.rp-now { font-size: 16px; font-weight: 500; color: #e42939; }
+.rp-chart figcaption i { background: #e8f3ff; color: #1b64da; }
+.rp-chart figcaption i.hold { background: #fff9e7; color: #8f4a00; }
+.rp-now { font-size: 16px; font-weight: 500; color: #d22030; }
 .rp-chart svg { display: block; width: 100%; height: auto; margin-top: 6px; }
 .rp-unit { font-size: 13px; fill: #6b7684; }
 .rp-grid line { stroke: #e7e9ed; stroke-width: 1; }
@@ -152,7 +153,7 @@ button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-dot { fill: #fff; stroke: #3182f6; stroke-width: 2; }
 .rp-dot.hot { fill: #f04452; stroke: rgba(240, 68, 82, 0.18); stroke-width: 9; paint-order: stroke; }
 .rp-bx { font-size: 13px; fill: #6b7684; }
-.rp-bx.hot { fill: #e42939; }
+.rp-bx.hot { fill: #d22030; }
 /* RCA 분석 화면(detail)에서만 보이는 것: 6M, 5 Whys, CAPA */
 .rp-box { margin: 0; padding: 16px 18px; border-radius: 12px; background: #fff; border: 1px solid rgba(25, 31, 40, 0.08); }
 .rp-box header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 16px; }
@@ -161,7 +162,7 @@ button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-six .rp-box header b { font-size: 14px; font-weight: 500; color: #6b7684; }
 .rp-six .rp-box p { margin: 0; font-size: 16px; font-weight: 500; color: #191f28; }
 .rp-six .rp-box small { display: block; margin-top: 4px; font-size: 13px; color: #6b7684; }
-.rp-src { display: inline-block; margin-top: 10px; font-size: 14px; font-weight: 500; color: #2272eb; text-decoration: none; }
+.rp-src { display: inline-block; margin-top: 10px; font-size: 14px; font-weight: 500; color: #1b64da; text-decoration: none; }
 .rp-src:hover { text-decoration: underline; text-underline-offset: 3px; }
 .rp-whys { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .rp-box ol { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -170,7 +171,7 @@ button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-box ol p { margin: 0; display: grid; gap: 3px; font-size: 16px; }
 .rp-box ol p b { font-weight: 500; color: #191f28; }
 .rp-box ol p span { font-size: 13px; color: #6b7684; }
-.rp-box ol em { margin-left: auto; font-style: normal; font-size: 14px; font-weight: 500; height: 26px; padding: 0 11px; border-radius: 13px; background: #fff9e7; color: #b45f00; display: inline-flex; align-items: center; white-space: nowrap; }
+.rp-box ol em { margin-left: auto; font-style: normal; font-size: 14px; font-weight: 500; height: 26px; padding: 0 11px; border-radius: 13px; background: #fff9e7; color: #8f4a00; display: inline-flex; align-items: center; white-space: nowrap; }
 .rp-capa { list-style: none; margin: 10px 0 0; padding: 0 18px; border-radius: 12px; background: #fff; border: 1px solid rgba(25, 31, 40, 0.08); }
 .rp-capa li { display: flex; align-items: center; gap: 12px; min-height: 52px; border-top: 1px solid #eef0f3; }
 .rp-capa li:first-child { border-top: 0; }
@@ -180,7 +181,7 @@ button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-capa b { font-size: 15px; font-weight: 500; color: #191f28; }
 .rp-capa li.off b { color: #6b7684; text-decoration: line-through; }
 .rp-kind { flex: none; font-size: 12px; font-weight: 600; height: 22px; padding: 0 9px; border-radius: 11px; display: inline-flex; align-items: center; background: #ffeeee; color: #d22030; }
-.rp-kind.pre { background: #e8f3ff; color: #2272eb; }
+.rp-kind.pre { background: #e8f3ff; color: #1b64da; }
 .rp-who { font-size: 13px; color: #6b7684; white-space: nowrap; }
 @media (max-width: 1100px) { .rp-charts { grid-template-columns: 1fr 1fr; } .rp-causes, .rp-whys, .rp-six { grid-template-columns: 1fr; } }
 @keyframes rp-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }

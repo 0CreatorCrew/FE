@@ -37,7 +37,8 @@ const short = computed(() => Math.round((g.value.theory * (g.value.limit - g.val
 const gp = (v) => { const pad = (g.value.limit - g.value.y) * 0.42; return ((v - (g.value.y - pad)) / (g.value.limit - g.value.y + pad * 2)) * 100 }
 // 6M 한 칸의 지금 상태. Agent가 나아간 만큼 바뀐다(자료 모으기, 가설, 5 Why, 수율과의 관계, 겹침 확인, 번호 매기기)
 function cell(h, i) {
-  if (agent.step >= 5) return { text: h.result, tone: h.tone }
+  // 마지막 단계(원인 번호 매기기)에서는 원인으로 남은 칸만 아직 도는 중이다. 번호는 끝난 뒤 아래 결과에 나온다
+  if (agent.step >= 5) return h.tone === 'cause' ? { text: '번호 매기는 중', tone: 'busy', busy: true } : { text: h.result, tone: h.tone }
   if (agent.step < 2 || i > agent.whyDone) return { text: '대기', tone: 'wait' }
   // 기록이 없어 확인하지 못하는 칸은 차례가 지나면 바로 그 결과를 보인다
   if (h.tone === 'none') return { text: h.result, tone: 'none' }
@@ -84,7 +85,7 @@ const cells = computed(() => c.value.six.map((h, i) => ({ ...h, ...cell(h, i) })
     <section v-if="running || done" class="bcase-rca" :class="{ 'bcase-run': running }">
       <div class="bcase-think" :class="{ 'bcase-think-run': running }">
         <button class="bcase-th" type="button" :disabled="running || !lines.length" :aria-expanded="running || openLog" @click="openLog = !openLog">
-          <AgentOrb :size="32" :state="running ? agent.orb : 'working'" :still="!running" />
+          <span class="bcase-orb"><AgentOrb :size="32" :state="running ? agent.orb : 'working'" :still="!running" /></span>
           <span v-if="running">RCA Agent가 분석하는 중</span>
           <span v-else>{{ agent.took ? `RCA Agent가 ${agent.took}초 동안 분석함` : 'RCA Agent 분석 끝' }}</span>
           <svg v-if="!running && lines.length" class="bcase-chev" :class="{ up: openLog }" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3 5l4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -147,26 +148,28 @@ const cells = computed(() => c.value.six.map((h, i) => ({ ...h, ...cell(h, i) })
 .bcase-rca.bcase-run { padding: 16px; border-radius: 22px; background: linear-gradient(180deg, #f7f9ff, #fff 60%); }
 .bcase-think.bcase-think-run { padding: 14px 18px; border-radius: 16px; background: #fff; border: 1px solid #e3e9f3; }
 .bcase-th { display: inline-flex; align-items: center; gap: 8px; justify-self: start; padding: 0; border: 0; background: none; color: #6b7280; font: inherit; font-size: 16px; font-weight: 500; cursor: pointer; }
+/* 구슬은 늦게 받는다. 받는 동안에도 자리를 잡아 두어 글자와 아래 줄이 밀리지 않게 한다 */
+.bcase-orb { flex: none; width: 32px; height: 32px; }
 .bcase-th:disabled { cursor: default; }
-.bcase-run .bcase-th { color: #3182f6; }
+.bcase-run .bcase-th { color: #1b64da; }
 .bcase-th:not(:disabled):hover { color: var(--ink); }
 .bcase-chev { transition: transform 0.2s; }
 .bcase-chev.up { transform: rotate(180deg); }
 .bcase-lines { list-style: none; margin: 0 0 0 7px; padding: 2px 0 2px 18px; border-left: 1.5px solid #e5e8eb; display: grid; gap: 8px; position: relative; }
 .bcase-lines li { position: relative; font-size: 14px; line-height: 1.45; color: #6b7684; }
 .bcase-lines li::before { content: ''; position: absolute; left: -22.5px; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: #c9cdd5; box-shadow: 0 0 0 3px #fff; }
-.bcase-lines li.now { font-weight: 500; color: #3182f6; }
+.bcase-lines li.now { font-weight: 500; color: #1b64da; }
 .bcase-lines li.now::before { background: #3182f6; }
 .bcase-six { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
 .bcase-m6 { word-break: keep-all; overflow-wrap: anywhere; position: relative; padding: 14px 14px 12px; border-radius: 16px; border: 1px solid #e3e9f3; background: var(--soft, #f2f4f6); display: grid; gap: 3px; align-content: start; transition: background 0.3s, box-shadow 0.3s, opacity 0.3s; }
-.bcase-m6 .m { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--gray); }
+.bcase-m6 .m { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #4e5968; }
 .bcase-m6 > b { font-size: 16px; font-weight: 600; line-height: 22px; }
-.bcase-m6 > small { font-size: 13px; line-height: 18px; color: var(--gray); min-height: 18px; }
-.bcase-st { justify-self: start; margin-top: 8px; height: 26px; padding: 0 10px; border-radius: 13px; background: #e5e8eb; color: var(--gray); font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.bcase-m6 > small { font-size: 13px; line-height: 18px; color: #4e5968; min-height: 18px; }
+.bcase-st { justify-self: start; margin-top: 8px; max-width: 100%; min-height: 26px; padding: 3px 10px; border-radius: 13px; background: #e5e8eb; color: #4e5968; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
 .bcase-st .spin { width: 11px; height: 11px; border-width: 2px; }
 .bcase-m6.wait { opacity: 0.55; }
 .bcase-m6.busy { border-color: transparent; background: #fff; box-shadow: inset 0 0 0 1.5px #ffc342, 0 10px 24px -14px rgba(49, 130, 246, 0.55); }
-.bcase-m6.busy .bcase-st { background: #fff9e7; color: #b45f00; }
+.bcase-m6.busy .bcase-st { background: #fff9e7; color: #8f4a00; }
 .bcase-m6.none > b { color: #4e5968; font-weight: 500; }
 /* 5 Why를 하는 칸의 테두리를 따라 도는 빛. 큰 원뿔 그라데이션을 transform으로만 돌리고, 바깥 틀이 테두리 2px만 남기고 가린다 */
 .bcase-beam { position: absolute; inset: 0; border-radius: inherit; padding: 2px; overflow: hidden; pointer-events: none; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
@@ -180,9 +183,7 @@ const cells = computed(() => c.value.six.map((h, i) => ({ ...h, ...cell(h, i) })
 .bcase-sk .side2 p { margin: 0; height: 53px; display: flex; align-items: center; gap: 48px; border-top: 1px solid #f2f4f6; }
 .bcase-sk .side2 p:first-child { border-top: 0; }
 /* 자료에서 오는 상태 이름에 걸리는 규칙 */
-.bcase-m6.cause { background: #fff; box-shadow: inset 0 0 0 1.5px var(--danger); }
-.bcase-m6.cause .bcase-st { background: var(--danger); color: #fff; }
-.bcase-m6.hold .bcase-st { background: #fff9e7; color: #b45f00; }
+.bcase-m6.hold .bcase-st { background: #fff9e7; color: #8f4a00; }
 /* 진행 줄이 나타나고 사라지는 움직임. 이름이 템플릿의 name에만 나오므로 지울 때 조심한다 */
 .bcase-ln-enter-from { opacity: 0; transform: translateY(8px); }
 .bcase-ln-leave-to { opacity: 0; transform: translateY(-8px); }
