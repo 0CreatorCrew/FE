@@ -71,7 +71,7 @@ async function closeMenu() {
 // 위 요약 칸: 내가 처리할 단계. 누르면 그 단계만 남긴다.
 const CARDS = [
   { key: 'inc', label: '발생보고서 확인', statuses: ['발생보고서 확인 중'], icon: 'M7 3h7l4 4v14H7zM14 3v4h4M10 14h5M12.5 11.5v5' },
-  { key: 'rca', label: 'RCA 보고서 작성', statuses: ['RCA 진행 중', 'RCA 보고서 작성 중', 'RCA 보고서 검토 중'], icon: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.5 15.5L21 21' },
+  { key: 'rca', label: 'RCA 보고서 작성', statuses: ['RCA 진행 중', 'RCA 보고서 검토 중'], icon: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.5 15.5L21 21' },
 ]
 const cards = computed(() =>
   CARDS.map((c) => ({

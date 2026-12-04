@@ -249,6 +249,7 @@ export const rcaReport = {
 }
 
 // 흐름에 따라 Batch 851의 줄이 바뀌고 늘어난다. 시각은 분석 기록(runs.js)의 04:13에 맞춘 만든 값이다.
+// 조사 보고서를 보내도 상태는 "RCA 보고서 검토 중" 그대로이고 담당자만 품질 담당자로 바뀐다. CAPA는 품질 담당자가 승인한 뒤에 시작한다(이 화면 밖).
 export function liveReportRows(flow) {
   const rows = reportList.rows.map((r) => (r.batch === 851 && r.kind === '발생' && flow.confirmed ? { ...r, status: '완료', changed: '2021.01.22 04:12' } : r))
   const base = { type: '수율 일탈', code: 13, batch: 851, active: true }
@@ -259,20 +260,10 @@ export function liveReportRows(flow) {
       id: 'RCA-2021-0122-851',
       kind: 'RCA',
       kindLabel: 'RCA보고서',
-      owner: '공정 엔지니어',
-      changed: '2021.01.22 04:13',
-      status: flow.sent ? '완료' : flow.analysed ? 'RCA 보고서 검토 중' : 'RCA 진행 중',
+      owner: flow.sent ? '품질 담당자' : '공정 엔지니어',
+      changed: flow.sent ? '2021.01.22 04:14' : '2021.01.22 04:13',
+      status: flow.analysed ? 'RCA 보고서 검토 중' : 'RCA 진행 중',
       ...(flow.analysed ? { to: '/reports/851/rca' } : { note: 'RCA 분석이 끝나면 조사 보고서가 열립니다' }),
-    })
-  if (flow.sent)
-    rows.splice(at + 2, 0, {
-      ...base,
-      id: 'CAP-2021-0122-851',
-      kind: 'CAPA',
-      kindLabel: 'CAPA보고서',
-      owner: '품질 담당자',
-      changed: '2021.01.22 04:14',
-      status: 'CAPA 진행 중',
     })
   return rows
 }
