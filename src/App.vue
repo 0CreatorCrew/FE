@@ -31,6 +31,7 @@ const viewKey = computed(() => (route.meta.menu === 'monitoring' ? 'monitoring' 
 function resetAll() {
   agent.stop()
   runs.reset()
+  runs.load() // 옆 메뉴의 분석 기록은 다시 만들어지지 않으므로 여기서 다시 받는다
   capa.reset()
   flow.reset()
   Object.assign(similar, { no: null, shut: false })

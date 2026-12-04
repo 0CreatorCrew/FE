@@ -17,13 +17,13 @@ const routes = [
 ]
 
 const router = createRouter({ history: createWebHashHistory(), routes })
-const KNOWN = ['851'] // 분석 결과 화면이 있는 배치
+const KNOWN = [851] // 분석 결과 화면이 있는 배치
 router.beforeEach((to) => {
   const batch = to.params.batch
   if (!batch) return true
-  const home = '/rca/' + batch
+  const home = '/rca/' + Number(batch)
   // 결과 화면이 없는 배치는 분석 기록(/rca/850)만 볼 수 있다. 근거 자료는 결과 화면이 있는 배치만
-  if (!KNOWN.includes(batch)) return to.path === home ? true : '/rca'
+  if (!KNOWN.includes(Number(batch))) return to.path === home ? true : '/rca'
   // 발생 보고서를 승인해야 분석이 생기고, 분석이 끝나야 근거 자료가 생긴다
   if (!flow.confirmed) return '/rca'
   if (to.meta.needs && !flow[to.meta.needs]) return home

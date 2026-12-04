@@ -1,11 +1,10 @@
 <script setup>
 // 배치 하나의 RCA 분석. 분석 중이면 여섯 단계가 어디까지 갔는지, 끝났으면 결과(원인 후보, 영향을 준 인자, 6M, 5 Whys)를 보여 준다.
 // 결과 화면이 없는 배치(Batch 850)는 분석 기록만 보여 준다.
-import { computed, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, useLoad } from '../api'
 import TopBar from '../components/TopBar.vue'
-import AgentOrb from '../components/AgentOrb.vue'
 import { agent, STEPS } from '../agent'
 import { flow } from '../flow'
 import RcaPanel from '../components/RcaPanel.vue'
@@ -13,6 +12,9 @@ import RcaSk from '../components/RcaSk.vue'
 import RcaThread from '../components/RcaThread.vue'
 import LoadFail from '../components/LoadFail.vue'
 import { runs } from '../runs'
+
+// 구슬은 그릴 때 받는다(엔진이 따로 떨어진 묶음이다). 받는 동안에도 자리는 잡아 둔다
+const AgentOrb = defineAsyncComponent(() => import('../components/AgentOrb.vue'))
 
 const route = useRoute()
 const router = useRouter()
@@ -29,23 +31,23 @@ watch([busy, failed, data, run, () => runs.loaded], () => {
   if (!busy.value && !failed.value && runs.loaded && !data.value && !run.value) router.replace('/rca')
 })
 
-// 승인은 했는데 분석이 끝나지 않았고 돌고 있지도 않으면(분석 중에 새로 고침) 다시 돌린다
-watch(data, (d) => {
-  if (d && flow.confirmed && !flow.analysed && !agent.running) agent.start(batch)
-})
+// 분석은 사람이 단추를 눌렀을 때만 시작한다. 누른 단추는 사라지므로 초점을 분석 중 제목으로 옮긴다
+const runTitle = ref(null)
+async function startRun() {
+  agent.start(batch)
+  await nextTick()
+  runTitle.value?.focus()
+}
 const analysing = computed(() => agent.running && Number(agent.batch) === batch)
-// 끝난 단계 옆에 붙는 결과 한 줄
-const notes = computed(() => {
-  const hs = data.value?.hypotheses ?? []
-  return [data.value?.compare ?? '', `${hs.length}개 남김`, `${agent.whyDone} / ${agent.total}`, '', '', '']
-})
+// 끝난 단계 옆에 붙는 결과 한 줄. 개수는 Agent가 가진 값을 쓴다(이 화면의 자료가 아직 안 왔어도 맞게)
+const notes = computed(() => [data.value?.compare ?? '', agent.total ? `${agent.total}개 남김` : '', `${agent.whyDone} / ${agent.total}`, '', '', ''])
 const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes.value[i] : '')
 </script>
 
 <template>
   <TopBar :crumbs="[{ label: 'RCA 분석', to: '/rca' }, { label: 'Batch ' + batch }]">
     <template v-if="data && bc && flow.analysed && !analysing">
-      <button v-if="!flow.sent" class="btn btn-lg" type="button" @click="agent.start(batch)">다시 분석</button>
+      <button v-if="!flow.sent" class="btn btn-lg" type="button" @click="startRun">다시 분석</button>
       <RouterLink class="btn btn-lg primary" :to="`/reports/${batch}/rca`">조사 보고서 열기</RouterLink>
     </template>
   </TopBar>
@@ -54,12 +56,12 @@ const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes
     <!-- 분석 중: 여섯 단계가 어디까지 갔는지 -->
     <template v-if="analysing">
       <section class="card rca-run">
-        <header><AgentOrb :size="32" :state="agent.orb" /><h2>RCA Agent가 분석하는 중</h2></header>
+        <header><span class="rca-orb"><AgentOrb :size="32" :state="agent.orb" /></span><h2 ref="runTitle" tabindex="-1">RCA Agent가 분석하는 중</h2></header>
         <ol class="rca-steps">
           <li v-for="(s, i) in STEPS" :key="s.name" :class="{ done: i < agent.step, now: i === agent.step }" :aria-current="i === agent.step ? 'step' : undefined">
             <span class="rca-state">
-              <svg v-if="i < agent.step" width="10" height="8" viewBox="0 0 10 8" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M1 4l3 3 5-6" /></svg>
-              <span v-else-if="i === agent.step" class="spin"></span>
+              <template v-if="i < agent.step"><svg width="10" height="8" viewBox="0 0 10 8" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M1 4l3 3 5-6" /></svg><span class="rca-hide">끝남</span></template>
+              <template v-else-if="i === agent.step"><span class="spin"></span><span class="rca-hide">하는 중</span></template>
               <template v-else>{{ i + 1 }}</template>
             </span>
             <p class="rca-what"><b>{{ s.name }}</b><span>{{ s.desc }}</span></p>
@@ -80,13 +82,14 @@ const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes
     </template>
 
     <RcaPanel v-else-if="data && bc && flow.analysed" detail :no="batch" :data="bc.result" :whys="data.causes" :six="bc.six" />
-    <!-- 분석이 시작되지 못한 채 멈췄을 때: 다시 돌린다 -->
-    <LoadFail v-else @retry="agent.start(batch)" />
+    <!-- 승인은 했는데 분석이 끝나지 않았을 때(분석 중에 새로 고침 등): 사람이 눌러서 돌린다 -->
+    <p v-else class="rca-idle">분석이 끝나지 않았습니다<button type="button" class="btn small" @click="startRun">RCA 분석하기</button></p>
   </div>
 </template>
 
 <style scoped>
 .rca-run header { padding-bottom: 4px; }
+.rca-orb { flex: none; width: 32px; height: 32px; }
 .rca-steps { list-style: none; margin: 0; padding: 8px 24px 24px; display: grid; gap: 6px; }
 .rca-steps li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 52px; padding: 6px 14px 6px 8px; border-radius: 14px; color: var(--text-secondary); }
 .rca-steps li.done, .rca-steps li.now { color: var(--text-primary); }
@@ -98,7 +101,11 @@ const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes
 .rca-what { margin: 0; display: grid; gap: 2px; }
 .rca-what b { font-size: 16px; font-weight: 500; }
 .rca-steps li.now .rca-what b { font-weight: 700; }
-.rca-what span { font-size: 14px; color: var(--text-secondary); }
+.rca-what span { font-size: 14px; color: var(--text-sub-strong); }
 .rca-steps small { font-size: 14px; color: var(--text-sub-strong); white-space: nowrap; }
-.rca-closed { margin: 0 0 0 44px; font-size: var(--font-14); color: var(--text-secondary); }
+.rca-closed { margin: 0 0 0 44px; font-size: var(--font-14); color: var(--text-sub-strong); }
+.rca-idle { margin: 0; display: flex; align-items: center; justify-content: center; gap: var(--space-16); min-height: 160px; padding: var(--space-24); border-radius: var(--radius-24); background: var(--surface-card); font-size: var(--font-15); color: var(--text-sub-strong); }
+.rca-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.rca-run h2:focus:not(:focus-visible) { outline: 0; }
+.rca-run h2:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 4px; border-radius: 8px; }
 </style>

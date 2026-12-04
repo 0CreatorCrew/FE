@@ -25,8 +25,8 @@ export const sources = {
         table: {
           head: ['항목', '로트 205', '로트 208'],
           rows: [
-            { used: 'R1', cells: ['입도 D90', '170 ㎛', '144'], source: 'actual' },
-            { cells: ['입도 D50', '48 ㎛', '39'], source: 'actual' },
+            { used: ['R1'], cells: ['입도 D90', '170 ㎛', '144 ㎛'], source: 'actual' },
+            { cells: ['입도 D50', '48 ㎛', '39 ㎛'], source: 'actual' },
             { cells: ['수분', '1.8%', '1.3%'], source: 'actual' },
             { cells: ['함량', '94.1%', '94.5%'], source: 'actual' },
             { cells: ['불순물', '0.28%', '0.29%'], source: 'actual' },
@@ -44,7 +44,7 @@ export const sources = {
       {
         id: 'method',
         name: '방법',
-        usedBy: ['R2'],
+        usedBy: ['R1', 'R2'],
         chart: {
           type: 'compare',
           title: '제조 기록, 셋업 시간',
@@ -56,12 +56,10 @@ export const sources = {
         table: {
           head: ['항목', '이번', '평소'],
           rows: [
-            { used: 'R2', cells: ['셋업', '212분', '48분'], source: 'actual' },
-            { used: 'R2', cells: ['셋업 중 폐기', '24,254정', '5,709정'], source: 'actual' },
-            { used: 'R1', cells: ['시운전', '8회', '4회'], source: 'actual' },
-            { cells: ['타정 속도 (천 정/시간)', '160', '120'], source: 'actual' },
-            { cells: ['앞 배치', 'Batch 850', 'Code 13'], source: 'actual' },
-            { cells: ['연속 생산', '164의 둘째 배치', ''], source: 'actual' },
+            { used: ['R2'], cells: ['셋업', '212분', '48분'], source: 'actual' },
+            { used: ['R2'], cells: ['셋업 중 폐기', '24,254정', '5,709정'], source: 'actual' },
+            { used: ['R1', 'R2'], cells: ['시운전', '8회', '4회'], source: 'actual' },
+            { cells: ['타정 속도', '160 천 정/시간', '120 천 정/시간'], source: 'actual' },
           ],
         },
         extra: {
@@ -87,11 +85,11 @@ export const sources = {
         table: {
           head: ['항목', '이번', '평소'],
           rows: [
-            { cells: ['무게', '111~114 mg', '111~115'], source: 'actual' },
+            { cells: ['무게', '111~114 mg', '111~115 mg'], source: 'actual' },
             { cells: ['무게 편차', '3.51%', '0.97%'], source: 'actual' },
-            { cells: ['두께', '3.2~3.4 mm', '3.2~3.3'], source: 'actual' },
-            { cells: ['경도', '36~59 N', '37~65'], source: 'actual' },
-            { cells: ['경도 평균', '47 N', '49'], source: 'actual' },
+            { cells: ['두께', '3.2~3.4 mm', '3.2~3.3 mm'], source: 'actual' },
+            { cells: ['경도', '36~59 N', '37~65 N'], source: 'actual' },
+            { cells: ['경도 평균', '47 N', '49 N'], source: 'actual' },
           ],
         },
         extra: {
@@ -118,12 +116,12 @@ export const sources = {
         table: {
           head: ['항목', '이번', '평소'],
           rows: [
-            { used: 'R2', cells: ['셋업 중 멈춤', '203분', ''], source: 'actual' },
+            { used: ['R2'], cells: ['셋업 중 멈춤', '203분', '값 없음'], source: 'actual' },
             { cells: ['본생산 중 멈춤', '42분', '32분'], source: 'actual' },
-            { cells: ['본생산 중 폐기', '658정', ''], source: 'actual' },
-            { cells: ['본압 평균', '5.26 kN', '5.11'], source: 'actual' },
-            { cells: ['충전 깊이 흔들림', '0.061 mm', '0.057'], source: 'actual' },
-            { cells: ['배출력 최댓값', '287 N', '232'], source: 'actual' },
+            { cells: ['본생산 중 폐기', '658정', '값 없음'], source: 'actual' },
+            { cells: ['본압 평균', '5.26 kN', '5.11 kN'], source: 'actual' },
+            { cells: ['충전 깊이 흔들림', '0.061 mm', '0.057 mm'], source: 'actual' },
+            { cells: ['배출력 최댓값', '287 N', '232 N'], source: 'actual' },
           ],
         },
         extra: {
@@ -169,11 +167,7 @@ export const sources = {
         id: 'environment',
         name: '환경',
         usedBy: [],
-        // 작업실 온습도와 차압은 레크 자료에 없다. 그래프 없이 확인할 것으로만 둔다
-        table: {
-          head: ['항목', '이번', '평소'],
-          rows: [{ cells: ['제조 시기', '2021년 1월', ''], source: 'actual' }],
-        },
+        // 작업실 온습도와 차압은 레크 자료에 없다. 그래프와 값 표 없이 확인할 것으로만 둔다
         extra: {
           title: '작업실 점검 기록',
           rows: [
