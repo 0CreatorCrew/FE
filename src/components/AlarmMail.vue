@@ -4,13 +4,17 @@
 // 한 번만 보여 준다. 마우스에 반응하지 않는다.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
-const props = defineProps({ tone: { type: String, default: 'deviation' }, value: { type: Number, default: null }, limit: { type: Number, default: 97.684 }, recent: { type: Array, default: () => [98.58, 98.96, 98.86, 97.82] } })
+// 값은 모두 알림이 준다. 여기에 수율이나 하한을 적어 두지 않는다
+const props = defineProps({ value: { type: Number, required: true }, limit: { type: Number, required: true }, recent: { type: Array, required: true } })
 const shown = ref('')
 let raf = 0
 // 앞선 네 배치의 타정 수율과 이번 값. 수율 일탈은 하한선 아래로 떨어진다
 const before = props.recent.slice(-4)
-const last = () => props.value ?? (props.tone === 'trend' ? 97.9 : 96.506)
-const Y = (v) => 6 + ((99.2 - v) / 2.9) * 48
+const last = () => props.value
+// 세로 눈금은 받은 값(앞 배치, 이번 값, 하한)에 맞춘다. 위아래로 0.3씩 여유를 둔다
+const all = [...before, props.value, props.limit]
+const hi = Math.max(...all) + 0.3, lo = Math.min(...all) - 0.3
+const Y = (v) => 6 + ((hi - v) / (hi - lo)) * 48
 const X = [8, 33, 58, 83, 108]
 const head = 'M' + before.map((v, i) => X[i] + ' ' + Y(v).toFixed(1)).join(' L')
 const tail = () => `M${X[3]} ${Y(before[3]).toFixed(1)} L${X[4]} ${Y(last()).toFixed(1)}`
@@ -31,7 +35,7 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 
 <template>
   <div class="amail-float" aria-hidden="true">
-    <div class="amail" :class="tone">
+    <div class="amail">
       <i class="amail-back"></i>
       <div class="amail-flap">
         <svg viewBox="0 0 168 92" width="168" height="92">
@@ -72,12 +76,10 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 <style scoped>
 .amail-float { position: relative; z-index: 2; margin-top: 118px; zoom: 0.86; display: grid; justify-items: center; animation: amail-float 3.4s ease-in-out 3; }
 .amail { position: relative; width: 168px; height: 124px; --a1: #ff8f98; --a2: #e42939; --ac: #f04452; --ag: rgba(240, 68, 82, 0.6); transform-origin: 50% 100%; animation: amail-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
-.amail.trend { --a1: #ffd772; --a2: #f59f00; --ac: #f59f00; --ag: rgba(255, 179, 0, 0.6); }
 .amail-back { position: absolute; inset: 0; border-radius: 30px; background: linear-gradient(180deg, #a99cf2 0%, #cfc6fa 50%, #ece8ff 100%); box-shadow: inset 0 10px 18px rgba(80, 60, 190, 0.35), 0 18px 26px -14px rgba(80, 70, 160, 0.5); }
 .amail-flap { position: absolute; left: 0; top: 0; z-index: 4; width: 168px; height: 92px; transform-origin: 50% 0; filter: drop-shadow(0 5px 6px rgba(90, 80, 160, 0.22)); animation: amail-flap 0.8s cubic-bezier(0.45, 0, 0.25, 1) 0.75s both; }
 .amail-flap svg, .amail-note svg, .amail-ball svg { display: block; }
 .amail-flap svg { clip-path: inset(0 round 30px 30px 0 0); }
-.amail.trend .amail-ball svg path { stroke: #333d4b; } .amail.trend .amail-ball svg circle { fill: #333d4b; }
 .amail-in { opacity: 0; animation: amail-side 0.8s cubic-bezier(0.45, 0, 0.25, 1) 0.75s both; }
 /* 쪽지: 봉투 안에서 위로 올라온다 */
 .amail-note { position: absolute; z-index: 1; left: 12px; top: -72px; width: 144px; height: 132px; padding: 12px 14px 0; box-sizing: border-box; border-radius: 16px; background: #fff; box-shadow: 0 10px 22px -10px rgba(60, 50, 140, 0.5), 0 0 0 1px rgba(2, 32, 71, 0.05); animation: amail-rise 0.7s cubic-bezier(0.22, 1.2, 0.36, 1) 1.3s both; }
@@ -90,11 +92,9 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 .amail-end circle { fill: var(--ac); stroke: #fff; stroke-width: 1.4; }
 .amail-end path { stroke: #fff; stroke-width: 1.7; stroke-linecap: round; fill: none; }
 .amail-end circle.amail-bang { fill: #fff; stroke: none; }
-.amail.trend .amail-end path { stroke: #333d4b; } .amail.trend .amail-end circle.amail-bang { fill: #333d4b; }
 .amail-limtx { font-size: 6.500px; font-weight: 600; fill: var(--ac); }
 .amail-ripple { fill: none; stroke: var(--ac); stroke-width: 1.4; transform-box: fill-box; transform-origin: center; opacity: 0; animation: amail-ripple 1.7s ease-out 2.9s 3; }
 .amail-val { position: absolute; right: 22px; padding: 3px 8px; border-radius: 9px; background: var(--ac); color: #fff; font-size: 15px; font-weight: 700; line-height: 1.2; box-shadow: 0 6px 10px -4px var(--ag); transform-origin: 80% 0; animation: amail-tag 0.4s cubic-bezier(0.3, 1.7, 0.5, 1) both; }
-.amail.trend .amail-val { color: #333d4b; }
 .amail-front { position: absolute; left: 0; top: 0; z-index: 2; display: block; filter: drop-shadow(0 -4px 7px rgba(90, 80, 160, 0.22)); }
 .amail-ball { position: absolute; z-index: 5; right: -12px; top: 22px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 34% 30%, #fff 0 6%, var(--a1) 24%, var(--a2) 80%); box-shadow: 0 8px 12px -4px var(--ag), inset 0 -4px 6px rgba(120, 0, 20, 0.22); animation: amail-pop 0.5s cubic-bezier(0.3, 1.7, 0.5, 1) 0.5s both, amail-beat 2.6s ease-in-out 3s 3; }
 .amail-floor { width: 130px; height: 18px; margin-top: 12px; border-radius: 50%; background: radial-gradient(closest-side, rgba(70, 60, 140, 0.35), transparent); filter: blur(4px); }

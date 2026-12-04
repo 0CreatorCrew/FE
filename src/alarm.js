@@ -6,7 +6,6 @@ import { notify } from './notify'
 import { flow } from './flow'
 
 const closed = new Set()
-const seen = () => [...closed]
 let timer = 0
 
 export const alarm = reactive({
@@ -17,8 +16,8 @@ export const alarm = reactive({
     // 알림은 알림 센터와 같은 목록에서 받는다(api.notifications)
     const list = notify.loaded ? notify.items : await notify.load()
     if (flow.confirmed) return
-    const next = list.filter((n) => !seen().includes(n.id)).sort((a, b) => (a.kind === 'deviation' ? 0 : 1) - (b.kind === 'deviation' ? 0 : 1))[0]
-    if (!next || next.kind !== 'deviation') return
+    const next = list.find((n) => n.kind === 'deviation' && !closed.has(n.id))
+    if (!next) return
     clearTimeout(timer)
     timer = setTimeout(
       () => {
