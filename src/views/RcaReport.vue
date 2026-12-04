@@ -10,7 +10,7 @@ const { data, loading, error, reload } = useLoad(() => api.rcaReport(batch))
 </script>
 
 <template>
-  <TopBar :crumbs="[{ label: '보고서 관리', to: '/reports' }, { label: 'Batch ' + batch }, { label: '조사 보고서' }]">
+  <TopBar :crumbs="[{ label: '보고서 관리', to: '/reports' }, { label: 'Batch ' + batch }, { label: 'RCA 조사 보고서' }]">
     <RouterLink class="btn btn-lg" :to="'/rca/' + batch">RCA 분석 보기</RouterLink>
   </TopBar>
   <ReportEditor :report="data" :failed="Boolean(error) || (!loading && !data)" @retry="reload" />
