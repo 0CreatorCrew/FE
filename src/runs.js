@@ -12,10 +12,13 @@ export const runs = reactive({
   async load() {
     if (this.loaded || this.loading) return
     this.loading = true
-    const got = await api.rcaRuns()
-    this.list = [...this.list, ...got.filter((g) => !this.list.some((r) => r.id === g.id))]
-    this.loading = false
-    this.loaded = true
+    try {
+      const got = await api.rcaRuns()
+      this.list = [...this.list, ...got.filter((g) => !this.list.some((r) => r.id === g.id))]
+      this.loaded = true
+    } finally {
+      this.loading = false // 실패해도 다시 부를 수 있게 내린다
+    }
     // 가짜 응답 보정: Batch 851의 분석이 이미 끝난 상태면 서버 목록에도 그 기록이 있어야 한다
     if (flow.analysed) this.seed(851, DEFAULT_LOG)
   },
@@ -28,6 +31,10 @@ export const runs = reactive({
   // 분석은 끝났는데 기록이 없으면(새로 고침 등) 한 줄 채워 둔다
   seed(batch, log) {
     if (!this.list.some((r) => r.batch === batch)) this.list.unshift({ id: `r${batch}-0`, batch, ...MOCK_META[batch], at: '2021.01.22 04:13', took: 12, log })
+  },
+  // 처음으로 되돌릴 때: 화면 안에서 쌓인 기록을 비우고 다시 받게 한다
+  reset() {
+    Object.assign(this, { list: [], loaded: false })
   },
   of(batch) {
     return this.list.filter((r) => r.batch === batch)
@@ -49,6 +56,6 @@ export const DEFAULT_LOG = [
   '5 Why, 6개 항목',
   '수율과의 관계 확인',
   '겹치는지 확인, 원인 후보 2개',
-  '원인 번호, R1 자재, R2 방법',
+  '원인 번호, R1 자재, R2 방법과 설비',
   '분석 끝, 조사 보고서 초안 작성',
 ]

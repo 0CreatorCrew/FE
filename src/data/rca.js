@@ -8,14 +8,14 @@ export const rca = {
     batch: 851,
     code: 13,
     compare: '비교 130배치',
-    // Agent가 6M 관점에서 살펴보는 항목. result는 검정이 끝난 뒤에만 화면에 나온다.
+    // Agent가 6M 관점에서 살펴보는 항목. result는 검정이 끝난 뒤에만 화면에 나온다. 순서와 내용은 배치 카드의 6M 여섯 칸(batchCase.js의 six)과 같다.
     hypotheses: [
       { m: '자재', name: '주성분 로트', value: '로트 205, D90 170', result: 'R1' },
       { m: '방법', name: '셋업 시간', value: '212분, 평소 48분', result: 'R2' },
       { m: '측정', name: '무게 편차', value: '3.51%, 평소 0.97%', hold: true },
-      { m: '설비', name: '본생산 정지', value: '42분, 평소 32분' },
-      { m: '인력', name: '셋업 착수 시각', value: '낮 12시' },
-      { m: '환경', name: '생산 시기', value: '1월' },
+      { m: '설비', name: '셋업 중 정지', value: '203분, 본생산 정지 42분은 평소 수준', result: 'R2' },
+      { m: '인력', name: '타정 시작 시각', value: '목요일 낮 12:01' },
+      { m: '환경', name: '작업실 온습도', value: '기록 없음', none: true },
     ],
     observed: {
       yield: '96.5%',
@@ -40,7 +40,7 @@ export const rca = {
         metric: '셋업 폐기',
         title: '주성분 로트 205를 쓴 두 배치에서 셋업 폐기가 늘었다',
         now: { label: '24,254정', value: 24254, name: '이번' },
-        usual: { label: '5,683정', value: 5683, name: '평소' },
+        usual: { label: '5,709정', value: 5709, name: '평소' },
         // 이 원인을 남긴 검정. 값은 레크 자료에서 나온 것
         methods: [
           {
@@ -206,7 +206,7 @@ export const rca = {
               title: '셋업 폐기 (정)',
               bars: [
                 { label: 'Batch 851', value: 24254, text: '24,254' },
-                { label: '평소', value: 5683, text: '5,683' },
+                { label: '평소', value: 5709, text: '5,709' },
               ],
             },
           },

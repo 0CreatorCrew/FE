@@ -21,7 +21,7 @@ export const agent = reactive({
   batch: null,
   step: 0, // 끝난 단계 수 (0~6)
   whyDone: 0, // 5 Why가 끝난 항목 수
-  total: 6, // 살펴보는 항목 수
+  total: 0, // 살펴보는 항목 수(자료의 가설 수)
   timer: null,
   startedAt: 0,
   took: 0, // 걸린 시간(초)
@@ -43,35 +43,53 @@ export const agent = reactive({
     if (this.step === 2) return `5 Why ${this.whyDone} / ${this.total}`
     return STEPS[Math.min(this.step, STEPS.length - 1)].name
   },
+  turn: 0, // 실행 번호. 멈추거나 새로 시작하면 올려서, 자료를 기다리던 앞 실행이 뒤늦게 이어 가지 못하게 한다
   stop() {
+    this.turn++
     clearInterval(this.timer)
     Object.assign(this, { running: false, step: 0, whyDone: 0, log: [], took: 0 })
   },
-  async start(batch, total = 6) {
+  async start(batch) {
     if (this.running) return
+    const mine = ++this.turn
     // 누르는 순간 바로 "분석 중"이 된다. 자료를 받는 동안에도 화면이 앞 상태(분석 확인)를 보이지 않게 배치와 상태를 먼저 바꾼다
-    Object.assign(this, { running: true, batch, step: 0, whyDone: 0, total, log: [], startedAt: Date.now(), took: 0 })
+    Object.assign(this, { running: true, batch, step: 0, whyDone: 0, total: 0, log: [], startedAt: Date.now(), took: 0 })
     flow.analysed = false
-    const d = await api.rca(batch)
-    const hs = d?.hypotheses ?? []
-    this.say(`자료 모으기, ${d?.compare ?? ''}`)
+    const d = await api.rca(batch).catch(() => undefined)
+    if (mine !== this.turn) return // 기다리는 동안 멈췄거나 처음으로 되돌렸다
+    if (!d) {
+      this.running = false
+      toast.show('fail', d === null ? `Batch ${batch}는 분석할 자료가 없습니다` : `Batch ${batch} 분석을 시작하지 못했습니다. 다시 눌러 주세요`)
+      return
+    }
+    const hs = d.hypotheses
+    // 원인 번호별로 6M 이름을 모은다: R1 자재, R2 방법과 설비
+    const found = Object.entries(
+      Object.groupBy(
+        hs.filter((h) => h.result),
+        (h) => h.result,
+      ),
+    ).map(([id, list]) => `${id} ${list.map((h) => h.m).join('과 ')}`)
+    this.total = hs.length
+    // 한 줄은 그 단계가 끝났을 때 적는다. 지금 하는 단계는 label이 따로 보여 준다
+    const said = [
+      `자료 모으기, ${d.compare}`,
+      `가설 세우기, ${hs.length}개 남김`,
+      '',
+      '수율과의 관계 확인',
+      `겹치는지 확인, 원인 후보 ${found.length}개`,
+      `원인 번호, ${found.join(', ')}`,
+    ]
+    clearInterval(this.timer)
     this.timer = setInterval(() => {
       if (this.step === 2 && this.whyDone < this.total) {
-        this.say(`5 Why, ${hs[this.whyDone]?.m ?? ''} ${hs[this.whyDone]?.name ?? ''}`)
+        const h = hs[this.whyDone]
+        this.say(`5 Why, ${h.m} ${h.name}${h.none ? ', 기록이 없어 확인 못 함' : ''}`)
         this.whyDone++
         return
       }
+      if (said[this.step]) this.say(said[this.step])
       this.step++
-      if (this.step === 1) this.say(`가설 세우기, ${hs.length}개 남김`)
-      if (this.step === 3) this.say('수율과의 관계 확인')
-      if (this.step === 4) this.say(`겹치는지 확인, 원인 후보 ${hs.filter((h) => h.result).length}개`)
-      if (this.step === 5)
-        this.say(
-          `원인 번호, ${hs
-            .filter((h) => h.result)
-            .map((h) => h.result + ' ' + h.m)
-            .join(', ')}`,
-        )
       if (this.step >= STEPS.length) {
         clearInterval(this.timer)
         this.running = false
@@ -79,7 +97,7 @@ export const agent = reactive({
         flow.analysed = true
         this.say('분석 끝, 조사 보고서 초안 작성')
         runs.add(batch, this.took, this.log.map((l) => l.text).reverse())
-        toast.show('ok', `Batch ${batch} 분석이 끝났습니다. 원인 후보 2개`)
+        toast.show('ok', `Batch ${batch} 분석이 끝났습니다. 원인 후보 ${found.length}개`)
       }
     }, 1100)
   },
