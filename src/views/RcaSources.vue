@@ -1,5 +1,5 @@
 <script setup>
-// 근거 자료. 6M 여섯 탭마다 그래프 하나, 값 표, 기록 한 묶이 나온다. 원인 후보가 쓴 값에는 그 번호(R1, R2)가 붙는다.
+// 근거 자료. 6M 여섯 탭마다 그래프 하나, 값 표, 기록 표가 나온다. 원인 후보가 쓴 값에는 그 번호(R1, R2)가 붙는다.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, useLoad } from '../api'
@@ -64,7 +64,7 @@ watch(() => tab.value?.id, place, { immediate: true })
         <div class="card sk-stack"><Sk v-for="i in 6" :key="i" h="28px" /></div>
       </div>
 
-      <div v-else class="rsrc-grid">
+      <div v-else class="rsrc-grid" :class="{ single: !tab.table }">
         <div class="rsrc-left">
           <section v-if="tab.chart" class="card">
             <header><h2>{{ tab.chart.title }}</h2></header>
@@ -86,7 +86,7 @@ watch(() => tab.value?.id, place, { immediate: true })
                   <p class="rsrc-seg-name"><b>{{ r.label }}</b><small class="num">{{ r.total }}분</small></p>
                   <div>
                     <div class="rsrc-seg-bar" :style="{ width: r.width }"><i class="stop" :style="{ flex: r.stop }"></i><i class="run" :style="{ flex: r.run }"></i></div>
-                    <p class="rsrc-seg-key num"><b>멈춤 {{ r.stop }}분</b><span>운전 {{ r.run }}분</span></p>
+                    <p class="rsrc-seg-key num"><b><i class="stop" aria-hidden="true"></i>멈춤 {{ r.stop }}분</b><span><i class="run" aria-hidden="true"></i>운전 {{ r.run }}분</span></p>
                   </div>
                 </div>
               </div>
@@ -125,7 +125,7 @@ watch(() => tab.value?.id, place, { immediate: true })
             <thead><tr><th scope="col"><span class="rsrc-hide">쓴 원인 후보</span></th><th v-for="h in tab.table.head" :key="h" scope="col">{{ h }}</th></tr></thead>
             <tbody>
               <tr v-for="r in tab.table.rows" :key="r.cells[0]">
-                <td class="rsrc-mark"><span v-if="r.used" class="rsrc-used">{{ r.used }}</span></td>
+                <td class="rsrc-mark"><span v-for="u in r.used" :key="u" class="rsrc-used">{{ u }}</span></td>
                 <td>{{ r.cells[0] }}</td><td class="num"><b>{{ r.cells[1] }}</b></td><td class="num rsrc-ref">{{ r.cells[2] }}</td>
               </tr>
             </tbody>
@@ -145,6 +145,7 @@ watch(() => tab.value?.id, place, { immediate: true })
 .rsrc-pill { position: absolute; left: 0; top: 5px; height: 38px; border-radius: 19px; background: #fff; box-shadow: 0 1px 2px rgba(25, 31, 40, 0.12); pointer-events: none; transition: transform 0.3s var(--ease-out), width 0.3s var(--ease-out); }
 .rsrc-used { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 9px; background: #e8f3ff; color: #1b64da; font-size: 13px; font-weight: 700; }
 .rsrc-grid { display: grid; grid-template-columns: minmax(0, 708fr) minmax(0, 452fr); gap: 24px; align-items: start; }
+.rsrc-grid.single { grid-template-columns: minmax(0, 708px); }
 .rsrc-left { display: grid; gap: 24px; }
 .rsrc-chart { padding: 12px 24px 32px; }
 /* 배치별 세로 막대 */
@@ -167,8 +168,9 @@ watch(() => tab.value?.id, place, { immediate: true })
 .rsrc-seg-name small { font-size: 14px; color: var(--text-secondary); }
 .rsrc-seg-bar { display: flex; gap: 2px; height: 32px; min-width: 40px; }
 .rsrc-seg-bar i { border-radius: 6px; }
-.rsrc-seg-bar .stop { background: #f04452; }
-.rsrc-seg-bar .run { background: #e8f3ff; border: 1px solid #3182f6; }
+.rsrc-seg .stop { background: #f04452; }
+.rsrc-seg .run { background: #e8f3ff; border: 1px solid #3182f6; }
+.rsrc-seg-key i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
 .rsrc-seg-key { margin: 8px 0 0; display: flex; gap: 16px; font-size: 14px; }
 .rsrc-seg-key span { color: var(--text-secondary); }
 /* 최소부터 최대까지 */
@@ -184,7 +186,7 @@ watch(() => tab.value?.id, place, { immediate: true })
 .rsrc-line.usual .rsrc-rail span { font-weight: 400; color: var(--text-secondary); }
 .rsrc-lo { padding-right: 6px; }
 .rsrc-hi { padding-left: 6px; }
-/* 기록 한 묶과 값 표 */
+/* 기록 표와 값 표 */
 .rsrc-kv { display: grid; grid-template-columns: 1fr auto; margin: 0; padding: 0 24px 14px; }
 .rsrc-kv dt, .rsrc-kv dd { margin: 0; padding: 11px 0; border-top: 1px solid var(--border-line); }
 .rsrc-kv dt { color: var(--text-secondary); }
@@ -194,7 +196,8 @@ watch(() => tab.value?.id, place, { immediate: true })
 .rsrc-table table { width: 100%; border-collapse: collapse; }
 .rsrc-table th { text-align: left; font-size: 14px; font-weight: 400; color: var(--text-secondary); padding: 12px 0; }
 .rsrc-table td { padding: 12px 8px 12px 0; border-top: 1px solid var(--border-line); }
-.rsrc-mark { width: 40px; }
+.rsrc-mark { width: 72px; white-space: nowrap; }
+.rsrc-mark .rsrc-used + .rsrc-used { margin-left: 4px; }
 .rsrc-ref { color: var(--text-secondary); }
 .rsrc-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 1100px) { .rsrc-grid { grid-template-columns: 1fr; } }

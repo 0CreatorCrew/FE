@@ -21,7 +21,7 @@ const rows = computed(() => runs.batches.filter((b) => !(agent.running && b.batc
       <AgentThinking :label="`Batch ${agent.batch} 분석 중`" :sub="agent.label" :value="agent.progress"><span class="rhist-orb"><AgentOrb :size="30" :state="agent.orb" /></span></AgentThinking>
     </RouterLink>
     <template v-if="runs.loading">
-      <Sk v-for="i in 2" :key="i" class="rhist-sk" h="32px" />
+      <Sk v-for="i in 2" :key="i" class="rhist-sk" w="calc(100% - 24px)" h="32px" />
     </template>
     <RouterLink v-for="b in rows" v-else :key="b.batch" class="rhist-row" :class="{ on: b.batch === batch }" :to="'/rca/' + b.batch" :aria-current="b.batch === batch ? 'page' : undefined">
       <span>Batch {{ b.batch }}</span><small>{{ b.type }}</small>
@@ -31,7 +31,7 @@ const rows = computed(() => runs.batches.filter((b) => !(agent.running && b.batc
 
 <style scoped>
 .rhist { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 10px 12px 12px 38px; padding: 0 0 0 12px; display: grid; gap: 4px; align-content: start; background: linear-gradient(var(--surface-muted), var(--surface-muted)) 0 0 / 2px 100% no-repeat; }
-.rhist-sk { margin: 4px 12px; width: auto; }
+.rhist-sk { margin: 4px 12px; }
 .rhist-live { position: relative; overflow: hidden; display: flex; align-items: center; padding: 8px 12px 10px; border-radius: 12px; background: #f3f6ff; color: var(--text-primary); text-decoration: none; font-size: 14px; }
 .rhist-orb { flex: none; width: 30px; height: 30px; }
 .rhist-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; padding: 0 12px; border-radius: 12px; text-decoration: none; transition: background 0.12s ease; }

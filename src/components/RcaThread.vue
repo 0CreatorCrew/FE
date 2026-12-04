@@ -1,7 +1,9 @@
 <script setup>
 // 결과 화면이 없는 완료 배치의 분석 기록. RCA Agent가 한 일을 접었다 펴는 줄 하나.
-import { ref } from 'vue'
-import AgentOrb from './AgentOrb.vue'
+import { defineAsyncComponent, ref } from 'vue'
+
+// 구슬은 그릴 때 받는다(엔진이 따로 떨어진 묶음이다). 받는 동안에도 자리는 잡아 둔다
+const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
 
 defineProps({ run: { type: Object, required: true } })
 const open = ref(true)

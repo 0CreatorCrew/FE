@@ -16,7 +16,7 @@ defineProps({
       <b>{{ label }}</b>
       <small v-if="sub" class="num">{{ sub }}</small>
     </span>
-    <span v-if="value !== null" class="thinking-bar" aria-hidden="true"><i :style="{ width: Math.max(6, Math.round(value * 100)) + '%' }"></i></span>
+    <span v-if="value !== null" class="thinking-bar" aria-hidden="true"><i :style="{ transform: `scaleX(${Math.max(0.06, value)})` }"></i></span>
   </span>
 </template>
 
@@ -26,10 +26,10 @@ defineProps({
 @keyframes thinking-turn { to { transform: rotate(360deg); } }
 .thinking-text { display: grid; text-align: left; line-height: 1.25; min-width: 0; }
 .thinking-text b { font-weight: 600; white-space: nowrap; color: #1b64da; }
-.thinking-text small { font-size: 13px; font-weight: 400; color: var(--text-secondary, #6b7684); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.thinking-text small { font-size: 13px; font-weight: 400; color: var(--text-sub-strong, #4e5968); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 막대는 이 표시를 감싼 상자(position: relative)의 아래 가장자리에 붙는다 */
 .thinking-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgb(49 130 246 / 0.12); overflow: hidden; }
-.thinking-bar i { display: block; height: 100%; border-radius: 0 3px 3px 0; background: linear-gradient(90deg, #3182f6, #8b5cf6 60%, #ec4899); transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+.thinking-bar i { display: block; height: 100%; background: linear-gradient(90deg, #3182f6, #8b5cf6 60%, #ec4899); transform-origin: left; transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
 @media (prefers-reduced-motion: reduce) {
   .thinking-ring { animation: none; }
   .thinking-bar i { transition: none; }
