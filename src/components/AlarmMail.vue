@@ -70,7 +70,7 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 </template>
 
 <style scoped>
-.amail-float { position: relative; z-index: 2; margin-top: 118px; zoom: 0.86; display: grid; justify-items: center; animation: amail-float 3.4s ease-in-out infinite; }
+.amail-float { position: relative; z-index: 2; margin-top: 118px; zoom: 0.86; display: grid; justify-items: center; animation: amail-float 3.4s ease-in-out 3; }
 .amail { position: relative; width: 168px; height: 124px; --a1: #ff8f98; --a2: #e42939; --ac: #f04452; --ag: rgba(240, 68, 82, 0.6); transform-origin: 50% 100%; animation: amail-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .amail.trend { --a1: #ffd772; --a2: #f59f00; --ac: #f59f00; --ag: rgba(255, 179, 0, 0.6); }
 .amail-back { position: absolute; inset: 0; border-radius: 30px; background: linear-gradient(180deg, #a99cf2 0%, #cfc6fa 50%, #ece8ff 100%); box-shadow: inset 0 10px 18px rgba(80, 60, 190, 0.35), 0 18px 26px -14px rgba(80, 70, 160, 0.5); }
@@ -92,11 +92,11 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 .amail-end circle.amail-bang { fill: #fff; stroke: none; }
 .amail.trend .amail-end path { stroke: #333d4b; } .amail.trend .amail-end circle.amail-bang { fill: #333d4b; }
 .amail-limtx { font-size: 6.500px; font-weight: 600; fill: var(--ac); }
-.amail-ripple { fill: none; stroke: var(--ac); stroke-width: 1.4; transform-box: fill-box; transform-origin: center; opacity: 0; animation: amail-ripple 1.7s ease-out 2.9s infinite; }
+.amail-ripple { fill: none; stroke: var(--ac); stroke-width: 1.4; transform-box: fill-box; transform-origin: center; opacity: 0; animation: amail-ripple 1.7s ease-out 2.9s 3; }
 .amail-val { position: absolute; right: 22px; padding: 3px 8px; border-radius: 9px; background: var(--ac); color: #fff; font-size: 15px; font-weight: 700; line-height: 1.2; box-shadow: 0 6px 10px -4px var(--ag); transform-origin: 80% 0; animation: amail-tag 0.4s cubic-bezier(0.3, 1.7, 0.5, 1) both; }
 .amail.trend .amail-val { color: #333d4b; }
 .amail-front { position: absolute; left: 0; top: 0; z-index: 2; display: block; filter: drop-shadow(0 -4px 7px rgba(90, 80, 160, 0.22)); }
-.amail-ball { position: absolute; z-index: 5; right: -12px; top: 22px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 34% 30%, #fff 0 6%, var(--a1) 24%, var(--a2) 80%); box-shadow: 0 8px 12px -4px var(--ag), inset 0 -4px 6px rgba(120, 0, 20, 0.22); animation: amail-pop 0.5s cubic-bezier(0.3, 1.7, 0.5, 1) 0.5s both, amail-beat 2.6s ease-in-out 3s infinite; }
+.amail-ball { position: absolute; z-index: 5; right: -12px; top: 22px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 34% 30%, #fff 0 6%, var(--a1) 24%, var(--a2) 80%); box-shadow: 0 8px 12px -4px var(--ag), inset 0 -4px 6px rgba(120, 0, 20, 0.22); animation: amail-pop 0.5s cubic-bezier(0.3, 1.7, 0.5, 1) 0.5s both, amail-beat 2.6s ease-in-out 3s 3; }
 .amail-floor { width: 130px; height: 18px; margin-top: 12px; border-radius: 50%; background: radial-gradient(closest-side, rgba(70, 60, 140, 0.35), transparent); filter: blur(4px); }
 @keyframes amail-in { 0% { opacity: 0; transform: translateY(-46px) scale(0.92); } 55% { opacity: 1; transform: translateY(0) scale(1.03, 0.96); } 78% { transform: translateY(-3px) scale(0.99, 1.02); } 100% { opacity: 1; transform: none; } }
 @keyframes amail-flap { 0% { transform: perspective(900px) rotateX(0deg); z-index: 4; } 49% { z-index: 4; } 50% { z-index: 0; } 100% { transform: perspective(900px) rotateX(-180deg); z-index: 0; } }

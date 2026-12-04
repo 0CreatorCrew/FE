@@ -1,7 +1,7 @@
 <script setup>
 // 가운데 뜨는 작은 알림 창. 아이콘, 제목, 한 줄 설명, 단추 둘.
 // "지금 확인하기"를 누르면 그 배치의 연속 생산이 열린 수율 대시보드로 간다.
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { alarm } from '../alarm'
 import AlarmMail from './AlarmMail.vue'
@@ -17,14 +17,32 @@ function open() {
   alarm.close()
   router.push({ path: '/monitoring', query: { batch: no } })
 }
-watch(() => alarm.item, async (v) => { if (v) { await nextTick(); go.value?.focus() } })
+const box = ref(null)
+// 포커스가 어디에 있든 Esc로 닫는다. Tab은 창 안의 단추 둘 사이에서만 돈다
+function onKey(e) {
+  if (e.key === 'Escape') return alarm.close()
+  if (e.key !== 'Tab') return
+  const stops = [...(box.value?.querySelectorAll('button') ?? [])]
+  if (!stops.length) return
+  const at = stops.indexOf(document.activeElement)
+  e.preventDefault()
+  stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus()
+}
+watch(() => alarm.item, async (v) => {
+  window.removeEventListener('keydown', onKey)
+  if (!v) return
+  window.addEventListener('keydown', onKey)
+  await nextTick()
+  go.value?.focus()
+})
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
   <Transition name="alarm">
-    <div v-if="alarm.item" class="veil" :class="alarm.item.kind" @keydown.esc="alarm.close()" @click.self="alarm.close()">
+    <div v-if="alarm.item" class="veil" :class="alarm.item.kind" @click.self="alarm.close()">
       <i class="aura" aria-hidden="true"></i>
-      <section class="box" role="alertdialog" aria-modal="true" aria-labelledby="alarm-head" aria-describedby="alarm-text">
+      <section ref="box" class="box" role="alertdialog" aria-modal="true" aria-labelledby="alarm-head" aria-describedby="alarm-text">
         <!-- 그림: 옅은 빛 번짐 위에 뜬 반투명 타일, 그 안에서 흔들리는 종과 톡 튀어나오는 빨간 구슬 -->
         <div class="art">
           <i class="glow g1"></i><i class="glow g2"></i>
@@ -56,8 +74,8 @@ watch(() => alarm.item, async (v) => { if (v) { await nextTick(); go.value?.focu
 .box { position: relative; width: min(420px, 100%); padding: 0 20px 20px; border-radius: 32px; background: #fff; box-shadow: 0 30px 70px -24px rgba(25, 31, 40, 0.38), 0 0 0 1px rgba(2, 32, 71, 0.04); text-align: center; overflow: hidden; }
 .art { position: relative; height: 240px; margin: 0 -20px 22px; isolation: isolate; display: grid; place-items: center; background: linear-gradient(180deg, #f6f8fc 0%, #fbfcfe 100%); overflow: hidden; }
 .glow { position: absolute; border-radius: 50%; filter: blur(26px); }
-.glow.g1 { width: 220px; height: 170px; left: 50px; top: 36px; background: var(--tint); opacity: 0.95; animation: drift 5s ease-in-out infinite alternate; }
-.glow.g2 { width: 190px; height: 150px; right: 44px; bottom: 16px; background: var(--tint2); opacity: 0.9; animation: drift 6s ease-in-out infinite alternate-reverse; }
+.glow.g1 { width: 220px; height: 170px; left: 50px; top: 36px; background: var(--tint); opacity: 0.95; animation: drift 5s ease-in-out 4 alternate; }
+.glow.g2 { width: 190px; height: 150px; right: 44px; bottom: 16px; background: var(--tint2); opacity: 0.9; animation: drift 6s ease-in-out 3 alternate-reverse; }
 .box h2 { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em; color: #191f28; }
 .text { margin: 8px 0 0; font-size: 17px; font-weight: 500; line-height: 1.5; color: #6b7684; }
 .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 26px; }
@@ -67,8 +85,8 @@ watch(() => alarm.item, async (v) => { if (v) { await nextTick(); go.value?.focu
 .later { background: rgba(2, 32, 71, 0.05); color: #4e5968; }
 .later:hover { background: rgba(0, 27, 55, 0.1); }
 /* 주 단추: 알림 색을 따라간다(수율 일탈은 빨강, 이상 추세는 노랑). 빛이 면을 훑고, 둘레가 숨 쉬듯 번지고, 올리면 떠오르며 화살표가 나아간다 */
-.go { position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: linear-gradient(180deg, color-mix(in srgb, var(--b2) 88%, #fff) 0%, var(--b2) 100%); color: var(--on, #fff); box-shadow: 0 10px 20px -8px color-mix(in srgb, var(--b2) 75%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35); animation: gopulse 1.7s ease-in-out infinite; }
-.go::before { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%); transform: translateX(-120%); animation: gosweep 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite; pointer-events: none; }
+.go { position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: linear-gradient(180deg, color-mix(in srgb, var(--b2) 88%, #fff) 0%, var(--b2) 100%); color: var(--on, #fff); box-shadow: 0 10px 20px -8px color-mix(in srgb, var(--b2) 75%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35); animation: gopulse 1.7s ease-in-out 3; }
+.go::before { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%); transform: translateX(-120%); animation: gosweep 2.6s cubic-bezier(0.4, 0, 0.2, 1) 3; pointer-events: none; }
 .go::after { content: ''; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: rgba(255, 255, 255, 0.5); opacity: 0; transform: scale(1); pointer-events: none; }
 .go span, .go svg { position: relative; z-index: 1; }
 .go svg { transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1); }
@@ -84,10 +102,10 @@ watch(() => alarm.item, async (v) => { if (v) { await nextTick(); go.value?.focu
 @media (prefers-reduced-motion: reduce) { .glow { animation: none; } }
 /* 도는 불빛: 원뿔 모양 빛 두 겹이 타일 뒤에서 돈다. 바깥으로 갈수록 사라지게 가리고, 움직임은 transform과 opacity만 써서 끊기지 않게 한다 */
 .beam { position: absolute; left: 50%; top: 50%; width: 620px; height: 620px; margin: -310px 0 0 -310px; border-radius: 50%; will-change: transform; -webkit-mask-image: radial-gradient(closest-side, #000 18%, rgba(0, 0, 0, 0.55) 46%, transparent 78%); mask-image: radial-gradient(closest-side, #000 18%, rgba(0, 0, 0, 0.55) 46%, transparent 78%); }
-.beam.b1 { background: conic-gradient(from 0deg, transparent 0deg, color-mix(in srgb, var(--b2) 78%, transparent) 26deg, color-mix(in srgb, var(--b1) 40%, transparent) 46deg, transparent 78deg, transparent 180deg, color-mix(in srgb, var(--b2) 78%, transparent) 206deg, color-mix(in srgb, var(--b1) 40%, transparent) 226deg, transparent 258deg, transparent 360deg); filter: blur(14px); animation: spin 1.7s linear infinite; }
-.beam.b2 { background: conic-gradient(from 90deg, transparent 0deg, color-mix(in srgb, var(--b1) 55%, transparent) 40deg, transparent 100deg, transparent 180deg, color-mix(in srgb, var(--b1) 55%, transparent) 220deg, transparent 280deg, transparent 360deg); filter: blur(30px); opacity: 0.75; animation: spin 3.4s linear infinite reverse; }
-.halo { position: absolute; left: 50%; top: 50%; width: 230px; height: 230px; margin: -115px 0 0 -115px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--b2) 55%, transparent), transparent 72%); will-change: transform, opacity; animation: breathe 1.7s ease-in-out infinite; }
-.aura { position: absolute; width: min(420px, 100%); height: 420px; border-radius: 48px; background: radial-gradient(closest-side, color-mix(in srgb, var(--b2) 60%, transparent), transparent 75%); filter: blur(40px); will-change: transform, opacity; animation: aura 1.7s ease-in-out infinite; pointer-events: none; }
+.beam.b1 { background: conic-gradient(from 0deg, transparent 0deg, color-mix(in srgb, var(--b2) 78%, transparent) 26deg, color-mix(in srgb, var(--b1) 40%, transparent) 46deg, transparent 78deg, transparent 180deg, color-mix(in srgb, var(--b2) 78%, transparent) 206deg, color-mix(in srgb, var(--b1) 40%, transparent) 226deg, transparent 258deg, transparent 360deg); filter: blur(14px); animation: spin 1.7s linear 3; }
+.beam.b2 { background: conic-gradient(from 90deg, transparent 0deg, color-mix(in srgb, var(--b1) 55%, transparent) 40deg, transparent 100deg, transparent 180deg, color-mix(in srgb, var(--b1) 55%, transparent) 220deg, transparent 280deg, transparent 360deg); filter: blur(30px); opacity: 0.75; animation: spin 3.4s linear 3 reverse; }
+.halo { position: absolute; left: 50%; top: 50%; width: 230px; height: 230px; margin: -115px 0 0 -115px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--b2) 55%, transparent), transparent 72%); will-change: transform, opacity; animation: breathe 1.7s ease-in-out 3; }
+.aura { position: absolute; width: min(420px, 100%); height: 420px; border-radius: 48px; background: radial-gradient(closest-side, color-mix(in srgb, var(--b2) 60%, transparent), transparent 75%); filter: blur(40px); will-change: transform, opacity; animation: aura 1.7s ease-in-out 3; pointer-events: none; }
 .veil.trend .beam.b1 { animation-duration: 3.6s, 3.2s; }
 .veil.trend .beam.b2 { animation-duration: 7s; }
 .veil.trend .halo, .veil.trend .aura { animation-duration: 3.6s; }
@@ -99,7 +117,7 @@ watch(() => alarm.item, async (v) => { if (v) { await nextTick(); go.value?.focu
 
 <style scoped>
 /* 2026-12-02: 뒤는 짙게 가리고, 빨강은 창 둘레에서 천천히 은은하게 돈다. 창 안의 빛줄기도 옅고 느리게 */
-.aura { width: 760px; height: 760px; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0deg, color-mix(in srgb, var(--b2) 70%, transparent) 60deg, transparent 140deg, transparent 180deg, color-mix(in srgb, var(--b1) 55%, transparent) 240deg, transparent 320deg); filter: blur(70px); opacity: 0.55; animation: spin 7s linear infinite; }
+.aura { width: 760px; height: 760px; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0deg, color-mix(in srgb, var(--b2) 70%, transparent) 60deg, transparent 140deg, transparent 180deg, color-mix(in srgb, var(--b1) 55%, transparent) 240deg, transparent 320deg); filter: blur(70px); opacity: 0.55; animation: spin 7s linear 3; }
 .veil.trend .aura { animation-duration: 11s; }
 .beam.b1 { opacity: 0.35; animation-duration: 6s; filter: blur(22px); }
 .beam.b2 { opacity: 0.3; animation-duration: 10s; }
