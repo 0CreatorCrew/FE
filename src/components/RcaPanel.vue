@@ -167,7 +167,7 @@ button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-whys { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .rp-box ol { list-style: none; margin: 0; padding: 0; display: grid; }
 .rp-box ol li { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid #eef0f3; }
-.rp-n { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #f2f4f6; color: #6b7684; font-size: 14px; display: grid; place-items: center; }
+.rp-n { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #f2f4f6; color: #4e5968; font-size: 14px; display: grid; place-items: center; }
 .rp-box ol p { margin: 0; display: grid; gap: 3px; font-size: 16px; }
 .rp-box ol p b { font-weight: 500; color: #191f28; }
 .rp-box ol p span { font-size: 13px; color: #6b7684; }
