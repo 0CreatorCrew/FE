@@ -44,14 +44,45 @@ function describe(b) {
   }
 }
 
-// 질문에서 배치 번호를 읽는다. "Batch 829", "829번"처럼 낱말이 붙은 두세 자리 숫자와, 거기에 "과", "와", 쉼표, 빈칸으로 이어진 숫자만 배치로 본다.
-// 97.684의 684, 2021의 202, "로트 205와 208", "212분과 203분"은 배치가 아니다. 뒤에 단위가 붙은 숫자도 뺀다
-const NO = String.raw`\d{2,3}(?![\d.]|\s*(?:분|정|회|개|년|월|일|시|%))`
-const JOIN = String.raw`(?:\s*(?:과|와|,)\s*|\s+)`
-const NAMED = new RegExp(String.raw`(?:batch|배치)\s*${NO}(?:\s*번)?(?:${JOIN}${NO}(?:\s*번)?)*|(?<![\d.])(?:${NO}${JOIN})*\d{2,3}\s*번`, 'gi')
+// 질문에서 배치 번호를 읽는다. 배치로 보는 숫자는 셋뿐이다.
+//   1) "Batch 829", "배치 829"처럼 낱말이 바로 앞에 붙은 숫자. 자료에 없으면 없다고 답한다
+//   2) "829번"처럼 "번"이 붙은 세 자리 숫자("10번 했나요" 같은 횟수와 "로트 205번"은 뺀다). 자료에 있을 때만
+//   3) 그 둘에 "과", "와", 쉼표, "~"로 이어진 숫자. "850~855"는 사이의 배치를 모두 읽는다
+// 97.684의 684, 2021의 202, "로트 205와 208", "212분과 203분", "24,254정"은 배치가 아니다
+const END = String.raw`(?!\d|[.,]\d|\s*(?:분|정|회|개|년|월|일|시|%|로트))`
+const HEAD = new RegExp(
+  String.raw`(?:batch|배치)\s*(\d{2,3})${END}|(?<![\d.,]|로트\s*)(\d{3})\s*번(?!\s*(?:했|있|이나|씩|째|쯤|정도|넘|타정기|설비|호기))`,
+  'gi',
+)
+const NEXT = new RegExp(String.raw`^(?:\s*번)?\s*(과|와|,|이랑|하고|및|vs|~|-|부터)\s*(?:batch|배치)?\s*(\d{2,3})${END}`, 'i')
+const BEFORE = /(?<![\d.,]|로트\s*)(\d{2,3})\s*(?:과|와|,|이랑|하고|및|vs)\s*$/i
+const RANGE = ['~', '-', '부터']
 function batchesIn(q) {
-  const read = [...new Set(q.match(NAMED)?.flatMap((part) => part.match(/\d{2,3}/g).map(Number)) ?? [])]
-  return { nos: read.filter((n) => index.has(n)), missing: read.filter((n) => !index.has(n)) }
+  const nos = new Set()
+  const missing = new Set()
+  const add = (n) => index.has(n) && nos.add(n)
+  for (const head of q.matchAll(HEAD)) {
+    let last = Number(head[1] ?? head[2])
+    if (index.has(last)) nos.add(last)
+    else if (head[1]) missing.add(last)
+    // "번"이 붙은 숫자의 앞으로 이어진 숫자("850과 851번")
+    let front = q.slice(0, head.index)
+    for (let m = !head[1] && front.match(BEFORE); m; m = front.match(BEFORE)) {
+      add(Number(m[1]))
+      front = front.slice(0, m.index)
+    }
+    // 뒤로 이어진 숫자
+    let rest = q.slice(head.index + head[0].length)
+    for (let m = rest.match(NEXT); m; m = rest.match(NEXT)) {
+      const n = Number(m[2])
+      if (RANGE.includes(m[1])) for (let k = Math.min(last, n); k <= Math.max(last, n); k++) add(k)
+      else if (index.has(n)) nos.add(n)
+      else if (head[1] && m[2].length === 3) missing.add(n) // "Batch 850과 999"
+      last = n
+      rest = rest.slice(m[0].length)
+    }
+  }
+  return { nos: [...nos], missing: [...missing] }
 }
 // "Code 13", "Code 13과 17"
 function codesIn(q) {
@@ -68,7 +99,12 @@ const row = (x) =>
 export function lookup(q) {
   const { nos, missing } = batchesIn(q)
   const none = missing.length ? ` 자료에 없는 번호: ${missing.map((n) => 'Batch ' + n).join(', ')}.` : ''
-  if (nos.length >= 2) return { text: nos.map((n) => row(index.get(n)) + '.').join(' ') + none, sources: SOURCES, link: LINK(nos[0]) }
+  if (nos.length >= 2) {
+    // 한 번에 열 배치까지 적는다
+    const more = nos.length > 10 ? ` 읽은 배치 ${nos.length}개 중 앞의 10개만 적었습니다.` : ''
+    const rows = nos.slice(0, 10).map((n) => row(index.get(n)) + '.')
+    return { text: rows.join(' ') + more + none, sources: SOURCES, link: LINK(nos[0]) }
+  }
   // Batch 851 하나만 물으면 조사 내용에서 답한다(src/data/chat.js)
   if (nos.length === 1 && (nos[0] !== 851 || none)) {
     const a = describe(index.get(nos[0]))

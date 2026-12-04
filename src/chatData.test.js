@@ -26,9 +26,37 @@ describe('lookup', () => {
   it('읽은 배치를 빠뜨리지 않고, 자료에 없는 번호는 없다고 말한다', () => {
     const three = lookup('Batch 850, 851, 852 비교')?.text
     expect(three).toContain('Batch 852')
-    expect(lookup('Batch 834 835 비교')?.text).toContain('Batch 835')
     expect(lookup('Batch 850과 999 비교')?.text).toContain('자료에 없는 번호: Batch 999')
     expect(lookup('Code 13과 17 비교')?.text).toContain('Code 17')
+  })
+  it('횟수, 값, 빈칸으로 이어진 숫자를 배치로 읽지 않는다', () => {
+    expect(lookup('시운전을 10번 했나요')).toBeNull()
+    expect(lookup('정지가 12번 있었나')).toBeNull()
+    expect(lookup('시운전을 100번 했나요')).toBeNull()
+    expect(lookup('Batch 851 13번 타정기')).toBeNull()
+    expect(lookup('Batch 851 24,254정 맞나')).toBeNull()
+    expect(lookup('로트 205, 851번')).toBeNull()
+    expect(lookup('850 알려줘')).toBeNull()
+    for (const q of ['Batch 829 98 넘었나', 'Batch 850 205 로트 썼나', '평소 120 850번']) {
+      const a = lookup(q)?.text
+      expect(a).not.toContain('자료에 없는 번호')
+      expect(a).not.toMatch(/Batch (98|205|120)\b/)
+    }
+  })
+  it('범위와 다른 이음말로 적은 배치도 읽는다', () => {
+    const range = lookup('Batch 850~855')?.text
+    for (const n of [850, 851, 852, 853, 854, 855]) expect(range).toContain('Batch ' + n)
+    for (const q of [
+      'Batch 850-851',
+      'Batch 850 vs 851',
+      'Batch 850이랑 851',
+      'Batch 850하고 851',
+      'Batch 850 및 851',
+      '850과 851번 비교',
+      '배치 850번과 배치 851번',
+    ])
+      expect(lookup(q)?.text, q).toContain('Batch 851(Code 13) 타정 수율')
+    expect(lookup('Batch 700~869')?.text).toContain('앞의 10개만')
   })
   it('두 배치를 같이 물으면 둘을 나란히 답한다', () => {
     const a = lookup('Batch 850과 851 비교')

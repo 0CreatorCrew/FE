@@ -66,8 +66,8 @@ const RULES = [
     }),
   },
   {
-    // 수율을 묻거나 Batch 851만 적은 질문
-    when: /수율|알려|어때|어땠|^\s*(?:batch|배치)?\s*851\s*번?\s*$/i,
+    // Batch 851의 수율을 묻거나 Batch 851만 적은 질문. 배치를 적지 않고 수율을 물으면 지금 조치가 필요한 Batch 851로 답한다
+    when: /^\s*(?:batch|배치)?\s*851\s*번?\s*$|851.*(?:수율|알려|어때|어땠|얼마|몇)|^\D*수율(?:은|이|을)?\s*(?:얼마|몇|알려)/i,
     sources: [RECORDS],
     say: () => ({ text: 'Batch 851의 타정 수율은 96.506%입니다. 하한 97.684%보다 1.178%p 낮습니다.', link: DASH }),
   },
@@ -80,9 +80,16 @@ function reachable(a, { flow, agent }) {
   return { ...a, link: DASH }
 }
 
+// 적어 둔 답은 Batch 851의 것이다. 질문에 다른 배치로 보이는 숫자가 있으면 답하지 않는다("850은 왜 낮나요")
+// 로트 번호, 제품 번호, 소수, 단위가 붙은 값은 배치로 보지 않는다
+function asksOther(q) {
+  const rest = q.replace(/(?:로트|code)\s*\d+(?:\s*(?:과|와|,)\s*\d+)*/gi, '').replace(/851/g, '')
+  return /(?<![\d.,])\d{2,4}(?![\d.,]*\d|\s*(?:분|정|회|번|개|년|월|일|시|%|배|㎛))/.test(rest)
+}
+
 // 서버가 줄 모양 그대로: { text, sources, link, no_answer }
 export function storyAnswer(q, state) {
-  const rule = RULES.find((r) => r.when.test(q))
+  const rule = !asksOther(q) && RULES.find((r) => r.when.test(q))
   if (!rule) return { text: '', sources: [], no_answer: true }
   return { ...reachable(rule.say(state), state), sources: rule.sources }
 }
