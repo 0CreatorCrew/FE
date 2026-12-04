@@ -1,0 +1,73 @@
+/* 디자인 토큰. 피그마 "13 디자인 시스템"의 하이파이 변수와 같은 값이다.
+   새 코드는 색, 모서리, 간격, 글자 크기를 여기 이름으로만 쓴다. 값이 바뀌면 피그마 변수와 이 파일을 같이 고친다. */
+:root {
+  /* 글자 */
+  --text-primary: #191f28;
+  --text-strong: #333d4b;
+  --text-sub-strong: #4e5968;
+  --text-secondary: #6b7684;
+  --text-tertiary: #8b95a1;
+  --text-on-accent: #ffffff;
+  /* 누르는 것 */
+  --action-primary: #3182f6;
+  --action-primary-pressed: #2272eb;
+  --action-primary-tint: #e8f3ff;
+  --action-neutral: rgba(2, 32, 71, 0.05);
+  /* 상태 */
+  --status-danger: #f04452;
+  --status-danger-strong: #d22030;
+  --status-danger-surface: #ffeeee;
+  --status-warn: #ffc342;
+  --status-warn-surface: #fff9e7;
+  --status-warn-text: #8a5a00;
+  --status-ok: #3182f6;
+  /* 면과 선 */
+  --bg-canvas: #f2f4f6;
+  --surface-card: #ffffff;
+  --surface-sub: #f9fafb;
+  --surface-muted: #f2f4f6;
+  --border-line: #e5e8eb;
+  --border-control: #b0b8c1;
+  /* 모서리 */
+  --radius-8: 8px;
+  --radius-10: 10px;
+  --radius-12: 12px;
+  --radius-14: 14px;
+  --radius-16: 16px;
+  --radius-20: 20px;
+  --radius-24: 24px;
+  /* 간격 */
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-20: 20px;
+  --space-24: 24px;
+  /* 글자 크기: 이 단계만 쓴다 */
+  --font-11: 11px;
+  --font-12: 12px;
+  --font-13: 13px;
+  --font-14: 14px;
+  --font-15: 15px;
+  --font-16: 16px;
+  --font-17: 17px;
+  --font-18: 18px;
+  --font-20: 20px;
+  --font-22: 22px;
+  --font-24: 24px;
+  --font-28: 28px;
+  /* 큰 숫자 */
+  --font-30: 30px;
+  --font-34: 34px;
+  --font-36: 36px;
+  --font-44: 44px;
+  --font-54: 54px;
+  /* 단추 높이 */
+  --btn-h-sm: 34px;
+  --btn-h-md: 40px;
+  --btn-h-lg: 48px;
+  --btn-h-xl: 56px;
+  /* 움직임: 누르면 0.96배 */
+  --press-scale: 0.96;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
+}
