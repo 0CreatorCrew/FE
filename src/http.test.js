@@ -27,7 +27,9 @@ describe('http', () => {
     expect(error.status).toBe(200)
   })
   it('서버에 닿지 못하면 상태 번호가 0이다', async () => {
-    vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch') })
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('Failed to fetch')
+    })
     expect((await http.get('/products').catch((e) => e)).status).toBe(0)
   })
   it('입력이 틀렸을 때의 목록 모양 오류도 글로 읽는다', () => {

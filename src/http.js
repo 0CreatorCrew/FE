@@ -24,7 +24,11 @@ export function newRequestId() {
 export function readDetail(body) {
   const d = body?.detail
   if (typeof d === 'string') return d
-  if (Array.isArray(d)) return d.map((e) => e?.msg).filter(Boolean).join(', ')
+  if (Array.isArray(d))
+    return d
+      .map((e) => e?.msg)
+      .filter(Boolean)
+      .join(', ')
   return ''
 }
 
