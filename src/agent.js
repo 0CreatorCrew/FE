@@ -57,23 +57,21 @@ export const agent = reactive({
     flow.analysed = false
     const d = await api.rca(batch).catch(() => undefined)
     if (mine !== this.turn) return // 기다리는 동안 멈췄거나 처음으로 되돌렸다
-    if (!d) {
+    // 실패했거나, 자료가 없거나, 가설이 빠진 모양이면 돌지 않고 알린다. 그러면 "RCA 분석하기" 단추가 다시 나온다
+    if (!Array.isArray(d?.hypotheses)) {
       this.running = false
-      toast.show('fail', d === null ? `Batch ${batch}는 분석할 자료가 없습니다` : `Batch ${batch} 분석을 시작하지 못했습니다. 다시 눌러 주세요`)
+      toast.show('fail', d === null ? `Batch ${batch}: 분석할 자료가 없습니다` : `Batch ${batch}: 분석을 시작하지 못했습니다. 다시 눌러 주세요`)
       return
     }
     const hs = d.hypotheses
     // 원인 번호별로 6M 이름을 모은다: R1 자재, R2 방법과 설비
-    const found = Object.entries(
-      Object.groupBy(
-        hs.filter((h) => h.result),
-        (h) => h.result,
-      ),
-    ).map(([id, list]) => `${id} ${list.map((h) => h.m).join('과 ')}`)
+    const byId = new Map()
+    for (const h of hs) if (h.result) byId.set(h.result, [...(byId.get(h.result) ?? []), h.m])
+    const found = [...byId].map(([id, ms]) => `${id} ${ms.join('과 ')}`)
     this.total = hs.length
     // 한 줄은 그 단계가 끝났을 때 적는다. 지금 하는 단계는 label이 따로 보여 준다
     const said = [
-      `자료 모으기, ${d.compare}`,
+      `자료 모으기, ${d.compare ?? ''}`,
       `가설 세우기, ${hs.length}개 남김`,
       '',
       '수율과의 관계 확인',
