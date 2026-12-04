@@ -20,7 +20,7 @@
 ## 시작하기
 
 ```bash
-nvm use        # Node 22
+nvm use        # Node 22. 다른 버전이면 npm ci가 멈춘다(.npmrc의 engine-strict). nvm이 없으면 Node 22를 직접 깐다
 npm ci
 npm run dev    # http://127.0.0.1:5173
 ```
