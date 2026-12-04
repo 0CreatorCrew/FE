@@ -64,7 +64,13 @@ export async function open(path, { method = 'GET', body, query, signal, timeout 
 
 async function json(path, options) {
   const res = await open(path, options)
-  return res.status === 204 ? null : res.json()
+  if (res.status === 204) return null
+  // 200인데 JSON이 아닌 응답(예: /api 길이 없어 화면 파일이 온 경우)도 같은 오류 모양으로 올린다
+  try {
+    return await res.json()
+  } catch {
+    throw new ApiError(res.status, '서버가 JSON이 아닌 응답을 보냈습니다', res.headers.get('X-Request-ID') || '')
+  }
 }
 
 export const http = {

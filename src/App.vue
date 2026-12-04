@@ -7,15 +7,6 @@ import { clock } from './clock'
 
 const route = useRoute()
 const menu = computed(() => route.meta.menu)
-// 로고 파일을 public 폴더에 넣으면 그것이 보인다. 없으면 글자가 나온다.
-const LOGOS = [import.meta.env.BASE_URL + 'sk-ax-logo.png']
-const logo = ref(LOGOS[0])
-const logoOk = ref(true)
-function nextLogo() {
-  const i = LOGOS.indexOf(logo.value)
-  if (i < LOGOS.length - 1) logo.value = LOGOS[i + 1]
-  else logoOk.value = false
-}
 const index = computed(() => Math.max(0, ['monitoring', 'reports', 'rca'].indexOf(menu.value)))
 // 물방울이 옮겨 가는 동안만 늘어나는 움직임을 건다
 const moving = ref(false)
@@ -35,7 +26,7 @@ function resetAll() {
 <template>
   <div class="shell">
     <aside class="side">
-      <div class="brand"><img v-if="logoOk" :src="logo" alt="SK 주식회사 AX" @error="nextLogo" /><template v-else><i aria-hidden="true"></i>SK AX</template></div>
+      <div class="brand"><i aria-hidden="true"></i>SK AX</div>
       <p class="service"><span>수율 분석</span><b>AI Agent</b></p>
       <p class="when"><time class="num">{{ clock.date }}</time><b class="num">{{ clock.time }}</b></p>
       <nav>

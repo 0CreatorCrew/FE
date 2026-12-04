@@ -20,6 +20,12 @@ describe('http', () => {
     expect(error).toBeInstanceOf(ApiError)
     expect([error.status, error.message, error.requestId]).toEqual([503, 'Database unavailable', 'abc123'])
   })
+  it('200인데 JSON이 아니면 ApiError로 던진다', async () => {
+    vi.stubGlobal('fetch', async () => new Response('<!doctype html>', { status: 200 }))
+    const error = await http.get('/products').catch((e) => e)
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error.status).toBe(200)
+  })
   it('서버에 닿지 못하면 상태 번호가 0이다', async () => {
     vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch') })
     expect((await http.get('/products').catch((e) => e)).status).toBe(0)
