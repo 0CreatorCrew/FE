@@ -1,0 +1,258 @@
+<script setup>
+import { computed, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import Sk from './Sk.vue'
+import LoadFail from './LoadFail.vue'
+import { toast } from '../toast'
+import { statusTone } from '../status'
+import { flow } from '../flow'
+import { agent } from '../agent'
+import { drafts } from '../drafts'
+
+// 발생 보고서와 조사 보고서가 같이 쓰는 편집기. 받는 동안에는 스켈레톤, 못 받으면 다시 불러오기.
+const props = defineProps({ report: Object, loading: Boolean, failed: Boolean })
+defineEmits(['retry'])
+const router = useRouter()
+
+const MODES = [
+  ['edit', '편집기'],
+  ['raw', 'Raw'],
+  ['preview', '미리보기'],
+]
+const current = ref(1)
+const mode = ref('edit')
+// 받은 보고서에 사람이 고쳐 둔 칸을 얹은 것. 화면은 이것을 고친다
+const doc = ref(null)
+watch(
+  () => props.report,
+  (r) => {
+    if (!r) return (doc.value = null)
+    for (const s of r.sections) {
+      for (const row of s.rows) {
+        const mine = drafts.get(r.docNo, row.k)
+        if (mine !== undefined) row.v = mine
+      }
+    }
+    doc.value = r
+    current.value = r.startSection ?? 1
+    // 발생 보고서 초안은 읽는 것이 먼저라 미리보기로 연다. 고치려면 편집기를 누른다
+    mode.value = r.flow === 'confirmed' ? 'preview' : 'edit'
+  },
+  { immediate: true },
+)
+
+const section = computed(() => doc.value?.sections.find((s) => s.no === current.value))
+// 승인했거나 보낸 보고서는 더 고치지 못한다
+const finished = computed(() => Boolean(doc.value?.flow && flow[doc.value.flow]))
+// 승인했거나 보낸 보고서는 초안이 아니다
+const title = computed(() => (finished.value ? doc.value.title.replace(/ 초안$/, '') : doc.value?.title))
+const status = computed(() => (finished.value ? doc.value.doneLabel : doc.value?.status))
+const raw = computed(() => {
+  const r = doc.value
+  if (!r) return []
+  const lines = [`# ${r.title}`, '', `> ${r.notice}`, '']
+  for (const s of r.sections) {
+    lines.push(`## ${s.no}. ${s.name}`, '', '| 항목 | 내용 |', '| --- | --- |')
+    for (const row of s.rows) lines.push(`| ${row.k} | ${row.kind === 'record' ? '{{' + row.k.replace(/\s/g, '_') + '}}' : row.v} |`)
+    lines.push('')
+  }
+  return lines
+})
+
+const blank = (row) => row.kind !== 'record' && !String(row.v).trim()
+const edited = (row) => drafts.get(doc.value.docNo, row.k) !== undefined
+// 목차의 체크: 고칠 수 있는 칸이 모두 차 있고, 자료가 미확인 항목이 남았다고 적지 않은 절
+const filled = computed(() => new Set(doc.value?.sections.filter((s) => s.filled && !s.rows.some(blank)).map((s) => s.no)))
+
+function saveRow(row) {
+  drafts.set(doc.value.docNo, row.k, row.v)
+  if (missing.value === row.k && !blank(row)) missing.value = null
+  toast.show('ok', '저장했습니다')
+}
+
+// 비운 칸이 있으면 그 칸으로 데려가고 넘어가지 않는다
+const missing = ref(null)
+function submit() {
+  const r = doc.value
+  if (!r || finished.value) return
+  for (const s of r.sections) {
+    const row = s.rows.find(blank)
+    if (row) {
+      current.value = s.no
+      mode.value = 'edit'
+      missing.value = row.k
+      toast.show('fail', `채우지 않은 칸이 있습니다: ${row.k}`)
+      return
+    }
+  }
+  missing.value = null
+  flow[r.flow] = true
+  toast.show('ok', r.doneToast)
+  if (r.startAgent) agent.start(r.startAgent)
+  router.push(r.submitTo)
+}
+</script>
+
+<template>
+  <div class="body">
+    <LoadFail v-if="failed" @retry="$emit('retry')" />
+    <template v-else>
+      <div class="redit-head">
+        <template v-if="!doc">
+          <Sk w="320px" h="24px" />
+          <span class="redit-gap"></span>
+          <Sk w="170px" h="40px" />
+        </template>
+        <template v-else>
+          <span class="redit-type"><i class="redit-dia" aria-hidden="true"></i>{{ doc.type }}</span>
+          <h2>{{ title }}</h2>
+          <span class="redit-meta num">{{ doc.docNo }}, Code {{ doc.code }}, Batch {{ doc.batch }}</span>
+          <span class="redit-gap"></span>
+          <span v-if="doc.unconfirmed" class="status wait num">미확인 {{ doc.unconfirmed }}건</span>
+          <span class="status" :class="statusTone(status)">{{ status }}</span>
+          <button v-if="!finished" class="btn primary" type="button" @click="submit">{{ doc.submitLabel }}</button>
+        </template>
+      </div>
+
+      <div class="card redit">
+        <nav class="redit-toc" aria-label="목차">
+          <div v-if="!doc" class="redit-sk"><Sk v-for="i in 5" :key="i" h="18px" /></div>
+          <template v-else>
+            <p>목차</p>
+            <button v-for="s in doc.sections" :key="s.no" type="button" :class="{ on: s.no === current }" :aria-current="s.no === current ? 'true' : undefined" @click="current = s.no">
+              <span class="redit-no num">{{ s.no }}</span>
+              <span class="redit-name">{{ s.name }}</span>
+              <svg v-if="filled.has(s.no)" class="redit-state" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="9" fill="#1b64da" /><path d="M5 9.3l2.7 2.7 5.3-5.8" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <i v-else class="redit-state redit-ring" aria-hidden="true"></i>
+              <span class="redit-hide">{{ filled.has(s.no) ? '채움' : (doc.todoLabel ?? '확인 필요') }}</span>
+            </button>
+            <p class="redit-legend" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="9" fill="#1b64da" /><path d="M5 9.3l2.7 2.7 5.3-5.8" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>채움
+              <i class="redit-ring"></i>{{ doc.todoLabel ?? '확인 필요' }}
+            </p>
+          </template>
+        </nav>
+
+        <section>
+          <header class="redit-bar">
+            <h3 v-if="section">{{ section.no }}. {{ section.name }}</h3>
+            <Sk v-else w="160px" h="18px" />
+            <Sk v-if="!doc" class="redit-modes-sk" w="296px" h="44px" />
+            <div v-else class="redit-modes" role="group" aria-label="보기" :style="{ '--i': MODES.findIndex((m) => m[0] === mode) }">
+              <span class="redit-thumb" aria-hidden="true"></span>
+              <button v-for="m in MODES" :key="m[0]" type="button" :aria-pressed="mode === m[0]" :class="{ on: mode === m[0] }" @click="mode = m[0]">{{ m[1] }}</button>
+            </div>
+          </header>
+
+          <div v-if="!doc" class="redit-sk redit-sk-doc">
+            <Sk h="16px" w="70%" />
+            <Sk v-for="i in 7" :key="i" h="34px" />
+          </div>
+
+          <div v-else-if="mode === 'raw'" class="redit-raw">
+            <div v-for="(line, i) in raw" :key="i" class="redit-line" :class="{ strong: line.startsWith('#') }">
+              <span class="redit-ln num" aria-hidden="true">{{ i + 1 }}</span><span>{{ line }}</span>
+            </div>
+          </div>
+
+          <div v-else class="redit-doc" :class="{ plain: mode === 'preview' || finished }">
+            <p v-if="mode === 'edit' && !finished" class="redit-key" aria-hidden="true"><span><i></i>수정</span><span><i class="lock"></i>잠김</span><span><i class="fixed"></i>고침</span></p>
+            <table>
+              <thead><tr><th scope="col">항목</th><th scope="col">내용</th></tr></thead>
+              <tbody>
+                <tr v-for="r in section.rows" :key="r.k">
+                  <th scope="row">{{ r.k }}</th>
+                  <td :class="{ record: r.kind === 'record' }">
+                    <template v-if="mode === 'preview' || finished || r.kind === 'record'">
+                      <span>{{ r.v }}</span>
+                      <svg v-if="mode === 'edit' && !finished" class="redit-mark" width="12" height="14" viewBox="0 0 12 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1" y="6" width="10" height="7" rx="1.5" /><path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2" /></svg>
+                      <span v-if="mode === 'edit' && !finished" class="redit-hide">잠김</span>
+                    </template>
+                    <template v-else>
+                      <textarea v-model="r.v" :rows="Math.max(1, Math.ceil(String(r.v).length / 46))" :aria-label="r.k" :aria-invalid="missing === r.k" :class="{ edited: edited(r), bad: missing === r.k }" @change="saveRow(r)"></textarea>
+                      <small v-if="missing === r.k" class="redit-need">채워야 넘어갈 수 있습니다</small>
+                      <small v-else-if="edited(r)" class="redit-by">고침</small>
+                    </template>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.redit-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 14px 12px 24px; border-radius: 20px; background: #fff; }
+.redit-head h2 { margin: 0; font-size: 20px; font-weight: 600; }
+.redit-type { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.redit-dia { width: 8px; height: 8px; transform: rotate(45deg); background: var(--danger); }
+.redit-meta { color: var(--text-secondary); }
+.redit-gap { flex: 1; }
+.redit-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.redit { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 640px; overflow: hidden; }
+.redit-toc { display: flex; flex-direction: column; padding: 10px; border-right: 1px solid var(--line); }
+.redit-toc p { margin: 0; padding: 14px 14px 12px; font-size: 15px; color: var(--text-secondary); }
+.redit-toc button { position: relative; display: flex; align-items: center; gap: 14px; min-height: 44px; padding: 8px 14px; border: 0; border-radius: 12px; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.redit-toc button:hover { background: var(--soft); }
+.redit-toc button.on { background: var(--soft); font-weight: 700; }
+.redit-toc button:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: -2px; }
+.redit-no { color: var(--text-sub-strong); font-size: 14px; font-weight: 400; }
+.redit-name { flex: 1; }
+.redit-state { flex: none; }
+.redit-ring { display: inline-block; flex: none; width: 12px; height: 12px; margin: 3px; border-radius: 50%; border: 2.5px solid var(--accent); }
+.redit-toc .redit-legend { margin-top: auto; padding: 16px 14px 10px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+.redit-sk { display: grid; gap: 14px; padding: 16px 14px; }
+.redit-sk-doc { padding: 20px 24px; }
+
+.redit-bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--line); }
+.redit-bar h3 { margin: 0; font-size: 18px; font-weight: 600; }
+/* 보기 단추: 고른 것 밑으로 흰 알약이 옮겨 간다 */
+.redit-modes-sk { border-radius: 14px; }
+.redit-modes { position: relative; display: grid; grid-template-columns: repeat(3, 96px); padding: 4px; border-radius: 14px; background: rgba(2, 32, 71, 0.06); }
+.redit-modes button { position: relative; z-index: 1; height: 36px; border: 0; border-radius: 10px; background: none; font: inherit; color: var(--text-sub-strong); cursor: pointer; }
+.redit-modes button.on { color: var(--ink); font-weight: 700; }
+.redit-modes button:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: -2px; }
+.redit-thumb { position: absolute; left: 4px; top: 4px; width: 96px; height: 36px; border-radius: 10px; background: #fff; box-shadow: 0 1px 3px rgba(0, 27, 55, 0.14); transform: translateX(calc(var(--i) * 100%)); transition: transform 0.25s ease; }
+
+.redit-doc { padding: 20px 24px 36px; }
+.redit-key { display: flex; justify-content: flex-end; gap: 16px; margin: 0 0 12px; font-size: 14px; color: var(--text-secondary); }
+.redit-key span { display: inline-flex; align-items: center; gap: 6px; }
+.redit-key i { width: 12px; height: 12px; border-radius: 4px; border: 1px solid var(--text-secondary); background: #fff; }
+.redit-key .lock { border-color: var(--soft); background: var(--soft); box-shadow: 0 0 0 1px var(--line); }
+.redit-key .fixed { border: 1.5px solid var(--accent); }
+.redit-doc table { width: 100%; border-collapse: collapse; }
+.redit-doc thead th { padding: 6px 16px 10px; border-bottom: 1.5px solid var(--ink); font-size: 14px; font-weight: 500; color: var(--text-secondary); text-align: left; }
+.redit-doc thead th:last-child { padding-left: 14px; }
+.redit-doc.plain thead th:last-child { padding-left: 0; }
+.redit-doc tbody th { width: 216px; padding: 14px 16px; border-bottom: 1px solid var(--line); font-weight: 500; text-align: left; vertical-align: middle; }
+.redit-doc tbody td { position: relative; padding: 5px 4px 5px 0; border-bottom: 1px solid var(--line); }
+.redit-doc td > span:first-child { display: block; padding: 8px 40px 8px 14px; border-radius: 10px; line-height: 1.55; }
+.redit-doc td.record > span:first-child { background: var(--soft); }
+/* 미리보기와 끝난 보고서: 칸의 바탕과 테두리 없이 값만 보인다 */
+.redit-doc.plain td > span:first-child { padding: 9px 0; border-radius: 0; background: none; line-height: 1.6; }
+.redit-doc.plain tbody th { vertical-align: top; font-weight: 400; color: var(--text-secondary); }
+.redit-mark { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: var(--text-secondary); pointer-events: none; }
+.redit-doc textarea { display: block; width: 100%; padding: 8px 64px 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; line-height: 1.55; color: inherit; resize: vertical; }
+.redit-doc textarea:hover { border-color: var(--text-secondary); }
+.redit-doc textarea:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 1px; border-color: var(--primary); }
+.redit-doc textarea.edited { border: 1.5px solid var(--accent); }
+.redit-doc textarea.bad { border-color: #d22030; background: var(--danger-soft); }
+.redit-by { position: absolute; right: 16px; top: 13px; font-size: 14px; font-weight: 500; color: #8f4a00; pointer-events: none; }
+.redit-need { display: block; margin: 4px 0 2px 14px; font-size: 14px; font-weight: 500; color: #d22030; }
+
+.redit-raw { margin: 20px 24px 24px; padding: 14px 0; border-radius: 14px; background: var(--soft); font-size: 15px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; overflow-x: auto; }
+.redit-line { display: flex; gap: 20px; padding: 2px 18px; white-space: pre; }
+.redit-line.strong { font-weight: 700; }
+.redit-ln { flex: none; width: 22px; text-align: right; color: var(--text-sub-strong); }
+
+@media (max-width: 900px) {
+  .redit { grid-template-columns: 1fr; }
+  .redit-toc { border-right: 0; border-bottom: 1px solid var(--line); }
+  .redit-doc tbody th { width: 110px; }
+}
+@media (prefers-reduced-motion: reduce) { .redit-thumb { transition: none; } }
+</style>
