@@ -345,7 +345,7 @@ watch(sections, (ss) => {
       <p v-else-if="!sec.runs.length" class="norun">{{ sec.kind === 'live' ? '진행 중인 연속 생산이 없습니다' : sec.kind === 'month' ? '이 달에 연속 생산이 없습니다' : '이 기간에 끝난 연속 생산이 없습니다' }}</p>
 
       <div v-else class="runs">
-        <article v-for="r in sec.runs" v-show="alone(sec, r)" :key="r.from" :data-run="r.from" class="run" :class="{ hot: summary(r).active, open: r.batches.some((b) => b.no === open) }">
+        <article v-for="r in sec.runs" v-show="alone(sec, r)" :key="r.from" :data-run="r.from" class="run" :class="{ hot: summary(r).active, open: sec.opened === r }">
           <div class="row">
             <button type="button" class="info" :aria-label="'Batch ' + r.from + '부터 ' + r.to + ' 열기'" @click="openRun(r)">
               <p><b>Batch {{ r.from === r.to ? r.from : r.from + '~' + r.to }}</b><span v-if="summary(r).active" class="bang" aria-label="조치 필요">!</span></p>
@@ -575,12 +575,10 @@ g.pick.act .no, g.pick.running .no { fill: inherit; }
 .wave.late { animation-delay: 1.3s; }
 @keyframes wave { 0% { transform: scale(0.8); opacity: 0.75; } 100% { transform: scale(3.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wave { animation: none; opacity: 0; } }
-g.low .tag { stroke: var(--danger); stroke-width: 1.5; }
 g.act .no { fill: #fff; font-weight: 700; }
 g.running .no { fill: var(--ink); font-weight: 700; }
 /* 값 풍선: 올려 둔 점의 오른쪽 위에, 조금 띄워서 */
-.tip { position: absolute; transform: translateX(18px); z-index: 3; display: flex; align-items: baseline; gap: 12px; height: 34px; padding: 0 16px; border-radius: 17px; background: var(--card); border: 1.5px solid var(--line); box-shadow: var(--float); white-space: nowrap; font-size: 14px; color: var(--gray); pointer-events: none; animation: tip 0.14s ease both; align-items: center; }
-@keyframes tip { from { opacity: 0; margin-top: 4px; } to { opacity: 1; margin-top: 0; } }
+.tip { position: absolute; transform: translateX(18px); z-index: 3; display: flex; align-items: baseline; gap: 12px; height: 34px; padding: 0 16px; border-radius: 17px; background: var(--card); border: 1.5px solid var(--line); box-shadow: var(--float); white-space: nowrap; font-size: 14px; color: var(--gray); pointer-events: none; align-items: center; }
 
 .detail { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 24px 32px; margin: 10px 12px 10px 0; padding: 24px; background: var(--card); border-radius: 20px; border: 1px solid var(--line); }
 .dhead { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-bottom: -8px; }
@@ -615,10 +613,7 @@ g.running .no { fill: var(--ink); font-weight: 700; }
 .step.done { background: #f3f6f4; border-color: transparent; }
 .step.wait { background: none; box-shadow: none; border: 1px dashed rgba(31, 38, 45, 0.18); }
 .step.alert { background: #fff; background-image: none; border: 0; box-shadow: 0 0 0 1.5px var(--danger), 0 14px 26px -18px rgba(197, 74, 61, 0.7) !important; }
-.step.alert .mark { background: var(--danger); color: #fff; }
 .step.alert b { color: var(--ink); }
-.step.alert strong, .step.alert small { color: var(--danger); }
-.detail { border: 0 !important; background: #fafbfb; box-shadow: 0 0 0 1px rgba(31, 38, 45, 0.07); border-radius: 26px; }
 .sum .big { font-weight: 300; letter-spacing: -0.03em; }
 .val { font-weight: 500; }
 /* 묶음 줄을 크게 */
@@ -637,7 +632,6 @@ article.run svg polyline { stroke: #3182f6; }
 g.running .tag { transform-box: fill-box; transform-origin: center; }
 .st.running { animation: runblink 1.6s ease-in-out infinite; }
 @keyframes runblink { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-.step.going { position: relative; }
 .step.going::after { content: ''; position: absolute; inset: -4px; border-radius: inherit; border: 2px solid var(--accent); animation: mon-going 1.8s ease-in-out infinite; pointer-events: none; }
 @keyframes mon-going { 0%, 100% { opacity: 0.5; transform: scale(1); } 50% { opacity: 0; transform: scale(1.04); } }
 @media (prefers-reduced-motion: reduce) { .st.running, .step.going::after { animation: none; } }
