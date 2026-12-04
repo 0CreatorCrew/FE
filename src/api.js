@@ -6,7 +6,12 @@
 import { ref } from 'vue'
 import { http } from './http'
 
-const REAL = new Set((import.meta.env.VITE_API_REAL ?? '').split(',').map((s) => s.trim()).filter(Boolean))
+const REAL = new Set(
+  (import.meta.env.VITE_API_REAL ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+)
 const wait = (value, ms = 700) => new Promise((resolve) => setTimeout(() => resolve(structuredClone(value)), ms))
 
 const load = {
