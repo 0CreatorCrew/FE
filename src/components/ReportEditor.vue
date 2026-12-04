@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Sk from './Sk.vue'
 import LoadFail from './LoadFail.vue'
@@ -8,6 +8,17 @@ import { statusTone } from '../status'
 import { flow } from '../flow'
 import { agent } from '../agent'
 import { drafts } from '../drafts'
+
+// 글 칸의 높이를 글에 맞춘다. 한 줄이면 한 줄 높이(최소 높이), 길면 글만큼 늘어나서 칸 안에 스크롤바가 생기지 않는다
+const boxes = new Set()
+function fit(el) {
+  el.style.height = 'auto'
+  el.style.height = el.scrollHeight + (el.offsetHeight - el.clientHeight) + 'px'
+}
+const vFit = { mounted: (el) => (boxes.add(el), fit(el)), updated: fit, unmounted: (el) => boxes.delete(el) }
+const refit = () => boxes.forEach(fit) // 창 너비가 바뀌면 줄 수가 달라진다
+onMounted(() => window.addEventListener('resize', refit))
+onBeforeUnmount(() => window.removeEventListener('resize', refit))
 
 // 발생 보고서와 조사 보고서가 같이 쓰는 편집기. 받는 동안에는 스켈레톤, 못 받으면 다시 불러오기.
 const props = defineProps({ report: Object, failed: Boolean })
@@ -167,7 +178,7 @@ function submit() {
                       <span v-if="mode === 'edit' && !finished" class="redit-hide">잠김</span>
                     </template>
                     <template v-else>
-                      <textarea v-model="r.v" :rows="Math.max(1, Math.ceil(String(r.v).length / 46))" :aria-label="r.k" :class="{ edited: edited.has(r.k) }" @change="saveRow(r)"></textarea>
+                      <textarea v-model="r.v" v-fit rows="1" :aria-label="r.k" :class="{ edited: edited.has(r.k) }" @change="saveRow(r)"></textarea>
                       <small v-if="edited.has(r.k)" class="redit-by">고침</small>
                     </template>
                   </td>
@@ -235,7 +246,7 @@ function submit() {
 .redit-doc.plain td > span:first-child { padding: 9px 0; border-radius: 0; background: none; line-height: 1.6; }
 .redit-doc.plain tbody th { vertical-align: top; font-weight: 400; color: var(--text-secondary); }
 .redit-mark { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: var(--text-secondary); pointer-events: none; }
-.redit-doc textarea { display: block; width: 100%; padding: 8px 64px 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; line-height: 1.55; color: inherit; resize: vertical; }
+.redit-doc textarea { display: block; width: 100%; padding: 8px 64px 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; line-height: 1.55; color: inherit; min-height: 42px; overflow: hidden; resize: none; }
 .redit-doc textarea:hover { border-color: var(--text-secondary); }
 .redit-doc textarea:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 1px; border-color: var(--primary); }
 .redit-doc textarea.edited { border: 1.5px solid var(--accent); }
