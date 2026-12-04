@@ -21,6 +21,6 @@ export function statusTone(text = '') {
   if (/진행 중|분석 중/.test(text)) return 'review live'
   if (/확인 중|검토/.test(text)) return 'review'
   if (/대기|미확인/.test(text)) return 'wait'
-  if (/완료|마쳤|보냈/.test(text)) return 'done'
+  if (/완료|마쳤|보냈|승인했/.test(text)) return 'done'
   return 'draft'
 }

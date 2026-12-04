@@ -17,6 +17,9 @@ export const drafts = reactive({
   set(doc, k, v) {
     this.values[doc + '|' + k] = v
   },
+  remove(doc, k) {
+    delete this.values[doc + '|' + k]
+  },
   reset() {
     this.values = {}
   },
