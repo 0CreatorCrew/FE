@@ -11,7 +11,6 @@ const wait = (value, ms = 700) => new Promise((resolve) => setTimeout(() => reso
 
 const load = {
   monitoring: () => Promise.all([import('./data/yieldRuns.json'), import('./data/monitoring')]),
-  rca: () => import('./data/rca'),
   notifications: () => import('./data/notifications'),
   batchCase: () => import('./data/batchCase'),
 }
@@ -22,7 +21,6 @@ const orNull = (promise) => promise.catch((e) => (e.status === 404 ? null : Prom
 // 서버 주소. 백엔드에 아직 없는 주소라 팀과 맞춰야 하는 제안이다. 정해지면 여기만 고친다.
 const real = {
   monitoring: () => http.get('/yield/overview'),
-  rca: (batch) => orNull(http.get(`/batches/${batch}/rca`)),
   notifications: () => http.get('/notifications'),
   batchCase: (batch) => orNull(http.get(`/batches/${batch}`)),
 }
@@ -30,9 +28,8 @@ const real = {
 const mock = {
   monitoring: async () => {
     const [{ default: products }, m] = await load.monitoring()
-    return wait({ pipeline: m.pipeline, stageNames: m.stageNames, twin: m.twin, activeDeviations: m.activeDeviations, metrics: m.metrics, products })
+    return wait({ activeDeviations: m.activeDeviations, products })
   },
-  rca: async (batch) => wait((await load.rca()).rca[batch] ?? null),
   notifications: async () => wait((await load.notifications()).notifications, 500),
   batchCase: async (batch) => wait((await load.batchCase()).batchCase[batch] ?? null, 450),
 }

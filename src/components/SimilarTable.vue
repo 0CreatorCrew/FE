@@ -40,12 +40,10 @@ function gap(key) {
       <em :class="{ bad: worse(r[2]) }">{{ gap(r[2]) }}</em>
     </p>
   </div>
-  <p v-else class="simtable none">유사 사례를 고르면 Batch {{ data.now.no }}과 나란히 견줍니다</p>
 </template>
 
 <style scoped>
 .simtable { margin-top: 10px; padding: 6px 18px; border-radius: 16px; background: #fff; border: 1px solid #e5e8eb; animation: in 0.3s ease both; }
-.simtable.none { padding: 18px; font-size: 14px; color: #8b95a1; text-align: center; border-style: dashed; }
 .simtable p { margin: 0; display: grid; grid-template-columns: 140px 1fr 130px 130px 84px 18px; gap: 24px; align-items: center; min-height: 56px; border-top: 1px solid #f2f4f6; font-size: 14px; color: #6b7684; }
 .simtable-hd { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 140px 1fr 130px 130px 84px 18px; gap: 24px; align-items: center; min-height: 48px; font-size: 14px; color: #6b7684; cursor: pointer; border-radius: 10px; }
 .simtable-hd:focus-visible { outline: 2px solid #3182f6; outline-offset: 2px; }
