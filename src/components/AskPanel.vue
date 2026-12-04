@@ -21,6 +21,8 @@ const STARTS = {
   reports: ['내가 처리할 보고서', '하한 97.684가 뭔가요'],
   rca: ['지금 어디까지 했나요', '비슷한 배치가 있었나요'],
 }
+// 질문은 500자까지. 서버가 붙은 뒤에도 요청 크기를 막아 준다
+const MAX = 500
 const NONE = '자료에서 답을 찾지 못했습니다'
 const suggestions = computed(() => STARTS[route.meta.menu] ?? [])
 const ready = computed(() => text.value.trim() !== '' && !busy.value)
@@ -38,7 +40,7 @@ async function toBottom() {
   if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
 }
 async function send(q = text.value) {
-  q = q.trim()
+  q = q.trim().slice(0, MAX)
   if (!q || busy.value) return
   const turn = chat.turn
   chat.log.push({ me: true, text: q })
@@ -70,66 +72,66 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section class="ask-panel" role="dialog" aria-label="물어보기">
-    <header class="ask-head">
+  <section class="askp-panel" role="dialog" aria-label="물어보기">
+    <header class="askp-head">
       <h2>물어보기</h2>
-      <button type="button" class="ask-x" aria-label="닫기" @click="$emit('close')"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" /></svg></button>
+      <button type="button" class="askp-x" aria-label="닫기" @click="$emit('close')"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" /></svg></button>
     </header>
-    <div ref="scroller" class="ask-log" role="log" aria-label="나눈 말" tabindex="0">
-      <div v-if="!chat.log.length" class="ask-hello">
-        <span class="ask-face"><AgentBot :size="72" /></span>
+    <div ref="scroller" class="askp-log" role="log" aria-label="나눈 말" tabindex="0">
+      <div v-if="!chat.log.length" class="askp-hello">
+        <span class="askp-face"><AgentBot :size="72" /></span>
         <p>배치 번호, 제품, 하한, 보고서를 물어볼 수 있습니다</p>
       </div>
       <template v-for="(m, i) in chat.log" :key="i">
-        <p v-if="m.me" class="ask-me"><span class="ask-who">내 질문</span>{{ m.text }}</p>
-        <div v-else class="ask-bot" :class="{ none: m.none }">
-          <p><span class="ask-who">답</span>{{ m.text }}</p>
+        <p v-if="m.me" class="askp-me"><span class="askp-who">내 질문</span>{{ m.text }}</p>
+        <div v-else class="askp-bot" :class="{ none: m.none }">
+          <p><span class="askp-who">답</span>{{ m.text }}</p>
           <small v-if="m.sources">출처: {{ m.sources }}</small>
-          <button v-if="m.link" type="button" class="ask-link" @click="router.push(m.link[1])">{{ m.link[0] }}</button>
+          <button v-if="m.link" type="button" class="askp-link" @click="router.push(m.link[1])">{{ m.link[0] }}</button>
         </div>
       </template>
-      <p v-if="busy" class="ask-wait">자료를 살펴보는 중</p>
+      <p v-if="busy" class="askp-wait">자료를 살펴보는 중</p>
     </div>
-    <div v-if="suggestions.length" class="ask-starts">
+    <div v-if="suggestions.length" class="askp-starts">
       <button v-for="s in suggestions" :key="s" type="button" :disabled="busy" @click="send(s)">{{ s }}</button>
     </div>
-    <form class="ask-form" @submit.prevent="send()">
-      <textarea ref="input" v-model="text" rows="2" placeholder="예: Batch 829 알려줘" aria-label="질문" @keydown="key"></textarea>
-      <button type="submit" class="ask-send" :disabled="!ready">보내기</button>
+    <form class="askp-form" @submit.prevent="send()">
+      <textarea ref="input" v-model="text" rows="2" placeholder="예: Batch 829 알려줘" aria-label="질문" :maxlength="MAX" @keydown="key"></textarea>
+      <button type="submit" class="askp-send" :disabled="!ready">보내기</button>
     </form>
   </section>
 </template>
 
 <style scoped>
-.ask-face { display: grid; place-items: center; width: 72px; height: 72px; }
-.ask-panel { display: grid; grid-template-rows: auto 1fr auto auto; width: min(400px, calc(100vw - 56px)); height: min(560px, calc(100vh - 176px)); border-radius: 20px; border: 1px solid var(--line); background: var(--card); box-shadow: 0 12px 40px rgba(20, 40, 30, 0.16); overflow: hidden; animation: ask-in 0.18s ease-out; }
-@keyframes ask-in { from { opacity: 0; transform: translateY(8px); } }
-.ask-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--line); }
-.ask-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
-.ask-x { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; border: 0; background: none; color: var(--ink); }
-.ask-x:hover { background: var(--primary-tint); }
-.ask-log { display: flex; flex-direction: column; gap: 10px; padding: 16px; overflow-y: auto; overscroll-behavior: contain; }
-.ask-log:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.ask-hello { display: grid; justify-items: center; gap: 12px; margin: auto 0; text-align: center; color: var(--gray); font-size: 14px; }
-.ask-hello p { margin: 0; }
-.ask-who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.ask-me, .ask-bot { position: relative; max-width: 88%; margin: 0; padding: 10px 14px; border-radius: 14px; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
-.ask-me { align-self: flex-end; background: #1b64da; color: #fff; white-space: pre-wrap; }
-.ask-bot { align-self: flex-start; display: grid; justify-items: start; gap: 8px; background: #f2f4f6; color: var(--ink); }
-.ask-bot p { margin: 0; }
-.ask-bot.none, .ask-bot small { color: #4e5968; }
-.ask-bot small { font-size: 13px; }
-.ask-link { height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: #1b64da; font-size: 14px; font-weight: 600; }
-.ask-wait { margin: 0; color: var(--gray); font-size: 14px; }
-.ask-starts { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 10px; }
-.ask-starts button { height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 14px; }
-.ask-starts button:hover:not(:disabled), .ask-link:hover { background: var(--primary-tint); }
-.ask-starts button:disabled { color: var(--gray); }
-.ask-form { display: flex; align-items: flex-end; gap: 8px; padding: 12px 16px 16px; border-top: 1px solid var(--line); }
-.ask-form textarea { flex: 1; min-height: 56px; max-height: 120px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 15px; line-height: 1.45; resize: none; }
-.ask-form textarea::placeholder { color: var(--gray); }
-.ask-form textarea:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-.ask-send { height: 40px; padding: 0 16px; border-radius: 12px; border: 0; background: #1b64da; color: #fff; font-size: 15px; font-weight: 700; }
-.ask-send:disabled { background: #e5e8eb; color: #4e5968; }
-@media (prefers-reduced-motion: reduce) { .ask-panel { animation: none; } }
+.askp-face { display: grid; place-items: center; width: 72px; height: 72px; }
+.askp-panel { display: grid; grid-template-rows: auto 1fr auto auto; width: min(400px, calc(100vw - 56px)); height: min(560px, calc(100vh - 176px)); border-radius: 20px; border: 1px solid var(--line); background: var(--card); box-shadow: 0 12px 40px rgba(20, 40, 30, 0.16); overflow: hidden; animation: askp-in 0.18s ease-out; }
+@keyframes askp-in { from { opacity: 0; transform: translateY(8px); } }
+.askp-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--line); }
+.askp-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.askp-x { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; border: 0; background: none; color: var(--ink); }
+.askp-x:hover { background: var(--primary-tint); }
+.askp-log { display: flex; flex-direction: column; gap: 10px; padding: 16px; overflow-y: auto; overscroll-behavior: contain; }
+.askp-log:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.askp-hello { display: grid; justify-items: center; gap: 12px; margin: auto 0; text-align: center; color: var(--gray); font-size: 14px; }
+.askp-hello p { margin: 0; }
+.askp-who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.askp-me, .askp-bot { position: relative; max-width: 88%; margin: 0; padding: 10px 14px; border-radius: 14px; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+.askp-me { align-self: flex-end; background: #1b64da; color: #fff; white-space: pre-wrap; }
+.askp-bot { align-self: flex-start; display: grid; justify-items: start; gap: 8px; background: #f2f4f6; color: var(--ink); }
+.askp-bot p { margin: 0; }
+.askp-bot.none, .askp-bot small { color: #4e5968; }
+.askp-bot small { font-size: 13px; }
+.askp-link { height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: #1b64da; font-size: 14px; font-weight: 600; }
+.askp-wait { margin: 0; color: var(--gray); font-size: 14px; }
+.askp-starts { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 10px; }
+.askp-starts button { height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 14px; }
+.askp-starts button:hover:not(:disabled), .askp-link:hover { background: var(--primary-tint); }
+.askp-starts button:disabled { color: var(--gray); }
+.askp-form { display: flex; align-items: flex-end; gap: 8px; padding: 12px 16px 16px; border-top: 1px solid var(--line); }
+.askp-form textarea { flex: 1; min-height: 56px; max-height: 120px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 15px; line-height: 1.45; resize: none; }
+.askp-form textarea::placeholder { color: var(--gray); }
+.askp-form textarea:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.askp-send { height: 40px; padding: 0 16px; border-radius: 12px; border: 0; background: #1b64da; color: #fff; font-size: 15px; font-weight: 700; }
+.askp-send:disabled { background: #e5e8eb; color: #4e5968; }
+@media (prefers-reduced-motion: reduce) { .askp-panel { animation: none; } }
 </style>
