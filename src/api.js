@@ -41,12 +41,17 @@ export function useLoad(fn) {
   const data = ref(null)
   const loading = ref(true)
   const error = ref(null) // 실패하면 스켈레톤을 멈추고 화면이 이 값을 본다
+  let turn = 0 // 다시 부르면 앞 요청의 늦은 응답은 버린다
   const run = async () => {
+    const mine = ++turn
     loading.value = true
     error.value = null
     try {
-      data.value = await fn()
+      const got = await fn()
+      if (mine !== turn) return
+      data.value = got
     } catch (e) {
+      if (mine !== turn) return
       error.value = e
       data.value = null
     }
