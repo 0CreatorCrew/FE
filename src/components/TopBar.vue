@@ -60,5 +60,6 @@ function back() {
 .bell { border: 0; }
 .bell.puffy { border: 0; background: radial-gradient(120% 120% at 30% 16%, #fff 0%, #f1eefc 46%, #dcd6f3 100%); box-shadow: inset 0 2px 2px #fff, inset 0 -7px 12px rgba(150, 140, 210, 0.3), 0 10px 18px -8px rgba(90, 80, 160, 0.4), 0 2px 4px rgba(90, 80, 160, 0.12); }
 .bell i.puffy-ball { border: 0; top: -5px; right: -5px; min-width: 22px; height: 22px; border-radius: 11px; }
-@media (prefers-reduced-motion: reduce) { .bell svg, .bell i { animation: none; } }
+/* 끄는 선택자는 켜는 선택자와 같은 무게로 적는다. 가벼우면 설정을 켜도 종이 계속 흔들린다 */
+@media (prefers-reduced-motion: reduce) { .bell.has svg, .bell:hover svg, .bell.has i { animation: none; } }
 </style>

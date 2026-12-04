@@ -99,7 +99,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 @keyframes gosweep { 0%, 55% { transform: translateX(-120%); } 85%, 100% { transform: translateX(120%); } }
 @keyframes gotap { from { opacity: 0.6; transform: scale(1); } to { opacity: 0; transform: scale(22); } }
 @keyframes drift { from { transform: translate(0, 0); } to { transform: translate(14px, -8px); } }
-@media (prefers-reduced-motion: reduce) { .glow { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .glow.g1, .glow.g2 { animation: none; } }
 /* 도는 불빛: 원뿔 모양 빛 한 겹이 타일 뒤에서 돈다. 바깥으로 갈수록 사라지게 가리고, 움직임은 transform과 opacity만 써서 끊기지 않게 한다 */
 .beam { position: absolute; left: 50%; top: 50%; width: 620px; height: 620px; margin: -310px 0 0 -310px; border-radius: 50%; will-change: transform; -webkit-mask-image: radial-gradient(closest-side, #000 18%, rgba(0, 0, 0, 0.55) 46%, transparent 78%); mask-image: radial-gradient(closest-side, #000 18%, rgba(0, 0, 0, 0.55) 46%, transparent 78%); }
 .beam.b1 { background: conic-gradient(from 0deg, transparent 0deg, color-mix(in srgb, var(--b2) 78%, transparent) 26deg, color-mix(in srgb, var(--b1) 40%, transparent) 46deg, transparent 78deg, transparent 180deg, color-mix(in srgb, var(--b2) 78%, transparent) 206deg, color-mix(in srgb, var(--b1) 40%, transparent) 226deg, transparent 258deg, transparent 360deg); filter: blur(14px); animation: spin 1.7s linear 3; }

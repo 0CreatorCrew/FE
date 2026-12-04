@@ -109,5 +109,5 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 @keyframes amail-tag { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes amail-beat { 0%, 30%, 100% { transform: scale(1); } 8% { transform: scale(1.2); } 16% { transform: scale(0.95); } }
 @keyframes amail-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
-@media (prefers-reduced-motion: reduce) { .amail-float, .amail, .amail-ball, .amail-note, .amail-ripple { animation: none; } .amail-flap { animation: none; transform: rotateX(-180deg); z-index: 0; } .amail-in, .amail-pt { animation: none; opacity: 1; } .amail-line, .amail-drop { animation: none; stroke-dashoffset: 0; } .amail-end { animation: none; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .amail-float, .amail, .amail-ball, .amail-note, .amail-ripple, .amail-val { animation: none; } .amail-flap { animation: none; transform: rotateX(-180deg); z-index: 0; } .amail-in, .amail-pt { animation: none; opacity: 1; } .amail-line, .amail-drop { animation: none; stroke-dashoffset: 0; } .amail-end { animation: none; transform: none; } }
 </style>
