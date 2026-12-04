@@ -8,6 +8,7 @@ const props = defineProps({
   state: { type: String, default: 'working' }, // working, solving, connecting, breathing, searching, weaving, composing
   size: { type: Number, default: 64 }, // 화면에 보이는 크기
   bold: { type: Boolean, default: false }, // 점을 더 크고 진하게(얼굴 뒤에 깔 때)
+  still: { type: Boolean, default: false }, // 멈춘 그림 한 장만(일이 끝난 뒤)
 })
 
 const TINT = { r: 49, g: 130, b: 246 } // --primary
@@ -65,16 +66,32 @@ function loop() {
   frame = requestAnimationFrame(loop)
 }
 
-function start() {
+// 화면에 보일 때만 돈다. 멈춘 그림이거나 움직임 줄이기 설정이면 한 장만 그린다
+let seen = true
+let watcher
+function play() {
   cancelAnimationFrame(frame)
+  if (props.still || window.matchMedia('(prefers-reduced-motion: reduce)').matches) draw(0.6)
+  else if (seen) frame = requestAnimationFrame(loop)
+}
+function start() {
   setUp()
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) draw(0.6)
-  else frame = requestAnimationFrame(loop)
+  play()
 }
 
-onMounted(start)
-watch(() => [props.state, props.size, props.bold], start)
-onBeforeUnmount(() => cancelAnimationFrame(frame))
+onMounted(() => {
+  start()
+  watcher = new IntersectionObserver(([e]) => {
+    seen = e.isIntersecting
+    play()
+  })
+  watcher.observe(canvas.value)
+})
+watch(() => [props.state, props.size, props.bold, props.still], start)
+onBeforeUnmount(() => {
+  cancelAnimationFrame(frame)
+  watcher?.disconnect()
+})
 </script>
 
 <template>
