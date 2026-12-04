@@ -14,6 +14,7 @@ export const sources = {
         usedBy: ['R1'],
         chart: {
           type: 'batches',
+          used: ['R1'],
           title: '주성분 로트 205를 쓴 두 배치의 셋업 폐기',
           unit: '셋업 폐기 (정)',
           bars: [
@@ -47,6 +48,7 @@ export const sources = {
         usedBy: ['R1', 'R2'],
         chart: {
           type: 'compare',
+          used: ['R2'],
           title: '제조 기록, 셋업 시간',
           bars: [
             { label: '이번', value: 212, text: '212분', strong: true },
@@ -107,9 +109,10 @@ export const sources = {
         usedBy: ['R2'],
         chart: {
           type: 'segments',
+          used: ['R2'],
           title: '타정기 운전 기록, 멈춤과 운전',
           rows: [
-            { label: '셋업', total: 212, stop: 203, run: 9 },
+            { label: '셋업', total: 212, stop: 203, run: 9, used: true }, // 근거는 셋업 중 멈춤뿐이다
             { label: '본생산', total: 744, stop: 42, run: 702 },
           ],
         },
