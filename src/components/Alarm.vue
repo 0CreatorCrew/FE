@@ -137,4 +137,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .alarm-enter-from .box { transform: scale(0.8); opacity: 0; }
 .alarm-leave-to .box { transform: scale(0.94); opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .alarm-enter-active .box, .alarm-leave-active .box { transition: none; } }
+/* 위 .aura 규칙이 앞의 끔보다 뒤에 있어서, 움직임 줄이기 설정은 맨 끝에서 다시 끈다 */
+@media (prefers-reduced-motion: reduce) { .aura { animation: none; } }
 </style>

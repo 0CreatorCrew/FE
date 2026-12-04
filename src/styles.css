@@ -320,3 +320,5 @@ input, select, textarea { border-radius: 14px; }
 
 /* 흰 불투명 면 뒤를 흐리는 계산이 남아 있었다. 눈에 안 보이는 비용이라 끈다 */
 .card, .side, .side .blob, .top .bell { backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* 위 .sk 규칙이 앞의 끔보다 뒤에 있어서, 움직임 줄이기 설정은 맨 끝에서 다시 끈다 */
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }

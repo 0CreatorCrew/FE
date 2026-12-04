@@ -110,11 +110,19 @@ const pendingInfo = computed(() => {
 const chartCard = ref(null)
 const fx = (v, d = 3) => Number(v).toFixed(d)
 
-// 세로 눈금: 그 제품에서 보이는 가장 낮은 수율부터 가장 높은 수율까지
+// 세로 눈금: 가장 낮은 수율부터 가장 높은 수율까지. 달 보기는 그 달의 줄, 과거 이력은 진행 중인 줄과 고른 기간의 줄로 잡는다.
+// 실시간 탭은 줄이 한둘뿐이라 최근 3달의 끝난 줄까지 넣어 잡는다(하한선이 위쪽 글자에 붙지 않게). 과거 이력에서 기간을 바꿔도 실시간 눈금은 그대로다
 // GUTTER: 그래프 왼쪽에 하한선 딱지("하한선 97.684")가 놓이는 자리
 const CELL = 104, TOP = 22, PLOT = 84, H = 184, GUTTER = 102
+const recentRuns = computed(() => {
+  const d = new Date(today.value + 'T00:00'); d.setMonth(d.getMonth() - 3)
+  const since = iso(d)
+  return runs.value.filter((r) => !isLive(r) && r.batches[r.batches.length - 1].end.slice(0, 10) >= since)
+})
 const domain = computed(() => {
-  const ys = (month.value ? monthRuns.value : [...liveRuns.value, ...pastRuns.value]).flatMap((r) => r.batches.map((b) => b.yield)).filter((v) => v != null)
+  const kind = sections.value[0].kind
+  const shown = kind === 'month' ? monthRuns.value : [...liveRuns.value, ...(kind === 'live' ? recentRuns.value : pastRuns.value)]
+  const ys = shown.flatMap((r) => r.batches.map((b) => b.yield)).filter((v) => v != null)
   ys.push(limit.value)
   return { lo: Math.min(...ys) - 0.35, hi: Math.max(...ys) + 0.25 }
 })
@@ -715,5 +723,5 @@ g.b:focus-visible .tag { stroke: #3182f6; stroke-width: 2.5; }
 /* 나타나고 사라지는 움직임. 이름이 템플릿의 name에만 나오므로 지울 때 조심한다 */
 .unfold-enter-active { transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
 .unfold-enter-from { opacity: 0; transform: translateY(-8px); }
-@media (prefers-reduced-motion: reduce) { .unfold-enter-active, .tip { transition: none; animation: none; } }
+@media (prefers-reduced-motion: reduce) { .unfold-enter-active, .tip, .tip.btip { transition: none; animation: none; } }
 </style>
