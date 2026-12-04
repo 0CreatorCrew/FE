@@ -15,6 +15,8 @@ export const clock = ref(text())
 // 이야기 속 지금의 시각(밀리초). 타정이 얼마나 진행됐는지 셀 때 쓴다.
 export const nowMs = ref(BASE.getTime())
 setInterval(() => {
-  clock.value = text()
+  // 글자가 같으면 넣지 않는다(넣으면 옆 메뉴가 10초마다 다시 그려진다)
+  const t = text()
+  if (t.time !== clock.value.time || t.date !== clock.value.date) clock.value = t
   nowMs.value = BASE.getTime() + (Date.now() - started)
 }, 10000)
