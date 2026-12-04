@@ -81,7 +81,7 @@ export const sources = {
           title: '공정 중 검사, 최소부터 최대까지',
           rows: [
             { label: '무게', unit: 'mg', lo: 104, hi: 122, now: [111, 114], usual: [111, 115] },
-            { label: '경도', unit: 'N', lo: 0, hi: 100, now: [36, 59], usual: [37, 65] },
+            { label: '경도', unit: 'N', lo: 30, hi: 70, now: [36, 59], usual: [37, 65] },
           ],
         },
         table: {

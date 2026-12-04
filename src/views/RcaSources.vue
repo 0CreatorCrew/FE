@@ -31,8 +31,10 @@ const segments = computed(() => {
 })
 const ranges = computed(() => {
   const rows = tab.value?.chart?.type === 'ranges' ? tab.value.chart.rows : []
-  const line = (r, name, v) => ({ name, lo: v[0], hi: v[1] + (name === '이번' ? ' ' + r.unit : ''), left: pct(v[0], r.lo, r.hi) + '%', width: pct(v[1], r.lo, r.hi) - pct(v[0], r.lo, r.hi) + '%', loRight: 100 - pct(v[0], r.lo, r.hi) + '%', hiLeft: pct(v[1], r.lo, r.hi) + '%' })
-  return rows.map((r) => ({ label: r.label, lines: [line(r, '이번', r.now), line(r, '평소', r.usual)] }))
+  const at = (r, v) => pct(v, r.lo, r.hi)
+  const line = (r, name, v) => ({ name, lo: v[0], hi: v[1] + (name === '이번' ? ' ' + r.unit : ''), left: at(r, v[0]) + '%', width: at(r, v[1]) - at(r, v[0]) + '%', loRight: 100 - at(r, v[0]) + '%', hiLeft: at(r, v[1]) + '%' })
+  // base: 평소 최솟값의 자리. 두 줄에 걸친 세로선으로 그려서 두 막대의 시작이 다른 것이 보인다
+  return rows.map((r) => ({ label: r.label, base: at(r, r.usual[0]) + '%', lines: [line(r, '이번', r.now), line(r, '평소', r.usual)] }))
 })
 
 // 고른 탭 밑의 흰 알약. 탭마다 너비가 달라서, 고른 탭의 자리와 너비를 재서 그리로 옮긴다
@@ -97,6 +99,7 @@ watch(() => tab.value?.id, place, { immediate: true })
                 <div v-for="r in ranges" :key="r.label" class="rsrc-range">
                   <b>{{ r.label }}</b>
                   <div class="rsrc-lines">
+                    <div class="rsrc-base" aria-hidden="true"><i :style="{ left: r.base }"></i></div>
                     <div v-for="l in r.lines" :key="l.name" class="rsrc-line" :class="{ usual: l.name === '평소' }">
                       <span class="rsrc-line-name">{{ l.name }}</span>
                       <div class="rsrc-rail">
@@ -108,8 +111,9 @@ watch(() => tab.value?.id, place, { immediate: true })
                   </div>
                 </div>
               </div>
-              <p v-if="used.length" class="rsrc-key">
+              <p v-if="used.length || tab.chart.type === 'ranges'" class="rsrc-key">
                 <span v-if="used.length"><i class="red" aria-hidden="true"></i>원인 후보 {{ used.join(', ') }}의 근거</span>
+                <span v-if="tab.chart.type === 'ranges'"><i class="base" aria-hidden="true"></i>평소 최솟값</span>
               </p>
             </div>
           </section>
@@ -186,7 +190,9 @@ watch(() => tab.value?.id, place, { immediate: true })
 /* 최소부터 최대까지 */
 .rsrc-ranges { display: grid; gap: 36px; }
 .rsrc-range { display: grid; grid-template-columns: 44px 1fr; }
-.rsrc-lines { display: grid; gap: 22px; }
+.rsrc-lines { position: relative; display: grid; gap: 22px; }
+.rsrc-base { position: absolute; top: -10px; bottom: -10px; left: 80px; right: 70px; }
+.rsrc-base i { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--text-secondary); }
 .rsrc-line { display: grid; grid-template-columns: 44px 1fr; align-items: center; }
 .rsrc-line-name { font-size: 14px; color: var(--text-secondary); }
 .rsrc-rail { position: relative; height: 14px; margin: 0 70px 0 36px; }
@@ -200,6 +206,7 @@ watch(() => tab.value?.id, place, { immediate: true })
 .rsrc-key { margin: 20px 0 0; display: flex; flex-wrap: wrap; gap: 16px; font-size: 14px; color: var(--text-secondary); }
 .rsrc-key i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
 .rsrc-key .red { background: #f04452; }
+.rsrc-key .base { width: 0; height: 12px; border-radius: 0; border-left: 1px dashed var(--text-secondary); vertical-align: -2px; }
 /* 기록 표와 값 표 */
 .rsrc-kv { display: grid; grid-template-columns: 1fr auto; margin: 0; padding: 0 24px 14px; }
 .rsrc-kv dt, .rsrc-kv dd { margin: 0; padding: 11px 0; border-top: 1px solid var(--border-line); }
