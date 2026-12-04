@@ -320,19 +320,6 @@ input, select, textarea { border-radius: 14px; }
 
 /* 흰 불투명 면 뒤를 흐리는 계산이 남아 있었다. 눈에 안 보이는 비용이라 끈다 */
 .card, .side, .side .blob, .top .bell { backdrop-filter: none; -webkit-backdrop-filter: none; }
-/* Agent가 도는 동안 테두리를 따라 도는 빛. 도는 동안에만 붙이고, 끝나면 뗀다 */
-@property --beam-turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
-.agent-beam { position: relative; }
-.agent-beam::after {
-  content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 2px; pointer-events: none;
-  /* 형광: 전기 파랑에서 청록, 연두, 분홍으로. 흰 바탕에서도 빛나 보이게 같은 빛을 살짝 번지게 한다 */
-  background: conic-gradient(from var(--beam-turn), transparent 0 58%, #00b3ff 70%, #00f5d4 80%, #b6ff00 88%, #ff2bd6 95%, transparent 100%);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-  filter: drop-shadow(0 0 4px rgb(0 245 212 / 0.75)) drop-shadow(0 0 10px rgb(0 179 255 / 0.35));
-  animation: beam-turn 2.6s linear infinite;
-}
-@keyframes beam-turn { to { --beam-turn: 360deg; } }
 /* 단계 하나가 끝날 때: 가는 빛줄기가 먼저 스치고, 그 뒤로 번진 색이 따라 지나간다. 양 끝은 흐리게 사라진다 */
 .wave-once { position: relative; animation: wave-ink 0.9s ease-out 1 both; }
 .wave-once::after {
@@ -352,7 +339,6 @@ input, select, textarea { border-radius: 14px; }
 }
 @keyframes wave-ink { 0% { filter: brightness(1); } 35% { filter: brightness(1.04) saturate(1.2); } 100% { filter: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .agent-beam::after { animation: none; filter: none; background: var(--action-primary, #3182f6); opacity: 0.5; }
   .wave-once { animation: none; }
   .wave-once::after { animation: none; display: none; }
 }
