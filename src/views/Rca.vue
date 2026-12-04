@@ -83,7 +83,7 @@ const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes
 
     <RcaPanel v-else-if="data && bc && flow.analysed" detail :no="batch" :data="bc.result" :whys="data.causes" :six="bc.six" />
     <!-- 승인은 했는데 분석이 끝나지 않았을 때(분석 중에 새로 고침 등): 사람이 눌러서 돌린다 -->
-    <p v-else class="rca-idle">분석이 끝나지 않았습니다<button type="button" class="btn small" @click="startRun">RCA 분석하기</button></p>
+    <p v-else-if="data && bc && flow.confirmed" class="rca-idle">분석이 끝나지 않았습니다<button type="button" class="btn small" @click="startRun">RCA 분석하기</button></p>
   </div>
 </template>
 

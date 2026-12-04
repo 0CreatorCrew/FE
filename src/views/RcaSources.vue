@@ -9,7 +9,7 @@ import LoadFail from '../components/LoadFail.vue'
 import CompareBars from '../components/CompareBars.vue'
 
 const route = useRoute()
-const batch = route.params.batch
+const batch = Number(route.params.batch)
 const { data, loading, error, reload } = useLoad(() => api.rcaSources(batch))
 const tab = computed(() => data.value?.tabs.find((t) => t.id === (route.params.tab || 'material')) ?? data.value?.tabs[0])
 const pct = (v, lo, hi) => ((v - lo) / (hi - lo)) * 100

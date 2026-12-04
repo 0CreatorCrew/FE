@@ -102,7 +102,7 @@ async function remove(b) {
 .rlist-go:focus-visible, .rlist-del:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 2px; }
 .rlist .rlist-end { width: 150px; padding: 0 12px 0 0; text-align: right; }
 .rlist-ask { display: inline-flex; gap: 6px; }
-.rlist-yes { color: #d22030; }
+.btn.small.rlist-yes { color: #c01d2c; }
 .rlist-del { width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: var(--text-secondary); display: inline-grid; place-items: center; cursor: pointer; opacity: 0; transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease; }
 .rlist-row:hover .rlist-del, .rlist-row:focus-within .rlist-del { opacity: 1; }
 .rlist-del:hover { background: rgba(240, 68, 82, 0.12); color: #d22030; }
@@ -113,7 +113,8 @@ async function remove(b) {
 .rlist-empty { display: grid; justify-items: center; gap: var(--space-12); padding: 120px var(--space-24); text-align: center; }
 .rlist-empty h2 { margin: var(--space-8) 0 0; font-size: var(--font-24); font-weight: 700; color: var(--text-primary); }
 .rlist-empty p { margin: 0; font-size: var(--font-16); color: var(--text-sub-strong); }
-.rlist-empty h2:focus { outline: 0; }
+.rlist-empty h2:focus:not(:focus-visible) { outline: 0; }
+.rlist-empty h2:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 4px; border-radius: 8px; }
 .rlist-to { margin-top: var(--space-8); text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .rlist-row, .rlist-del { transition: none; } }
 </style>

@@ -57,7 +57,7 @@ export const sources = {
           head: ['항목', '이번', '평소'],
           rows: [
             { used: ['R2'], cells: ['셋업', '212분', '48분'], source: 'actual' },
-            { used: ['R2'], cells: ['셋업 중 폐기', '24,254정', '5,709정'], source: 'actual' },
+            { used: ['R1', 'R2'], cells: ['셋업 중 폐기', '24,254정', '5,709정'], source: 'actual' },
             { used: ['R1', 'R2'], cells: ['시운전', '8회', '4회'], source: 'actual' },
             { cells: ['타정 속도', '160 천 정/시간', '120 천 정/시간'], source: 'actual' },
           ],
