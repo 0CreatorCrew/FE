@@ -706,5 +706,5 @@ g.b:focus-visible .tag { stroke: #3182f6; stroke-width: 2.5; }
 /* 나타나고 사라지는 움직임. 이름이 템플릿의 name에만 나오므로 지울 때 조심한다 */
 .unfold-enter-active { transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
 .unfold-enter-from { opacity: 0; transform: translateY(-8px); }
-@media (prefers-reduced-motion: reduce) { .unfold-enter-active, .tip, .tip.btip { transition: none; animation: none; } }
+@media (prefers-reduced-motion: reduce) { .unfold-enter-active, .tip.btip { transition: none; animation: none; } }
 </style>

@@ -108,7 +108,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes breathe { 0%, 100% { transform: scale(0.86); opacity: 0.5; } 50% { transform: scale(1.12); opacity: 0.95; } }
 @keyframes aura { 0%, 100% { transform: scale(0.92); opacity: 0.35; } 50% { transform: scale(1.12); opacity: 0.7; } }
-@media (prefers-reduced-motion: reduce) { .go, .go::before { animation: none; } .beam, .halo, .aura { animation: none; } .beam { display: none; } }
+@media (prefers-reduced-motion: reduce) { .go, .go::before, .go:active::after { animation: none; } .go svg { transition: none; } .go:hover svg { transform: none; } .halo { animation: none; } .beam { display: none; } }
 </style>
 
 <style scoped>
@@ -137,6 +137,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .alarm-enter-from .box { transform: scale(0.8); opacity: 0; }
 .alarm-leave-to .box { transform: scale(0.94); opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .alarm-enter-active .box, .alarm-leave-active .box { transition: none; } }
-/* 위 .aura 규칙이 앞의 끔보다 뒤에 있어서, 움직임 줄이기 설정은 맨 끝에서 다시 끈다 */
+/* .aura를 켜는 규칙이 위쪽 끄는 묶음보다 뒤에 있어서, 움직임 줄이기 설정의 끔은 맨 끝에 둔다 */
 @media (prefers-reduced-motion: reduce) { .aura { animation: none; } }
 </style>

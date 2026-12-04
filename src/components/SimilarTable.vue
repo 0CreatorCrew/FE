@@ -67,5 +67,5 @@ function gap(key) {
 .simtable b.hot { color: #f04452; }
 .simtable b small { font-size: 13px; font-weight: 400; color: #8b95a1; }
 @keyframes in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .simtable { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .simtable { animation: none; } .simtable-bar { transition: none; } }
 </style>

@@ -108,7 +108,7 @@ time { font-size: 14px; color: var(--mid); white-space: nowrap; }
 .act:hover, .act:focus-visible { background: var(--primary); color: #fff; box-shadow: 0 0 0 4px rgba(131, 162, 219, 0.18), 0 8px 16px -6px rgba(131, 162, 219, 0.5); transform: translateY(-1px); outline: none; }
 .act:hover svg, .act:focus-visible svg { transform: translateX(3px); }
 .act:active { transform: scale(0.97); }
-@media (prefers-reduced-motion: reduce) { .item, .act, .act svg { transition: none; } .item:hover, .act:hover { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .act, .act svg { transition: none; } }
 .sk-card > div { display: grid; gap: 10px; }
 
 .cards-move, .cards-enter-active, .cards-leave-active { transition: transform 0.28s ease, opacity 0.2s ease; }
@@ -194,4 +194,9 @@ time { color: var(--mid); font-size: 13px; }
 .item .icon.nc-warn svg circle.nc-bang-dot { fill: #fff; stroke: none; }
 .item.trend .icon.nc-warn svg path.nc-bang { stroke: #191f28; }
 .item.trend .icon.nc-warn svg circle.nc-bang-dot { fill: #191f28; }
+/* 카드(.item)는 뒤에 쌓인 층이 움직임을 다시 켜므로, 움직임 줄이기 설정은 맨 끝에서 같은 무게의 선택자로 끈다. 올릴 때 단추의 화살표가 옆으로 옮겨 앉는 것도 여기서 없앤다 */
+@media (prefers-reduced-motion: reduce) {
+  .item, .day + .item { transition: none; }
+  .item.deviation:hover, .item.deviation:focus-within, .item.trend:hover, .item.trend:focus-within, .act:hover svg, .act:focus-visible svg { transform: none; }
+}
 </style>
