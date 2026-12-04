@@ -182,7 +182,7 @@ time { color: var(--mid); font-size: 13px; }
 .act, .item.unread .act { border: 1.5px solid var(--k); background: #fff; color: #191f28; }
 .item.unread .act { background: var(--k); color: var(--k-ink); }
 .act:hover, .act:focus-visible { background: var(--k); border-color: var(--k); color: var(--k-ink); box-shadow: 0 0 0 4px var(--k-soft); }
-/* 2026-12-02: 알림 창과 같은 결. 세모 느낌표가 수율 일탈은 빨강, 이상 추세는 노랑 */
+/* 알림 창과 같은 결. 세모 느낌표가 수율 일탈은 빨강, 이상 추세는 노랑 */
 .icon.nc-warn, .item.unread.deviation .icon.nc-warn, .item.trend .icon.nc-warn { width: 48px; height: 48px; border-radius: 16px; border: 0; background: rgba(240, 68, 82, 0.12); }
 .item.trend .icon.nc-warn { background: rgba(255, 195, 66, 0.22); }
 .icon.nc-warn svg, .item.trend .icon.nc-warn svg { width: 30px; height: 28px; }

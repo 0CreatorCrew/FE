@@ -44,7 +44,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <div v-if="alarm.item" class="veil" @click.self="alarm.close()">
       <i class="aura" aria-hidden="true"></i>
       <section ref="box" class="box" role="alertdialog" aria-modal="true" aria-labelledby="alarm-head" aria-describedby="alarm-text">
-        <!-- 그림: 옅은 빛 번짐 위에 뜬 반투명 타일, 그 안에서 흔들리는 종과 톡 튀어나오는 빨간 구슬 -->
+        <!-- 그림: 옅은 빛 번짐 위에서 봉투가 열리고 수율 그래프가 적힌 쪽지가 올라온다 -->
         <div class="art">
           <i class="glow g1"></i><i class="glow g2"></i>
           <i class="beam b1"></i>
@@ -84,7 +84,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .acts button:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 2px; }
 .later { background: rgba(2, 32, 71, 0.05); color: #4e5968; }
 .later:hover { background: rgba(0, 27, 55, 0.1); }
-/* 주 단추: 알림 색을 따라간다(수율 일탈은 빨강, 이상 추세는 노랑). 빛이 면을 훑고, 둘레가 숨 쉬듯 번지고, 올리면 떠오르며 화살표가 나아간다 */
+/* 주 단추: 알림 색(빨강)을 따라간다. 빛이 면을 훑고, 둘레가 숨 쉬듯 번지고, 올리면 떠오르며 화살표가 나아간다 */
 .go { position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: linear-gradient(180deg, color-mix(in srgb, var(--b2) 88%, #fff) 0%, var(--b2) 100%); color: var(--on, #fff); box-shadow: 0 10px 20px -8px color-mix(in srgb, var(--b2) 75%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35); animation: gopulse 1.7s ease-in-out 3; }
 .go::before { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%); transform: translateX(-120%); animation: gosweep 2.6s cubic-bezier(0.4, 0, 0.2, 1) 3; pointer-events: none; }
 .go::after { content: ''; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: rgba(255, 255, 255, 0.5); opacity: 0; transform: scale(1); pointer-events: none; }
@@ -100,7 +100,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 @keyframes gotap { from { opacity: 0.6; transform: scale(1); } to { opacity: 0; transform: scale(22); } }
 @keyframes drift { from { transform: translate(0, 0); } to { transform: translate(14px, -8px); } }
 @media (prefers-reduced-motion: reduce) { .glow { animation: none; } }
-/* 도는 불빛: 원뿔 모양 빛 두 겹이 타일 뒤에서 돈다. 바깥으로 갈수록 사라지게 가리고, 움직임은 transform과 opacity만 써서 끊기지 않게 한다 */
+/* 도는 불빛: 원뿔 모양 빛 한 겹이 타일 뒤에서 돈다. 바깥으로 갈수록 사라지게 가리고, 움직임은 transform과 opacity만 써서 끊기지 않게 한다 */
 .beam { position: absolute; left: 50%; top: 50%; width: 620px; height: 620px; margin: -310px 0 0 -310px; border-radius: 50%; will-change: transform; -webkit-mask-image: radial-gradient(closest-side, #000 18%, rgba(0, 0, 0, 0.55) 46%, transparent 78%); mask-image: radial-gradient(closest-side, #000 18%, rgba(0, 0, 0, 0.55) 46%, transparent 78%); }
 .beam.b1 { background: conic-gradient(from 0deg, transparent 0deg, color-mix(in srgb, var(--b2) 78%, transparent) 26deg, color-mix(in srgb, var(--b1) 40%, transparent) 46deg, transparent 78deg, transparent 180deg, color-mix(in srgb, var(--b2) 78%, transparent) 206deg, color-mix(in srgb, var(--b1) 40%, transparent) 226deg, transparent 258deg, transparent 360deg); filter: blur(14px); animation: spin 1.7s linear 3; }
 .halo { position: absolute; left: 50%; top: 50%; width: 230px; height: 230px; margin: -115px 0 0 -115px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--b2) 55%, transparent), transparent 72%); will-change: transform, opacity; animation: breathe 1.7s ease-in-out 3; }
@@ -112,7 +112,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </style>
 
 <style scoped>
-/* 2026-12-02: 뒤는 짙게 가리고, 빨강은 창 둘레에서 천천히 은은하게 돈다. 창 안의 빛줄기도 옅고 느리게 */
+/* 뒤는 짙게 가리고, 빨강은 창 둘레에서 천천히 은은하게 돈다. 창 안의 빛줄기도 옅고 느리게 */
 .aura { width: 760px; height: 760px; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0deg, color-mix(in srgb, var(--b2) 70%, transparent) 60deg, transparent 140deg, transparent 180deg, color-mix(in srgb, var(--b1) 55%, transparent) 240deg, transparent 320deg); filter: blur(70px); opacity: 0.55; animation: spin 7s linear 3; }
 .beam.b1 { opacity: 0.35; animation-duration: 6s; filter: blur(22px); }
 .halo { opacity: 0.5; animation-duration: 3.4s; }

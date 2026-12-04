@@ -17,9 +17,9 @@ watch([got, loading], () => emit('loaded', loading.value ? null : got.value))
 const c = computed(() => (loading.value ? null : got.value))
 const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 const g = computed(() => c.value.glance)
-// 하한을 채우는 데 모자란 정 수: 배치 크기 x (하한 - 이번 수율)
 // 하한을 채우는 데 필요한 가장 적은 양품 수: 배치 크기 x 하한
 const need = computed(() => Math.round((g.value.theory * g.value.limit) / 100))
+// 하한을 채우는 데 모자란 정 수: 배치 크기 x (하한 - 이번 수율)
 const short = computed(() => Math.round((g.value.theory * (g.value.limit - g.value.y)) / 100))
 // 수율 자: 이번 값과 하한 사이가 가운데 넓게 오도록 양쪽에 같은 여유를 둔다
 const gp = (v) => { const pad = (g.value.limit - g.value.y) * 0.42; return ((v - (g.value.y - pad)) / (g.value.limit - g.value.y + pad * 2)) * 100 }

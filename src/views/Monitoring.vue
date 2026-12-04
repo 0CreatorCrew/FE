@@ -42,11 +42,11 @@ setSpan(3)
 const liveRuns = computed(() => runs.value.filter(isLive))
 const pastRuns = computed(() => runs.value.filter((r) => !isLive(r) && r.batches[0].start.slice(0, 10) <= to.value && r.batches[r.batches.length - 1].end.slice(0, 10) >= from.value))
 const pastStat = computed(() => { const b = pastRuns.value.flatMap((r) => r.batches); return { n: b.length, low: b.filter((v) => v.yield < limit.value).length } })
-// 달 보기: 대시보드에서 제품의 한 달을 누르고 들어왔을 때. 그 달에 걸친 연속 생산만 카드 하나에 모아 한 화면에 보여 준다
+// 달 보기: 주소에 ?month=2021-01 이 있을 때. 그 달에 걸친 연속 생산만 카드 하나에 모아 한 화면에 보여 준다
 const month = ref('')
 const monthRuns = computed(() => runs.value.filter((r) => r.batches[0].start.slice(0, 10) <= to.value && (isLive(r) ? today.value : r.batches[r.batches.length - 1].end.slice(0, 10)) >= from.value)
   .sort((a, b) => a.batches[0].start.localeCompare(b.batches[0].start)))
-// 숫자는 대시보드와 같은 기준으로 센다: 그 달에 타정을 마친 배치만
+// 숫자는 그 달에 타정을 마친 배치만 센다
 const inMonth = (b) => b.state !== 'done' || b.end.startsWith(month.value)
 const monthStat = computed(() => { const b = monthRuns.value.flatMap((r) => r.batches).filter((v) => v.state === 'done' && inMonth(v)); return { n: b.length, low: b.filter((v) => v.yield < limit.value).length } })
 function setMonth(m) {
@@ -106,7 +106,6 @@ const pendingInfo = computed(() => {
   }
   return { title: `Batch ${b.no}, 예정` }
 })
-// 지금 보기에서 배치를 누르면 추이 보기로 넘어가 그 배치가 펼쳐진다
 const chartCard = ref(null)
 const fx = (v, d = 3) => Number(v).toFixed(d)
 
@@ -178,9 +177,7 @@ const pickedNo = computed(() => {
   const done = top.batches.filter((b) => b.state === 'done')
   return (done.find(active) ?? top.batches.find((b) => b.state === 'running') ?? done[done.length - 1] ?? top.batches[0]).no
 })
-// 배치를 누르면 위의 공정 띠가 그 배치의 것으로 바뀐다. 끝난 배치는 아래에 상세도 펼쳐진다
-// 고른 배치가 든 연속 생산 줄을 위로 끌어올려 잘 보이게 한다(위에 붙은 공정 띠 바로 아래에 온다)
-// 배치를 고르면 아래의 "고른 배치" 카드가 보이게 부드럽게 내린다
+// 배치를 고르면 그 배치가 든 구역이 보이게 부드럽게 옮긴다
 async function focusRun() {
   await nextTick()
   const sec = sections.value.find((q) => q.has)
@@ -256,8 +253,7 @@ watch([data, () => route.path, () => route.query.batch, () => route.query.month,
   openFromQuery()
 })
 watch(open, (v) => { if (v == null && route.query.batch) router.replace({ query: { ...route.query, batch: undefined } }) })
-// 주소에 배치가 없으면 조치할 배치를 처음부터 펼쳐 둔다
-// 처음에는 아무 배치도 펼치지 않는다. 배치를 누르거나, 알림과 대시보드에서 배치 번호를 달고 들어왔을 때만 펼친다
+// 처음에는 아무 배치도 펼치지 않는다. 배치를 누르거나 알림에서 배치 번호를 달고 들어왔을 때만 펼친다
 </script>
 
 <template>
@@ -270,7 +266,7 @@ watch(open, (v) => { if (v == null && route.query.batch) router.replace({ query:
     </template>
   </TopBar>
   <div ref="chartCard" class="body" :class="{ fit: month && !pickNo }" :style="{ '--fit': fitScale }">
-    <!-- 위: 실시간(아직 끝나지 않은 연속 생산). 아래: 과거 이력(날짜로 찾아본다). 제품은 위에서 고르면 둘 다 바뀐다 -->
+    <!-- 탭마다 구역 하나: 실시간(아직 끝나지 않은 연속 생산)이나 과거 이력(날짜로 찾아본다). 제품은 수율 대시보드 탭에서 고른 것이 과거 이력에도 이어진다 -->
     <template v-for="sec in sections" :key="sec.kind">
     <section class="card chartcard" :class="sec.kind" :data-sec="sec.kind" :style="{ order: sec.kind === 'past' ? 3 : 1 }">
       <!-- 제품 목록과 하한선도 서버에서 온다. 받기 전에는 머리 줄 전체가 스켈레톤이다 -->
@@ -449,7 +445,6 @@ v-if="hover === b.no" class="tip btip" :class="{ flip: i > r.batches.length - 3 
 </template>
 
 <style scoped>
-/* 조치할 배치: 맨 위, 빨간 띠와 옅은 빨강 바탕 */
 .chartcard { margin-bottom: calc(100vh - 420px); }
 .chartcard { color: #2b3a31; --soft-num: ui-rounded, 'SF Pro Rounded', 'Noto Sans KR', system-ui, sans-serif; }
 .chartcard .num, .chartcard text { font-family: var(--soft-num); letter-spacing: 0; }
@@ -465,7 +460,6 @@ v-if="hover === b.no" class="tip btip" :class="{ flip: i > r.batches.length - 3 
 .conn { flex: 0 0 28px; height: 0; border-top: 2px dashed var(--line); }
 .conn.on { border-top: 2.5px solid var(--ok); }
 .pending .steps.inpanel { padding-top: 10px; }
-/* 붙었을 때: 맑은 유리. 뒤가 비치고, 가장자리에 빛이 돌고, 가로로 길게 놓인다 */
 /* 공정 띠: 와이어프레임대로 한 줄. 고른 배치가 어디까지 왔는지 */
 .steps { display: flex; align-items: center; gap: 14px; padding: 4px 24px 24px; flex-wrap: wrap; }
 .step { position: relative; display: flex; align-items: center; gap: 12px; min-width: 150px; height: 56px; padding: 0 20px 0 12px; border: 1px solid var(--line); border-radius: 28px; background: var(--card); }
@@ -493,11 +487,10 @@ v-if="hover === b.no" class="tip btip" :class="{ flip: i > r.batches.length - 3 
 .step.alert b { font-size: 17px; font-weight: 700; }
 .step.alert strong { font-size: 22px; color: var(--danger); }
 .step.alert small { color: var(--danger); font-weight: 500; }
-/* 지금 봐야 할 배치: 누르면 띠와 그래프가 그 배치로 바뀐다 */
+/* 타정 중이거나 예정인 배치를 골랐을 때의 안내 */
 .pending { display: grid; gap: 4px; margin: 6px 12px 10px 0; padding: 16px 20px; border-radius: 16px; background: var(--card); border: 1px dashed var(--accent); }
 .pending b { font-size: 17px; }
 .pending span { font-size: 15px; color: var(--gray); }
-/* 타정이 얼마나 갔는지: 칩 바닥의 띠가 그만큼 차 있고, 그 위로 빛이 지나간다 */
 .ping { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--danger); animation: ping 2s cubic-bezier(0.2, 0.6, 0.3, 1) infinite; pointer-events: none; }
 @keyframes ping { 0% { transform: scale(1); opacity: 0.7; } 100% { transform: scale(1.75); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ping { display: none; } }
@@ -593,7 +586,6 @@ g.planned .no { fill: var(--mid); }
 .sum dl { display: grid; grid-template-columns: 92px 1fr; gap: 6px 0; margin: 0; font-size: 15px; }
 .sum dt { color: var(--gray); }
 .sum dd { margin: 0; }
-/* 평소 대비 값: 칸 여섯 개. 칸마다 이번과 평소의 막대 두 줄 */
 @media (prefers-reduced-motion: reduce) { .tip { transition: none; animation: none; } }
 @media (max-width: 1000px) { .row, .detail { grid-template-columns: 1fr; } }
 
@@ -674,7 +666,7 @@ g.b.off { opacity: 0.32; }
 .body.fit .runs { zoom: var(--fit, 1); }
 .leave { margin-left: 12px; }
 .chart-head .pstat + .legend { margin-left: auto; }
-/* 2026-12-02 토스식: 배치 번호는 둥근 네모 칩, 올리면 한 줄씩 견주는 카드가 뜬다 */
+/* 배치 번호는 둥근 네모 칩, 올리면 한 줄씩 견주는 카드가 뜬다 */
 .tag { fill: #f2f4f6; stroke: none; stroke-width: 0; }
 .no { fill: #4e5968; font-weight: 600; }
 g.b:hover .tag, g.b:focus-visible .tag { fill: #e5e8eb; stroke: none; }
