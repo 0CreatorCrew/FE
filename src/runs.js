@@ -6,6 +6,7 @@ import { flow } from './flow'
 
 export const runs = reactive({
   list: [],
+  gone: [], // 지운 배치. 다시 채우지 않는다
   loading: false,
   loaded: false,
   // 처음 한 번만 불러온다. 불러오는 동안 생긴 기록(방금 끝난 분석)은 앞에 그대로 둔다
@@ -26,15 +27,26 @@ export const runs = reactive({
   add(batch, took, log) {
     const before = this.of(batch)[0]?.count ?? 0
     this.list = this.list.filter((r) => r.batch !== batch)
+    this.gone = this.gone.filter((b) => b !== batch)
     this.list.unshift({ count: before + 1, id: `r${batch}-${Date.now()}`, batch, ...MOCK_META[batch], at: '2021.01.22 04:13', took, log })
   },
   // 분석은 끝났는데 기록이 없으면(새로 고침 등) 한 줄 채워 둔다
   seed(batch, log) {
-    if (!this.list.some((r) => r.batch === batch)) this.list.unshift({ id: `r${batch}-0`, batch, ...MOCK_META[batch], at: '2021.01.22 04:13', took: 12, log })
+    if (!this.gone.includes(batch) && !this.list.some((r) => r.batch === batch))
+      this.list.unshift({ id: `r${batch}-0`, batch, ...MOCK_META[batch], at: '2021.01.22 04:13', took: 12, log })
   },
   // 처음으로 되돌릴 때: 화면 안에서 쌓인 기록을 비우고 다시 받게 한다
   reset() {
-    Object.assign(this, { list: [], loaded: false })
+    Object.assign(this, { list: [], gone: [], loaded: false })
+  },
+  // 그 배치의 분석 기록을 지운다
+  remove(batch) {
+    this.list = this.list.filter((r) => r.batch !== batch)
+    if (!this.gone.includes(batch)) this.gone.push(batch)
+  },
+  // 기록이 아직 없는 배치(분석 중)의 유형과 제품
+  meta(batch) {
+    return MOCK_META[batch] ?? {}
   },
   of(batch) {
     return this.list.filter((r) => r.batch === batch)

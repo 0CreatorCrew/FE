@@ -16,6 +16,7 @@ const wait = (value, ms = 700) => new Promise((resolve) => setTimeout(() => reso
 
 const load = {
   monitoring: () => Promise.all([import('./data/yieldRuns.json'), import('./data/monitoring')]),
+  sources: () => import('./data/sources'),
   rca: () => import('./data/rca'),
   notifications: () => import('./data/notifications'),
   rcaRuns: () => import('./data/rcaRuns'),
@@ -31,6 +32,7 @@ const real = {
   notifications: () => http.get('/notifications'),
   batchCase: (batch) => orNull(http.get(`/batches/${batch}`)),
   rca: (batch) => orNull(http.get(`/batches/${batch}/rca`)),
+  rcaSources: (batch) => orNull(http.get(`/batches/${batch}/rca/sources`)),
   rcaRuns: () => http.get('/rca-runs'),
 }
 
@@ -42,6 +44,7 @@ const mock = {
   notifications: async () => wait((await load.notifications()).notifications, 500),
   batchCase: async (batch) => wait((await load.batchCase()).batchCase[batch] ?? null, 450),
   rca: async (batch) => wait((await load.rca()).rca[batch] ?? null),
+  rcaSources: async (batch) => wait((await load.sources()).sources[batch] ?? null),
   rcaRuns: async () => wait((await load.rcaRuns()).rcaRuns, 500),
 }
 
