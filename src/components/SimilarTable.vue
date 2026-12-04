@@ -1,5 +1,5 @@
 <script setup>
-// 유사 사례 비교 표: 이번 배치와 고른 배치를 같은 항목으로 나란히 놓는다. 고른 것이 없으면 안내 한 줄.
+// 유사 사례 비교 표: 이번 배치와 고른 배치를 같은 항목으로 나란히 놓는다. 고른 것이 없으면 그리지 않는다.
 import { computed } from 'vue'
 import { similar } from '../similar'
 

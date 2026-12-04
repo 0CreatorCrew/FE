@@ -496,6 +496,7 @@ v-if="hover === b.no" class="tip btip" :class="{ flip: i > r.batches.length - 3 
 /* 타정 중이거나 예정인 배치를 골랐을 때의 안내 */
 .pending { display: grid; gap: 4px; margin: 6px 12px 10px 0; padding: 16px 20px; border-radius: 16px; background: var(--card); border: 1px dashed var(--accent); }
 .pending b { font-size: 17px; }
+/* 안내 카드 안 공정 칩의 표시(동그라미) 글자 크기와 색 */
 .pending span { font-size: 15px; color: var(--gray); }
 .ping { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--danger); animation: ping 2s cubic-bezier(0.2, 0.6, 0.3, 1) infinite; pointer-events: none; }
 @keyframes ping { 0% { transform: scale(1); opacity: 0.7; } 100% { transform: scale(1.75); opacity: 0; } }
@@ -529,6 +530,7 @@ g.sel .hit { fill: rgba(131, 162, 219, 0.08); }
 .info p { display: flex; align-items: center; gap: 10px; }
 .info b { font-size: 16px; font-weight: 500; white-space: nowrap; }
 .bang { width: 20px; height: 20px; border-radius: 50%; background: var(--danger); color: #fff; font-size: 15px; font-weight: 700; display: grid; place-items: center; }
+/* 지금 도는 공정: 공정 칩과 범례의 표시가 같이 쓴다 */
 .going { color: var(--accent-ink); font-size: 14px; }
 .when { font-size: 14px; color: var(--gray); grid-row: 2; }
 .info > p { grid-row: 1; }
@@ -635,7 +637,7 @@ article.run:last-child { margin-bottom: 0; }
 /* 묶음 줄의 선과 점도 파랑(피그마 하이파이) */
 .pt { stroke: #3182f6; }
 article.run svg polyline { stroke: #3182f6; }
-/* 지금 타정 중인 배치: 번호 원이 숨 쉬듯 번지고, "타정 중" 글자 앞의 점이 깜빡인다 */
+/* 지금 타정 중인 배치: 번호 원이 숨 쉬듯 번지고, "현재 공정" 글자가 깜빡인다 */
 g.running .tag { transform-box: fill-box; transform-origin: center; }
 .st.running { animation: runblink 1.6s ease-in-out infinite; }
 @keyframes runblink { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
