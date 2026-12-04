@@ -235,7 +235,9 @@ function openFromQuery() {
     return
   }
   const c = codes.value.find((k) => data.value.products[k].runs.some((r) => r.batches.some((b) => b.no === no)))
-  if (!c) return
+  // 자료에 없는 배치 번호는 주소에서 지운다. 배치와 달이 같이 있으면 배치를 따르고 달은 지운다
+  if (!c) return router.replace({ query: { ...route.query, batch: undefined } })
+  if (m) return router.replace({ query: { ...route.query, month: undefined, code: undefined } })
   if (month.value) leaveMonth()
   code.value = c
   // 그 배치가 든 연속 생산이 있는 탭으로 맞춘다(진행 중이면 수율 대시보드, 끝났으면 과거 이력)
@@ -253,6 +255,10 @@ watch([data, () => route.path, () => route.query.batch, () => route.query.month,
   openFromQuery()
 })
 watch(open, (v) => { if (v == null && route.query.batch) router.replace({ query: { ...route.query, batch: undefined } }) })
+// 기간이나 달을 바꿔 고른 배치가 화면의 목록에서 빠지면 카드도 닫는다
+watch(sections, (ss) => {
+  if (picked.value != null && !ss.some((q) => q.runs.some((r) => r.batches.some((b) => b.no === picked.value)))) { open.value = null; picked.value = null }
+})
 // 처음에는 아무 배치도 펼치지 않는다. 배치를 누르거나 알림에서 배치 번호를 달고 들어왔을 때만 펼친다
 </script>
 
@@ -280,7 +286,7 @@ watch(open, (v) => { if (v == null && route.query.batch) router.replace({ query:
         <div class="tabs" role="tablist" aria-label="제품">
           <button v-for="c in codes" :key="c" type="button" role="tab" :aria-selected="code === c" class="tab" :class="{ on: code === c }" @click="pick(c)">Code {{ c }}</button>
         </div>
-        <span v-if="!loading" class="pstat num"><b>{{ monthStat.n }}</b>배치<template v-if="monthStat.low">, 하한 아래 <b class="red">{{ monthStat.low }}</b></template></span>
+        <span v-if="!error" class="pstat num"><b>{{ monthStat.n }}</b>배치<template v-if="monthStat.low">, 하한 아래 <b class="red">{{ monthStat.low }}</b></template></span>
         <span class="legend">
           <span><i class="lg act"></i>조치 필요</span>
           <span><i class="lg closed"></i>종결</span>
@@ -380,7 +386,7 @@ v-if="hover === b.no" class="tip btip" :class="{ flip: i > r.batches.length - 3 
     </template>
 
     <!-- 고른 배치: 위의 줄과 떨어진 따로 된 카드 -->
-    <section v-if="(detail || pendingInfo) && !(month && !picked)" class="card pickedcard" :style="{ order: 2 }">
+    <section v-if="(detail || pendingInfo) && !(month && !picked)" class="card pickedcard" :style="{ order: route.path.endsWith('/history') && !month ? 4 : 2 }">
           <!-- 타정 중이거나 예정인 배치를 골랐을 때: 값이 아직 없다는 것을 알린다 -->
           <div v-if="pendingInfo" class="pending">
             <b>{{ pendingInfo.title }}</b>

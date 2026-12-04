@@ -18,6 +18,8 @@ const rows = computed(() => {
   return out
 })
 
+// 알림 한 줄. 수율과 하한은 알림이 준 값으로 적는다(문장에 숫자를 따로 적어 두지 않는다)
+const line = (n) => (n.yield != null && n.limit != null ? `타정 수율 ${n.yield.toFixed(3)}, 하한 ${n.limit.toFixed(3)} ${n.kind === 'deviation' ? '아래' : '가까움'}` : n.text)
 // 누르면 그 화면으로 가고 카드는 사라진다.
 function go(n) {
   notify.dismiss(n.id)
@@ -59,7 +61,7 @@ watch(() => route.query.notify, (v) => { if (v && !notify.open) notify.toggle() 
             </span>
             <div class="text">
               <div class="head"><b>{{ r.n.title }}</b><time>{{ r.n.time }}</time></div>
-              <p>{{ r.n.text }}</p>
+              <p>{{ line(r.n) }}</p>
               <ul v-if="r.n.more.length" class="more"><li v-for="m in r.n.more" :key="m">{{ m }}</li></ul>
               <button type="button" class="act" @click="go(r.n)">{{ r.n.action }}<svg width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 1l5 5-5 5" /></svg></button>
             </div>

@@ -12,8 +12,8 @@ const props = defineProps({ no: { type: Number, required: true } })
 const emit = defineEmits(['loaded'])
 const { data: got, loading, error, reload } = useLoad(() => api.batchCase(props.no))
 watch(() => props.no, reload)
-// 받은 값을 화면(Monitoring)에도 올린다. 다시 받는 동안과 실패했을 때는 null을 올려 유사 사례 고르기를 숨긴다
-watch([got, loading], () => emit('loaded', loading.value ? null : got.value))
+// 받은 값을 화면(Monitoring)에도 올린다. 받는 동안과 실패했을 때는 null을 올려 유사 사례 고르기를 숨긴다
+watch([got, loading], () => emit('loaded', loading.value ? null : got.value), { immediate: true })
 const c = computed(() => (loading.value ? null : got.value))
 const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 const g = computed(() => c.value.glance)
