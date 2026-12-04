@@ -1,12 +1,18 @@
 <script setup>
-// 수율 대시보드의 배치 카드 안쪽. 알람 직후에 보는 것(타정 수율과 하한의 차이, 모자란 양품 수, 설비와 타정 시각, 원료 번호)과 유사 사례 표. 셋업 값은 유사 사례 표에 나온다.
-import { computed, watch } from 'vue'
+// 수율 대시보드의 배치 카드 안쪽. 위: 알람 직후에 보는 것(타정 수율과 하한의 차이, 모자란 양품 수, 설비와 타정 시각, 원료 번호)과 유사 사례 표. 셋업 값은 유사 사례 표에 나온다.
+// 아래: 발생 보고서를 승인하면 같은 카드에 이어지는 RCA Agent 분석(진행 줄, 6M 여섯 칸, 원인 후보).
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { api, useLoad } from '../api'
 import Sk from './Sk.vue'
 import LoadFail from './LoadFail.vue'
+import { agent } from '../agent'
+import { flow } from '../flow'
+import RcaPanel from './RcaPanel.vue'
 import SimilarTable from './SimilarTable.vue'
 import { similar } from '../similar'
 
+// 구슬을 그리는 엔진(13 kB)은 분석이 시작될 때 받는다. 승인하지 않는 사람은 받지 않는다
+const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
 const props = defineProps({ no: { type: Number, required: true } })
 // 배치 카드의 값은 api로 받는다. 받는 동안에는 같은 자리에 같은 모양의 스켈레톤을 보여 준다
 const emit = defineEmits(['loaded'])
@@ -15,6 +21,12 @@ watch(() => props.no, reload)
 // 받은 값을 화면(Monitoring)에도 올린다. 받는 동안과 실패했을 때는 null을 올려 유사 사례 고르기를 숨긴다
 watch([got, loading], () => emit('loaded', loading.value ? null : got.value), { immediate: true })
 const c = computed(() => (loading.value ? null : got.value))
+const running = computed(() => agent.running && Number(agent.batch) === props.no)
+const done = computed(() => flow.analysed && !running.value)
+const openLog = ref(false)
+const lines = computed(() => (Number(agent.batch) === props.no ? [...agent.log].reverse() : []))
+// 도는 동안에는 방금 한 일 네 줄만, 끝난 뒤 펼치면 전부
+const shown = computed(() => (running.value ? lines.value.slice(-4) : lines.value))
 const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 const g = computed(() => c.value.glance)
 // 하한을 채우는 데 필요한 가장 적은 양품 수: 배치 크기 x 하한
@@ -23,6 +35,18 @@ const need = computed(() => Math.round((g.value.theory * g.value.limit) / 100))
 const short = computed(() => Math.round((g.value.theory * (g.value.limit - g.value.y)) / 100))
 // 수율 자: 이번 값과 하한 사이가 가운데 넓게 오도록 양쪽에 같은 여유를 둔다
 const gp = (v) => { const pad = (g.value.limit - g.value.y) * 0.42; return ((v - (g.value.y - pad)) / (g.value.limit - g.value.y + pad * 2)) * 100 }
+// 6M 한 칸의 지금 상태. Agent가 나아간 만큼 바뀐다(자료 모으기, 가설, 5 Why, 수율과의 관계, 겹침 확인, 번호 매기기)
+function cell(h, i) {
+  // 마지막 단계(원인 번호 매기기)에서는 원인으로 남은 칸만 아직 도는 중이다. 번호는 끝난 뒤 아래 결과에 나온다
+  if (agent.step >= 5) return h.tone === 'cause' ? { text: '번호 매기는 중', tone: 'busy', busy: true } : { text: h.result, tone: h.tone }
+  if (agent.step < 2 || i > agent.whyDone) return { text: '대기', tone: 'wait' }
+  // 기록이 없어 확인하지 못하는 칸은 차례가 지나면 바로 그 결과를 보인다
+  if (h.tone === 'none') return { text: h.result, tone: 'none' }
+  if (agent.step === 2) return i < agent.whyDone ? { text: '5 Why 끝', tone: 'plain' } : { text: '5 Why 중', tone: 'busy', busy: true, beam: true }
+  return { text: agent.step === 3 ? '수율과 견주는 중' : '겹치는지 확인 중', tone: 'busy', busy: true }
+}
+// 여섯 칸을 한 번에 계산한다. 빛 테두리(beam)는 5 Why를 하는 한 칸에만 돈다
+const cells = computed(() => c.value.six.map((h, i) => ({ ...h, ...cell(h, i) })))
 </script>
 
 <template>
@@ -56,6 +80,34 @@ const gp = (v) => { const pad = (g.value.limit - g.value.y) * 0.42; return ((v -
     </div>
 
     <SimilarTable v-if="c.result?.similar && similar.no != null" class="simrow" :data="c.result.similar" />
+
+    <!-- 승인하면 Agent가 돈다. 6M 여섯 칸이 차례로 채워지고, 끝나면 그 아래에 원인 후보와 조치가 붙는다 -->
+    <section v-if="running || done" class="bcase-rca" :class="{ 'bcase-run': running }">
+      <div class="bcase-think" :class="{ 'bcase-think-run': running }">
+        <button class="bcase-th" type="button" :disabled="running || !lines.length" :aria-expanded="running || openLog" @click="openLog = !openLog">
+          <span class="bcase-orb"><AgentOrb :size="32" :state="running ? agent.orb : 'working'" :still="!running" /></span>
+          <span v-if="running">RCA Agent가 분석하는 중</span>
+          <span v-else>{{ agent.took ? `RCA Agent가 ${agent.took}초 동안 분석함` : 'RCA Agent 분석 끝' }}</span>
+          <svg v-if="!running && lines.length" class="bcase-chev" :class="{ up: openLog }" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3 5l4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+        <TransitionGroup v-if="running || (openLog && lines.length)" name="bcase-ln" tag="ol" class="bcase-lines">
+          <li v-for="l in shown" :key="l.id" class="num">{{ l.text }}</li>
+          <li v-if="running" key="now" class="now num">{{ agent.label }}</li>
+        </TransitionGroup>
+      </div>
+
+      <div v-if="running" class="bcase-six">
+        <div v-for="h in cells" :key="h.m" class="bcase-m6" :class="[h.tone, { 'wave-once': h.tone !== 'wait' && !h.busy }]">
+          <span v-if="h.beam" class="bcase-beam" aria-hidden="true"><i></i></span>
+          <p class="m">{{ h.m }}</p>
+          <b class="num">{{ h.v }}</b>
+          <small class="num">{{ h.sub }}</small>
+          <span class="bcase-st"><i v-if="h.busy && !h.beam" class="spin"></i>{{ h.text }}</span>
+        </div>
+      </div>
+
+      <RcaPanel v-if="done" :no="no" :data="c.result" />
+    </section>
   </template>
 </template>
 
@@ -91,9 +143,57 @@ const gp = (v) => { const pad = (g.value.limit - g.value.y) * 0.42; return ((v -
 @media (max-width: 1100px) { .glance { grid-template-columns: 1fr; } .bcase-now { padding: 0 0 24px; } .side2 { padding: 0; border-left: 0; } }
 
 .bcase-fail { grid-column: 1 / -1; }
+.bcase-rca { grid-column: 1 / -1; padding-top: 4px; display: grid; gap: 14px; animation: bcase-in 0.4s ease both; }
+.bcase-think { display: grid; gap: 10px; padding: 4px 0 2px; }
+.bcase-rca.bcase-run { padding: 16px; border-radius: 22px; background: linear-gradient(180deg, #f7f9ff, #fff 60%); }
+.bcase-think.bcase-think-run { padding: 14px 18px; border-radius: 16px; background: #fff; border: 1px solid #e3e9f3; }
+.bcase-th { display: inline-flex; align-items: center; gap: 8px; justify-self: start; padding: 0; border: 0; background: none; color: #6b7280; font: inherit; font-size: 16px; font-weight: 500; cursor: pointer; }
+/* 구슬은 늦게 받는다. 받는 동안에도 자리를 잡아 두어 글자와 아래 줄이 밀리지 않게 한다 */
+.bcase-orb { flex: none; width: 32px; height: 32px; }
+.bcase-th:disabled { cursor: default; }
+.bcase-run .bcase-th { color: #1b64da; }
+.bcase-th:not(:disabled):hover { color: var(--ink); }
+.bcase-chev { transition: transform 0.2s; }
+.bcase-chev.up { transform: rotate(180deg); }
+.bcase-lines { list-style: none; margin: 0 0 0 7px; padding: 2px 0 2px 18px; border-left: 1.5px solid #e5e8eb; display: grid; gap: 8px; position: relative; }
+.bcase-lines li { position: relative; font-size: 14px; line-height: 1.45; color: #6b7684; }
+.bcase-lines li::before { content: ''; position: absolute; left: -22.5px; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: #c9cdd5; box-shadow: 0 0 0 3px #fff; }
+.bcase-lines li.now { font-weight: 500; color: #1b64da; }
+.bcase-lines li.now::before { background: #3182f6; }
+.bcase-six { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.bcase-m6 { word-break: keep-all; overflow-wrap: anywhere; position: relative; padding: 14px 14px 12px; border-radius: 16px; border: 1px solid #e3e9f3; background: var(--soft, #f2f4f6); display: grid; gap: 3px; align-content: start; transition: background 0.3s, box-shadow 0.3s, opacity 0.3s; }
+.bcase-m6 .m { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #4e5968; }
+.bcase-m6 > b { font-size: 16px; font-weight: 600; line-height: 22px; }
+.bcase-m6 > small { font-size: 13px; line-height: 18px; color: #4e5968; min-height: 18px; }
+.bcase-st { justify-self: start; margin-top: 8px; max-width: 100%; min-height: 26px; padding: 3px 10px; border-radius: 13px; background: #e5e8eb; color: #4e5968; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.bcase-st .spin { width: 11px; height: 11px; border-width: 2px; }
+.bcase-m6.wait { opacity: 0.55; }
+.bcase-m6.busy { border-color: transparent; background: #fff; box-shadow: inset 0 0 0 1.5px #ffc342, 0 10px 24px -14px rgba(49, 130, 246, 0.55); }
+.bcase-m6.busy .bcase-st { background: #fff9e7; color: #8f4a00; }
+.bcase-m6.none > b { color: #4e5968; font-weight: 500; }
+/* 5 Why를 하는 칸의 테두리를 따라 도는 빛. 큰 원뿔 그라데이션을 transform으로만 돌리고, 바깥 틀이 테두리 2px만 남기고 가린다 */
+.bcase-beam { position: absolute; inset: 0; border-radius: inherit; padding: 2px; overflow: hidden; pointer-events: none; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+.bcase-beam i { position: absolute; inset: -100%; background: conic-gradient(transparent 0 58%, #00b3ff 70%, #00f5d4 80%, #b6ff00 88%, #ff2bd6 95%, transparent 100%); animation: bcase-beam 2.6s linear infinite; }
+@keyframes bcase-beam { to { transform: rotate(360deg); } }
+@keyframes bcase-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (max-width: 1100px) { .bcase-six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .simrow { grid-column: 1 / -1; margin-top: 20px; }
 .bcase-sk .bcase-now { display: grid; gap: 18px; align-content: start; }
 .bcase-sk .side2 { display: grid; gap: 0; }
 .bcase-sk .side2 p { margin: 0; height: 53px; display: flex; align-items: center; gap: 48px; border-top: 1px solid #f2f4f6; }
 .bcase-sk .side2 p:first-child { border-top: 0; }
+/* 자료에서 오는 상태 이름에 걸리는 규칙 */
+.bcase-m6.hold .bcase-st { background: #fff9e7; color: #8f4a00; }
+/* 진행 줄이 나타나고 사라지는 움직임. 이름이 템플릿의 name에만 나오므로 지울 때 조심한다 */
+.bcase-ln-enter-from { opacity: 0; transform: translateY(8px); }
+.bcase-ln-leave-to { opacity: 0; transform: translateY(-8px); }
+.bcase-ln-enter-active, .bcase-ln-leave-active, .bcase-ln-move { transition: opacity 0.3s, transform 0.3s; }
+.bcase-ln-leave-active { position: absolute; }
+/* 움직임 줄이기: 켜는 규칙과 같은 무게로, 그 뒤에 둔다 */
+@media (prefers-reduced-motion: reduce) {
+  .bcase-rca { animation: none; }
+  .bcase-beam i { animation: none; background: var(--action-primary, #3182f6); opacity: 0.5; }
+  .bcase-m6, .bcase-chev, .bcase-ln-enter-active, .bcase-ln-leave-active, .bcase-ln-move { transition: none; }
+  .bcase-ln-enter-from, .bcase-ln-leave-to { transform: none; }
+}
 </style>

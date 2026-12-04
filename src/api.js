@@ -16,7 +16,9 @@ const wait = (value, ms = 700) => new Promise((resolve) => setTimeout(() => reso
 
 const load = {
   monitoring: () => Promise.all([import('./data/yieldRuns.json'), import('./data/monitoring')]),
+  rca: () => import('./data/rca'),
   notifications: () => import('./data/notifications'),
+  rcaRuns: () => import('./data/rcaRuns'),
   batchCase: () => import('./data/batchCase'),
 }
 
@@ -28,6 +30,8 @@ const real = {
   monitoring: () => http.get('/yield/overview'),
   notifications: () => http.get('/notifications'),
   batchCase: (batch) => orNull(http.get(`/batches/${batch}`)),
+  rca: (batch) => orNull(http.get(`/batches/${batch}/rca`)),
+  rcaRuns: () => http.get('/rca-runs'),
 }
 
 const mock = {
@@ -37,6 +41,8 @@ const mock = {
   },
   notifications: async () => wait((await load.notifications()).notifications, 500),
   batchCase: async (batch) => wait((await load.batchCase()).batchCase[batch] ?? null, 450),
+  rca: async (batch) => wait((await load.rca()).rca[batch] ?? null),
+  rcaRuns: async () => wait((await load.rcaRuns()).rcaRuns, 500),
 }
 
 export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REAL.has('all') || REAL.has(name) ? real[name] : mock[name]]))

@@ -5,6 +5,9 @@ import NotificationCenter from './components/NotificationCenter.vue'
 import Toast from './components/Toast.vue'
 import Alarm from './components/Alarm.vue'
 import { alarm } from './alarm'
+import { agent } from './agent'
+import { runs } from './runs'
+import { capa } from './capa'
 import { toast } from './toast'
 import { flow } from './flow'
 import { clock } from './clock'
@@ -20,9 +23,12 @@ const index = computed(() => Math.max(0, ['monitoring', 'reports', 'rca'].indexO
 const moving = ref(false)
 watch(index, () => { moving.value = false; requestAnimationFrame(() => { moving.value = true }) })
 const router = useRouter()
-// 처음으로 되돌린다: 승인, 지운 알림, 닫은 알림 창, 고른 유사 사례, 펼친 배치 카드까지
+// 처음으로 되돌린다: 도는 분석과 분석 기록, CAPA 요청, 승인, 지운 알림, 닫은 알림 창, 고른 유사 사례, 펼친 배치 카드까지
 const fresh = ref(0)
 function resetAll() {
+  agent.stop()
+  runs.reset()
+  capa.reset()
   flow.reset()
   Object.assign(similar, { no: null, shut: false })
   notify.loaded = false // 알림을 다시 받게 한 뒤에 알림 창을 다시 건다
