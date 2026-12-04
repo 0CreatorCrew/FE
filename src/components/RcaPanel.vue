@@ -79,7 +79,7 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
         <article v-for="k in whys" :key="k.id" class="rp-box">
           <header><span class="rp-id">{{ k.id }}</span><b>{{ k.short }}</b></header>
           <ol>
-            <li v-for="(w, i) in k.whys" :key="w.q"><span class="rp-n num">{{ i + 1 }}</span><p><b>{{ w.q }}</b><span class="num">{{ w.confirmed ? w.a : w.k }}</span></p><em v-if="!w.confirmed">추정</em></li>
+            <li v-for="(w, i) in k.whys" :key="w.q"><span class="rp-n num">{{ i + 1 }}</span><p><b>{{ w.q }}</b><span class="num">{{ w.confirmed ? w.a : w.k }}</span></p><em v-if="!w.confirmed">{{ w.a }}</em></li>
           </ol>
         </article>
       </div>
