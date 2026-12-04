@@ -50,9 +50,10 @@ export const sources = {
           type: 'compare',
           used: ['R2'],
           title: '제조 기록, 셋업 시간',
+          unit: '셋업 시간 (분)',
           bars: [
-            { label: '이번', value: 212, text: '212분', strong: true },
-            { label: '평소', value: 48, text: '48분' },
+            { label: '이번', value: 212, text: '212', strong: true },
+            { label: '평소', value: 48, text: '48' },
           ],
         },
         table: {
@@ -111,6 +112,7 @@ export const sources = {
           type: 'segments',
           used: ['R2'],
           title: '타정기 운전 기록, 멈춤과 운전',
+          unit: '멈춤과 운전 (분)',
           rows: [
             { label: '셋업', total: 212, stop: 203, run: 9, used: true }, // 근거는 셋업 중 멈춤뿐이다
             { label: '본생산', total: 744, stop: 42, run: 702 },
@@ -144,9 +146,10 @@ export const sources = {
         chart: {
           type: 'compare',
           title: '작업 기록, 시운전 횟수',
+          unit: '시운전 (회)',
           bars: [
-            { label: '이번', value: 8, text: '8회', strong: true },
-            { label: '평소', value: 4, text: '4회' },
+            { label: '이번', value: 8, text: '8', strong: true },
+            { label: '평소', value: 4, text: '4' },
           ],
         },
         table: {

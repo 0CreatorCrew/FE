@@ -1,5 +1,6 @@
 <script setup>
 // 근거 자료. 6M 여섯 탭마다 그래프 하나, 값 표, 기록 표가 나온다. 원인 후보가 쓴 값에는 그 번호(R1, R2)가 붙는다.
+// 그래프의 단위는 항목 이름에 적고(chart.unit, "경도 (N)") 값에는 숫자만 둔다.
 // 그래프 색: 그래프의 값이 원인 후보의 근거이면(chart.used) 이번 값이 빨강, 아니면 파랑, 평소와 견주는 값은 회색이다.
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -32,9 +33,9 @@ const segments = computed(() => {
 const ranges = computed(() => {
   const rows = tab.value?.chart?.type === 'ranges' ? tab.value.chart.rows : []
   const at = (r, v) => pct(v, r.lo, r.hi)
-  const line = (r, name, v) => ({ name, lo: v[0], hi: v[1] + (name === '이번' ? ' ' + r.unit : ''), left: at(r, v[0]) + '%', width: at(r, v[1]) - at(r, v[0]) + '%', loRight: 100 - at(r, v[0]) + '%', hiLeft: at(r, v[1]) + '%' })
+  const line = (r, name, v) => ({ name, lo: v[0], hi: v[1], left: at(r, v[0]) + '%', width: at(r, v[1]) - at(r, v[0]) + '%', loRight: 100 - at(r, v[0]) + '%', hiLeft: at(r, v[1]) + '%' })
   // base: 평소 최솟값의 자리. 두 줄에 걸친 세로선으로 그려서 두 막대의 시작이 다른 것이 보인다
-  return rows.map((r) => ({ label: r.label, base: at(r, r.usual[0]) + '%', lines: [line(r, '이번', r.now), line(r, '평소', r.usual)] }))
+  return rows.map((r) => ({ label: `${r.label} (${r.unit})`, base: at(r, r.usual[0]) + '%', lines: [line(r, '이번', r.now), line(r, '평소', r.usual)] }))
 })
 
 // 고른 탭 밑의 흰 알약. 탭마다 너비가 달라서, 고른 탭의 자리와 너비를 재서 그리로 옮긴다
@@ -73,10 +74,10 @@ watch(() => tab.value?.id, place, { immediate: true })
           <section v-if="tab.chart" class="card">
             <header><h2>{{ tab.chart.title }}</h2></header>
             <div class="rsrc-chart" :class="{ cause: used.length }">
+              <p v-if="tab.chart.unit" class="rsrc-unit">{{ tab.chart.unit }}</p>
               <CompareBars v-if="tab.chart.type === 'compare'" :bars="tab.chart.bars" :cause="used.length > 0" />
 
               <template v-else-if="tab.chart.type === 'batches'">
-                <p class="rsrc-unit">{{ tab.chart.unit }}</p>
                 <div class="rsrc-cols">
                   <div v-for="b in batches.bars" :key="b.batch" class="rsrc-col" :class="{ now: b.now, other: b.other }">
                     <b class="num">{{ b.text }}</b><i :style="{ height: b.height }"></i><span class="num">Batch {{ b.batch }}</span>
@@ -87,10 +88,10 @@ watch(() => tab.value?.id, place, { immediate: true })
 
               <div v-else-if="tab.chart.type === 'segments'" class="rsrc-segs">
                 <div v-for="r in segments" :key="r.label" class="rsrc-seg" :class="{ cause: r.used }">
-                  <p class="rsrc-seg-name"><b>{{ r.label }}</b><small class="num">{{ r.total }}분</small></p>
+                  <p class="rsrc-seg-name"><b>{{ r.label }}</b><small class="num">{{ r.total }}</small></p>
                   <div>
                     <div class="rsrc-seg-bar" :style="{ width: r.width }"><i class="stop" :style="{ flex: r.stop }"></i><i class="run" :style="{ flex: r.run }"></i></div>
-                    <p class="rsrc-seg-key num"><b><i class="stop" aria-hidden="true"></i>멈춤 {{ r.stop }}분<template v-if="r.used">{{ ' ' }}<em v-for="u in used" :key="u" class="rsrc-used">{{ u }}</em></template></b><span><i class="run" aria-hidden="true"></i>운전 {{ r.run }}분</span></p>
+                    <p class="rsrc-seg-key num"><b><i class="stop" aria-hidden="true"></i>멈춤 {{ r.stop }}<template v-if="r.used">{{ ' ' }}<em v-for="u in used" :key="u" class="rsrc-used">{{ u }}</em></template></b><span><i class="run" aria-hidden="true"></i>운전 {{ r.run }}</span></p>
                   </div>
                 </div>
               </div>
@@ -158,7 +159,7 @@ watch(() => tab.value?.id, place, { immediate: true })
 .rsrc-left { display: grid; gap: 24px; }
 .rsrc-chart { padding: 12px 24px 32px; }
 /* 배치별 세로 막대 */
-.rsrc-unit { margin: 0 0 8px; font-size: 14px; color: var(--text-secondary); }
+.rsrc-unit { margin: 0 0 12px; font-size: 14px; color: var(--text-secondary); }
 .rsrc-cols { display: flex; align-items: flex-end; gap: 14px; height: 210px; }
 .rsrc-col { flex: 1; display: grid; justify-items: center; gap: 8px; }
 .rsrc-col i { width: 100%; max-width: 56px; border-radius: 28px; background: var(--primary); opacity: 0.6; }
@@ -189,7 +190,7 @@ watch(() => tab.value?.id, place, { immediate: true })
 .rsrc-seg-key .rsrc-used { margin-left: 6px; font-style: normal; }
 /* 최소부터 최대까지 */
 .rsrc-ranges { display: grid; gap: 36px; }
-.rsrc-range { display: grid; grid-template-columns: 44px 1fr; }
+.rsrc-range { display: grid; grid-template-columns: 76px 1fr; }
 .rsrc-lines { position: relative; display: grid; gap: 22px; }
 .rsrc-base { position: absolute; top: -10px; bottom: -10px; left: 80px; right: 70px; }
 .rsrc-base i { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--text-secondary); }
