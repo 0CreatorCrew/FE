@@ -5,6 +5,11 @@ import NotificationCenter from './components/NotificationCenter.vue'
 import Toast from './components/Toast.vue'
 import Alarm from './components/Alarm.vue'
 import { alarm } from './alarm'
+import RcaHistory from './components/RcaHistory.vue'
+import { agent } from './agent'
+import { runs } from './runs'
+import { capa } from './capa'
+import { drafts } from './drafts'
 import { toast } from './toast'
 import { flow } from './flow'
 import { clock } from './clock'
@@ -20,9 +25,16 @@ const index = computed(() => Math.max(0, ['monitoring', 'reports', 'rca'].indexO
 const moving = ref(false)
 watch(index, () => { moving.value = false; requestAnimationFrame(() => { moving.value = true }) })
 const router = useRouter()
-// 처음으로 되돌린다: 승인, 지운 알림, 닫은 알림 창, 고른 유사 사례, 펼친 배치 카드까지
+// 처음으로 되돌린다: 도는 분석과 분석 기록, CAPA 요청, 승인, 지운 알림, 닫은 알림 창, 고른 유사 사례, 펼친 배치 카드까지
 const fresh = ref(0)
+// 수율 대시보드는 탭을 옮겨도 그대로 두고, 그 밖의 화면은 주소의 모양이나 배치 번호가 바뀌면 새로 만든다(탭만 바뀔 때는 그대로)
+const viewKey = computed(() => (route.meta.menu === 'monitoring' ? 'monitoring' + fresh.value : (route.matched[0]?.path ?? route.path) + (route.params.batch ?? '')))
 function resetAll() {
+  agent.stop()
+  runs.reset()
+  runs.load() // 옆 메뉴의 분석 기록은 다시 만들어지지 않으므로 여기서 다시 받는다
+  capa.reset()
+  drafts.reset()
   flow.reset()
   Object.assign(similar, { no: null, shut: false })
   notify.loaded = false // 알림을 다시 받게 한 뒤에 알림 창을 다시 건다
@@ -56,6 +68,8 @@ function resetAll() {
           RCA 분석
         </RouterLink>
       </nav>
+      <!-- RCA 분석 메뉴 아래: 분석이 있는 배치가 한 줄씩. 어느 화면에서나 보인다 -->
+      <RcaHistory :batch="menu === 'rca' && route.params.batch ? Number(route.params.batch) : null" />
       <div class="me">
         <div class="who">
           <span class="avatar">유</span>
@@ -69,7 +83,7 @@ function resetAll() {
     </aside>
 
     <div class="main">
-      <RouterView :key="route.meta.menu === 'monitoring' ? 'monitoring' + fresh : (route.matched[0]?.path ?? route.path)" />
+      <RouterView :key="viewKey" />
     </div>
 
     <NotificationCenter />
