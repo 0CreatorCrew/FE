@@ -61,7 +61,8 @@ function leaveMonth() {
 }
 const sections = computed(() => (month.value ? [{ kind: 'month', runs: monthRuns.value }] : route.path.endsWith('/history') ? [{ kind: 'past', runs: pastRuns.value }] : [{ kind: 'live', runs: liveRuns.value }]).map((q) => ({ ...q, has: q.runs.some((r) => r.batches.some((b) => b.no === pickNo.value)) })))
 const batchesOf = (c) => (data.value?.products[c]?.runs ?? []).flatMap((r) => r.batches)
-const hm = (m) => (m >= 60 ? `${Math.floor(m / 60)}시간 ${Math.round(m % 60)}분` : `${Math.max(1, Math.round(m))}분`)
+// 분을 먼저 내림한 뒤 시간과 분으로 나눈다(따로 반올림하면 "6시간 60분"이 나온다)
+const hm = (m) => { const t = Math.max(1, Math.floor(m)); return t >= 60 ? `${Math.floor(t / 60)}시간 ${t % 60}분` : `${t}분` }
 // 공정 띠에 보일 배치: 지금 고른 배치
 const bandBatch = computed(() => {
   if (!data.value || !pickedNo.value) return null
@@ -110,7 +111,8 @@ const chartCard = ref(null)
 const fx = (v, d = 3) => Number(v).toFixed(d)
 
 // 세로 눈금: 그 제품에서 보이는 가장 낮은 수율부터 가장 높은 수율까지
-const CELL = 104, TOP = 22, PLOT = 84, H = 184
+// GUTTER: 그래프 왼쪽에 하한선 딱지("하한선 97.684")가 놓이는 자리
+const CELL = 104, TOP = 22, PLOT = 84, H = 184, GUTTER = 102
 const domain = computed(() => {
   const ys = (month.value ? monthRuns.value : [...liveRuns.value, ...pastRuns.value]).flatMap((r) => r.batches.map((b) => b.yield)).filter((v) => v != null)
   ys.push(limit.value)
@@ -147,7 +149,7 @@ onBeforeUnmount(() => { ro?.disconnect() })
 let ro
 function measurePlot() {
   const el = [...(chartCard.value?.querySelectorAll('.plot') || [])].find((e) => e.offsetWidth > 0)
-  if (el) plotW.value = el.clientWidth - 84
+  if (el) plotW.value = el.clientWidth - GUTTER
 }
 watch(() => chartCard.value, (el) => {
   ro?.disconnect()
@@ -192,12 +194,17 @@ function toggle(b) {
   // 주소에 남은 배치 번호가 지금 고른 배치와 다르면 지운다. 남겨 두면 알림에서 그 주소로 다시 올 때 카드가 안 바뀐다
   if (route.query.batch && Number(route.query.batch) !== b.no) router.replace({ query: { ...route.query, batch: undefined } })
 }
-function pick(c) { code.value = c; open.value = null; picked.value = null }
+function pick(c) {
+  code.value = c; open.value = null; picked.value = null
+  // 달 보기는 주소가 제품을 정하므로 주소도 같이 바꾼다
+  if (route.query.month) router.replace({ query: { ...route.query, code: c } })
+}
 // 묶음을 누르면 그 묶음에서 먼저 봐야 할 배치를 연다: 조치할 일탈, 없으면 하한 아래, 없으면 마지막으로 끝난 배치
 function openRun(r) {
   const done = r.batches.filter((b) => b.state === 'done')
   const target = done.find(active) ?? done.find(below) ?? done[done.length - 1]
-  if (!target) return
+  // 끝난 배치가 아직 없으면 지금 도는 배치(없으면 첫 배치)를 고른 것으로 친다
+  if (!target) return toggle(r.batches.find((b) => b.state === 'running') ?? r.batches[0])
   open.value = r.batches.some((b) => b.no === open.value) ? null : target.no
   picked.value = target.no
   focusRun()
@@ -334,7 +341,7 @@ watch(sections, (ss) => {
               <span v-else class="chip ok">정상</span>
             </button>
             <div class="plot">
-              <span class="limit-tag num" :class="{ hot: summary(r).active }" :style="{ top: y(limit) - 12 + 'px' }">하한선 {{ fx(limit, 1) }}</span>
+              <span class="limit-tag num" :class="{ hot: summary(r).active }" :style="{ top: y(limit) - 12 + 'px' }">하한선 {{ fx(limit) }}</span>
               <div class="canvas" :style="{ width: r.batches.length * cw(r) + 'px' }">
                 <svg :width="r.batches.length * cw(r)" :height="H" role="group" :aria-label="'Batch ' + r.from + '부터 ' + r.to + '까지 타정 수율'">
                   <rect v-if="summary(r).active" x="0" :y="y(limit)" :width="r.batches.length * cw(r)" :height="TOP + PLOT - y(limit) + 4" fill="var(--danger-soft)" rx="6" />
@@ -535,7 +542,7 @@ g.sel .hit { fill: rgba(131, 162, 219, 0.08); }
 .when { font-size: 14px; color: var(--gray); grid-row: 2; }
 .info > p { grid-row: 1; }
 .info > .chip { grid-row: 3; }
-.plot { position: relative; padding-left: 84px; overflow-x: auto; overflow-y: visible; padding-top: 8px; margin-top: -8px; }
+.plot { position: relative; padding-left: 102px; overflow-x: auto; overflow-y: visible; padding-top: 8px; margin-top: -8px; }
 .canvas { position: relative; }
 .plot svg { display: block; overflow: visible; }
 .limit-tag { position: absolute; left: 0; margin-top: 8px; height: 24px; padding: 0 7px; border-radius: 12px; background: var(--card); border: 1px solid #e3c4c0; color: #9a4a42; font-size: 13px; display: inline-flex; align-items: center; white-space: nowrap; }
