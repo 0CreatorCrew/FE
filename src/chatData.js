@@ -47,11 +47,13 @@ function describe(b) {
 // 질문에서 배치 번호를 읽는다. 배치로 보는 숫자는 셋뿐이다.
 //   1) "Batch 829", "배치 829"처럼 낱말이 바로 앞에 붙은 숫자. 자료에 없으면 없다고 답한다
 //   2) "829번"처럼 "번"이 붙은 세 자리 숫자("10번 했나요" 같은 횟수와 "로트 205번"은 뺀다). 자료에 있을 때만
-//   3) 그 둘에 "과", "와", 쉼표, "~"로 이어진 숫자. "850~855"는 사이의 배치를 모두 읽는다
+//   3) 그 둘에 "과", "와", 쉼표, "~"로 이어진 숫자. "850~855"는 양 끝이 같은 제품이면 사이의 배치를 모두 읽는다
 // 97.684의 684, 2021의 202, "로트 205와 208", "212분과 203분", "24,254정"은 배치가 아니다
-const END = String.raw`(?!\d|[.,]\d|\s*(?:분|정|회|개|년|월|일|시|%|로트))`
+// 단위가 붙은 숫자("203분", "8회는")는 배치가 아니다. 단위 글자로 시작하는 다른 낱말("정지", "시운전", "분석")은 단위가 아니다
+const UNIT = String.raw`\s*(?:분|정|회|개|년|월|일|시)(?![가-힣]|\w)|\s*(?:분|정|회|개|년|월|일|시)(?=이|가|은|는|을|를|과|와|의|에|도|만|으로)|\s*%|\s*(?:번\s*)?로트`
+const END = String.raw`(?!\d|[.,]\d|${UNIT})`
 const HEAD = new RegExp(
-  String.raw`(?:batch|배치)\s*(\d{2,3})${END}|(?<![\d.,]|로트\s*)(\d{3})\s*번(?!\s*(?:했|있|이나|씩|째|쯤|정도|넘|타정기|설비|호기))`,
+  String.raw`(?:batch|배치)\s*(\d{2,3})(?!\d|[.,]\d)|(?<![\d.,]|로트\s*)(\d{3})\s*번(?!\s*(?:했|있|이나|씩|째|쯤|정도|넘|타정기|설비|호기|로트))`,
   'gi',
 )
 const NEXT = new RegExp(String.raw`^(?:\s*번)?\s*(과|와|,|이랑|하고|및|vs|~|-|부터)\s*(?:batch|배치)?\s*(\d{2,3})${END}`, 'i')
@@ -75,8 +77,11 @@ function batchesIn(q) {
     let rest = q.slice(head.index + head[0].length)
     for (let m = rest.match(NEXT); m; m = rest.match(NEXT)) {
       const n = Number(m[2])
-      if (RANGE.includes(m[1])) for (let k = Math.min(last, n); k <= Math.max(last, n); k++) add(k)
-      else if (index.has(n)) nos.add(n)
+      const from = index.get(last)
+      const to = index.get(n)
+      // 범위는 양 끝이 자료에 있고 같은 제품일 때만 사이를 펼친다. 아니면 양 끝만 읽는다
+      if (RANGE.includes(m[1]) && from && to && from.code === to.code) for (let k = Math.min(last, n); k <= Math.max(last, n); k++) add(k)
+      else if (to) nos.add(n)
       else if (head[1] && m[2].length === 3) missing.add(n) // "Batch 850과 999"
       last = n
       rest = rest.slice(m[0].length)

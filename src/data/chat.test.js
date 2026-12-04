@@ -12,11 +12,13 @@ describe('storyAnswer', () => {
     for (const q of ['날씨 알려줘', '오늘 어때', 'CAPA 알려줘', '수율 대시보드 어떻게 써', '몇 시야', '점심 뭐 먹지']) expect(ask(q).no_answer, q).toBe(true)
   })
   it('Batch 851의 수율은 답한다', () => {
-    for (const q of ['851번', 'Batch 851', 'Batch 851 수율 알려줘', '851 어땠어', '수율 얼마야']) expect(ask(q).text, q).toContain('96.506%')
+    for (const q of ['851번', 'Batch 851', 'Batch 851 수율 알려줘', '851 어땠어', '수율 얼마야', 'Batch 851 일탈인가'])
+      expect(ask(q).text, q).toContain('96.506%')
   })
   it('로트, 하한, 셋업을 물으면 적어 둔 답으로 간다', () => {
     expect(ask('로트 205와 208 차이').text).toContain('로트 205')
     expect(ask('하한 97.684가 뭔가요').text).toContain('97.684%')
+    for (const q of ['로트 205의 D90은 정상인가', 'D90 170이 뭔가요', '입도 D90', '205번 로트 썼나']) expect(ask(q).text, q).toContain('로트 205')
     expect(ask('시운전을 10번 했나요').text).toContain('8회')
     expect(ask('Batch 851 셋업 212분과 203분 정지는 왜').text).toContain('203분')
     expect(ask('Batch 851이 왜 낮나요').text).toContain('24,254정')

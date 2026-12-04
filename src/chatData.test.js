@@ -43,6 +43,22 @@ describe('lookup', () => {
       expect(a).not.toMatch(/Batch (98|205|120)\b/)
     }
   })
+  it('Batch가 붙은 번호는 뒤에 어떤 낱말이 와도 그 배치로 읽는다', () => {
+    for (const q of ['Batch 829 시운전 몇 회', 'Batch 829 분석 어디까지', 'Batch 829 일탈인가', 'Batch 829 로트', 'Batch 829 정상인가', 'Batch 829 시작 시각'])
+      expect(lookup(q)?.text, q).toContain('Batch 829(Code 13')
+    for (const q of ['Batch 850 정지는 왜', '배치 850 정지 원인']) expect(lookup(q)?.text, q).toContain('Batch 850(Code 13')
+    expect(lookup('Batch 687 정지')?.text).toContain('Batch 687(Code 13')
+    expect(lookup('Batch 852 로트')?.text).toContain('Batch 852')
+  })
+  it('범위는 양 끝이 자료에 있을 때만 펼치고, 로트 번호는 배치로 읽지 않는다', () => {
+    expect(lookup('Batch 851-01')).toBeNull()
+    expect(lookup('Batch 850부터 10배치')?.text).not.toContain('Batch 73')
+    expect(lookup('Batch 100~200')?.text).not.toContain('Batch 158')
+    expect(lookup('Batch 900~950')?.text).toBe('자료에 없는 번호: Batch 900, Batch 950.')
+    expect(lookup('205번 로트 썼나')).toBeNull()
+    expect(lookup('Batch 851은 205번 로트')).toBeNull()
+    expect(lookup('Batch 851, 205번 로트')).toBeNull()
+  })
   it('범위와 다른 이음말로 적은 배치도 읽는다', () => {
     const range = lookup('Batch 850~855')?.text
     for (const n of [850, 851, 852, 853, 854, 855]) expect(range).toContain('Batch ' + n)
@@ -56,7 +72,7 @@ describe('lookup', () => {
       '배치 850번과 배치 851번',
     ])
       expect(lookup(q)?.text, q).toContain('Batch 851(Code 13) 타정 수율')
-    expect(lookup('Batch 700~869')?.text).toContain('앞의 10개만')
+    expect(lookup('Batch 828~850')?.text).toContain('앞의 10개만')
   })
   it('두 배치를 같이 물으면 둘을 나란히 답한다', () => {
     const a = lookup('Batch 850과 851 비교')
