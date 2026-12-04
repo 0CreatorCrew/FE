@@ -17,7 +17,11 @@ const { data, loading, error, reload } = useLoad(api.monitoring)
 const code = ref('')
 watch(data, (d) => { if (d && !d.products[code.value]) code.value = Object.keys(d.products)[0] })
 const open = ref(null) // 펼친 배치 번호
+// 화면의 "몇 분째"는 분 단위라, 10초마다가 아니라 분이 바뀔 때만 다시 계산하게 한다
+const nowMin = computed(() => Math.floor(nowMs.value / 60000) * 60000)
 const hover = ref(null) // 올려 둔 배치 번호
+// 값 풍선을 그릴 배치: 이 줄에 올려 둔 배치가 있으면 그것 하나, 없으면 없음
+const tipOf = (r) => { const i = r.batches.findIndex((b) => b.no === hover.value); return i < 0 ? [] : [{ b: r.batches[i], i }] }
 
 const product = computed(() => data.value?.products[code.value])
 const limit = computed(() => product.value?.limit ?? null)
@@ -59,7 +63,7 @@ function leaveMonth() {
   month.value = ''; setSpan(3)
   if (route.query.month) router.replace({ query: { ...route.query, month: undefined, code: undefined } })
 }
-const sections = computed(() => (month.value ? [{ kind: 'month', runs: monthRuns.value }] : route.path.endsWith('/history') ? [{ kind: 'past', runs: pastRuns.value }] : [{ kind: 'live', runs: liveRuns.value }]).map((q) => ({ ...q, has: q.runs.some((r) => r.batches.some((b) => b.no === pickNo.value)) })))
+const sections = computed(() => (month.value ? [{ kind: 'month', runs: monthRuns.value }] : route.path.endsWith('/history') ? [{ kind: 'past', runs: pastRuns.value }] : [{ kind: 'live', runs: liveRuns.value }]).map((q) => ({ ...q, has: q.runs.some((r) => r.batches.some((b) => b.no === pickNo.value)), opened: open.value == null ? null : q.runs.find((r) => r.batches.some((b) => b.no === open.value)) })))
 const batchesOf = (c) => (data.value?.products[c]?.runs ?? []).flatMap((r) => r.batches)
 // 분을 먼저 내림한 뒤 시간과 분으로 나눈다(따로 반올림하면 "6시간 60분"이 나온다)
 const hm = (m) => { const t = Math.max(1, Math.floor(m)); return t >= 60 ? `${Math.floor(t / 60)}시간 ${t % 60}분` : `${t}분` }
@@ -76,7 +80,7 @@ const bandSteps = computed(() => {
   const lim = data.value.products[b.code].limit
   if (b.state === 'planned') return ['칭량', '혼합', '타정', '코팅', '포장'].map((name) => ({ name, tone: 'wait', note: '예정' }))
   if (b.state === 'running') {
-    const el = Math.max(0, (nowMs.value - new Date(b.start.replace(' ', 'T')).getTime()) / 60000)
+    const el = Math.max(0, (nowMin.value - new Date(b.start.replace(' ', 'T')).getTime()) / 60000)
     return [
       { name: '칭량', tone: 'done' }, { name: '혼합', tone: 'done' },
       { name: '타정', tone: 'going', value: hm(el) + '째', note: '타정 중' },
@@ -86,7 +90,7 @@ const bandSteps = computed(() => {
   const hot = data.value.activeDeviations.includes(b.no) && b.yield < lim
   const low = b.yield < lim
   // 레크에는 타정 기록과 최종 배치 수율만 있다. 코팅과 포장이 언제 끝났는지는 없어서, 타정이 끝난 지 사흘이 넘으면 끝난 것으로 본다(가정)
-  const finished = nowMs.value - new Date(b.end.replace(' ', 'T')).getTime() > 3 * 86400000
+  const finished = nowMin.value - new Date(b.end.replace(' ', 'T')).getTime() > 3 * 86400000
   return [
     { name: '칭량', tone: 'done' },
     { name: '혼합', tone: 'done' },
@@ -102,7 +106,7 @@ const pendingInfo = computed(() => {
   const b = picked.value ? bandBatch.value : null
   if (!b || b.state === 'done') return null
   if (b.state === 'running') {
-    const start = new Date(b.start.replace(' ', 'T')).getTime(), el = (nowMs.value - start) / 60000
+    const start = new Date(b.start.replace(' ', 'T')).getTime(), el = (nowMin.value - start) / 60000
     return { title: `Batch ${b.no}, 타정 ${hm(el)}째` }
   }
   return { title: `Batch ${b.no}, 예정` }
@@ -139,7 +143,7 @@ const sumOf = (r) => {
 }
 // 한 줄을 그리는 동안 요약을 여러 번 읽으므로, 화면에 있는 줄마다 한 번만 세어 둔다
 const sums = computed(() => new Map(sections.value.flatMap((q) => q.runs.map((r) => [r, sumOf(r)]))))
-const summary = (r) => sums.value.get(r) ?? sumOf(r)
+const summary = (r) => sums.value.get(r)
 const points = (r) => r.batches.map((b, i) => (b.yield == null ? null : `${x(i, r)},${y(b.yield)}`)).filter(Boolean).join(' ')
 const tipState = (b) => (b.state === 'running' ? '현재 공정' : b.state === 'planned' ? '예정' : active(b) ? '조치 필요' : below(b) ? '종결' : '정상')
 const tipTone = (b) => (b.state === 'running' ? 'run' : b.state === 'planned' ? 'plan' : below(b) ? 'bad' : 'good')
@@ -233,7 +237,7 @@ const detail = computed(() => {
 })
 
 // 배치 카드가 열려 있는 동안에는 그 배치가 든 연속 생산만 남긴다. 접으면 다시 다 보인다
-const alone = (sec, r) => open.value == null || !sec.runs.some((q) => q.batches.some((b) => b.no === open.value)) || r.batches.some((b) => b.no === open.value)
+const alone = (sec, r) => !sec.opened || sec.opened === r
 // 발생 보고서를 승인한다. 승인 뒤에 이어지는 RCA 분석은 이 화면의 범위 밖이다
 function approve(no) { flow.confirmed = true; toast.show('ok', `Batch ${no} 발생 보고서를 승인했습니다`) }
 const route = useRoute()
@@ -381,9 +385,9 @@ v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month
                     <text :x="x(i, r)" :y="H - 19" text-anchor="middle" class="no num">{{ b.no }}</text>
                   </g>
                 </svg>
-                <template v-for="(b, i) in r.batches" :key="'t' + b.no">
+                <template v-for="{ b, i } in tipOf(r)" :key="'t' + b.no">
                   <div
-v-if="hover === b.no" class="tip btip" :class="{ flip: i > r.batches.length - 3 && i > 2 }"
+class="tip btip" :class="{ flip: i > r.batches.length - 3 && i > 2 }"
                     :style="{ left: x(i, r) + ((i > r.batches.length - 3 && i > 2) ? -1 : 1) * (cw(r) / 2 + 14) + 'px', top: (b.yield != null ? Math.min(H - 160, Math.max(-6, y(b.yield) - 30)) : TOP + 10) + 'px' }">
                     <p class="btip-hd"><b class="num">Batch {{ b.no }}</b><em :class="tipTone(b)">{{ tipState(b) }}</em></p>
                     <template v-if="b.yield != null">
@@ -492,9 +496,7 @@ v-if="hover === b.no" class="tip btip" :class="{ flip: i > r.batches.length - 3 
 .step small { font-size: 14px; color: var(--gray); }
 .step strong { font-size: 18px; font-weight: 700; }
 .step.done strong { font-size: 16px; }
-.step.done { border-color: transparent; background: var(--ok-soft); }
 .step.done .mark { background: var(--ok); color: #fff; }
-.step.wait { border-style: dashed; background: none; }
 .step.wait b, .step.wait small { color: var(--mid); }
 .step.wait .mark { box-shadow: inset 0 0 0 1.5px var(--mid); }
 .step.going { border: 1.5px solid var(--accent); background: var(--accent-soft); }
@@ -541,7 +543,6 @@ v-if="hover === b.no" class="tip btip" :class="{ flip: i > r.batches.length - 3 
 g.b:hover .hit, g.b:focus-visible .hit { fill: rgba(63, 81, 72, 0.07); }
 g.sel .hit { fill: rgba(131, 162, 219, 0.08); }
 .run.hot::before { content: ''; position: absolute; left: 4px; top: 18px; height: 84px; width: 4px; border-radius: 2px; background: var(--danger); }
-.run.open { background: var(--soft); }
 .row { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 12px; }
 .info { display: grid; grid-template-rows: 26px 18px 26px; align-items: center; align-content: start; justify-items: start; gap: 6px; padding: 8px 0 0; border: 0; background: none; text-align: left; }
 .info p { display: flex; align-items: center; gap: 10px; }
@@ -564,31 +565,21 @@ g.low .pt { stroke: var(--danger); stroke-width: 2.5; }
 g.act .pt { fill: var(--danger); stroke: #fff; }
 g.b:hover .pt, g.b:focus-visible .pt { stroke-width: 3; }
 .tag { fill: #fff; stroke: var(--line); stroke-width: 1; transition: fill 0.15s ease, stroke 0.15s ease; }
-.no { font-size: 13px; fill: var(--gray); }
 .st { font-size: 13px; fill: var(--mid); }
 .st.running { fill: var(--accent-ink); font-weight: 700; }
 .stem { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
 g.sel .tag { stroke: var(--primary); stroke-width: 2; fill: var(--primary-tint); }
-g.pick .no { font-weight: 700; fill: var(--ink); }
 g.pick.act .no, g.pick.running .no { fill: inherit; }
-g.pick.act .no { fill: #fff; }
 /* 하한 아래로 떨어진 점에서 파장이 천천히 계속 퍼진다 */
 .wave { fill: none; stroke: var(--danger); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: wave 2.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite; pointer-events: none; }
 .wave.late { animation-delay: 1.3s; }
 @keyframes wave { 0% { transform: scale(0.8); opacity: 0.75; } 100% { transform: scale(3.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wave { animation: none; opacity: 0; } }
 g.low .tag { stroke: var(--danger); stroke-width: 1.5; }
-g.low .no { fill: var(--ink); font-weight: 700; }
-g.act .tag { fill: var(--danger); stroke: var(--danger); }
 g.act .no { fill: #fff; font-weight: 700; }
-g.running .tag { fill: var(--accent); stroke: var(--accent); }
 g.running .no { fill: var(--ink); font-weight: 700; }
-g.planned .tag { stroke-dasharray: 3 3; stroke: var(--mid); }
-g.planned .no { fill: var(--mid); }
 /* 값 풍선: 올려 둔 점의 오른쪽 위에, 조금 띄워서 */
 .tip { position: absolute; transform: translateX(18px); z-index: 3; display: flex; align-items: baseline; gap: 12px; height: 34px; padding: 0 16px; border-radius: 17px; background: var(--card); border: 1.5px solid var(--line); box-shadow: var(--float); white-space: nowrap; font-size: 14px; color: var(--gray); pointer-events: none; animation: tip 0.14s ease both; align-items: center; }
-.tip b { font-size: 17px; color: var(--ink); font-weight: 500; }
-.tip.flip { transform: translateX(calc(-100% - 18px)); }
 @keyframes tip { from { opacity: 0; margin-top: 4px; } to { opacity: 1; margin-top: 0; } }
 
 .detail { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 24px 32px; margin: 10px 12px 10px 0; padding: 24px; background: var(--card); border-radius: 20px; border: 1px solid var(--line); }
@@ -606,7 +597,6 @@ g.planned .no { fill: var(--mid); }
 .sum dl { display: grid; grid-template-columns: 92px 1fr; gap: 6px 0; margin: 0; font-size: 15px; }
 .sum dt { color: var(--gray); }
 .sum dd { margin: 0; }
-@media (prefers-reduced-motion: reduce) { .tip { transition: none; animation: none; } }
 @media (max-width: 1000px) { .row, .detail { grid-template-columns: 1fr; } }
 
 .kw { display: flex; gap: 8px; align-items: center; }
@@ -652,7 +642,6 @@ g.running .tag { transform-box: fill-box; transform-origin: center; }
 @keyframes mon-going { 0%, 100% { opacity: 0.5; transform: scale(1); } 50% { opacity: 0; transform: scale(1.04); } }
 @media (prefers-reduced-motion: reduce) { .st.running, .step.going::after { animation: none; } }
 /* 타정 중은 노랑 */
-g.running .no { fill: #191f28; }
 .step.going .mark { color: #191f28; }
 /* 공정 줄과 아래 내용 사이를 띄운다 */
 .steps.inpanel { margin-bottom: 8px; }
