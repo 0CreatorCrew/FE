@@ -15,6 +15,7 @@ function fit(el) {
   el.style.height = 'auto'
   el.style.height = el.scrollHeight + (el.offsetHeight - el.clientHeight) + 'px'
 }
+// 한글을 조합하는 동안에는 v-model이 값을 올리지 않아 updated가 불리지 않는다. 그래서 글 칸의 input에서도 바로 맞춘다
 const vFit = { mounted: (el) => (boxes.add(el), fit(el)), updated: fit, unmounted: (el) => boxes.delete(el) }
 const refit = () => boxes.forEach(fit) // 창 너비가 바뀌면 줄 수가 달라진다
 onMounted(() => window.addEventListener('resize', refit))
@@ -178,7 +179,7 @@ function submit() {
                       <span v-if="mode === 'edit' && !finished" class="redit-hide">잠김</span>
                     </template>
                     <template v-else>
-                      <textarea v-model="r.v" v-fit rows="1" :aria-label="r.k" :class="{ edited: edited.has(r.k) }" @change="saveRow(r)"></textarea>
+                      <textarea v-model="r.v" v-fit rows="1" :aria-label="r.k" :class="{ edited: edited.has(r.k) }" @input="fit($event.target)" @change="saveRow(r)"></textarea>
                       <small v-if="edited.has(r.k)" class="redit-by">고침</small>
                     </template>
                   </td>
