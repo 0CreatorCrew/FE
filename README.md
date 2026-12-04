@@ -2,7 +2,7 @@
 
 고형제(정제) 수율 분석 화면. 수율 일탈이 나면 공정 엔지니어가 알림을 받고, 발생 보고서를 승인하고, RCA Agent의 분석을 본 뒤, 조사 보고서 초안을 검토해 품질 담당자에게 보낸다.
 
-지금 이 저장소에는 바탕(설정, 디자인 토큰, 공통 조각)까지 들어 있다. 화면은 뒤의 PR에서 하나씩 붙는다.
+지금 이 저장소에는 바탕(설정, 디자인 토큰, 공통 조각)과 수율 대시보드(배치 카드, 유사 사례 표, 알림)가 들어 있다. 보고서 관리, RCA 분석, 물어보기는 뒤의 PR에서 붙는다.
 
 ## 스택
 
@@ -42,6 +42,8 @@ npm run dev    # http://127.0.0.1:5173
 | `/#/monitoring/history` | 과거 이력 조회 |
 | `/#/reports`, `/#/rca` | 준비 중. 화면 PR이 들어오면 바뀐다 |
 
+화면만 따로 볼 때 쓰는 주소 값이 셋 있다. `?batch=851`은 그 배치 카드를 연 채로, `?notify=1`은 알림 센터를 연 채로 시작한다. `?month=2021-01&code=13`은 그 달의 연속 생산만 보여 준다(들어가는 단추는 아직 없다).
+
 ## 폴더
 
 ```
@@ -50,8 +52,13 @@ src/
   components/       화면 조각
   styles/tokens.css 디자인 토큰
   styles.css        전역 스타일(단추, 칩, 카드, 옆 메뉴)
+  api.js            화면이 자료를 받는 유일한 곳(함수마다 서버 호출과 가짜 응답이 짝)
+  data/             가짜 응답으로 쓰는 자료. api.js만 읽는다
+  flow.js notify.js alarm.js similar.js   화면끼리 같이 보는 상태(승인, 알림, 알림 창, 고른 유사 사례)
   http.js           서버를 부르는 한 곳(/api/v1, 요청 번호, 오류 통일)
   sse.js            Agent 진행 스트림 읽기
+tools/build_data.py src/data/yieldRuns.json을 만드는 스크립트
+docs/screens/       화면 그림
 AGENTS.md           코드 규칙, 깃 규칙, 아직 안 된 것
 ```
 
@@ -70,7 +77,7 @@ AGENTS.md           코드 규칙, 깃 규칙, 아직 안 된 것
 
 ## 자료 출처
 
-`src/data/yieldRuns.json`의 배치별 수율과 셋업 값은 Lek(슬로베니아)의 정제 제조 공개 자료에서 뽑았다. 제품과 배치 번호는 원자료에서 이미 익명 처리되어 있다.
+`src/data/yieldRuns.json`의 배치별 수율과 `src/data/batchCase.js`의 셋업 값은 Lek(슬로베니아)의 정제 제조 공개 자료에서 뽑았다. 제품과 배치 번호는 원자료에서 이미 익명 처리되어 있다.
 
 - Žagar, J., Mihelič, J. "Big data collection in pharmaceutical manufacturing and its use for product quality predictions." Scientific Data (2022). https://doi.org/10.1038/s41597-022-01203-x (CC BY 4.0)
 
