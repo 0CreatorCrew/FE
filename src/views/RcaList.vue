@@ -23,7 +23,7 @@ const rows = computed(() => {
   return [{ batch: live, at: '', count: 0, ...runs.meta(live), ...before, cause: '', running: true }, ...list]
 })
 const open = (b) => router.push('/rca/' + b.batch)
-// 지우기는 두 번 눌러야 지워진다: 한 번 누르면 "지우기"와 "취소"가 나온다
+// 지우기는 두 번 눌러야 지워진다: 한 번 누르면 "취소"와 "지우기"가 나온다. 지우기는 휴지통이 있던 오른쪽에 두고, 초점은 취소로 간다
 const asking = ref(null)
 // 묻는 단추와 지우기 단추는 서로 갈아 끼워진다. 초점이 그 자리에 남게 옮겨 준다
 async function ask(batch, to) {
@@ -69,8 +69,8 @@ async function remove(b) {
             </td>
             <td class="rlist-end">
               <span v-if="asking === b.batch" class="rlist-ask" @click.stop>
-                <button type="button" class="btn small rlist-yes" @click="remove(b)">지우기</button>
                 <button type="button" class="btn small" @click="ask(b.batch, null)">취소</button>
+                <button type="button" class="btn small rlist-yes" @click="remove(b)">지우기</button>
               </span>
               <button v-else-if="!b.running" type="button" class="rlist-del" :aria-label="`Batch ${b.batch} 분석 기록 지우기`" @click.stop="ask(b.batch, b.batch)">
                 <svg width="15" height="16" viewBox="0 0 15 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 4h12M5.5 4V2.5h4V4M3 4l.7 9.5a1 1 0 0 0 1 .9h5.6a1 1 0 0 0 1-.9L12 4M6.2 7v4.5M8.8 7v4.5" /></svg>
