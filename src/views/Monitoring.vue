@@ -646,7 +646,7 @@ g.running .tag { transform-box: fill-box; transform-origin: center; }
 /* 타정 중은 노랑 */
 g.running .no { fill: #191f28; }
 .step.going .mark { color: #191f28; }
-/* 단위는 숫자 바로 옆에. 공정 줄과 아래 내용 사이를 띄운다 */
+/* 공정 줄과 아래 내용 사이를 띄운다 */
 .steps.inpanel { margin-bottom: 8px; }
 .dhead { margin-bottom: 22px; }
 /* 두 카드로 나눔: 위는 연속 생산 줄, 아래는 고른 배치 */
@@ -671,7 +671,7 @@ g.b.off { opacity: 0.32; }
 .body.fit .runs { zoom: var(--fit, 1); }
 .leave { margin-left: 12px; }
 .chart-head .pstat + .legend { margin-left: auto; }
-/* 배치 번호는 둥근 네모 칩, 올리면 한 줄씩 견주는 카드가 뜬다 */
+/* 배치 번호는 원, 올리면 한 줄씩 견주는 카드가 뜬다 */
 .tag { fill: #f2f4f6; stroke: none; stroke-width: 0; }
 .no { fill: #4e5968; font-weight: 600; }
 g.b:hover .tag, g.b:focus-visible .tag { fill: #e5e8eb; stroke: none; }

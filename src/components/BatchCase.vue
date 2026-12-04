@@ -1,5 +1,5 @@
 <script setup>
-// 수율 대시보드의 배치 카드 안쪽. 알람 직후에 보는 것(타정 수율과 하한의 차이, 모자란 양품 수, 셋업 값)과 유사 사례 표.
+// 수율 대시보드의 배치 카드 안쪽. 알람 직후에 보는 것(타정 수율과 하한의 차이, 모자란 양품 수, 설비와 타정 시각, 원료 번호)과 유사 사례 표. 셋업 값은 유사 사례 표에 나온다.
 import { computed, watch } from 'vue'
 import { api, useLoad } from '../api'
 import Sk from './Sk.vue'
@@ -32,7 +32,7 @@ const gp = (v) => { const pad = (g.value.limit - g.value.y) * 0.42; return ((v -
   </div>
   <LoadFail v-else-if="error" class="bcase-fail" @retry="reload" />
   <template v-else-if="c">
-    <!-- 알람 직후: 얼마나 낮은가, 얼마나 잃었나, 무엇이 달랐나, 지금 상태 -->
+    <!-- 알람 직후: 얼마나 낮은가, 얼마나 잃었나, 어느 설비에서 언제 어떤 원료로 찍었나 -->
     <div class="glance">
       <div class="bcase-now">
         <p class="q">타정 수율</p>
