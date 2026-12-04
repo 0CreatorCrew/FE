@@ -6,15 +6,23 @@ export const notify = reactive({
   open: false,
   loading: true,
   loaded: false,
+  failed: false,
   items: [],
   get unread() {
     return this.items.length
   },
   async load() {
     this.loading = true
-    this.items = await api.notifications()
+    this.failed = false
+    try {
+      this.items = await api.notifications()
+      this.loaded = true
+    } catch {
+      // 실패하면 스켈레톤을 멈추고 알림 센터가 다시 불러오기를 보인다
+      this.items = []
+      this.failed = true
+    }
     this.loading = false
-    this.loaded = true
     return this.items
   },
   toggle() {

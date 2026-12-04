@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, useLoad } from '../api'
 import ChartSk from '../components/ChartSk.vue'
+import LoadFail from '../components/LoadFail.vue'
 import TopBar from '../components/TopBar.vue'
 import BatchCase from '../components/BatchCase.vue'
 import SimilarPick from '../components/SimilarPick.vue'
@@ -11,7 +12,7 @@ import { toast } from '../toast'
 import Sk from '../components/Sk.vue'
 import { nowMs } from '../clock'
 
-const { data, loading } = useLoad(api.monitoring)
+const { data, loading, error, reload } = useLoad(api.monitoring)
 const code = ref('13')
 const open = ref(null) // 펼친 배치 번호
 const hover = ref(null) // 올려 둔 배치 번호
@@ -226,7 +227,9 @@ function openFromQuery() {
   if (month.value) leaveMonth()
   const c = codes.value.find((k) => data.value.products[k].runs.some((r) => r.batches.some((b) => b.no === no)))
   if (!c) return
-  code.value = c; open.value = no; picked.value = no
+  // 끝난 배치만 카드를 연다. 타정 중이거나 시작 전인 배치는 값이 없으므로 고르기만 한다
+  const b = data.value.products[c].runs.flatMap((r) => r.batches).find((v) => v.no === no)
+  code.value = c; picked.value = no; open.value = b.state === 'done' ? no : null
   if (![...liveRuns.value, ...pastRuns.value].some((r) => r.batches.some((b) => b.no === no))) setSpan(0)
   focusRun(no)
 }
@@ -294,6 +297,7 @@ watch(open, (v) => { if (v == null && route.query.batch) router.replace({ query:
       </header>
 
       <div v-if="loading" class="runs"><ChartSk v-for="i in 2" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
+      <LoadFail v-else-if="error" @retry="reload" />
       <p v-else-if="!sec.runs.length" class="norun">{{ sec.kind === 'live' ? '진행 중인 연속 생산이 없습니다' : sec.kind === 'month' ? '이 달에 연속 생산이 없습니다' : '이 기간에 끝난 연속 생산이 없습니다' }}</p>
 
       <div v-else class="runs">

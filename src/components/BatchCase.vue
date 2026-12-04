@@ -3,12 +3,13 @@
 import { computed, watch } from 'vue'
 import { api, useLoad } from '../api'
 import Sk from './Sk.vue'
+import LoadFail from './LoadFail.vue'
 import SimilarTable from './SimilarTable.vue'
 import { similar } from '../similar'
 
 const props = defineProps({ no: { type: Number, required: true } })
 // 배치 카드의 값은 api로 받는다. 받는 동안에는 같은 자리에 같은 모양의 스켈레톤을 보여 준다
-const { data: got, loading, reload } = useLoad(() => api.batchCase(props.no))
+const { data: got, loading, error, reload } = useLoad(() => api.batchCase(props.no))
 watch(() => props.no, reload)
 const c = computed(() => (loading.value ? null : got.value))
 const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
@@ -26,6 +27,7 @@ const gp = (v) => { const pad = (g.value.limit - g.value.y) * 0.42; return ((v -
     <div class="bcase-now"><Sk w="72px" h="18px" /><Sk w="210px" h="52px" /><Sk h="12px" /><Sk w="56%" h="14px" /></div>
     <div class="side2"><p v-for="i in 6" :key="i"><Sk w="84px" h="16px" /><Sk w="120px" h="20px" /></p></div>
   </div>
+  <LoadFail v-else-if="error" class="bcase-fail" @retry="reload" />
   <template v-else-if="c">
     <!-- 알람 직후: 얼마나 낮은가, 얼마나 잃었나, 무엇이 달랐나, 지금 상태 -->
     <div class="glance">
@@ -87,6 +89,7 @@ const gp = (v) => { const pad = (g.value.limit - g.value.y) * 0.42; return ((v -
 .kv dd { flex-wrap: wrap; }
 @media (max-width: 1100px) { .glance { grid-template-columns: 1fr; } .bcase-now { padding: 0 0 24px; } .side2 { padding: 0; border-left: 0; } }
 
+.bcase-fail { grid-column: 1 / -1; }
 .simrow { grid-column: 1 / -1; margin-top: 20px; }
 .bcase-sk .bcase-now { display: grid; gap: 18px; align-content: start; }
 .bcase-sk .side2 { display: grid; gap: 0; }

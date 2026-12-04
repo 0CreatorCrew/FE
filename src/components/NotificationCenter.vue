@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import LoadFail from './LoadFail.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { notify } from '../notify'
 import Sk from './Sk.vue'
@@ -44,6 +45,7 @@ watch(() => route.query.notify, (v) => { if (v && !notify.open) notify.toggle() 
       <div v-if="notify.loading" class="list">
         <div v-for="i in 2" :key="i" class="item sk-card"><Sk w="48px" h="48px" /><div><Sk w="60%" h="16px" /><Sk h="12px" /><Sk w="80%" h="12px" /></div></div>
       </div>
+      <LoadFail v-else-if="notify.failed" @retry="notify.load()" />
       <div v-else-if="!notify.items.length" class="empty">
         <svg width="40" height="40" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8a5 5 0 0 1 10 0c0 4 1.5 5.5 1.5 5.5h-13S5 12 5 8zM8.2 16.5a2 2 0 0 0 3.6 0" /></svg>
         <p>새 알림이 없습니다</p>
