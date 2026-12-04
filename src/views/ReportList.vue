@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, useLoad } from '../api'
 import TopBar from '../components/TopBar.vue'
@@ -44,13 +44,28 @@ const selects = computed(() => [
   { key: 'code', label: '제품', options: (data.value?.products ?? []).map((c) => `Code ${c}`), cols: 3 },
   { key: 'status', label: '상태', options: STATUSES, cols: 3 },
 ])
+// "전체"는 고른 것을 다 푼다. 이미 전체일 때 눌러도 표시가 꺼지지 않게 되돌린다
+function pickAll(e) {
+  draft.value = []
+  e.target.checked = true
+}
 function toggleMenu(key) {
   openMenu.value = openMenu.value === key ? '' : key
   draft.value = [...applied[key]]
 }
 function apply(key, list) {
   applied[key] = [...list]
+  closeMenu()
+}
+// 창을 닫으면 그 안의 단추가 사라진다. 초점이 창 안에 있었으면 창을 연 단추로 돌려 준다
+const picks = ref(null)
+async function closeMenu() {
+  const key = openMenu.value
+  if (!key) return
+  const inside = picks.value?.querySelector('.rpl-menu')?.contains(document.activeElement)
   openMenu.value = ''
+  await nextTick()
+  if (inside) picks.value?.querySelector(`[data-pick='${key}']`)?.focus()
 }
 
 // 위 요약 칸: 내가 처리할 단계. 누르면 그 단계만 남긴다.
@@ -105,13 +120,13 @@ const toggle = (batch) => (opened.has(batch) ? opened.delete(batch) : opened.add
 // 화면이 있는 보고서는 열고, 없는 보고서는 까닭을 알린다
 function openDoc(d) {
   if (d.to) router.push(d.to)
-  else toast.show('ok', d.note ?? (d.status === '완료' ? `${d.id}는 끝난 보고서라 목록에서만 볼 수 있습니다` : `${d.id}는 ${d.owner}가 처리하고 있습니다`))
+  else toast.show('ok', d.note ?? (d.status === '완료' ? `${d.id}: 끝난 보고서라 목록에서만 볼 수 있습니다` : `${d.id}: ${d.owner}가 처리하고 있습니다`))
 }
 </script>
 
 <template>
   <TopBar :crumbs="[{ label: '보고서 관리' }]" />
-  <div class="body" @click="openMenu = ''" @keydown.esc="openMenu = ''">
+  <div class="body" @click="closeMenu" @keydown.esc="closeMenu">
     <LoadFail v-if="error" @retry="reload" />
     <template v-else>
       <div v-if="loading" class="rpl-cards" aria-hidden="true">
@@ -127,17 +142,17 @@ function openDoc(d) {
         </button>
       </div>
 
-      <div v-if="loading" class="rpl-filters" aria-hidden="true"><Sk w="86px" h="38px" /><Sk v-for="i in 3" :key="i" w="96px" h="38px" /><Sk class="rpl-search-sk" w="300px" h="38px" /></div>
-      <div v-else class="rpl-filters">
+      <div v-if="loading" class="rpl-filters" aria-hidden="true"><Sk w="86px" h="40px" /><Sk v-for="i in 3" :key="i" w="96px" h="40px" /><Sk class="rpl-search-sk" w="300px" h="40px" /></div>
+      <div v-else ref="picks" class="rpl-filters">
         <button type="button" class="rpl-pill" :class="{ on: todo }" :aria-pressed="todo" @click="todo = !todo">처리 필요</button>
         <div v-for="s in selects" :key="s.key" class="rpl-pick">
-          <button type="button" class="rpl-pill" :class="{ set: applied[s.key].length }" :aria-expanded="openMenu === s.key" @click.stop="toggleMenu(s.key)">
+          <button type="button" class="rpl-pill" :class="{ set: applied[s.key].length }" :data-pick="s.key" :aria-expanded="openMenu === s.key" @click.stop="toggleMenu(s.key)">
             {{ s.label }}<b v-if="applied[s.key].length" class="num">{{ applied[s.key].length }}개</b>
             <svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M1 1l4 4 4-4" /></svg>
           </button>
           <fieldset v-if="openMenu === s.key" class="rpl-menu" @click.stop>
             <legend>{{ s.label }}</legend>
-            <label class="rpl-all"><input type="checkbox" :checked="!draft.length" @change="draft = []" />전체</label>
+            <label class="rpl-all"><input type="checkbox" :checked="!draft.length" @change="pickAll" />전체</label>
             <div class="rpl-opts" :style="{ '--cols': s.cols }">
               <label v-for="o in s.options" :key="o"><input v-model="draft" type="checkbox" :value="o" />{{ o }}</label>
             </div>
@@ -230,16 +245,16 @@ button.rpl-sum:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outl
 .rpl-txt strong { font-size: 30px; font-weight: 700; line-height: 1.15; }
 
 .rpl-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.rpl-filters :deep(.sk) { border-radius: 19px; }
+.rpl-filters :deep(.sk) { border-radius: 12px; }
 .rpl-search-sk { margin-left: auto; }
-.rpl-pill { display: inline-flex; align-items: center; gap: 10px; height: 38px; padding: 0 18px; border: 1px solid var(--line); border-radius: 19px; background: #fff; font: inherit; font-size: 16px; color: var(--ink); cursor: pointer; }
+.rpl-pill { display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font: inherit; font-size: 16px; color: var(--ink); cursor: pointer; }
 .rpl-pill:hover { background: var(--soft); }
 .rpl-pill:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 2px; }
 .rpl-pill.on { border-color: #1b64da; background: #1b64da; color: #fff; font-weight: 500; }
 .rpl-pill.set { border-color: #1b64da; font-weight: 500; }
 .rpl-pill b { color: #1b64da; font-weight: 700; }
 .rpl-pick { position: relative; }
-.rpl-menu { position: absolute; z-index: 5; top: 46px; left: 0; margin: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: var(--float); animation: rpl-drop 0.16s ease both; }
+.rpl-menu { position: absolute; z-index: 5; top: 48px; left: 0; margin: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: var(--float); animation: rpl-drop 0.16s ease both; }
 @keyframes rpl-drop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 .rpl-menu legend { float: left; width: 100%; margin: 0 0 10px; padding: 0; font-weight: 700; }
 .rpl-menu label { clear: both; display: flex; align-items: center; gap: 10px; font-size: 15px; white-space: nowrap; cursor: pointer; }
@@ -249,7 +264,7 @@ button.rpl-sum:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outl
 .rpl-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 220px; padding-top: 14px; }
 .btn.rpl-apply { background: #1b64da; color: #fff; }
 .btn.rpl-apply:hover { background: #1957c2; }
-.rpl-search { display: inline-flex; align-items: center; gap: 10px; width: 300px; max-width: 100%; height: 38px; margin-left: auto; padding: 0 16px; border: 1px solid var(--line); border-radius: 19px; background: #fff; color: var(--text-secondary); }
+.rpl-search { display: inline-flex; align-items: center; gap: 10px; width: 300px; max-width: 100%; height: 40px; margin-left: auto; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--text-secondary); }
 .rpl-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; color: var(--ink); }
 .rpl-search input::placeholder { color: var(--text-secondary); }
 .rpl-search:focus-within { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 1px; }

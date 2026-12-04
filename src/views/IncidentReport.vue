@@ -13,5 +13,5 @@ const { data, loading, error, reload } = useLoad(() => api.incidentReport(batch)
   <TopBar :crumbs="[{ label: '보고서 관리', to: '/reports' }, { label: 'Batch ' + batch }, { label: '발생 보고서' }]">
     <RouterLink class="btn btn-lg" :to="'/monitoring?batch=' + batch">수율 대시보드에서 보기</RouterLink>
   </TopBar>
-  <ReportEditor :report="data" :loading="loading" :failed="Boolean(error) || (!loading && !data)" @retry="reload" />
+  <ReportEditor :report="data" :failed="Boolean(error) || (!loading && !data)" @retry="reload" />
 </template>

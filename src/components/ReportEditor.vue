@@ -10,13 +10,13 @@ import { agent } from '../agent'
 import { drafts } from '../drafts'
 
 // 발생 보고서와 조사 보고서가 같이 쓰는 편집기. 받는 동안에는 스켈레톤, 못 받으면 다시 불러오기.
-const props = defineProps({ report: Object, loading: Boolean, failed: Boolean })
+const props = defineProps({ report: Object, failed: Boolean })
 defineEmits(['retry'])
 const router = useRouter()
 
 const MODES = [
   ['edit', '편집기'],
-  ['raw', 'Raw'],
+  ['raw', '원문'],
   ['preview', '미리보기'],
 ]
 const current = ref(1)
@@ -29,6 +29,7 @@ watch(
     if (!r) return (doc.value = null)
     for (const s of r.sections) {
       for (const row of s.rows) {
+        row.first = row.v // 받은 값. 칸을 비우면 이 값으로 되돌린다
         const mine = drafts.get(r.docNo, row.k)
         if (mine !== undefined) row.v = mine
       }
@@ -59,33 +60,27 @@ const raw = computed(() => {
   return lines
 })
 
-const blank = (row) => row.kind !== 'record' && !String(row.v).trim()
-const edited = (row) => drafts.get(doc.value.docNo, row.k) !== undefined
-// 목차의 체크: 고칠 수 있는 칸이 모두 차 있고, 자료가 미확인 항목이 남았다고 적지 않은 절
-const filled = computed(() => new Set(doc.value?.sections.filter((s) => s.filled && !s.rows.some(blank)).map((s) => s.no)))
+// 지금 절에서 사람이 고친 칸의 이름
+const edited = computed(() => new Set(section.value?.rows.filter((row) => drafts.get(doc.value.docNo, row.k) !== undefined).map((row) => row.k)))
+// 목차의 체크: 자료가 미확인 항목이 남았다고 적지 않은 절
+const filled = computed(() => new Set(doc.value?.sections.filter((s) => s.filled).map((s) => s.no)))
 
+// 칸을 떠날 때 저장한다. 비운 칸은 저장하지 않고 받은 값으로 되돌린다(빈 채로 승인되거나 보내지지 않게)
 function saveRow(row) {
-  drafts.set(doc.value.docNo, row.k, row.v)
-  if (missing.value === row.k && !blank(row)) missing.value = null
+  const id = doc.value.docNo
+  if (!String(row.v).trim()) {
+    row.v = row.first
+    drafts.remove(id, row.k)
+    return toast.show('fail', `${row.k}: 비울 수 없어 처음 값으로 되돌렸습니다`)
+  }
+  if (row.v === row.first) drafts.remove(id, row.k)
+  else drafts.set(id, row.k, row.v)
   toast.show('ok', '저장했습니다')
 }
 
-// 비운 칸이 있으면 그 칸으로 데려가고 넘어가지 않는다
-const missing = ref(null)
 function submit() {
   const r = doc.value
   if (!r || finished.value) return
-  for (const s of r.sections) {
-    const row = s.rows.find(blank)
-    if (row) {
-      current.value = s.no
-      mode.value = 'edit'
-      missing.value = row.k
-      toast.show('fail', `채우지 않은 칸이 있습니다: ${row.k}`)
-      return
-    }
-  }
-  missing.value = null
   flow[r.flow] = true
   toast.show('ok', r.doneToast)
   if (r.startAgent) agent.start(r.startAgent)
@@ -172,9 +167,8 @@ function submit() {
                       <span v-if="mode === 'edit' && !finished" class="redit-hide">잠김</span>
                     </template>
                     <template v-else>
-                      <textarea v-model="r.v" :rows="Math.max(1, Math.ceil(String(r.v).length / 46))" :aria-label="r.k" :aria-invalid="missing === r.k" :class="{ edited: edited(r), bad: missing === r.k }" @change="saveRow(r)"></textarea>
-                      <small v-if="missing === r.k" class="redit-need">채워야 넘어갈 수 있습니다</small>
-                      <small v-else-if="edited(r)" class="redit-by">고침</small>
+                      <textarea v-model="r.v" :rows="Math.max(1, Math.ceil(String(r.v).length / 46))" :aria-label="r.k" :class="{ edited: edited.has(r.k) }" @change="saveRow(r)"></textarea>
+                      <small v-if="edited.has(r.k)" class="redit-by">고침</small>
                     </template>
                   </td>
                 </tr>
@@ -206,7 +200,7 @@ function submit() {
 .redit-toc button.on { background: var(--soft); font-weight: 700; }
 .redit-toc button:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: -2px; }
 .redit-no { color: var(--text-sub-strong); font-size: 14px; font-weight: 400; }
-.redit-name { flex: 1; }
+.redit-name { flex: 1; word-break: keep-all; }
 .redit-state { flex: none; }
 .redit-ring { display: inline-block; flex: none; width: 12px; height: 12px; margin: 3px; border-radius: 50%; border: 2.5px solid var(--accent); }
 .redit-toc .redit-legend { margin-top: auto; padding: 16px 14px 10px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
@@ -233,7 +227,7 @@ function submit() {
 .redit-doc thead th { padding: 6px 16px 10px; border-bottom: 1.5px solid var(--ink); font-size: 14px; font-weight: 500; color: var(--text-secondary); text-align: left; }
 .redit-doc thead th:last-child { padding-left: 14px; }
 .redit-doc.plain thead th:last-child { padding-left: 0; }
-.redit-doc tbody th { width: 216px; padding: 14px 16px; border-bottom: 1px solid var(--line); font-weight: 500; text-align: left; vertical-align: middle; }
+.redit-doc tbody th { word-break: keep-all; width: 216px; padding: 14px 16px; border-bottom: 1px solid var(--line); font-weight: 500; text-align: left; vertical-align: middle; }
 .redit-doc tbody td { position: relative; padding: 5px 4px 5px 0; border-bottom: 1px solid var(--line); }
 .redit-doc td > span:first-child { display: block; padding: 8px 40px 8px 14px; border-radius: 10px; line-height: 1.55; }
 .redit-doc td.record > span:first-child { background: var(--soft); }
@@ -245,9 +239,7 @@ function submit() {
 .redit-doc textarea:hover { border-color: var(--text-secondary); }
 .redit-doc textarea:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 1px; border-color: var(--primary); }
 .redit-doc textarea.edited { border: 1.5px solid var(--accent); }
-.redit-doc textarea.bad { border-color: #d22030; background: var(--danger-soft); }
 .redit-by { position: absolute; right: 16px; top: 13px; font-size: 14px; font-weight: 500; color: #8f4a00; pointer-events: none; }
-.redit-need { display: block; margin: 4px 0 2px 14px; font-size: 14px; font-weight: 500; color: #d22030; }
 
 .redit-raw { margin: 20px 24px 24px; padding: 14px 0; border-radius: 14px; background: var(--soft); font-size: 15px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; overflow-x: auto; }
 .redit-line { display: flex; gap: 20px; padding: 2px 18px; white-space: pre; }
