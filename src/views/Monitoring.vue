@@ -125,10 +125,13 @@ const cw = (r) => (plotW.value ? Math.max(76, Math.min(240, Math.floor(plotW.val
 const x = (i, r) => (i + 0.5) * cw(r)
 const below = (b) => b.yield != null && b.yield < limit.value
 const active = (b) => below(b) && data.value.activeDeviations.includes(b.no)
-const summary = (r) => {
+const sumOf = (r) => {
   const done = r.batches.filter((b) => b.state === 'done')
-  return { low: done.filter(below).length, done: done.length, total: r.batches.length, active: done.some(active), running: r.batches.find((b) => b.state === 'running') }
+  return { low: done.filter(below).length, done: done.length, active: done.some(active) }
 }
+// 한 줄을 그리는 동안 요약을 여러 번 읽으므로, 화면에 있는 줄마다 한 번만 세어 둔다
+const sums = computed(() => new Map(sections.value.flatMap((q) => q.runs.map((r) => [r, sumOf(r)]))))
+const summary = (r) => sums.value.get(r) ?? sumOf(r)
 const points = (r) => r.batches.map((b, i) => (b.yield == null ? null : `${x(i, r)},${y(b.yield)}`)).filter(Boolean).join(' ')
 const tipState = (b) => (b.state === 'running' ? '현재 공정' : b.state === 'planned' ? '예정' : active(b) ? '조치 필요' : below(b) ? '종결' : '정상')
 const tipTone = (b) => (b.state === 'running' ? 'run' : b.state === 'planned' ? 'plan' : below(b) ? 'bad' : 'good')
@@ -322,7 +325,7 @@ watch(sections, (ss) => {
           <button v-for="m in [3, 6, 12, 0]" :key="m" type="button" class="tab" :class="{ on: span === m }" :aria-pressed="span === m" @click="setSpan(m)">{{ m ? (m === 12 ? '1년' : m + '달') : '전체' }}</button>
         </div>
         <label class="dates num"><input v-model="from" type="date" :max="to" aria-label="조회 시작 날짜" @change="span = null" /><i>~</i><input v-model="to" type="date" :min="from" :max="today" aria-label="조회 끝 날짜" @change="span = null" /></label>
-        <span v-if="!loading && !error" class="pstat num"><b>{{ pastStat.n }}</b>배치<template v-if="pastStat.low">, 하한 아래 <b class="red">{{ pastStat.low }}</b></template></span>
+        <span v-if="!error" class="pstat num"><b>{{ pastStat.n }}</b>배치<template v-if="pastStat.low">, 하한 아래 <b class="red">{{ pastStat.low }}</b></template></span>
       </header>
 
       <div v-if="loading" class="runs"><ChartSk v-for="i in 2" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
@@ -458,7 +461,6 @@ v-if="hover === b.no" class="tip btip" :class="{ flip: i > r.batches.length - 3 
 </template>
 
 <style scoped>
-.chartcard { margin-bottom: calc(100vh - 420px); }
 .chartcard { color: #2b3a31; --soft-num: ui-rounded, 'SF Pro Rounded', 'Noto Sans KR', system-ui, sans-serif; }
 .chartcard .num, .chartcard text { font-family: var(--soft-num); letter-spacing: 0; }
 .chartcard .info b { font-weight: 500; }
@@ -558,11 +560,7 @@ g.b:hover .pt, g.b:focus-visible .pt { stroke-width: 3; }
 .st { font-size: 13px; fill: var(--mid); }
 .st.running { fill: var(--accent-ink); font-weight: 700; }
 .stem { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
-g.b:hover .tag, g.b:focus-visible .tag { stroke: var(--primary); stroke-width: 1.5; }
 g.sel .tag { stroke: var(--primary); stroke-width: 2; fill: var(--primary-tint); }
-/* 고른 배치: 번호 둘레에 고리 하나 더 */
-g.pick .tag { stroke: var(--ink); stroke-width: 2.5; }
-g.pick.act .tag { stroke: var(--ink); }
 g.pick .no { font-weight: 700; fill: var(--ink); }
 g.pick.act .no, g.pick.running .no { fill: inherit; }
 g.pick.act .no { fill: #fff; }
@@ -586,7 +584,6 @@ g.planned .no { fill: var(--mid); }
 @keyframes tip { from { opacity: 0; margin-top: 4px; } to { opacity: 1; margin-top: 0; } }
 
 .detail { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 24px 32px; margin: 10px 12px 10px 0; padding: 24px; background: var(--card); border-radius: 20px; border: 1px solid var(--line); }
-.detail.active { border-color: var(--danger); }
 .dhead { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin-bottom: -8px; }
 .dhead > .sp { flex: 1; }
 .btn.btn-lg:active { transform: translateY(0.5px); }
@@ -604,20 +601,14 @@ g.planned .no { fill: var(--mid); }
 @media (prefers-reduced-motion: reduce) { .tip { transition: none; animation: none; } }
 @media (max-width: 1000px) { .row, .detail { grid-template-columns: 1fr; } }
 
-.step.alert { border: 0; background-image: linear-gradient(160deg, #e0a093, #d18577); box-shadow: 0 16px 30px -12px rgba(238, 110, 70, 0.55); }
-.step.alert .mark { background: #fff; color: #d24a36; }
-.step.alert b, .step.alert strong, .step.alert small { color: #fff; }
-.detail { border-radius: 30px; }
 .kw { display: flex; gap: 8px; align-items: center; }
 .kw span, .kw b { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 13px; border-radius: 15px; font-size: 15px; font-weight: 500; background: rgba(22, 38, 27, 0.06); font-family: 'Lufga', 'Outfit', 'Noto Sans KR', sans-serif; }
 .kw b.bad { background: var(--danger); color: #fff; }
 .kw svg.dn { transform: rotate(180deg); }
-.step.alert { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55), 0 0 12px 2px rgba(255, 255, 255, 0.35), inset 0 0 22px rgba(255, 255, 255, 0.2) !important; }
 /* 점마다 수율 값 */
 .val { font-size: 13px; font-weight: 600; fill: var(--ink); }
 .val.lowv { fill: var(--danger); }
 /* 값 칸: 벗어나지 않은 칸도 칸으로 보이게 */
-.detail { background: rgba(255, 255, 255, 0.6); }
 .sum dd { font-weight: 500; }
 .sum dd small { display: block; font-size: 13px; font-weight: 400; color: var(--gray); }
 
@@ -677,7 +668,6 @@ article.run.open { box-shadow: 0 0 0 1.5px var(--cta); background: #f5f8fd; }
 
 /* 달 보기: 카드 하나, 스크롤 없이 한 화면. 다른 달에 끝난 배치는 흐리게 */
 g.b.off { opacity: 0.32; }
-.body.fit .chartcard { margin-bottom: 0; }
 .body.fit .runs { zoom: var(--fit, 1); }
 .leave { margin-left: 12px; }
 .chart-head .pstat + .legend { margin-left: auto; }
