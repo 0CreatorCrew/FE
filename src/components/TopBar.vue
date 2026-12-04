@@ -2,7 +2,7 @@
 import { useRoute, useRouter } from 'vue-router'
 
 // crumbs: [{ label, to? }]. 첫 칸은 메뉴 이름, 뒤 칸은 들어간 깊이. to가 있으면 누를 수 있다.
-// 메뉴의 첫 화면에서는 아무것도 보이지 않는다(어느 메뉴인지는 옆 메뉴에 표시돼 있다).
+// 메뉴의 첫 화면에서는 메뉴 이름만 제목으로 보인다.
 const props = defineProps({ crumbs: { type: Array, default: () => [] }, sub: String })
 const route = useRoute()
 const router = useRouter()
