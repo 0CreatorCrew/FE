@@ -7,8 +7,10 @@ import LoadFail from '../components/LoadFail.vue'
 import TopBar from '../components/TopBar.vue'
 import BatchCase from '../components/BatchCase.vue'
 import SimilarPick from '../components/SimilarPick.vue'
+import { agent } from '../agent'
 import { flow } from '../flow'
 import { toast } from '../toast'
+import AgentThinking from '../components/AgentThinking.vue'
 import Sk from '../components/Sk.vue'
 import { nowMs } from '../clock'
 
@@ -236,10 +238,12 @@ const detail = computed(() => {
   }
 })
 
+const rcaRunning = computed(() => agent.running && Number(agent.batch) === detail.value?.no)
+// 발생 보고서를 승인한다. 승인하면 곧바로 RCA Agent가 돈다(새로 고쳐서 멈췄을 때는 RCA 분석하기 단추로 다시 돌린다)
 // 배치 카드가 열려 있는 동안에는 그 배치가 든 연속 생산만 남긴다. 접으면 다시 다 보인다
 const alone = (sec, r) => !sec.opened || sec.opened === r
-// 발생 보고서를 승인한다. 승인 뒤에 이어지는 RCA 분석은 이 화면의 범위 밖이다
-function approve(no) { flow.confirmed = true; toast.show('ok', `Batch ${no} 발생 보고서를 승인했습니다`) }
+function toRca() { document.querySelector('.rp')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+function approve(no) { flow.confirmed = true; toast.show('ok', `Batch ${no} 발생 보고서를 승인했습니다. RCA Agent가 분석을 시작합니다`); agent.start(no) }
 const route = useRoute()
 const router = useRouter()
 // 배치 카드 머리의 유사 사례 고르기에 쓰는 값. 배치 카드(BatchCase)가 받은 것을 올려 준다(호출은 한 번)
@@ -438,7 +442,9 @@ class="tip btip" :class="{ flip: i > r.batches.length - 3 && i > 2 }"
                 <template v-if="detail.kind === 'active'">
                   <RouterLink class="btn btn-lg" :to="'/reports/' + detail.no">발생 보고서 {{ flow.confirmed ? '' : '초안 ' }}보기</RouterLink>
                   <button v-if="!flow.confirmed" class="btn primary btn-lg" type="button" @click="approve(detail.no)">승인하기</button>
-                  <span v-else class="chip ok">승인함</span>
+                  <button v-else-if="rcaRunning" class="btn btn-lg tonal think-btn agent-beam" type="button" disabled><AgentThinking label="RCA 분석 중" mark="ring" /></button>
+                  <button v-else-if="!flow.analysed" class="btn btn-lg tonal" type="button" @click="agent.start(detail.no)"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0l1.8 5.2a1.6 1.6 0 0 0 1 1L16 8l-5.2 1.8a1.6 1.6 0 0 0-1 1L8 16l-1.8-5.2a1.6 1.6 0 0 0-1-1L0 8l5.2-1.8a1.6 1.6 0 0 0 1-1z" /></svg>RCA 분석하기</button>
+                  <button v-else class="btn primary btn-lg" type="button" @click="toRca">RCA 분석 확인</button>
                 </template>
                 <button class="fold" type="button" aria-label="접기" title="접기" @click="open = null"><svg width="22" height="13" viewBox="0 0 18 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5l7-7 7 7" /></svg></button>
               </div>
@@ -521,6 +527,7 @@ class="tip btip" :class="{ flip: i > r.batches.length - 3 && i > 2 }"
 @keyframes ping { 0% { transform: scale(1); opacity: 0.7; } 100% { transform: scale(1.75); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ping { display: none; } }
 .chart-head { flex-wrap: wrap; row-gap: 12px; }
+.think-btn { position: relative; opacity: 1 !important; background: #f3f6ff; }
 .sk-tabs { display: inline-flex; gap: 8px; }
 .sk-tabs :deep(.sk) { border-radius: 14px; }
 .chart-head h2 { font-size: 20px; margin-right: 12px; }

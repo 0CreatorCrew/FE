@@ -5,6 +5,7 @@ import NotificationCenter from './components/NotificationCenter.vue'
 import Toast from './components/Toast.vue'
 import Alarm from './components/Alarm.vue'
 import { alarm } from './alarm'
+import { agent } from './agent'
 import { toast } from './toast'
 import { flow } from './flow'
 import { clock } from './clock'
@@ -23,6 +24,7 @@ const router = useRouter()
 // 처음으로 되돌린다: 승인, 지운 알림, 닫은 알림 창, 고른 유사 사례, 펼친 배치 카드까지
 const fresh = ref(0)
 function resetAll() {
+  agent.stop()
   flow.reset()
   Object.assign(similar, { no: null, shut: false })
   notify.loaded = false // 알림을 다시 받게 한 뒤에 알림 창을 다시 건다
