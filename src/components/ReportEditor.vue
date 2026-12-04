@@ -104,13 +104,16 @@ function submit() {
           <Sk w="170px" h="40px" />
         </template>
         <template v-else>
-          <span class="redit-type"><i class="redit-dia" aria-hidden="true"></i>{{ doc.type }}</span>
-          <h2>{{ title }}</h2>
-          <span class="redit-meta num">{{ doc.docNo }}, Code {{ doc.code }}, Batch {{ doc.batch }}</span>
-          <span class="redit-gap"></span>
-          <span v-if="doc.unconfirmed" class="status wait num">미확인 {{ doc.unconfirmed }}건</span>
-          <span class="status" :class="statusTone(status)">{{ status }}</span>
-          <button v-if="!finished" class="btn primary" type="button" @click="submit">{{ doc.submitLabel }}</button>
+          <div class="redit-what">
+            <span class="redit-type"><i class="redit-dia" aria-hidden="true"></i>{{ doc.type }}</span>
+            <h2>{{ title }}</h2>
+            <span class="redit-meta num">{{ doc.docNo }}, Code {{ doc.code }}, Batch {{ doc.batch }}</span>
+          </div>
+          <div class="redit-do">
+            <span v-if="doc.unconfirmed" class="status wait num">미확인 {{ doc.unconfirmed }}건</span>
+            <span class="status" :class="statusTone(status)">{{ status }}</span>
+            <button v-if="!finished" class="btn primary" type="button" @click="submit">{{ doc.submitLabel }}</button>
+          </div>
         </template>
       </div>
 
@@ -185,7 +188,9 @@ function submit() {
 </template>
 
 <style scoped>
-.redit-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 14px 12px 24px; border-radius: 20px; background: #fff; }
+.redit-head { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 14px 12px 24px; border-radius: 20px; background: #fff; }
+.redit-what { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.redit-do { flex: none; display: flex; align-items: center; gap: 10px; }
 .redit-head h2 { margin: 0; font-size: 20px; font-weight: 600; }
 .redit-type { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .redit-dia { width: 8px; height: 8px; transform: rotate(45deg); background: var(--danger); }
