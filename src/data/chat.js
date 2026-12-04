@@ -82,13 +82,16 @@ function reachable(a, { flow, agent }) {
 
 // 적어 둔 답은 Batch 851의 것이다. 질문에 다른 배치로 보이는 숫자가 있으면 답하지 않는다("850은 왜 낮나요")
 // 로트 번호, 제품 번호, 소수, 단위가 붙은 값은 배치로 보지 않는다
+// 단위가 붙은 값("203분", "8회는", "4.2배")인지. 단위 글자로 시작하는 다른 낱말("정지", "시운전", "배치")은 단위가 아니다
+const UNITS = String.raw`(?:분|정|회|번|개|년|월|일|시|배|㎛)`
+const VALUE = new RegExp(String.raw`(?<![\d,]|\d\.)\d{2,4}(?![\d.,]*\d|\s*%|\s*${UNITS}(?![가-힣]|\w)|\s*${UNITS}(?=이|가|은|는|을|를|과|와|의|에|도|만|으로))`)
 function asksOther(q) {
   const rest = q
     .replace(/(?:로트|code)\s*\d+(?:\s*(?:과|와|,)\s*\d+)*/gi, '')
     .replace(/\d+\s*번\s*로트/g, '')
     .replace(/D\d{2}(?:\s*\d+)?/gi, '') // 입도 "D90 170"
     .replace(/851/g, '')
-  return /(?<![A-Za-z\d.,])\d{2,4}(?![\d.,]*\d|\s*(?:분|정|회|번|개|년|월|일|시|%|배|㎛))/.test(rest)
+  return VALUE.test(rest)
 }
 
 // 서버가 줄 모양 그대로: { text, sources, link, no_answer }
