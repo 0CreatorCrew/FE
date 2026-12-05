@@ -4,8 +4,8 @@ export const ROLE = { PROCESS: 'process', QUALITY: 'quality' }
 export const ROLE_SELECTION = '/select-role'
 export const ROLE_STORAGE_KEY = 'yield-selected-role'
 export const ROLE_OPTIONS = [
-  { value: ROLE.PROCESS, label: '공정 엔지니어', start: '/monitoring', qa: false },
-  { value: ROLE.QUALITY, label: '품질 담당자', start: '/qa/monitoring', qa: true },
+  { value: ROLE.PROCESS, label: '공정 엔지니어', name: '유경모', start: '/monitoring', qa: false },
+  { value: ROLE.QUALITY, label: '품질 담당자', name: '이품질', start: '/qa/monitoring', qa: true },
 ]
 export const roleInfo = (value) => ROLE_OPTIONS.find((item) => item.value === value) ?? null
 export const validRole = (value) => roleInfo(value)?.value ?? null

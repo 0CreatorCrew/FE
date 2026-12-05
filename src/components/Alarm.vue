@@ -1,47 +1,63 @@
 <script setup>
 // 가운데 뜨는 작은 알림 창. 아이콘, 제목, 한 줄 설명, 단추 둘.
-// "지금 확인하기"를 누르면 그 배치의 연속 생산이 열린 수율 대시보드로 간다.
+// 공정 알림은 배치로, 품질 담당자 알림은 특정 제출 건으로 이동한다.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { alarm } from '../alarm'
+import { alarm as processAlarm } from '../alarm'
 import AlarmMail from './AlarmMail.vue'
 
+const props = defineProps({ source: { type: Object, default: () => processAlarm }, review: Boolean })
+const item = computed(() => props.source.item)
 const router = useRouter()
 const go = ref(null)
-const batch = computed(() => String(alarm.item?.batch ?? alarm.item?.title.match(/\d+/)?.[0] ?? ''))
-const yieldNow = computed(() => alarm.item?.yield ?? null)
-const LIMIT = computed(() => alarm.item?.limit ?? null) // 제품마다 다른 하한. 알림이 같이 준다
+const batch = computed(() => String(item.value?.batch ?? item.value?.title.match(/\d+/)?.[0] ?? ''))
+const yieldNow = computed(() => item.value?.yield ?? null)
+const LIMIT = computed(() => item.value?.limit ?? null) // 제품마다 다른 하한. 알림이 같이 준다
 // 그림과 숫자는 수율, 하한, 앞 배치 수율이 다 있을 때만 그린다. 하나라도 없으면 알림의 글만 보인다
-const full = computed(() => yieldNow.value != null && LIMIT.value != null && alarm.item?.recent?.length >= 4)
-function open() {
+const full = computed(() => yieldNow.value != null && LIMIT.value != null && item.value?.recent?.length >= 4)
+async function open() {
+  if (props.review) {
+    const request = item.value
+    if (request && await props.source.visit(request)) router.push(request.to)
+    return
+  }
   const no = batch.value
-  alarm.close()
+  props.source.close()
   router.push({ path: '/monitoring', query: { batch: no } })
 }
 const box = ref(null)
 // 포커스가 어디에 있든 Esc로 닫는다. Tab은 창 안의 단추 둘 사이에서만 돈다
 function onKey(e) {
-  if (e.key === 'Escape') return alarm.close()
+  if (e.key === 'Escape') return props.source.close()
   if (e.key !== 'Tab') return
-  const stops = [...(box.value?.querySelectorAll('button') ?? [])]
+  const stops = [...(box.value?.querySelectorAll('button') ?? [])].filter((button) => !button.disabled)
   if (!stops.length) return
   const at = stops.indexOf(document.activeElement)
   e.preventDefault()
   stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus()
 }
-watch(() => alarm.item, async (v) => {
+let previousFocus = null
+watch(item, async (v, before) => {
   window.removeEventListener('keydown', onKey)
-  if (!v) return
+  if (!v) {
+    await nextTick()
+    if (before && (!props.review || props.source.active)) {
+      const target = previousFocus?.isConnected && previousFocus !== document.body ? previousFocus : document.querySelector('[data-qa-notice-trigger]')
+      target?.focus()
+    }
+    return
+  }
+  if (!before) previousFocus = document.activeElement
   window.addEventListener('keydown', onKey)
   await nextTick()
-  go.value?.focus()
+  if (item.value === v) go.value?.focus()
 })
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
   <Transition name="alarm">
-    <div v-if="alarm.item" class="veil" @click.self="alarm.close()">
+    <div v-if="item" class="veil" :class="[item.kind, { 'alarm-unlinked': review && !item.kind }]" @click.self="props.source.close()">
       <i class="aura" aria-hidden="true"></i>
       <section ref="box" class="box" role="alertdialog" aria-modal="true" aria-labelledby="alarm-head" aria-describedby="alarm-text">
         <!-- 그림: 옅은 빛 번짐 위에서 봉투가 열리고 수율 그래프가 적힌 쪽지가 올라온다 -->
@@ -49,20 +65,21 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <i class="glow g1"></i><i class="glow g2"></i>
           <i class="beam b1"></i>
           <i class="halo"></i>
-          <AlarmMail v-if="full" :key="batch" :value="yieldNow" :limit="LIMIT" :recent="alarm.item.recent" />
+          <AlarmMail v-if="review || full" :key="review ? item.id : batch" :request="review ? item : undefined" :value="yieldNow" :limit="LIMIT" :recent="item.recent" />
         </div>
-        <h2 id="alarm-head">Batch {{ batch }} 수율 일탈</h2>
+        <h2 id="alarm-head">{{ review ? item.title : `Batch ${batch} 수율 일탈` }}</h2>
         <!-- 수율 일탈은 숫자 둘을 나란히: 이번 수율과 하한, 그리고 얼마나 낮은지 -->
-        <div v-if="full" id="alarm-text" class="alarm-nums num">
+        <div v-if="!review && full" id="alarm-text" class="alarm-nums num">
           <p class="now"><small>타정 수율</small><b>{{ yieldNow.toFixed(3) }}</b></p>
           <i aria-hidden="true"></i>
           <p><small>하한</small><b>{{ LIMIT.toFixed(3) }}</b></p>
           <span class="alarm-gap">하한보다 {{ (LIMIT - yieldNow).toFixed(3) }} 낮음</span>
         </div>
-        <p v-else id="alarm-text" class="text num">{{ alarm.item.text }}</p>
+        <p v-else id="alarm-text" class="text num">{{ item.text }}</p>
+        <p v-if="review" class="alarm-identity num">Code {{ item.code }}, Batch {{ item.batch }}<br>{{ item.docNo }}</p>
         <div class="acts">
-          <button type="button" class="later" @click="alarm.close()">나중에 보기</button>
-          <button ref="go" type="button" class="go" @click="open"><span>지금 확인하기</span><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4 9h10M10 5l4 4-4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+          <button type="button" class="later" :disabled="source.processing" @click="props.source.close()">나중에 보기</button>
+          <button ref="go" type="button" class="go" :disabled="source.processing" @click="open"><span>지금 확인하기</span><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4 9h10M10 5l4 4-4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
         </div>
       </section>
     </div>
@@ -71,6 +88,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 <style scoped>
 .veil { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px; background: rgba(8, 10, 18, 0.76); --b1: #ff8a93; --b2: #f04452; --tint: #ffe3e5; --tint2: #e8f3ff; --dot1: #ff8f98; --dot2: #e42939; }
+.veil.trend { --b1: var(--status-warn-surface); --b2: var(--status-warn); --tint: var(--status-warn-surface); --on: var(--text-primary); }
+.veil.alarm-unlinked { --b1: var(--surface-muted); --b2: var(--text-secondary); --tint: var(--surface-muted); }
+.alarm-identity { margin-top: var(--space-12); color: var(--text-secondary); font-size: var(--font-14); line-height: 1.6; overflow-wrap: anywhere; }
 .box { position: relative; width: min(420px, 100%); padding: 0 20px 20px; border-radius: 32px; background: #fff; box-shadow: 0 30px 70px -24px rgba(25, 31, 40, 0.38), 0 0 0 1px rgba(2, 32, 71, 0.04); text-align: center; overflow: hidden; }
 .art { position: relative; height: 240px; margin: 0 -20px 22px; isolation: isolate; display: grid; place-items: center; background: linear-gradient(180deg, #f6f8fc 0%, #fbfcfe 100%); overflow: hidden; }
 .glow { position: absolute; border-radius: 50%; filter: blur(26px); }
@@ -80,6 +100,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .text { margin: 8px 0 0; font-size: 17px; font-weight: 500; line-height: 1.5; color: #6b7684; }
 .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 26px; }
 .acts button { height: 56px; border: 0; border-radius: 16px; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; transition: transform 0.1s ease-in-out, filter 0.1s ease-in-out, box-shadow 0.2s ease; }
+.acts button:disabled { cursor: wait; opacity: 0.6; }
 .acts button:active { transform: scale(0.96); }
 .acts button:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 2px; }
 .later { background: rgba(2, 32, 71, 0.05); color: #4e5968; }

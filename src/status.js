@@ -3,6 +3,8 @@
 // 발생보고서 작성 중 / 발생보고서 확인 중 / RCA 진행 중 / RCA 보고서 검토 중 /
 // CAPA 진행 중 / CAPA 보고서 작성 중 / 완료보고서 작성 중 / 완료
 // 조사 보고서는 Agent가 초안을 쓰므로 "RCA 보고서 작성 중"은 두지 않는다. 보내기 전과 뒤는 담당자로 구분한다.
+export const INCIDENT_KIND = { DEVIATION: 'deviation', TREND: 'trend' }
+
 export const STATUSES = [
   '발생보고서 작성 중',
   '발생보고서 확인 중',

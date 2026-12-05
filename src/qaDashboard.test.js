@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { requestForBatch, linkedAnalysis, dashboardStages, rcaTrends, monitoringTarget, reviewAndReturn, QA_STAGE } from './qaDashboard'
 import { qaSubmissions } from './data/qaSubmissions'
 import { QA_REVIEW, createReviewActions, createReviewStore } from './reviews'
+import { createSubmissionStore, mergeSubmissions, submissionPath } from './submissions'
+import { qaNoticeItems } from './qaNotices'
 
 describe('QA 대시보드 연결', () => {
   it('초기 분석 완료를 QA 승인이나 CAPA 완료로 바꾸지 않는다', () => {
@@ -29,6 +31,23 @@ describe('QA 대시보드 연결', () => {
     expect(requestForBatch([...qaSubmissions, duplicate], 13, 851, duplicate.id)).toBe(duplicate)
     expect(linkedAnalysis({ ...qaSubmissions[0], analysis: undefined })).toBeNull()
     expect(linkedAnalysis({ ...qaSubmissions[0], analysis: { ...qaSubmissions[0].analysis, batch: 850 } })).toBeNull()
+  })
+  it('배치만 지정한 주소도 현재 저장본을 선택하고 알림·보고서 복귀에서 다른 분석을 붙이지 않는다', () => {
+    const values = new Map(), initial = qaSubmissions[0]
+    const store = createSubmissionStore({ getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) })
+    const before = requestForBatch(mergeSubmissions(qaSubmissions, []), initial.report.code, initial.report.batch)
+    expect(linkedAnalysis(before)).toEqual(initial.analysis)
+    const saved = store.save(initial.report, initial.incident, 'test-local-submission')
+    const requests = mergeSubmissions(qaSubmissions, store.list()).map((s) => ({ ...s, review: { status: QA_REVIEW.PENDING } }))
+    const selected = requestForBatch(requests, initial.report.code, initial.report.batch)
+    expect(selected.id).toBe(saved.id)
+    expect(linkedAnalysis(selected)).toBeNull()
+    expect(requestForBatch(requests, initial.report.code, initial.report.batch, initial.id)).toBeNull()
+    expect(qaNoticeItems(requests, {})[0].to).toBe(submissionPath(saved))
+    const target = monitoringTarget(selected.report, { submission: selected.id, cause: 'R2', analysis: '1' })
+    expect(requestForBatch(requests, target.query.code, target.query.batch, target.query.submission).id).toBe(saved.id)
+    expect(linkedAnalysis(selected)).toBeNull()
+    expect(store.list()[0].report).toEqual(initial.report)
   })
   it('선택 후보에 연결된 지표만 표시하고 해제하면 전체 지표를 복원한다', () => {
     const result = qaSubmissions[0].analysis.result

@@ -48,7 +48,9 @@ export function createSubmissionStore(storage) {
         key = submissionKey(report)
       if (items[key]) return copy(items[key]) // 재제출은 이번 범위 밖이며 같은 문서의 중복 전송은 기존 제출 건을 돌려준다
       const sameCase = incident && String(incident.code) === String(report.code) && String(incident.batch) === String(report.batch)
-      const saved = { id, source: 'local-submission', report: copy(report), incident: sameCase ? copy(incident) : null, evidence: null }
+      const { analysis, ...body } = report
+      if (analysis && (String(analysis.code) !== String(report.code) || String(analysis.batch) !== String(report.batch))) throw new Error('제출본과 분석의 제품·배치가 일치하지 않습니다')
+      const saved = { id, source: 'local-submission', report: copy(body), incident: sameCase ? copy(incident) : null, evidence: null, ...(analysis ? { analysis: copy(analysis) } : {}) }
       items[key] = saved
       storage.setItem(KEY, JSON.stringify(items)) // 실패하면 메모리나 전송 완료 상태도 바꾸지 않는다
       return copy(saved)

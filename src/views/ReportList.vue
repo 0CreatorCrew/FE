@@ -219,7 +219,7 @@ function openDoc(d) {
                             <RouterLink v-if="d.to" class="rpl-go num" :to="d.to" @click.stop>{{ d.id }}</RouterLink>
                             <button v-else type="button" class="rpl-go num" @click.stop="openDoc(d)">{{ d.id }}</button>
                           </td>
-                          <td>{{ d.kindLabel }} <RouterLink v-if="d.qaTo" class="rpl-qa" :to="d.qaTo" @click.stop>QA 제출본 보기</RouterLink></td>
+                          <td>{{ d.kindLabel }} <RouterLink v-if="d.qaTo" class="rpl-qa" :to="d.qaTo" @click.stop>품질 담당자 제출본 보기</RouterLink></td>
                           <td class="num">{{ d.changed }}</td>
                           <td><svg v-if="d.to" width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M1 1l6 6-6 6" /></svg></td>
                         </tr>

@@ -6,6 +6,8 @@ import Toast from './components/Toast.vue'
 import Alarm from './components/Alarm.vue'
 import Ask from './components/Ask.vue'
 import { alarm } from './alarm'
+import { qaNotify } from './qaNotify'
+import QaNotifications from './components/QaNotifications.vue'
 import RcaHistory from './components/RcaHistory.vue'
 import { toast } from './toast'
 import { flow } from './flow'
@@ -18,7 +20,11 @@ const qa = computed(() => selectedRole.value?.qa ?? false)
 const workspace = computed(() => Boolean(selectedRole.value) && route.path !== ROLE_SELECTION)
 const menu = computed(() => route.meta.menu)
 // 사이트를 열면 처음 들어온 수율 일탈을 화면 한가운데에 크게 알린다
-watch(() => role.value, (value) => { if (value === ROLE.PROCESS) alarm.arm() }, { immediate: true })
+watch(() => role.value, (value) => {
+  qaNotify.activate(value === ROLE.QUALITY)
+  if (value === ROLE.PROCESS) alarm.arm()
+  else alarm.close()
+}, { immediate: true })
 const index = computed(() => Math.max(0, ['monitoring', 'reports', 'rca'].indexOf(menu.value)))
 // 물방울이 옮겨 가는 동안만 늘어나는 움직임을 건다
 const moving = ref(false)
@@ -63,8 +69,8 @@ function logout() {
       <RcaHistory v-if="!qa" :batch="menu === 'rca' && route.params.batch ? Number(route.params.batch) : null" />
       <div class="me">
         <div class="who">
-          <span class="avatar" aria-hidden="true">{{ qa ? 'Q' : 'P' }}</span>
-          <div><b>{{ selectedRole.label }}</b></div>
+          <span class="avatar" aria-hidden="true">{{ selectedRole.name[0] }}</span>
+          <div><b>{{ selectedRole.name }}</b><small>{{ selectedRole.label }}</small></div>
         </div>
         <button type="button" @click="logout">
           <svg width="17" height="16" viewBox="0 0 17 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 1H1v14h5M5 8h11M12 4l4 4-4 4" /></svg>
@@ -78,6 +84,8 @@ function logout() {
     </div>
 
     <NotificationCenter v-if="workspace && !qa" />
+    <QaNotifications v-if="workspace && qa" />
+    <Alarm v-if="workspace && qa" :source="qaNotify" review />
     <Ask v-if="workspace" />
     <Toast />
     <Alarm v-if="workspace && !qa" />

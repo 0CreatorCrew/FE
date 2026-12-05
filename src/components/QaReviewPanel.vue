@@ -8,7 +8,7 @@ defineEmits(['edit', 'request-changes'])
 
 <template>
   <section class="qreview" aria-labelledby="qa-review-label">
-    <label id="qa-review-label" for="qa-review-comment">QA 담당자 검토 의견</label>
+    <label id="qa-review-label" for="qa-review-comment">품질 담당자 검토 의견</label>
     <small id="qa-review-hint">보완 요청 시 사유 필수</small>
     <textarea id="qa-review-comment" v-fit :value="state.comment" :readonly="state.status !== QA_REVIEW.PENDING" :disabled="state.processing" :aria-invalid="!!state.error" :aria-describedby="state.error ? 'qa-review-hint qa-review-error' : 'qa-review-hint'" placeholder="검토 의견을 입력해 주세요." rows="1" wrap="soft" @input="fit($event.target); $emit('edit', $event.target.value)"></textarea>
     <span v-if="state.saving || (!state.error && state.comment)" class="qreview-saved" role="status">{{ state.saving ? '의견 저장 중' : '의견 저장됨' }}</span>

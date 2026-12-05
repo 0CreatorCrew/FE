@@ -1,25 +1,25 @@
 <script setup>
-// 알림 창의 그림: 볼록한 흰 봉투가 열리고, 안에서 수율 그래프가 적힌 쪽지가 올라온다.
+// 같은 봉투 안에서 공정 수율 그래프 또는 품질 담당자의 보고서 요청 쪽지가 올라온다.
 // 쪽지의 선이 왼쪽부터 그려지다가 하한선 아래로 뚝 떨어지고, 끝 점에 이번 수율이 숫자로 내려앉는다.
 // 한 번만 보여 준다. 마우스에 반응하지 않는다.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 // 값은 모두 알림이 준다. 여기에 수율이나 하한을 적어 두지 않는다
-const props = defineProps({ value: { type: Number, required: true }, limit: { type: Number, required: true }, recent: { type: Array, required: true } })
+const props = defineProps({ value: Number, limit: Number, recent: Array, request: Object })
 const shown = ref('')
 let raf = 0
 // 앞선 네 배치의 타정 수율과 이번 값. 수율 일탈은 하한선 아래로 떨어진다
-const before = props.recent.slice(-4)
+const before = props.request ? [] : props.recent.slice(-4)
 const last = () => props.value
 // 세로 눈금은 받은 값(앞 배치, 이번 값, 하한)에 맞춘다. 위아래로 0.3씩 여유를 둔다
 const all = [...before, props.value, props.limit]
-const hi = Math.max(...all) + 0.3, lo = Math.min(...all) - 0.3
+const hi = props.request ? null : Math.max(...all) + 0.3, lo = props.request ? null : Math.min(...all) - 0.3
 const Y = (v) => 6 + ((hi - v) / (hi - lo)) * 48
 const X = [8, 33, 58, 83, 108]
-const head = 'M' + before.map((v, i) => X[i] + ' ' + Y(v).toFixed(1)).join(' L')
+const head = props.request ? '' : 'M' + before.map((v, i) => X[i] + ' ' + Y(v).toFixed(1)).join(' L')
 const tail = () => `M${X[3]} ${Y(before[3]).toFixed(1)} L${X[4]} ${Y(last()).toFixed(1)}`
 const endY = () => Y(last())
-const limitY = Y(props.limit)
+const limitY = props.request ? null : Y(props.limit)
 
 const digits = () => String(last()).split('.')[1]?.length ?? 2
 // 떨어지는 선이 끝까지 그려지면 그 끝에서 숫자가 내려앉는다. 화면이 늦게 그려져도 선과 숫자가 어긋나지 않는다
@@ -29,13 +29,13 @@ function count() {
   const step = (now) => { const k = Math.min(1, (now - t0) / 550); const e = 1 - (1 - k) ** 3; shown.value = (from + (to - from) * e).toFixed(d); if (k < 1) raf = requestAnimationFrame(step) }
   raf = requestAnimationFrame(step)
 }
-onMounted(() => { if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) shown.value = last().toFixed(digits()) })
+onMounted(() => { if (!props.request && window.matchMedia('(prefers-reduced-motion: reduce)').matches) shown.value = last().toFixed(digits()) })
 onBeforeUnmount(() => cancelAnimationFrame(raf))
 </script>
 
 <template>
   <div class="amail-float" aria-hidden="true">
-    <div class="amail">
+    <div class="amail" :class="request?.kind ?? (request ? 'amail-unlinked' : '')">
       <i class="amail-back"></i>
       <div class="amail-flap">
         <svg viewBox="0 0 168 92" width="168" height="92">
@@ -48,7 +48,8 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
         </svg>
       </div>
       <div class="amail-note">
-        <svg viewBox="0 0 116 60" width="116" height="60">
+        <svg v-if="request" viewBox="0 0 116 60" width="116" height="60" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M38 2h26l14 14v42H38zM64 2v15h14M46 29h24M46 38h24M46 47h16" /></svg>
+        <svg v-else viewBox="0 0 116 60" width="116" height="60">
           <defs><linearGradient id="amail-u1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity="0.16" /><stop offset="1" stop-color="currentColor" stop-opacity="0" /></linearGradient></defs>
           <rect class="amail-under" x="-14" :y="limitY" width="144" :height="64 - limitY" fill="url(#amail-u1)" />
           <path class="amail-limit" :d="`M-6 ${limitY}H122`" />
@@ -59,7 +60,7 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
           <circle class="amail-ripple" :cx="X[4]" :cy="endY()" r="5" />
           <g class="amail-end" :style="{ transformOrigin: X[4] + 'px ' + endY() + 'px' }"><circle :cx="X[4]" :cy="endY()" r="6.500" /><path :d="`M${X[4]} ${endY() - 3.600}v3.400`" /><circle class="amail-bang" :cx="X[4]" :cy="endY() + 2.900" r="0.900" /></g>
         </svg>
-        <b v-if="shown" class="amail-val num" :style="{ top: endY() + 24 + 'px' }">{{ shown }}</b>
+        <b v-if="!request && shown" class="amail-val num" :style="{ top: endY() + 24 + 'px' }">{{ shown }}</b>
       </div>
       <svg class="amail-front" viewBox="0 0 168 124" width="168" height="124">
         <defs>
@@ -67,7 +68,7 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
         </defs>
         <path d="M0 30A30 30 0 0 1 8.800 8.800L75 80.500Q84 86.500 93 80.500L159.200 8.800A30 30 0 0 1 168 30V94A30 30 0 0 1 138 124H30A30 30 0 0 1 0 94Z" fill="url(#amail-b1)" />
       </svg>
-      <i class="amail-ball"><svg width="34" height="34" viewBox="0 0 34 34" fill="none"><path d="M17 8.500v10" stroke="#fff" stroke-width="3.600" stroke-linecap="round" /><circle cx="17" cy="24.500" r="2.200" fill="#fff" /></svg></i>
+      <i class="amail-ball"><svg width="34" height="34" viewBox="0 0 34 34" fill="none"><path v-if="!request" d="M17 8.500v10" stroke="#fff" stroke-width="3.600" stroke-linecap="round" /><path v-if="request" d="M11 8h8l5 5v14H11zM19 8v6h5M14 18h7M14 22h7" stroke="var(--amail-ink, var(--text-on-accent))" stroke-width="1.8" fill="none" /><circle v-else cx="17" cy="24.500" r="2.200" fill="#fff" /></svg></i>
     </div>
     <i class="amail-floor"></i>
   </div>
@@ -76,6 +77,8 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 <style scoped>
 .amail-float { position: relative; z-index: 2; margin-top: 118px; zoom: 0.86; display: grid; justify-items: center; animation: amail-float 3.4s ease-in-out 3; }
 .amail { position: relative; width: 168px; height: 124px; --a1: #ff8f98; --a2: #e42939; --ac: #f04452; --ag: rgba(240, 68, 82, 0.6); transform-origin: 50% 100%; animation: amail-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.amail.trend { --a1: var(--status-warn-surface); --a2: var(--status-warn); --ac: var(--status-warn); --ag: color-mix(in srgb, var(--status-warn) 60%, transparent); --amail-ink: var(--text-primary); }
+.amail.amail-unlinked { --a1: var(--surface-muted); --a2: var(--text-sub-strong); --ac: var(--text-secondary); --ag: transparent; }
 .amail-back { position: absolute; inset: 0; border-radius: 30px; background: linear-gradient(180deg, #a99cf2 0%, #cfc6fa 50%, #ece8ff 100%); box-shadow: inset 0 10px 18px rgba(80, 60, 190, 0.35), 0 18px 26px -14px rgba(80, 70, 160, 0.5); }
 .amail-flap { position: absolute; left: 0; top: 0; z-index: 4; width: 168px; height: 92px; transform-origin: 50% 0; filter: drop-shadow(0 5px 6px rgba(90, 80, 160, 0.22)); animation: amail-flap 0.8s cubic-bezier(0.45, 0, 0.25, 1) 0.75s both; }
 .amail-flap svg, .amail-note svg, .amail-ball svg { display: block; }
