@@ -5,6 +5,30 @@
 // 가짜 응답도 서버처럼 늦게 오고, 서버가 줄 모양 그대로 준다. 화면은 둘을 구분하지 못한다.
 import { ref } from 'vue'
 import { http } from './http'
+import { flow } from './flow'
+import { createSubmissionStore, saveAndMarkSent, submissionPath, mergeSubmissions, findSubmission } from './submissions'
+import { newRequestId } from './http'
+import { drafts } from './drafts'
+import { createReviewStore } from './reviews'
+
+const submissions = () => createSubmissionStore(sessionStorage)
+const reviews = () => createReviewStore(sessionStorage)
+const qaRequests = async () =>
+  mergeSubmissions((await import('./data/qaSubmissions')).qaSubmissions, submissions().list()).map((s) => ({
+    ...s,
+    review: reviews().get({ ...s.report, submission: s.id }),
+  }))
+async function requireSubmission(identity) {
+  if (!findSubmission(await qaRequests(), identity)) throw new Error('보관된 제출본이 없습니다')
+}
+// QA 저장소 오류로 기존 공정 보고서 조회까지 막지 않는다. QA 화면에서는 원래 오류를 보여 준다.
+function optionalSubmissions() {
+  try {
+    return submissions().list()
+  } catch {
+    return []
+  }
+}
 
 const REAL = new Set(
   (import.meta.env.VITE_API_REAL ?? '')
@@ -16,7 +40,11 @@ const wait = (value, ms = 700) => new Promise((resolve) => setTimeout(() => reso
 
 const load = {
   monitoring: () => Promise.all([import('./data/yieldRuns.json'), import('./data/monitoring')]),
+  sources: () => import('./data/sources'),
+  rca: () => import('./data/rca'),
+  reports: () => import('./data/reports'),
   notifications: () => import('./data/notifications'),
+  rcaRuns: () => import('./data/rcaRuns'),
   batchCase: () => import('./data/batchCase'),
 }
 
@@ -28,6 +56,12 @@ const real = {
   monitoring: () => http.get('/yield/overview'),
   notifications: () => http.get('/notifications'),
   batchCase: (batch) => orNull(http.get(`/batches/${batch}`)),
+  rca: (batch) => orNull(http.get(`/batches/${batch}/rca`)),
+  rcaSources: (batch) => orNull(http.get(`/batches/${batch}/rca/sources`)),
+  rcaRuns: () => http.get('/rca-runs'),
+  reportList: () => http.get('/reports'),
+  incidentReport: (batch) => orNull(http.get(`/batches/${batch}/incident-report`)),
+  rcaReport: (batch) => orNull(http.get(`/batches/${batch}/rca-report`)),
 }
 
 const mock = {
@@ -37,9 +71,64 @@ const mock = {
   },
   notifications: async () => wait((await load.notifications()).notifications, 500),
   batchCase: async (batch) => wait((await load.batchCase()).batchCase[batch] ?? null, 450),
+  rca: async (batch) => wait((await load.rca()).rca[batch] ?? null),
+  rcaSources: async (batch) => wait((await load.sources()).sources[batch] ?? null),
+  rcaRuns: async () => wait((await load.rcaRuns()).rcaRuns, 500),
+  // 승인하고 분석이 끝나면 서버의 목록도 바뀐다. 가짜 응답은 그 변화를 흐름 상태로 흉내 낸다
+  reportList: async () => {
+    const m = await load.reports()
+    const sent = optionalSubmissions()
+    const rows = m.liveReportRows(flow).map((r) => {
+      const saved = sent.find((s) => s.report.docNo === r.id && s.report.code === r.code && s.report.batch === r.batch)
+      return saved ? { ...r, qaTo: submissionPath(saved) } : r
+    })
+    return wait({ ...m.reportList, rows })
+  },
+  incidentReport: async (batch) => wait((await load.reports()).incidentReport[batch] ?? null),
+  rcaReport: async (batch) => wait((await load.reports()).rcaReport[batch] ?? null),
+  submitRcaReport: async (report) => {
+    if (!flow.analysed) throw new Error('RCA 분석이 끝난 뒤에 보낼 수 있습니다')
+    const m = await load.reports()
+    const original = m.rcaReport[report.batch]
+    if (!original || original.docNo !== report.docNo || original.code !== report.code) throw new Error('보고서 정보가 일치하지 않습니다')
+    const incident = JSON.parse(JSON.stringify(m.incidentReport[report.batch] ?? null))
+    for (const section of incident?.sections ?? []) {
+      for (const row of section.rows) {
+        if (row.kind !== 'record') row.v = drafts.get(incident.docNo, row.k) ?? row.v
+      }
+    }
+    return submissions().save(report, incident, newRequestId())
+  },
+  qaSubmissions: async () => wait(await qaRequests()),
+  qaSubmission: async (identity) => wait(findSubmission(await qaRequests(), identity)),
+  saveQaReviewComment: async (identity, comment) => {
+    await requireSubmission(identity)
+    return reviews().saveComment(identity, comment)
+  },
+  decideQaReview: async (identity, comment, status) => {
+    await requireSubmission(identity)
+    await wait(null, 300)
+    return reviews().decide(identity, comment, status)
+  },
+  qaBatchCase: async (code, batch) => {
+    const [cases, reports] = await Promise.all([load.batchCase(), load.reports()])
+    if (String(reports.rcaReport[batch]?.code) !== String(code)) return wait(null)
+    const source = cases.batchCase[batch]
+    return wait(source ? { glance: source.glance } : null)
+  },
+  resetQaSubmissions: () => {
+    reviews().reset()
+    submissions().reset()
+  },
 }
 
-export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REAL.has('all') || REAL.has(name) ? real[name] : mock[name]]))
+const unavailable = async () => {
+  throw new Error('이 기능의 실제 서버 연결은 준비되지 않았습니다')
+}
+export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REAL.has('all') || REAL.has(name) ? (real[name] ?? unavailable) : mock[name]]))
+const saveRca = api.submitRcaReport
+api.submitRcaReport = (report) => saveAndMarkSent(report, saveRca, flow)
+api.resetQaSubmissions = mock.resetQaSubmissions
 
 // 부르는 동안 loading이 true라서 화면이 스켈레톤을 보여 준다.
 export function useLoad(fn) {
