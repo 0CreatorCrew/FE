@@ -4,7 +4,6 @@ import LoadFail from './LoadFail.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { notify as processNotify } from '../notify'
 import Sk from './Sk.vue'
-import { QA_REVIEW } from '../reviews'
 
 const props = defineProps({
   center: { type: Object, default: () => processNotify },
@@ -82,7 +81,7 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
               <div class="head"><b>{{ r.n.title }}</b><time v-if="r.n.time">{{ r.n.time }}</time></div>
               <p>{{ line(r.n) }}</p>
               <ul v-if="r.n.more.length" class="more"><li v-for="m in r.n.more" :key="m">{{ m }}</li></ul>
-              <button type="button" :class="r.n.reviewStatus ? ['btn', 'small', 'nc-report-action', { primary: r.n.reviewStatus === QA_REVIEW.PENDING }] : 'act'" :disabled="center.processing" @click="go(r.n)">{{ r.n.action }}<svg width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 1l5 5-5 5" /></svg></button>
+              <button type="button" class="act" :disabled="center.processing" @click="go(r.n)">{{ r.n.action }}<svg width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 1l5 5-5 5" /></svg></button>
             </div>
           </article>
         </template>
@@ -121,14 +120,13 @@ time { font-size: 14px; color: var(--mid); white-space: nowrap; }
 .text p { font-size: 13px; line-height: 1.55; margin: 6px 0 0; color: var(--gray); }
 .more { margin: 10px 0 0; padding: 8px 0 0; list-style: none; border-top: 1px solid var(--line); display: grid; gap: 2px; font-size: 14px; color: var(--mid); }
 .act { margin: 14px 0 0 auto; display: flex; gap: 16px; align-items: center; height: 34px; padding: 0 14px 0 16px; border-radius: 17px; transition: background 0.18s ease, color 0.18s ease, box-shadow 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1); border: 1px solid var(--primary); background: var(--card); color: var(--primary); font-size: 15px; font-weight: 700; }
-.nc-report-action { display: flex; width: max-content; max-width: 100%; margin: 10px 0 0 auto; }
-.act svg, .nc-report-action svg { transition: transform 0.2s ease; }
+.act svg { transition: transform 0.2s ease; }
 .item.unread .act { background: var(--primary); color: #fff; }
 /* 단추에 올리면 초록으로 차오르고, 초록 둘레가 켜지고, 꺾쇠가 앞으로 나간다 */
 .act:hover, .act:focus-visible { background: var(--primary); color: #fff; box-shadow: 0 0 0 4px rgba(131, 162, 219, 0.18), 0 8px 16px -6px rgba(131, 162, 219, 0.5); transform: translateY(-1px); outline: none; }
-.act:hover svg, .act:focus-visible svg, .nc-report-action:hover svg, .nc-report-action:focus-visible svg { transform: translateX(3px); }
+.act:hover svg, .act:focus-visible svg { transform: translateX(3px); }
 .act:active { transform: scale(0.97); }
-@media (prefers-reduced-motion: reduce) { .act, .act svg, .nc-report-action, .nc-report-action svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .act, .act svg { transition: none; } }
 .sk-card > div { display: grid; gap: 10px; }
 
 .cards-move, .cards-enter-active, .cards-leave-active { transition: transform 0.28s ease, opacity 0.2s ease; }
@@ -219,6 +217,6 @@ time { color: var(--mid); font-size: 13px; }
 /* 카드(.item)는 뒤에 쌓인 층이 움직임을 다시 켜므로, 움직임 줄이기 설정은 맨 끝에서 같은 무게의 선택자로 끈다. 올릴 때 단추의 화살표가 옆으로 옮겨 앉는 것도 여기서 없앤다 */
 @media (prefers-reduced-motion: reduce) {
   .item, .day + .item { transition: none; }
-  .item.deviation:hover, .item.deviation:focus-within, .item.trend:hover, .item.trend:focus-within, .act:hover svg, .act:focus-visible svg, .nc-report-action:hover svg, .nc-report-action:focus-visible svg { transform: none; }
+  .item.deviation:hover, .item.deviation:focus-within, .item.trend:hover, .item.trend:focus-within, .act:hover svg, .act:focus-visible svg { transform: none; }
 }
 </style>
