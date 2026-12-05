@@ -46,6 +46,7 @@ describe('탭 역할 보관과 해제', () => {
       ['yield-rca-drafts', '수정 본문'],
       ['yield-rca-submissions', '제출본'],
       ['yield-qa-reviews', '검토 결과'],
+      ['yield-rca-chat', '물어보기 대화'],
     ]
     const storage = memoryStorage(business)
     const session = createRoleSession(storage)
