@@ -10,6 +10,7 @@ import LoadFail from '../components/LoadFail.vue'
 import QaReviewPanel from '../components/QaReviewPanel.vue'
 import { QA_REVIEW, reviewLabel, createReviewActions } from '../reviews'
 import { toast } from '../toast'
+import { qaNotify } from '../qaNotify'
 
 const route = useRoute()
 const router = useRouter()
@@ -30,8 +31,10 @@ watch(data, (request) => {
   actions = createReviewActions(review, identity, api.saveQaReviewComment, api.decideQaReview, (kind, text) => toast.show(kind, text))
 })
 const locked = computed(() => review.status !== QA_REVIEW.PENDING)
-function performReview(status) {
-  return reviewAndReturn(actions, status, monitoring.value, (target) => router.push(target))
+async function performReview(status) {
+  const done = await reviewAndReturn(actions, status, monitoring.value, (target) => router.push(target))
+  if (done) await qaNotify.load()
+  return done
 }
 </script>
 
@@ -51,7 +54,7 @@ function performReview(status) {
   <template v-else>
     <ReportEditor :report="report" read-only :notice="notice" :status-label="incident ? '읽기 전용' : reviewLabel(review)">
       <template v-if="data && !incident" #header-actions>
-        <button class="btn btn-lg" type="button" :disabled="locked || review.processing || review.saving" @click="performReview(QA_REVIEW.APPROVED)">{{ review.processing ? '처리 중' : '승인하기' }}</button>
+        <button class="btn primary" type="button" :disabled="locked || review.processing || review.saving" @click="performReview(QA_REVIEW.APPROVED)">{{ review.processing ? '처리 중' : '승인하기' }}</button>
       </template>
       <template v-if="data && !incident" #toc-footer>
         <QaReviewPanel :state="review" @edit="actions?.edit($event)" @request-changes="performReview(QA_REVIEW.CHANGES)" />

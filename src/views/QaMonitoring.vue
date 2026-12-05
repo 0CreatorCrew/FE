@@ -30,7 +30,7 @@ watch(data, (requests) => {
   <Monitoring read-only :batch-layout="QaBatchTimeline" :batch-layout-props="{ request, loading, failed: !!error }">
     <template #selection-status>
       <div v-if="error" class="qamon-state"><LoadFail @retry="reload" /></div>
-      <p v-else-if="!loading && !data?.length" class="qamon-state" role="status">QA 검토 요청이 없습니다.</p>
+      <p v-else-if="!loading && !data?.length" class="qamon-state" role="status">품질 담당자 검토 요청이 없습니다.</p>
     </template>
     <template #batch-comparison><SimilarPick v-if="analysis?.result.similar" :cases="analysis.result.similar.cases" /></template>
     <template #batch-actions>

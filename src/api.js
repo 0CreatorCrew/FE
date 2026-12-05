@@ -10,6 +10,7 @@ import { createSubmissionStore, saveAndMarkSent, submissionPath, mergeSubmission
 import { newRequestId } from './http'
 import { drafts } from './drafts'
 import { createReviewStore } from './reviews'
+import { createQaNoticeStore, qaNoticeItems } from './qaNotices'
 
 const submissions = () => createSubmissionStore(sessionStorage)
 const reviews = () => createReviewStore(sessionStorage)
@@ -85,7 +86,14 @@ const mock = {
     return wait({ ...m.reportList, rows })
   },
   incidentReport: async (batch) => wait((await load.reports()).incidentReport[batch] ?? null),
-  rcaReport: async (batch) => wait((await load.reports()).rcaReport[batch] ?? null),
+  rcaReport: async (batch) => {
+    const [reports, analyses, cases] = await Promise.all([load.reports(), load.rca(), load.batchCase()])
+    const report = reports.rcaReport[batch], analysis = analyses.rca[batch], result = cases.batchCase[batch]?.result
+    if (!report) return wait(null)
+    // 이 mock 초안과 함께 제공된 분석을 묶는다. 전송할 때 최신 분석이나 초기 QA 제출본을 다시 찾지 않는다.
+    const sameCase = analysis && String(analysis.code) === String(report.code) && String(analysis.batch) === String(report.batch)
+    return wait({ ...report, analysis: sameCase && result ? { code: analysis.code, batch: analysis.batch, result, causes: analysis.causes } : null })
+  },
   submitRcaReport: async (report) => {
     if (!flow.analysed) throw new Error('RCA 분석이 끝난 뒤에 보낼 수 있습니다')
     const m = await load.reports()
@@ -98,6 +106,14 @@ const mock = {
       }
     }
     return submissions().save(report, incident, newRequestId())
+  },
+  qaNotifications: async () => {
+    const [requests, events] = await Promise.all([qaRequests(), load.notifications()])
+    return wait(qaNoticeItems(requests, createQaNoticeStore(sessionStorage).list(), events.notifications))
+  },
+  saveQaNotice: async (identity, action) => {
+    await requireSubmission(identity)
+    return createQaNoticeStore(sessionStorage).mark(identity, action)
   },
   qaSubmissions: async () => wait(await qaRequests()),
   qaSubmission: async (identity) => wait(findSubmission(await qaRequests(), identity)),
@@ -117,6 +133,7 @@ const mock = {
     return wait(source ? { glance: source.glance } : null)
   },
   resetQaSubmissions: () => {
+    createQaNoticeStore(sessionStorage).reset()
     reviews().reset()
     submissions().reset()
   },

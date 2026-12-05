@@ -208,9 +208,9 @@ async function submit() {
 .redit-related { display: flex; flex-wrap: wrap; gap: var(--space-12); margin-top: var(--space-8); font-size: var(--font-14); }
 .redit-toc-extra { margin-top: auto; }
 .redit-toc .redit-toc-extra + .redit-legend { margin-top: 0; }
-.redit-head { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 14px 12px 24px; border-radius: 20px; background: #fff; }
+.redit-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; min-height: 64px; padding: 12px 14px 12px 24px; border-radius: 20px; background: #fff; }
 .redit-what { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
-.redit-do { flex: none; display: flex; align-items: center; gap: 10px; }
+.redit-do { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 10px; margin-left: auto; }
 .redit-head h2 { margin: 0; font-size: 20px; font-weight: 600; }
 .redit-type { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .redit-dia { width: 8px; height: 8px; transform: rotate(45deg); background: var(--danger); }

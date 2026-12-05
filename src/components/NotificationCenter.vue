@@ -1,54 +1,72 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LoadFail from './LoadFail.vue'
 import { useRoute, useRouter } from 'vue-router'
-import { notify } from '../notify'
+import { notify as processNotify } from '../notify'
 import Sk from './Sk.vue'
+import { QA_REVIEW } from '../reviews'
 
+const props = defineProps({
+  center: { type: Object, default: () => processNotify },
+  panelId: String,
+  queryOpen: { type: Boolean, default: true },
+})
+const emit = defineEmits(['close'])
 const router = useRouter()
 const route = useRoute()
 
 // 날짜 머리(오늘, 어제)와 카드를 한 줄로 편다. 최근 것이 위.
 const rows = computed(() => {
   const out = []
-  for (const day of [...new Set(notify.items.map((n) => n.day))]) {
-    out.push({ key: 'day-' + day, day })
-    for (const n of notify.items.filter((x) => x.day === day)) out.push({ key: n.id, n })
+  for (const day of [...new Set(props.center.items.map((n) => n.day))]) {
+    if (day) out.push({ key: 'day-' + day, day })
+    for (const n of props.center.items.filter((x) => x.day === day)) out.push({ key: n.id, n })
   }
   return out
 })
 
 // 알림 한 줄. 수율과 하한은 알림이 준 값으로 적는다(문장에 숫자를 따로 적어 두지 않는다)
 const line = (n) => (n.yield != null && n.limit != null ? `타정 수율 ${n.yield.toFixed(3)}, 하한 ${n.limit.toFixed(3)} ${n.kind === 'deviation' ? '아래' : '가까움'}` : n.text)
-// 누르면 그 화면으로 가고 카드는 사라진다.
-function go(n) {
-  notify.dismiss(n.id)
-  notify.close()
+// 공정 알림은 제거하고, 검토 요청은 읽음만 저장해 같은 제출 건을 다시 열 수 있게 한다.
+async function go(n) {
+  if (props.center.processing) return
+  if (props.center.visit && !(await props.center.visit(n))) return
+  props.center.dismiss?.(n.id)
+  close()
   router.push(n.to)
 }
-const onKey = (e) => e.key === 'Escape' && notify.close()
+function close() { props.center.close(); emit('close') }
+const closeButton = ref(null)
+let previousFocus = null
+watch(() => props.center.open, async (open, wasOpen) => {
+  if (open) previousFocus = document.activeElement
+  await nextTick()
+  if (open && props.center.open) closeButton.value?.focus()
+  else if (wasOpen && previousFocus?.isConnected) previousFocus.focus()
+})
+const onKey = (e) => e.key === 'Escape' && props.center.open && close()
 onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 // 주소에 ?notify=1 이 있으면 판을 연 채로 시작한다.
-watch(() => route.query.notify, (v) => { if (v && !notify.open) notify.toggle() }, { immediate: true })
+watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.center.open) props.center.toggle() }, { immediate: true })
 </script>
 
 <template>
-  <div v-if="notify.open" class="scrim" @click="notify.close()"></div>
+  <div v-if="center.open" class="scrim" @click="close"></div>
   <Transition name="slide">
-    <aside v-if="notify.open" class="panel" role="dialog" aria-label="알림 센터">
+    <aside v-if="center.open" :id="panelId" class="panel" role="dialog" aria-label="알림 센터">
       <header>
         <h2>알림 센터</h2>
-        <button type="button" aria-label="닫기" @click="notify.close()">
+        <button ref="closeButton" type="button" aria-label="닫기" @click="close">
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1 1l12 12M13 1L1 13" /></svg>
         </button>
       </header>
 
-      <div v-if="notify.loading" class="list">
+      <div v-if="center.loading" class="list">
         <div v-for="i in 2" :key="i" class="item sk-card"><Sk w="48px" h="48px" /><div><Sk w="60%" h="16px" /><Sk h="12px" /><Sk w="80%" h="12px" /></div></div>
       </div>
-      <LoadFail v-else-if="notify.failed" @retry="notify.load()" />
-      <div v-else-if="!notify.items.length" class="empty">
+      <LoadFail v-else-if="center.failed" @retry="center.load()" />
+      <div v-else-if="!center.items.length" class="empty">
         <svg width="40" height="40" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8a5 5 0 0 1 10 0c0 4 1.5 5.5 1.5 5.5h-13S5 12 5 8zM8.2 16.5a2 2 0 0 0 3.6 0" /></svg>
         <p>새 알림이 없습니다</p>
       </div>
@@ -56,14 +74,15 @@ watch(() => route.query.notify, (v) => { if (v && !notify.open) notify.toggle() 
         <template v-for="r in rows" :key="r.key">
           <p v-if="r.day" class="day">{{ r.day }}</p>
           <article v-else class="item" :class="[r.n.kind, { unread: r.n.unread }]">
-            <span class="icon nc-warn" aria-hidden="true">
-              <svg width="30" height="28" viewBox="0 0 52 48"><path class="nc-tri" d="M26 3.5c1.600 0 3 .8 3.800 2.200l19.600 34c1.700 3-.4 6.800-3.900 6.800h-39c-3.500 0-5.600-3.800-3.900-6.800l19.600-34C23 4.300 24.400 3.500 26 3.500z" /><path class="nc-bang" d="M26 17v13" /><circle class="nc-bang-dot" cx="26" cy="37.500" r="2.600" /></svg>
+            <span class="icon" :class="r.n.kind ? 'nc-warn' : 'nc-unlinked'" aria-hidden="true">
+              <svg v-if="r.n.kind" width="30" height="28" viewBox="0 0 52 48"><path class="nc-tri" d="M26 3.5c1.600 0 3 .8 3.800 2.200l19.600 34c1.700 3-.4 6.800-3.900 6.800h-39c-3.500 0-5.600-3.800-3.900-6.800l19.600-34C23 4.300 24.400 3.500 26 3.500z" /><path class="nc-bang" d="M26 17v13" /><circle class="nc-bang-dot" cx="26" cy="37.500" r="2.600" /></svg>
+              <svg v-else width="30" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6" /></svg>
             </span>
             <div class="text">
-              <div class="head"><b>{{ r.n.title }}</b><time>{{ r.n.time }}</time></div>
+              <div class="head"><b>{{ r.n.title }}</b><time v-if="r.n.time">{{ r.n.time }}</time></div>
               <p>{{ line(r.n) }}</p>
               <ul v-if="r.n.more.length" class="more"><li v-for="m in r.n.more" :key="m">{{ m }}</li></ul>
-              <button type="button" class="act" @click="go(r.n)">{{ r.n.action }}<svg width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 1l5 5-5 5" /></svg></button>
+              <button type="button" :class="r.n.reviewStatus ? ['btn', 'small', 'nc-report-action', { primary: r.n.reviewStatus === QA_REVIEW.PENDING }] : 'act'" :disabled="center.processing" @click="go(r.n)">{{ r.n.action }}<svg width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 1l5 5-5 5" /></svg></button>
             </div>
           </article>
         </template>
@@ -102,13 +121,14 @@ time { font-size: 14px; color: var(--mid); white-space: nowrap; }
 .text p { font-size: 13px; line-height: 1.55; margin: 6px 0 0; color: var(--gray); }
 .more { margin: 10px 0 0; padding: 8px 0 0; list-style: none; border-top: 1px solid var(--line); display: grid; gap: 2px; font-size: 14px; color: var(--mid); }
 .act { margin: 14px 0 0 auto; display: flex; gap: 16px; align-items: center; height: 34px; padding: 0 14px 0 16px; border-radius: 17px; transition: background 0.18s ease, color 0.18s ease, box-shadow 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1); border: 1px solid var(--primary); background: var(--card); color: var(--primary); font-size: 15px; font-weight: 700; }
-.act svg { transition: transform 0.2s ease; }
+.nc-report-action { display: flex; width: max-content; max-width: 100%; margin: 10px 0 0 auto; }
+.act svg, .nc-report-action svg { transition: transform 0.2s ease; }
 .item.unread .act { background: var(--primary); color: #fff; }
 /* 단추에 올리면 초록으로 차오르고, 초록 둘레가 켜지고, 꺾쇠가 앞으로 나간다 */
 .act:hover, .act:focus-visible { background: var(--primary); color: #fff; box-shadow: 0 0 0 4px rgba(131, 162, 219, 0.18), 0 8px 16px -6px rgba(131, 162, 219, 0.5); transform: translateY(-1px); outline: none; }
-.act:hover svg, .act:focus-visible svg { transform: translateX(3px); }
+.act:hover svg, .act:focus-visible svg, .nc-report-action:hover svg, .nc-report-action:focus-visible svg { transform: translateX(3px); }
 .act:active { transform: scale(0.97); }
-@media (prefers-reduced-motion: reduce) { .act, .act svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .act, .act svg, .nc-report-action, .nc-report-action svg { transition: none; } }
 .sk-card > div { display: grid; gap: 10px; }
 
 .cards-move, .cards-enter-active, .cards-leave-active { transition: transform 0.28s ease, opacity 0.2s ease; }
@@ -194,9 +214,11 @@ time { color: var(--mid); font-size: 13px; }
 .item .icon.nc-warn svg circle.nc-bang-dot { fill: #fff; stroke: none; }
 .item.trend .icon.nc-warn svg path.nc-bang { stroke: #191f28; }
 .item.trend .icon.nc-warn svg circle.nc-bang-dot { fill: #191f28; }
+.icon.nc-unlinked { background: var(--surface-muted); color: var(--text-secondary); }
+.icon.nc-unlinked svg path { stroke: currentColor; fill: none; }
 /* 카드(.item)는 뒤에 쌓인 층이 움직임을 다시 켜므로, 움직임 줄이기 설정은 맨 끝에서 같은 무게의 선택자로 끈다. 올릴 때 단추의 화살표가 옆으로 옮겨 앉는 것도 여기서 없앤다 */
 @media (prefers-reduced-motion: reduce) {
   .item, .day + .item { transition: none; }
-  .item.deviation:hover, .item.deviation:focus-within, .item.trend:hover, .item.trend:focus-within, .act:hover svg, .act:focus-visible svg { transform: none; }
+  .item.deviation:hover, .item.deviation:focus-within, .item.trend:hover, .item.trend:focus-within, .act:hover svg, .act:focus-visible svg, .nc-report-action:hover svg, .nc-report-action:focus-visible svg { transform: none; }
 }
 </style>

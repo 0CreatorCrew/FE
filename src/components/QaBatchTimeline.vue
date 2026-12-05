@@ -1,13 +1,12 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { dashboardStages, linkedAnalysis } from '../qaDashboard'
+import { dashboardStages, linkedAnalysis, QA_STAGE } from '../qaDashboard'
 import { submissionPath } from '../submissions'
 import RcaPanel from './RcaPanel.vue'
 import SimilarTable from './SimilarTable.vue'
 import { similar } from '../similar'
 import Sk from './Sk.vue'
-import { QA_REVIEW, reviewLabel } from '../reviews'
 import currentIcon from '../assets/qa-stage-current.svg'
 import doneIcon from '../assets/qa-stage-done.svg'
 import waitIcon from '../assets/qa-stage-wait.svg'
@@ -16,16 +15,13 @@ const props = defineProps({ batch: { type: Object, required: true }, code: Strin
 const route = useRoute(), router = useRouter()
 const analysis = computed(() => linkedAnalysis(props.request))
 const stages = computed(() => dashboardStages(props.request))
+const stageStatus = { [QA_STAGE.CURRENT]: '진행 중', [QA_STAGE.DONE]: '완료', [QA_STAGE.WAIT]: '예정' }
 const selected = computed(() => analysis.value?.result.cards.some((c) => c.id === route.query.cause) ? route.query.cause : '')
 const expanded = computed(() => route.query.analysis === '1')
 const context = computed(() => ({ submission: props.request?.id, cause: selected.value || undefined, analysis: expanded.value ? '1' : undefined }))
 const target = (suffix = '') => ({ path: submissionPath(props.request) + suffix, query: context.value })
 const comparable = computed(() => analysis.value?.result.similar)
 const whys = computed(() => (analysis.value?.causes ?? []).filter((c) => !selected.value || c.id === selected.value))
-const pendingReview = computed(() => (props.request?.review?.status ?? QA_REVIEW.PENDING) === QA_REVIEW.PENDING)
-function stageTitle(stage) {
-  return stage.id === 'rca' && stage.state === 'current' && pendingReview.value ? 'RCA 진행 중' : stage.label
-}
 function chooseCause(cause) { router.replace({ query: { ...route.query, cause: cause || undefined } }) }
 function toggleDetails() { router.replace({ query: { ...route.query, analysis: expanded.value ? undefined : '1' } }) }
 </script>
@@ -42,10 +38,8 @@ function toggleDetails() { router.replace({ query: { ...route.query, analysis: e
           <img v-else class="qbatch-icon" :src="waitIcon" alt="" />
         </span>
         <div class="qbatch-labels">
-          <b>{{ stageTitle(stage) }}</b>
-          <small v-if="stage.id === 'rca' && analysis">Agent 분석 완료</small>
-          <small v-if="stage.id === 'rca' && request && !pendingReview">{{ reviewLabel(request.review) }}</small>
-          <small v-if="stage.id !== 'incident' && stage.state === 'wait'">미시작</small>
+          <b>{{ stage.label }}</b>
+          <small>{{ stageStatus[stage.state] }}</small>
         </div>
       </div>
       <div class="qbatch-content">
@@ -56,10 +50,10 @@ function toggleDetails() { router.replace({ query: { ...route.query, analysis: e
         <template v-else-if="stage.id === 'rca'">
           <h2 id="qa-rca-analysis" class="qbatch-focus" tabindex="-1">RCA 분석</h2>
           <RcaPanel v-if="analysis" :no="batch.no" :data="analysis.result" selectable :selected="selected" :show-whys="expanded && !!whys.length" :whys="whys" @select="chooseCause">
-            <template #actions><div class="qbatch-actions"><button class="btn" type="button" :aria-expanded="expanded" @click="toggleDetails">{{ expanded ? '상세 접기' : '자세히 보기' }}</button><RouterLink class="btn btn-lg" :to="target()">RCA 보고서 열기</RouterLink></div></template>
+            <template #actions><div class="qbatch-actions"><button class="btn" type="button" :aria-expanded="expanded" @click="toggleDetails">{{ expanded ? '상세 접기' : '자세히 보기' }}</button><RouterLink class="btn primary btn-lg" :to="target()">RCA 보고서 열기</RouterLink></div></template>
           </RcaPanel>
           <p v-if="analysis && expanded && !whys.length" class="qbatch-note">선택한 후보의 추가 분석 자료가 연결되지 않았습니다.</p>
-          <div v-if="!analysis" class="qbatch-note"><p>{{ request ? '제출본에 연결된 RCA 분석 자료가 없습니다.' : '이 제품과 배치에 연결된 QA 검토 요청이 없습니다.' }}</p><RouterLink v-if="request" class="btn btn-lg" :to="target()">RCA 보고서 열기</RouterLink></div>
+          <div v-if="!analysis" class="qbatch-note"><p>{{ request ? '제출본에 연결된 RCA 분석 자료가 없습니다.' : '이 제품과 배치에 연결된 품질 담당자 검토 요청이 없습니다.' }}</p><RouterLink v-if="request" class="btn primary btn-lg" :to="target()">RCA 보고서 열기</RouterLink></div>
         </template>
         <p v-else-if="stage.id === 'capa'" class="qbatch-note">RCA 승인 이후의 시정조치와 예방조치 단계입니다.</p>
         <p v-else class="qbatch-note">조치 이행과 유효성 평가 후 일탈 완료를 확인합니다.</p>
@@ -80,8 +74,8 @@ function toggleDetails() { router.replace({ query: { ...route.query, analysis: e
 .qbatch-stage.wait::after { border-left-style: dashed; border-color: var(--border-line); }
 .qbatch-complete::after { display: none; }
 .qbatch-track { position: relative; display: flex; gap: var(--qbatch-marker-gap); align-items: flex-start; padding-top: var(--space-12); }
-.qbatch-labels { display: grid; align-content: start; gap: calc(var(--space-4) / 2); min-width: 0; }
-.qbatch-labels > b { font-size: var(--font-16); font-weight: 500; line-height: normal; white-space: nowrap; }
+.qbatch-labels { display: grid; flex: 1; align-content: start; gap: calc(var(--space-4) / 2); min-width: 0; padding-right: var(--space-12); }
+.qbatch-labels > b { font-size: var(--font-17); font-weight: 500; line-height: normal; white-space: nowrap; }
 .qbatch-labels small { display: block; font-size: var(--font-12); font-weight: 500; line-height: normal; white-space: nowrap; color: var(--text-sub-strong); }
 .qbatch-stage.current .qbatch-labels > b { font-weight: 700; }
 .qbatch-stage.current .qbatch-labels small { color: var(--action-primary-pressed); }

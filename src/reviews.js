@@ -5,7 +5,7 @@ const KEY = 'yield-qa-reviews'
 const copy = (value) => JSON.parse(JSON.stringify(value))
 export const reviewKey = (identity) => JSON.stringify([...JSON.parse(submissionKey(identity)), identity.submission])
 export const reviewLabel = (review) =>
-  ({ [QA_REVIEW.PENDING]: 'QA 담당자 검토 중', [QA_REVIEW.APPROVED]: 'QA 승인 완료', [QA_REVIEW.CHANGES]: 'QA 보완 요청' })[review?.status ?? QA_REVIEW.PENDING]
+  ({ [QA_REVIEW.PENDING]: '품질 담당자 검토 중', [QA_REVIEW.APPROVED]: '품질 담당자 승인 완료', [QA_REVIEW.CHANGES]: '품질 담당자 보완 요청' })[review?.status ?? QA_REVIEW.PENDING]
 
 export function validateReviewAction(status, comment) {
   if (typeof comment !== 'string') throw new Error('검토 의견을 확인해 주세요')
@@ -29,7 +29,7 @@ function readItems(storage) {
         Object.values(QA_REVIEW).includes(review.status)
       )
     })
-  if (!valid) throw new Error('QA 검토 저장소를 읽지 못했습니다')
+  if (!valid) throw new Error('품질 담당자 검토 저장소를 읽지 못했습니다')
   return items
 }
 
