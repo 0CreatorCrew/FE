@@ -82,18 +82,18 @@ function toggleDetails() { router.replace({ query: { ...route.query, analysis: e
 .qbatch-stage.current .qbatch-track { color: var(--action-primary-pressed); }
 .qbatch-mark { position: relative; z-index: 2; width: var(--qbatch-marker-size); height: var(--qbatch-marker-size); flex: none; color: var(--text-on-accent); }
 .qbatch-icon, .qbatch-check { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
-.current .qbatch-mark::after { content: ''; position: absolute; inset: -1px; border: 1px solid var(--action-primary); border-radius: 50%; pointer-events: none; animation: qbatch-current-ring 2.6s var(--ease-out) infinite; }
+.qbatch-stage.current .qbatch-mark::after { content: ''; position: absolute; inset: -1px; border: 1px solid var(--action-primary); border-radius: 50%; pointer-events: none; animation: qbatch-current-ring 2.6s var(--ease-out) infinite; }
 @keyframes qbatch-current-ring { 0% { transform: scale(0.85); opacity: 0.6; } 85%, 100% { transform: scale(1.6); opacity: 0; } }
 .qbatch-content { min-width: 0; border: 1px solid var(--border-line); border-radius: var(--radius-14); background: var(--surface-card); padding: var(--space-20); display: grid; gap: var(--space-24); }
-.wait { color: var(--text-secondary); }
+.qbatch-stage.wait { color: var(--text-secondary); }
 .qbatch-stage.wait .qbatch-labels small { color: var(--text-secondary); }
 .qbatch-stage.wait { padding-block: var(--space-8); --qbatch-marker-offset: calc(var(--space-8) + var(--space-12) + var(--space-4) / 2 + var(--qbatch-marker-size) / 2); }
 .qbatch-stage.wait .qbatch-track { padding-top: calc(var(--space-12) + var(--space-4) / 2); }
-.wait .qbatch-content { min-height: 44px; padding: var(--space-12) var(--space-16); align-content: center; }
+.qbatch-stage.wait .qbatch-content { min-height: 44px; padding: var(--space-12) var(--space-16); align-content: center; }
 .qbatch-note { margin: 0; color: var(--text-sub-strong); font-size: var(--font-14); line-height: 1.6; }
 .qbatch-focus { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .qbatch-focus:focus-visible { position: static; width: auto; height: auto; clip-path: none; font-size: var(--font-18); }
 .qbatch-content :deep(.rp) { padding: 0; border: 0; background: var(--surface-card); animation: none; }
 @media (max-width: 760px) { .qbatch-stage { grid-template-columns: 1fr; gap: var(--space-16); } .qbatch-content { padding: var(--space-12); margin-left: calc(var(--qbatch-marker-size) + var(--qbatch-marker-gap)); } }
-@media (prefers-reduced-motion: reduce) { .current .qbatch-mark::after { animation: none; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .qbatch-stage.current .qbatch-mark::after { animation: none; opacity: 0; } }
 </style>

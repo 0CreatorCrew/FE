@@ -1,3 +1,5 @@
+import { QA_REVIEW } from './reviews'
+
 export const QA_STAGE = { DONE: 'done', CURRENT: 'current', WAIT: 'wait' }
 
 export function requestForBatch(requests, code, batch, submission) {
@@ -38,4 +40,3 @@ export async function reviewAndReturn(actions, status, target, navigate) {
   await navigate(target)
   return true
 }
-import { QA_REVIEW } from './reviews'
