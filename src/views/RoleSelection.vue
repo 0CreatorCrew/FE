@@ -1,19 +1,27 @@
 <script setup>
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { isNavigationFailure, useRouter } from 'vue-router'
 import { role, roleInfo, ROLE_OPTIONS } from '../role'
 
 const router = useRouter()
 const error = ref(''), selecting = ref(false)
+const navigationError = '선택한 역할의 화면을 열지 못했습니다. 다시 선택해 주세요.'
 async function choose(value) {
   if (selecting.value) return
   selecting.value = true
   error.value = ''
   try {
     role.choose(value)
-    await router.replace(roleInfo(value).start)
   } catch {
-    error.value = '역할을 선택하지 못했습니다. 탭 저장소 사용 설정을 확인한 뒤 다시 시도해 주세요.'
+    error.value = '역할을 저장하지 못했습니다. 탭 저장소 사용 설정을 확인한 뒤 다시 시도해 주세요.'
+    selecting.value = false
+    return
+  }
+  try {
+    const failure = await router.replace(roleInfo(value).start)
+    if (isNavigationFailure(failure)) error.value = navigationError
+  } catch {
+    error.value = navigationError
   } finally { selecting.value = false }
 }
 </script>
