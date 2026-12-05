@@ -13,11 +13,11 @@ import { similar } from '../similar'
 
 // 구슬을 그리는 엔진(13 kB)은 분석이 시작될 때 받는다. 승인하지 않는 사람은 받지 않는다
 const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
-const props = defineProps({ no: { type: Number, required: true } })
+const props = defineProps({ readOnly: Boolean, code: String, no: { type: Number, required: true } })
 // 배치 카드의 값은 api로 받는다. 받는 동안에는 같은 자리에 같은 모양의 스켈레톤을 보여 준다
 const emit = defineEmits(['loaded'])
-const { data: got, loading, error, reload } = useLoad(() => api.batchCase(props.no))
-watch(() => props.no, reload)
+const { data: got, loading, error, reload } = useLoad(() => props.readOnly ? api.qaBatchCase(props.code, props.no) : api.batchCase(props.no))
+watch(() => [props.no, props.code], reload)
 // 받은 값을 화면(Monitoring)에도 올린다. 받는 동안과 실패했을 때는 null을 올려 유사 사례 고르기를 숨긴다
 watch([got, loading], () => emit('loaded', loading.value ? null : got.value), { immediate: true })
 const c = computed(() => (loading.value ? null : got.value))
@@ -55,6 +55,7 @@ const cells = computed(() => c.value.six.map((h, i) => ({ ...h, ...cell(h, i) })
     <div class="side2"><p v-for="i in 6" :key="i"><Sk w="84px" h="16px" /><Sk w="120px" h="20px" /></p></div>
   </div>
   <LoadFail v-else-if="error" class="bcase-fail" @retry="reload" />
+  <p v-else-if="readOnly && !c" class="bcase-empty" role="status">연결된 수율 상세 기록이 없습니다.</p>
   <template v-else-if="c">
     <!-- 알람 직후: 얼마나 낮은가, 얼마나 잃었나, 어느 설비에서 언제 어떤 원료로 찍었나 -->
     <div class="glance">
@@ -79,10 +80,10 @@ const cells = computed(() => c.value.six.map((h, i) => ({ ...h, ...cell(h, i) })
       </div>
     </div>
 
-    <SimilarTable v-if="c.result?.similar && similar.no != null" class="simrow" :data="c.result.similar" />
+    <SimilarTable v-if="!readOnly && c.result?.similar && similar.no != null" class="simrow" :data="c.result.similar" />
 
     <!-- 승인하면 Agent가 돈다. 6M 여섯 칸이 차례로 채워지고, 끝나면 그 아래에 원인 후보와 조치가 붙는다 -->
-    <section v-if="running || done" class="bcase-rca" :class="{ 'bcase-run': running }">
+    <section v-if="!readOnly && (running || done)" class="bcase-rca" :class="{ 'bcase-run': running }">
       <div class="bcase-think" :class="{ 'bcase-think-run': running }">
         <button class="bcase-th" type="button" :disabled="running || !lines.length" :aria-expanded="running || openLog" @click="openLog = !openLog">
           <span class="bcase-orb"><AgentOrb :size="32" :state="running ? agent.orb : 'working'" :still="!running" /></span>
@@ -112,6 +113,7 @@ const cells = computed(() => c.value.six.map((h, i) => ({ ...h, ...cell(h, i) })
 </template>
 
 <style scoped>
+.bcase-empty { grid-column: 1 / -1; color: var(--text-sub-strong); font-size: var(--font-14); }
 .glance { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0; align-items: start; }
 .bcase-now { padding: 0 56px 0 0; }
 .side2 { padding-left: 56px; border-left: 1px solid var(--line); }

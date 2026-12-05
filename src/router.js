@@ -11,6 +11,15 @@ const routes = [
   { path: '/rca', component: () => import('./views/RcaList.vue'), meta: { menu: 'rca' } },
   { path: '/rca/:batch(\\d+)', component: () => import('./views/Rca.vue'), meta: { menu: 'rca' } },
   { path: '/rca/:batch(\\d+)/sources/:tab?', component: () => import('./views/RcaSources.vue'), meta: { menu: 'rca', needs: 'analysed' } },
+  { path: '/qa/reports', component: () => import('./views/QaReportList.vue'), meta: { menu: 'reports', qa: true } },
+  ...['', '/incident', '/evidence'].map((suffix) => ({
+    path: '/qa/reports/:code(\\d+)/:batch(\\d+)/:docNo/:submission' + suffix,
+    component: () => import('./views/QaReport.vue'),
+    meta: { menu: 'reports', qa: true, incident: suffix === '/incident', evidence: suffix === '/evidence' },
+  })),
+  { path: '/qa/monitoring', component: () => import('./views/QaMonitoring.vue'), meta: { menu: 'monitoring', qa: true } },
+  { path: '/qa/monitoring/history', component: () => import('./views/QaMonitoring.vue'), meta: { menu: 'monitoring', qa: true } },
+  { path: '/qa/:rest(.*)*', redirect: '/qa/reports' },
   // 옛 주소. 조사 보고서는 보고서 관리 아래에 있다
   { path: '/rca/:batch(\\d+)/report', redirect: (to) => `/reports/${to.params.batch}/rca` },
   // 디자인 토큰과 공통 조각을 한 화면에서 확인한다
@@ -21,6 +30,7 @@ const routes = [
 const router = createRouter({ history: createWebHashHistory(), routes })
 const KNOWN = [851] // 분석 결과 화면과 보고서 화면이 있는 배치
 router.beforeEach((to) => {
+  if (to.meta.qa) return true // 제출본 유무는 API 조회로 구분한다. 역할 권한 검사가 아니다
   const batch = to.params.batch
   if (!batch) return true
   const no = Number(batch)

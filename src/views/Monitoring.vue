@@ -14,6 +14,9 @@ import AgentThinking from '../components/AgentThinking.vue'
 import Sk from '../components/Sk.vue'
 import { nowMs } from '../clock'
 
+const props = defineProps({ readOnly: Boolean, batchLayout: [Object, Function], batchLayoutProps: Object })
+// 레이아웃을 지정하지 않은 공정 화면에서는 감싸는 DOM 없이 원래 콘텐츠 순서를 유지한다.
+const PlainBatchContent = (_, { slots }) => slots.default?.()
 const { data, loading, error, reload } = useLoad(api.monitoring)
 // 처음 보이는 제품은 자료의 첫 제품이다. 주소에 배치나 제품이 있으면 그쪽을 따른다
 const code = ref('')
@@ -203,18 +206,28 @@ async function focusRun() {
   if (!sec || sec.kind !== 'past') window.scrollTo({ top: 0, behavior: 'smooth' })
   else document.querySelector('[data-sec="past"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
+function selectionQuery(no) {
+  const same = String(route.query.batch) === String(no) && route.query.code === code.value
+  return { ...route.query, code: code.value, batch: no, submission: same ? route.query.submission : undefined, cause: same ? route.query.cause : undefined, analysis: same ? route.query.analysis : undefined }
+}
+function closeSelection() {
+  open.value = null
+  if (props.readOnly) router.replace({ query: selectionQuery(undefined) })
+}
 function toggle(b) {
   picked.value = b.no
   if (b.state === 'done') open.value = open.value === b.no ? null : b.no
   else open.value = null
   if (open.value || b.state !== 'done') focusRun()
   // 주소에 남은 배치 번호가 지금 고른 배치와 다르면 지운다. 남겨 두면 알림에서 그 주소로 다시 올 때 카드가 안 바뀐다
-  if (route.query.batch && Number(route.query.batch) !== b.no) router.replace({ query: { ...route.query, batch: undefined } })
+  if (props.readOnly) router.replace({ query: selectionQuery(open.value || b.state !== 'done' ? b.no : undefined) })
+  else if (route.query.batch && Number(route.query.batch) !== b.no) router.replace({ query: { ...route.query, batch: undefined } })
 }
 function pick(c) {
   code.value = c; open.value = null; picked.value = null
   // 달 보기는 주소가 제품을 정하므로 주소도 같이 바꾼다
-  if (route.query.month) router.replace({ query: { ...route.query, code: c } })
+  if (props.readOnly) router.replace({ query: { ...route.query, code: c, batch: undefined, submission: undefined, cause: undefined, analysis: undefined } })
+  else if (route.query.month) router.replace({ query: { ...route.query, code: c } })
 }
 // 묶음을 누르면 그 묶음에서 먼저 봐야 할 배치를 연다: 조치할 일탈, 없으면 하한 아래, 없으면 마지막으로 끝난 배치
 function openRun(r) {
@@ -224,6 +237,7 @@ function openRun(r) {
   if (!target) return toggle(r.batches.find((b) => b.state === 'running') ?? r.batches[0])
   open.value = r.batches.some((b) => b.no === open.value) ? null : target.no
   picked.value = target.no
+  if (props.readOnly) router.replace({ query: selectionQuery(open.value ?? undefined) })
   focusRun()
 }
 
@@ -240,7 +254,7 @@ const detail = computed(() => {
 
 // 발생 보고서를 승인한다. 승인하면 곧바로 RCA Agent가 돈다(새로 고쳐서 멈췄을 때는 RCA 분석하기 단추로 다시 돌린다)
 const rcaRunning = computed(() => agent.running && Number(agent.batch) === detail.value?.no)
-function approve(no) { flow.confirmed = true; toast.show('ok', `Batch ${no} 발생 보고서를 승인했습니다. RCA Agent가 분석을 시작합니다`); agent.start(no) }
+function approve(no) { if (props.readOnly) return; flow.confirmed = true; toast.show('ok', `Batch ${no} 발생 보고서를 승인했습니다. RCA Agent가 분석을 시작합니다`); agent.start(no) }
 // 승인하기, RCA 분석 중, RCA 분석하기, RCA 분석 확인은 같은 자리에서 바뀌는 단추다. 초점이 그 단추에 있었으면 바뀐 단추로 옮겨 준다
 const rcaBtn = ref(null) // 연속 생산 줄을 도는 v-for 안이라 배열로 온다(열린 카드는 하나)
 const rcaEl = () => [rcaBtn.value].flat()[0]
@@ -263,6 +277,7 @@ const router = useRouter()
 const batchCase = reactive({})
 function openFromQuery() {
   if (!data.value) return
+  if (props.readOnly && data.value.products[route.query.code]) code.value = String(route.query.code)
   const no = Number(route.query.batch)
   const m = /^\d{4}-\d{2}$/.test(route.query.month ?? '') ? route.query.month : ''
   if (!no) {
@@ -273,14 +288,16 @@ function openFromQuery() {
     } else if (month.value) leaveMonth()
     return
   }
-  const c = codes.value.find((k) => data.value.products[k].runs.some((r) => r.batches.some((b) => b.no === no)))
+  const candidates = props.readOnly && route.query.code ? codes.value.filter((k) => k === String(route.query.code)) : codes.value
+  const c = candidates.find((k) => data.value.products[k].runs.some((r) => r.batches.some((b) => b.no === no)))
   // 자료에 없는 배치 번호는 주소에서 지운다. 배치와 달이 같이 있으면 배치를 따르고 달은 지운다
   if (!c) return router.replace({ query: { ...route.query, batch: undefined } })
   if (m) return router.replace({ query: { ...route.query, month: undefined, code: undefined } })
+  if (props.readOnly && !route.query.code) return router.replace({ query: { ...route.query, code: c } })
   if (month.value) leaveMonth()
   code.value = c
   // 그 배치가 든 연속 생산이 있는 탭으로 맞춘다(진행 중이면 수율 대시보드, 끝났으면 과거 이력)
-  const want = liveRuns.value.some((r) => r.batches.some((b) => b.no === no)) ? '/monitoring' : '/monitoring/history'
+  const want = (props.readOnly ? '/qa' : '') + (liveRuns.value.some((r) => r.batches.some((b) => b.no === no)) ? '/monitoring' : '/monitoring/history')
   if (route.path !== want) return router.replace({ path: want, query: route.query })
   // 끝난 배치만 카드를 연다. 타정 중이거나 시작 전인 배치는 값이 없으므로 고르기만 한다
   const b = data.value.products[c].runs.flatMap((r) => r.batches).find((v) => v.no === no)
@@ -293,7 +310,7 @@ watch([data, () => route.path, () => route.query.batch, () => route.query.month,
   if (old && now[1] !== old[1]) { open.value = null; picked.value = null }
   openFromQuery()
 })
-watch(open, (v) => { if (v == null && route.query.batch) router.replace({ query: { ...route.query, batch: undefined } }) })
+watch(open, (v) => { if (!props.readOnly && v == null && route.query.batch) router.replace({ query: { ...route.query, batch: undefined } }) })
 // 기간이나 달을 바꿔 고른 배치가 화면의 목록에서 빠지면 카드도 닫는다
 watch(sections, (ss) => {
   if (picked.value != null && !ss.some((q) => q.runs.some((r) => r.batches.some((b) => b.no === picked.value)))) { open.value = null; picked.value = null }
@@ -305,8 +322,8 @@ watch(sections, (ss) => {
   <TopBar>
     <template #middle>
       <nav class="pagetabs" aria-label="수율 대시보드 화면">
-        <RouterLink to="/monitoring" :class="{ on: !route.path.endsWith('/history') }">수율 대시보드</RouterLink>
-        <RouterLink to="/monitoring/history" :class="{ on: route.path.endsWith('/history') }">과거 이력 조회</RouterLink>
+        <RouterLink :to="readOnly ? '/qa/monitoring' : '/monitoring'" :class="{ on: !route.path.endsWith('/history') }">수율 대시보드</RouterLink>
+        <RouterLink :to="readOnly ? '/qa/monitoring/history' : '/monitoring/history'" :class="{ on: route.path.endsWith('/history') }">과거 이력 조회</RouterLink>
       </nav>
     </template>
   </TopBar>
@@ -425,6 +442,7 @@ class="tip btip" :class="{ flip: i > r.batches.length - 3 && i > 2 }"
     </template>
 
     <!-- 고른 배치: 위의 줄과 떨어진 따로 된 카드 -->
+    <slot name="selection-status" />
     <section v-if="(detail || pendingInfo) && !(month && !picked)" class="card pickedcard" :style="{ order: route.path.endsWith('/history') && !month ? 4 : 2 }">
           <!-- 타정 중이거나 예정인 배치를 골랐을 때: 값이 아직 없다는 것을 알린다 -->
           <div v-if="pendingInfo" class="pending">
@@ -450,17 +468,20 @@ class="tip btip" :class="{ flip: i > r.batches.length - 3 && i > 2 }"
             <div v-if="detail" class="detail" :class="detail.kind">
               <!-- 펼친 칸의 맨 윗줄: 왼쪽에 배치와 판정, 오른쪽에 단추. 내리지 않아도 단추가 보인다 -->
               <div class="dhead">
-                <p class="who"><b>Batch {{ detail.no }}</b><span class="chip" :class="{ danger: detail.kind === 'active', ok: detail.kind === 'ok' }">{{ detail.verdict }}</span><SimilarPick v-if="detail.kind === 'active' && batchCase[detail.no]?.result?.similar" :cases="batchCase[detail.no].result.similar.cases" /></p>
+                <p class="who"><b>Batch {{ detail.no }}</b><span class="chip" :class="{ danger: detail.kind === 'active', ok: detail.kind === 'ok' }">{{ detail.verdict }}</span><slot name="batch-comparison" :detail="detail" :code="code"><SimilarPick v-if="!readOnly && detail.kind === 'active' && batchCase[detail.no]?.result?.similar" :cases="batchCase[detail.no].result.similar.cases" /></slot></p>
                 <span class="sp"></span>
-                <template v-if="detail.kind === 'active'">
+                <slot name="batch-actions" :detail="detail" :code="code">
+                <template v-if="!readOnly && detail.kind === 'active'">
                   <RouterLink class="btn btn-lg" :to="'/reports/' + detail.no">발생 보고서 {{ flow.confirmed ? '' : '초안 ' }}보기</RouterLink>
                   <button v-if="!flow.confirmed" ref="rcaBtn" class="btn primary btn-lg" type="button" @click="approve(detail.no)">승인하기</button>
                   <button v-else-if="rcaRunning" ref="rcaBtn" class="btn btn-lg tonal think-btn" type="button" aria-disabled="true"><AgentThinking label="RCA 분석 중" /></button>
                   <button v-else-if="!flow.analysed" ref="rcaBtn" class="btn btn-lg tonal" type="button" @click="agent.start(detail.no)"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0l1.8 5.2a1.6 1.6 0 0 0 1 1L16 8l-5.2 1.8a1.6 1.6 0 0 0-1 1L8 16l-1.8-5.2a1.6 1.6 0 0 0-1-1L0 8l5.2-1.8a1.6 1.6 0 0 0 1-1z" /></svg>RCA 분석하기</button>
                   <button v-else ref="rcaBtn" class="btn primary btn-lg" type="button" @click="toRca">RCA 분석 확인</button>
                 </template>
-                <button class="fold" type="button" aria-label="접기" title="접기" @click="open = null"><svg width="22" height="13" viewBox="0 0 18 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5l7-7 7 7" /></svg></button>
+                </slot>
+                <button class="fold" type="button" aria-label="접기" title="접기" @click="closeSelection"><svg width="22" height="13" viewBox="0 0 18 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5l7-7 7 7" /></svg></button>
               </div>
+              <component :is="batchLayout || PlainBatchContent" v-bind="batchLayoutProps" :batch="detail" :code="code">
               <div class="steps inpanel" aria-label="이 배치의 공정">
                 <template v-for="(st, i) in bandSteps" :key="st.name">
                   <i v-if="i" class="conn" :class="{ on: st.tone !== 'wait' }" aria-hidden="true"></i>
@@ -484,7 +505,8 @@ class="tip btip" :class="{ flip: i > r.batches.length - 3 && i > 2 }"
                   <dt>생산 기간</dt><dd class="num">{{ detail.start.slice(5, 10).replace('-', '.') }} ~ {{ detail.end.slice(5, 10).replace('-', '.') }}</dd>
                 </dl>
               </div>
-              <BatchCase v-if="detail.kind === 'active'" :no="detail.no" @loaded="(d) => (batchCase[detail.no] = d)" />
+              <BatchCase v-if="detail.kind === 'active'" :read-only="readOnly" :code="code" :no="detail.no" @loaded="(d) => (batchCase[detail.no] = d)" />
+              </component>
             </div>
           </Transition>
     </section>

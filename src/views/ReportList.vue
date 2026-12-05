@@ -219,7 +219,7 @@ function openDoc(d) {
                             <RouterLink v-if="d.to" class="rpl-go num" :to="d.to" @click.stop>{{ d.id }}</RouterLink>
                             <button v-else type="button" class="rpl-go num" @click.stop="openDoc(d)">{{ d.id }}</button>
                           </td>
-                          <td>{{ d.kindLabel }}</td>
+                          <td>{{ d.kindLabel }} <RouterLink v-if="d.qaTo" class="rpl-qa" :to="d.qaTo" @click.stop>QA 제출본 보기</RouterLink></td>
                           <td class="num">{{ d.changed }}</td>
                           <td><svg v-if="d.to" width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M1 1l6 6-6 6" /></svg></td>
                         </tr>
@@ -238,6 +238,7 @@ function openDoc(d) {
 </template>
 
 <style scoped>
+.rpl-qa { margin-left: var(--space-12); color: var(--action-primary); text-decoration: underline; text-underline-offset: 3px; }
 .rpl-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .rpl-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .rpl-sum { display: flex; align-items: center; gap: 20px; padding: 22px 28px; border: 0; font: inherit; color: var(--ink); text-align: left; }

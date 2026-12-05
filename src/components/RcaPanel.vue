@@ -7,12 +7,14 @@ import { toast } from '../toast'
 import { capa } from '../capa'
 import SimilarPick from './SimilarPick.vue'
 import SimilarTable from './SimilarTable.vue'
+import { rcaTrends } from '../qaDashboard'
 
-const props = defineProps({ no: { type: Number, required: true }, data: { type: Object, required: true }, actions: { type: Array, default: () => [] }, whys: { type: Array, default: () => [] }, six: { type: Array, default: () => [] }, detail: Boolean })
+const props = defineProps({ no: { type: Number, required: true }, data: { type: Object, required: true }, actions: { type: Array, default: () => [] }, whys: { type: Array, default: () => [] }, six: { type: Array, default: () => [] }, detail: Boolean, selectable: Boolean, selected: String, showWhys: Boolean })
+const emit = defineEmits(['select'])
 
 const X0 = 44, STEP = 52, TOP = 62, BOTTOM = 124
 const fmt = (v) => (typeof v === 'number' && v >= 1000 ? v.toLocaleString('ko-KR') : v)
-const charts = computed(() => props.data.trend.map((t) => {
+const charts = computed(() => rcaTrends(props.data, props.selectable ? props.selected : '').map((t) => {
   const lo = Math.min(...t.values), hi = Math.max(...t.values)
   const span = hi - lo || 1
   const pts = t.values.map((v, i) => ({ x: X0 + i * STEP, y: hi === lo ? (TOP + BOTTOM) / 2 : BOTTOM - ((v - lo) / span) * (BOTTOM - TOP) }))
@@ -30,16 +32,16 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
   <div class="rp">
     <header class="rp-top">
       <h3 tabindex="-1">RCA 분석</h3>
-      <p v-if="!detail" class="rp-acts"><RouterLink class="btn rp-btn" :to="`/reports/${no}/rca`">조사 보고서 열기</RouterLink><RouterLink class="btn primary rp-btn" :to="`/rca/${no}`">자세히 보기</RouterLink></p>
+      <slot name="actions"><p v-if="!detail" class="rp-acts"><RouterLink class="btn rp-btn" :to="`/reports/${no}/rca`">조사 보고서 열기</RouterLink><RouterLink class="btn primary rp-btn" :to="`/rca/${no}`">자세히 보기</RouterLink></p></slot>
     </header>
 
     <h4>원인 후보</h4>
     <div class="rp-causes">
-      <article v-for="k in data.cards" :key="k.id" class="rp-cause" :class="{ open: k.open }">
+      <component :is="selectable ? 'button' : 'article'" v-for="k in data.cards" :key="k.id" class="rp-cause" :class="{ open: k.open }" :type="selectable ? 'button' : undefined" :aria-pressed="selectable ? selected === k.id : undefined" @click="selectable && emit('select', selected === k.id ? '' : k.id)">
         <span class="rp-id">{{ k.id }}</span>
         <div class="rp-tx"><b>{{ k.name }}<em>{{ k.stage }}</em></b><small class="num">{{ k.sub }}</small></div>
         <p class="rp-val"><strong class="num">{{ k.value }}</strong><span>{{ k.unit }}</span></p>
-      </article>
+      </component>
     </div>
 
     <header class="rp-top gap"><h4>영향을 준 인자</h4><p class="rp-lg"><span><i class="rp-lg-now"></i>이번 배치</span><span><i class="rp-lg-prev"></i>앞 배치</span></p></header>
@@ -74,6 +76,8 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
           <RouterLink v-if="h.tab" class="rp-src" :to="`/rca/${no}/sources/${h.tab}`">근거 자료 보기</RouterLink>
         </article>
       </div>
+    </template>
+    <template v-if="detail || showWhys">
       <h4 class="gap">5 Whys</h4>
       <div class="rp-whys">
         <article v-for="k in whys" :key="k.id" class="rp-box">
@@ -103,6 +107,8 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
 </template>
 
 <style scoped>
+.rp-cause[aria-pressed] { font: inherit; text-align: left; cursor: pointer; }
+.rp-cause[aria-pressed='true'] { outline: 2px solid var(--action-primary); outline-offset: 1px; }
 .rp { padding: 20px; border-radius: 16px; background: #f5f7fb; border: 1px solid #e3e9f3; animation: rp-in 0.4s ease both; }
 .rp-top { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
 .rp-top.gap { margin-top: 28px; height: 30px; }

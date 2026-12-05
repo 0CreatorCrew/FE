@@ -1,12 +1,18 @@
 <script setup>
 import { useRoute, useRouter } from 'vue-router'
 import { notify } from '../notify'
+import QaNotifications from './QaNotifications.vue'
+import { computed, ref } from 'vue'
 
 // crumbs: [{ label, to? }]. 첫 칸은 메뉴 이름, 뒤 칸은 들어간 깊이. to가 있으면 누를 수 있다.
 // 메뉴의 첫 화면에서는 메뉴 이름만 제목으로 보인다.
 const props = defineProps({ crumbs: { type: Array, default: () => [] }, sub: String })
 const route = useRoute()
 const router = useRouter()
+const qaNotice = ref(null), bell = ref(null)
+const unread = computed(() => route.meta.qa ? (qaNotice.value?.count ?? 0) : notify.unread)
+const noticeOpen = computed(() => route.meta.qa ? Boolean(qaNotice.value?.open) : notify.open)
+function toggleNotice() { if (route.meta.qa) qaNotice.value?.toggle(); else notify.toggle() }
 // 뒤로는 "방금 있던 화면"이 아니라 "한 단계 위"로 간다. 어디서 들어왔든 같은 곳으로 돌아간다.
 const ROOT = { monitoring: '/monitoring', reports: '/reports', rca: '/rca' }
 function back() {
@@ -34,9 +40,10 @@ function back() {
     <span class="spacer"></span>
     <slot />
     <span class="bellroom" aria-hidden="true"></span>
-    <button class="bell puffy" :class="{ has: notify.unread }" type="button" :aria-expanded="notify.open" aria-label="알림 열기" @click="notify.toggle()">
+    <QaNotifications v-if="route.meta.qa" ref="qaNotice" @close="bell?.focus()" />
+    <button ref="bell" class="bell puffy" :class="{ has: unread }" type="button" :aria-expanded="noticeOpen" :aria-label="route.meta.qa ? 'QA 검토 요청 알림' : '알림 열기'" :aria-controls="route.meta.qa ? 'qa-notification-panel' : undefined" @click="toggleNotice" @keydown.esc="route.meta.qa && qaNotice?.close()">
       <svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8a5 5 0 0 1 10 0c0 4 1.5 5.5 1.5 5.5h-13S5 12 5 8zM8.2 16.5a2 2 0 0 0 3.6 0" /></svg>
-      <i v-if="notify.unread" class="puffy-ball">{{ notify.unread }}</i>
+      <i v-if="unread" class="puffy-ball">{{ unread }}</i>
     </button>
   </header>
 </template>

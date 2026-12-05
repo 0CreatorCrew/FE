@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Sk from './Sk.vue'
 import LoadFail from './LoadFail.vue'
@@ -8,21 +8,14 @@ import { statusTone } from '../status'
 import { flow } from '../flow'
 import { agent } from '../agent'
 import { drafts } from '../drafts'
+import { api } from '../api'
+import { useTextareaFit } from '../useTextareaFit'
 
-// 글 칸의 높이를 글에 맞춘다. 한 줄이면 한 줄 높이(최소 높이), 길면 글만큼 늘어나서 칸 안에 스크롤바가 생기지 않는다
-const boxes = new Set()
-function fit(el) {
-  el.style.height = 'auto'
-  el.style.height = el.scrollHeight + (el.offsetHeight - el.clientHeight) + 'px'
-}
 // 한글을 조합하는 동안에는 v-model이 값을 올리지 않아 updated가 불리지 않는다. 그래서 글 칸의 input에서도 바로 맞춘다
-const vFit = { mounted: (el) => (boxes.add(el), fit(el)), updated: fit, unmounted: (el) => boxes.delete(el) }
-const refit = () => boxes.forEach(fit) // 창 너비가 바뀌면 줄 수가 달라진다
-onMounted(() => window.addEventListener('resize', refit))
-onBeforeUnmount(() => window.removeEventListener('resize', refit))
+const { vFit, fit } = useTextareaFit()
 
 // 발생 보고서와 조사 보고서가 같이 쓰는 편집기. 받는 동안에는 스켈레톤, 못 받으면 다시 불러오기.
-const props = defineProps({ report: Object, failed: Boolean })
+const props = defineProps({ report: Object, failed: Boolean, readOnly: Boolean, notice: String, statusLabel: String })
 defineEmits(['retry'])
 const router = useRouter()
 
@@ -35,38 +28,40 @@ const current = ref(1)
 const mode = ref('edit')
 // 받은 보고서에 사람이 고쳐 둔 칸을 얹은 것. 화면은 이것을 고친다
 const doc = ref(null)
+const submitting = ref(false)
 watch(
   () => props.report,
   (r) => {
     if (!r) return (doc.value = null)
+    r = JSON.parse(JSON.stringify(r))
     for (const s of r.sections) {
       for (const row of s.rows) {
         row.first = row.v // 받은 값. 칸을 비우면 이 값으로 되돌린다
         const mine = drafts.get(r.docNo, row.k)
-        if (mine !== undefined) row.v = mine
+        if (!props.readOnly && mine !== undefined) row.v = mine
       }
     }
     doc.value = r
     current.value = r.startSection ?? 1
     // 발생 보고서 초안은 읽는 것이 먼저라 미리보기로 연다. 고치려면 편집기를 누른다
-    mode.value = r.flow === 'confirmed' ? 'preview' : 'edit'
+    mode.value = props.readOnly || r.flow === 'confirmed' ? 'preview' : 'edit'
   },
   { immediate: true },
 )
 
 const section = computed(() => doc.value?.sections.find((s) => s.no === current.value))
 // 승인했거나 보낸 보고서는 더 고치지 못한다
-const finished = computed(() => Boolean(doc.value?.flow && flow[doc.value.flow]))
+const finished = computed(() => props.readOnly || Boolean(doc.value?.flow && flow[doc.value.flow]))
 // 승인했거나 보낸 보고서는 초안이 아니다
 const title = computed(() => (finished.value ? doc.value.title.replace(/ 초안$/, '') : doc.value?.title))
-const status = computed(() => (finished.value ? doc.value.doneLabel : doc.value?.status))
+const status = computed(() => props.statusLabel ?? (finished.value ? doc.value?.doneLabel : doc.value?.status))
 const raw = computed(() => {
   const r = doc.value
   if (!r) return []
-  const lines = [`# ${r.title}`, '', `> ${r.notice}`, '']
+  const lines = [`# ${props.readOnly ? title.value : r.title}`, '', `> ${props.notice ?? r.notice}`, '']
   for (const s of r.sections) {
     lines.push(`## ${s.no}. ${s.name}`, '', '| 항목 | 내용 |', '| --- | --- |')
-    for (const row of s.rows) lines.push(`| ${row.k} | ${row.kind === 'record' ? '{{' + row.k.replace(/\s/g, '_') + '}}' : row.v} |`)
+    for (const row of s.rows) lines.push(`| ${row.k} | ${!props.readOnly && row.kind === 'record' ? '{{' + row.k.replace(/\s/g, '_') + '}}' : row.v} |`)
     lines.push('')
   }
   return lines
@@ -79,6 +74,7 @@ const filled = computed(() => new Set(doc.value?.sections.filter((s) => s.filled
 
 // 칸을 떠날 때 저장한다. 비운 칸은 저장하지 않고 받은 값으로 되돌린다(빈 채로 승인되거나 보내지지 않게)
 function saveRow(row) {
+  if (props.readOnly) return
   const id = doc.value.docNo
   if (!String(row.v).trim()) {
     row.v = row.first
@@ -90,13 +86,19 @@ function saveRow(row) {
   toast.show('ok', '저장했습니다')
 }
 
-function submit() {
+async function submit() {
   const r = doc.value
-  if (!r || finished.value) return
-  flow[r.flow] = true
-  toast.show('ok', r.doneToast)
-  if (r.startAgent) agent.start(r.startAgent)
-  router.push(r.submitTo)
+  if (!r || finished.value || submitting.value) return
+  submitting.value = true
+  try {
+    if (r.flow === 'sent') await api.submitRcaReport(r)
+    else flow[r.flow] = true
+    toast.show('ok', r.doneToast)
+    if (r.startAgent) agent.start(r.startAgent)
+    router.push(r.submitTo)
+  } catch {
+    toast.show('fail', '제출본을 저장하지 못했습니다. 내용을 유지했으니 다시 보내 주세요')
+  } finally { submitting.value = false }
 }
 </script>
 
@@ -119,7 +121,8 @@ function submit() {
           <div class="redit-do">
             <span v-if="doc.unconfirmed" class="status wait num">미확인 {{ doc.unconfirmed }}건</span>
             <span class="status" :class="statusTone(status)">{{ status }}</span>
-            <button v-if="!finished" class="btn primary" type="button" @click="submit">{{ doc.submitLabel }}</button>
+            <slot name="header-actions" />
+            <button v-if="!finished" class="btn primary" type="button" :disabled="submitting" @click="submit">{{ submitting ? '보내는 중' : doc.submitLabel }}</button>
           </div>
         </template>
       </div>
@@ -136,6 +139,7 @@ function submit() {
               <i v-else class="redit-state redit-ring" aria-hidden="true"></i>
               <span class="redit-hide">{{ filled.has(s.no) ? '채움' : (doc.todoLabel ?? '확인 필요') }}</span>
             </button>
+            <div v-if="$slots['toc-footer']" class="redit-toc-extra"><slot name="toc-footer" /></div>
             <p class="redit-legend" aria-hidden="true">
               <svg width="14" height="14" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="9" fill="#1b64da" /><path d="M5 9.3l2.7 2.7 5.3-5.8" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>채움
               <i class="redit-ring"></i>{{ doc.todoLabel ?? '확인 필요' }}
@@ -145,7 +149,12 @@ function submit() {
 
         <section>
           <header class="redit-bar">
-            <h3 v-if="section">{{ section.no }}. {{ section.name }}</h3>
+            <div v-if="section && (notice || $slots.related)" class="redit-context">
+              <h3>{{ section.no }}. {{ section.name }}</h3>
+              <p v-if="notice" class="redit-notice">{{ notice }}</p>
+              <nav v-if="$slots.related" class="redit-related" aria-label="같은 사건의 자료"><slot name="related" /></nav>
+            </div>
+            <h3 v-else-if="section">{{ section.no }}. {{ section.name }}</h3>
             <Sk v-else w="160px" h="18px" />
             <Sk v-if="!doc" class="redit-modes-sk" w="296px" h="44px" />
             <div v-else class="redit-modes" role="group" aria-label="보기" :style="{ '--i': MODES.findIndex((m) => m[0] === mode) }">
@@ -179,7 +188,7 @@ function submit() {
                       <span v-if="mode === 'edit' && !finished" class="redit-hide">잠김</span>
                     </template>
                     <template v-else>
-                      <textarea v-model="r.v" v-fit rows="1" :aria-label="r.k" :class="{ edited: edited.has(r.k) }" @input="fit($event.target)" @change="saveRow(r)"></textarea>
+                      <textarea v-model="r.v" v-fit rows="1" :disabled="submitting" :aria-label="r.k" :class="{ edited: edited.has(r.k) }" @input="fit($event.target)" @change="saveRow(r)"></textarea>
                       <small v-if="edited.has(r.k)" class="redit-by">고침</small>
                     </template>
                   </td>
@@ -194,6 +203,11 @@ function submit() {
 </template>
 
 <style scoped>
+.redit-context { min-width: 0; }
+.redit-notice { margin: var(--space-8) 0 0; color: var(--text-sub-strong); font-size: var(--font-14); line-height: 1.6; }
+.redit-related { display: flex; flex-wrap: wrap; gap: var(--space-12); margin-top: var(--space-8); font-size: var(--font-14); }
+.redit-toc-extra { margin-top: auto; }
+.redit-toc .redit-toc-extra + .redit-legend { margin-top: 0; }
 .redit-head { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 14px 12px 24px; border-radius: 20px; background: #fff; }
 .redit-what { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 .redit-do { flex: none; display: flex; align-items: center; gap: 10px; }
