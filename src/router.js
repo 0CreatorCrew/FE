@@ -1,7 +1,9 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { flow } from './flow'
+import { role, ROLE_SELECTION, roleRedirect } from './role'
 
 const routes = [
+  { path: ROLE_SELECTION, component: () => import('./views/RoleSelection.vue') },
   { path: '/', redirect: '/monitoring' },
   { path: '/monitoring', component: () => import('./views/Monitoring.vue'), meta: { menu: 'monitoring' } },
   { path: '/monitoring/history', component: () => import('./views/Monitoring.vue'), meta: { menu: 'monitoring' } },
@@ -30,6 +32,8 @@ const routes = [
 const router = createRouter({ history: createWebHashHistory(), routes })
 const KNOWN = [851] // 분석 결과 화면과 보고서 화면이 있는 배치
 router.beforeEach((to) => {
+  const redirect = roleRedirect(role.value, to)
+  if (redirect) return redirect
   if (to.meta.qa) return true // 제출본 유무는 API 조회로 구분한다. 역할 권한 검사가 아니다
   const batch = to.params.batch
   if (!batch) return true
