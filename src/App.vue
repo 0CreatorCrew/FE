@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import NotificationCenter from './components/NotificationCenter.vue'
 import Toast from './components/Toast.vue'
 import Alarm from './components/Alarm.vue'
+import Ask from './components/Ask.vue'
 import { alarm } from './alarm'
 import RcaHistory from './components/RcaHistory.vue'
 import { toast } from './toast'
@@ -77,6 +78,7 @@ function logout() {
     </div>
 
     <NotificationCenter v-if="workspace && !qa" />
+    <Ask v-if="workspace" />
     <Toast />
     <Alarm v-if="workspace && !qa" />
   </div>

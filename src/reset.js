@@ -4,6 +4,7 @@ import { agent } from './agent'
 import { runs } from './runs'
 import { capa } from './capa'
 import { drafts } from './drafts'
+import { chat } from './chat'
 import { flow } from './flow'
 import { similar } from './similar'
 import { notify } from './notify'
@@ -16,6 +17,7 @@ export function resetBusinessState() {
   runs.load()
   capa.reset()
   drafts.reset()
+  chat.reset()
   flow.reset()
   Object.assign(similar, { no: null, shut: false })
   notify.loaded = false

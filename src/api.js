@@ -6,6 +6,7 @@
 import { ref } from 'vue'
 import { http } from './http'
 import { flow } from './flow'
+import { agent } from './agent'
 import { createSubmissionStore, saveAndMarkSent, submissionPath, mergeSubmissions, findSubmission } from './submissions'
 import { newRequestId } from './http'
 import { drafts } from './drafts'
@@ -46,6 +47,7 @@ const load = {
   notifications: () => import('./data/notifications'),
   rcaRuns: () => import('./data/rcaRuns'),
   batchCase: () => import('./data/batchCase'),
+  chat: () => Promise.all([import('./chatData'), import('./data/chat')]),
 }
 
 // 없는 것(404)은 실패가 아니라 "자료 없음"이다. 화면은 null을 받는다.
@@ -62,6 +64,7 @@ const real = {
   reportList: () => http.get('/reports'),
   incidentReport: (batch) => orNull(http.get(`/batches/${batch}/incident-report`)),
   rcaReport: (batch) => orNull(http.get(`/batches/${batch}/rca-report`)),
+  ask: (question) => http.post('/ask', { question }),
 }
 
 const mock = {
@@ -119,6 +122,11 @@ const mock = {
   resetQaSubmissions: () => {
     reviews().reset()
     submissions().reset()
+  },
+  // 답의 모양은 { text, sources, link, no_answer }. 배치 번호와 제품은 레크 자료에서, 그 밖은 Batch 851 이야기에서 찾는다
+  ask: async (question) => {
+    const [records, story] = await load.chat()
+    return wait(records.lookup(question) ?? story.storyAnswer(question, { flow, agent }), 400)
   },
 }
 
