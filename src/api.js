@@ -10,17 +10,26 @@ import { agent } from './agent'
 import { createSubmissionStore, saveAndMarkSent, submissionPath, mergeSubmissions, findSubmission } from './submissions'
 import { newRequestId } from './http'
 import { drafts } from './drafts'
-import { createReviewStore } from './reviews'
+import { createReviewStore, QA_REVIEW } from './reviews'
 
 const submissions = () => createSubmissionStore(sessionStorage)
 const reviews = () => createReviewStore(sessionStorage)
-const qaRequests = async () =>
-  mergeSubmissions((await import('./data/qaSubmissions')).qaSubmissions, submissions().list()).map((s) => ({
-    ...s,
-    review: reviews().get({ ...s.report, submission: s.id }),
-  }))
+const qaRequests = async () => {
+  const { qaSubmissions, legacyQaSubmissions } = await import('./data/qaSubmissions')
+  return mergeSubmissions(qaSubmissions, submissions().list()).map((s) => {
+    const identity = { ...s.report, submission: s.id }, saved = reviews().get(identity, null)
+    // 같은 초기 ID의 과거 검토를 새 R1 본문에 적용하지 않는다. 조회는 저장하지 않는다.
+    const source = s.source === 'initial-mock' ? saved?.source : null
+    const request = source ? { ...s, report: source.report, analysis: source.analysis ?? null }
+      : s.source === 'initial-mock' && saved ? findSubmission(legacyQaSubmissions, identity) ?? s : s
+    return { ...request, review: saved ?? { comment: '', status: QA_REVIEW.PENDING } }
+  })
+}
+const initialReviewSource = (request) => request.source === 'initial-mock' ? { report: request.report, analysis: request.analysis ?? null } : undefined
 async function requireSubmission(identity) {
-  if (!findSubmission(await qaRequests(), identity)) throw new Error('보관된 제출본이 없습니다')
+  const request = findSubmission(await qaRequests(), identity)
+  if (!request) throw new Error('보관된 제출본이 없습니다')
+  return request
 }
 // QA 저장소 오류로 기존 공정 보고서 조회까지 막지 않는다. QA 화면에서는 원래 오류를 보여 준다.
 function optionalSubmissions() {
@@ -105,13 +114,13 @@ const mock = {
   qaSubmissions: async () => wait(await qaRequests()),
   qaSubmission: async (identity) => wait(findSubmission(await qaRequests(), identity)),
   saveQaReviewComment: async (identity, comment) => {
-    await requireSubmission(identity)
-    return reviews().saveComment(identity, comment)
+    const request = await requireSubmission(identity)
+    return reviews().saveComment(identity, comment, initialReviewSource(request))
   },
   decideQaReview: async (identity, comment, status) => {
-    await requireSubmission(identity)
+    const request = await requireSubmission(identity)
     await wait(null, 300)
-    return reviews().decide(identity, comment, status)
+    return reviews().decide(identity, comment, status, initialReviewSource(request))
   },
   qaBatchCase: async (code, batch) => {
     const [cases, reports] = await Promise.all([load.batchCase(), load.reports()])

@@ -8,6 +8,7 @@ import { capa } from '../capa'
 import SimilarPick from './SimilarPick.vue'
 import SimilarTable from './SimilarTable.vue'
 import { rcaTrends } from '../qaDashboard'
+import RcaCauseBadge from './RcaCauseBadge.vue'
 
 const props = defineProps({ no: { type: Number, required: true }, data: { type: Object, required: true }, actions: { type: Array, default: () => [] }, whys: { type: Array, default: () => [] }, six: { type: Array, default: () => [] }, detail: Boolean, selectable: Boolean, selected: String, showWhys: Boolean })
 const emit = defineEmits(['select'])
@@ -38,9 +39,9 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
     <h4>원인 후보</h4>
     <div class="rp-causes">
       <component :is="selectable ? 'button' : 'article'" v-for="k in data.cards" :key="k.id" class="rp-cause" :class="{ open: k.open }" :type="selectable ? 'button' : undefined" :aria-pressed="selectable ? selected === k.id : undefined" @click="selectable && emit('select', selected === k.id ? '' : k.id)">
-        <span class="rp-id">{{ k.id }}</span>
-        <div class="rp-tx"><b>{{ k.name }}<em>{{ k.stage }}</em></b><small class="num">{{ k.sub }}</small></div>
-        <p class="rp-val"><strong class="num">{{ k.value }}</strong><span>{{ k.unit }}</span></p>
+        <RcaCauseBadge :label="k.id" :muted="!!k.open" />
+        <div class="rp-tx"><b>{{ k.name }}<em v-if="k.stage">{{ k.stage }}</em></b><small class="num">{{ k.sub }}</small></div>
+        <p v-if="k.value != null || k.unit" class="rp-val"><strong class="num">{{ k.value }}</strong><span>{{ k.unit }}</span></p>
       </component>
     </div>
 
@@ -81,9 +82,9 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
       <h4 class="gap">5 Whys</h4>
       <div class="rp-whys">
         <article v-for="k in whys" :key="k.id" class="rp-box">
-          <header><span class="rp-id">{{ k.id }}</span><b>{{ k.short }}</b></header>
+          <header><RcaCauseBadge :label="k.id" /><b>{{ k.short }}</b></header>
           <ol>
-            <li v-for="(w, i) in k.whys" :key="w.q"><span class="rp-n num">{{ i + 1 }}</span><p><b>{{ w.q }}</b><span class="num">{{ w.confirmed ? w.a : w.k }}</span></p><em v-if="!w.confirmed">{{ w.a }}</em></li>
+            <li v-for="(w, i) in k.whys" :key="w.q"><span class="rp-n num">{{ i + 1 }}</span><p><b>{{ w.q }}</b><span v-if="w.confirmed ? w.a : w.k" class="num">{{ w.confirmed ? w.a : w.k }}</span></p><em v-if="!w.confirmed">{{ w.a }}</em></li>
           </ol>
         </article>
       </div>
@@ -128,8 +129,7 @@ button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-causes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
 .rp-cause { display: flex; align-items: center; gap: 12px; min-height: 80px; padding: 12px 20px 12px 14px; border-radius: 12px; background: #fff; border: 1px solid rgba(25, 31, 40, 0.08); }
 .rp-id { flex: none; display: grid; place-items: center; width: 44px; height: 28px; border-radius: 14px; background: #1b64da; color: #fff; font-size: 14px; font-weight: 700; }
-.rp-cause .rp-id { height: 30px; border-radius: 15px; background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 60%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -3px 5px rgba(0, 30, 110, 0.2), 0 6px 10px -5px rgba(49, 130, 246, 0.7); }
-.rp-cause.open .rp-id, .rp-id.q { background: #fff; color: #6b7684; box-shadow: inset 0 0 0 1.5px #c9cdd5; }
+.rp-id.q { background: #fff; color: #6b7684; box-shadow: inset 0 0 0 1.5px #c9cdd5; }
 .rp-id.sm { width: 34px; height: 22px; font-size: 11px; }
 .rp-tx { display: grid; gap: 6px; min-width: 0; }
 .rp-tx b { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; font-size: 16px; font-weight: 700; color: #191f28; }
@@ -171,6 +171,7 @@ button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-src { display: inline-block; margin-top: 10px; font-size: 14px; font-weight: 500; color: #1b64da; text-decoration: none; }
 .rp-src:hover { text-decoration: underline; text-underline-offset: 3px; }
 .rp-whys { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.rp-whys > .rp-box:only-child { grid-column: 1 / -1; }
 .rp-box ol { list-style: none; margin: 0; padding: 0; display: grid; }
 .rp-box ol li { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid #eef0f3; }
 .rp-n { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #f2f4f6; color: #4e5968; font-size: 14px; display: grid; place-items: center; }

@@ -63,8 +63,8 @@ function logout() {
       <RcaHistory v-if="!qa" :batch="menu === 'rca' && route.params.batch ? Number(route.params.batch) : null" />
       <div class="me">
         <div class="who">
-          <span class="avatar" aria-hidden="true">{{ qa ? 'Q' : 'P' }}</span>
-          <div><b>{{ selectedRole.label }}</b></div>
+          <span class="avatar" aria-hidden="true">{{ selectedRole.name[0] }}</span>
+          <div><b>{{ selectedRole.name }}</b><small>{{ selectedRole.label }}</small></div>
         </div>
         <button type="button" @click="logout">
           <svg width="17" height="16" viewBox="0 0 17 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 1H1v14h5M5 8h11M12 4l4 4-4 4" /></svg>
