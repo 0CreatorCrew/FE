@@ -1,0 +1,46 @@
+import { reactive } from 'vue'
+
+export const ROLE = { PROCESS: 'process', QUALITY: 'quality' }
+export const ROLE_SELECTION = '/select-role'
+export const ROLE_STORAGE_KEY = 'yield-selected-role'
+export const ROLE_OPTIONS = [
+  { value: ROLE.PROCESS, label: '공정 엔지니어', name: '유경모', start: '/monitoring', qa: false },
+  { value: ROLE.QUALITY, label: '품질 담당자', name: '이품질', start: '/qa/monitoring', qa: true },
+]
+export const roleInfo = (value) => ROLE_OPTIONS.find((item) => item.value === value) ?? null
+export const validRole = (value) => roleInfo(value)?.value ?? null
+
+// 화면 이동 구분이다. 서버 인증이나 권한 검증을 대신하지 않는다.
+export function roleRedirect(value, to) {
+  const selected = roleInfo(value)
+  if (!selected) return to.path === ROLE_SELECTION ? null : ROLE_SELECTION
+  if (to.path === ROLE_SELECTION || Boolean(to.meta?.qa) !== selected.qa) return selected.start
+  return null
+}
+
+export function createRoleSession(storage) {
+  let saved = null
+  try {
+    saved = validRole(storage.getItem(ROLE_STORAGE_KEY))
+  } catch {
+    /* 읽을 수 없으면 역할을 다시 고른다 */
+  }
+  return reactive({
+    value: saved,
+    choose(value) {
+      if (!validRole(value)) throw new Error('사용자 역할을 확인해 주세요')
+      storage.setItem(ROLE_STORAGE_KEY, value)
+      this.value = value
+    },
+    clear() {
+      storage.removeItem(ROLE_STORAGE_KEY)
+      this.value = null
+    },
+  })
+}
+
+export const role = createRoleSession({
+  getItem: (key) => sessionStorage.getItem(key),
+  setItem: (key, value) => sessionStorage.setItem(key, value),
+  removeItem: (key) => sessionStorage.removeItem(key),
+})

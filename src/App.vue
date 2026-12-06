@@ -4,64 +4,81 @@ import { useRoute, useRouter } from 'vue-router'
 import NotificationCenter from './components/NotificationCenter.vue'
 import Toast from './components/Toast.vue'
 import Alarm from './components/Alarm.vue'
+import Ask from './components/Ask.vue'
 import { alarm } from './alarm'
+import { qaNotify } from './qaNotify'
+import QaNotifications from './components/QaNotifications.vue'
+import RcaHistory from './components/RcaHistory.vue'
 import { toast } from './toast'
 import { flow } from './flow'
 import { clock } from './clock'
-import { notify } from './notify'
-import { similar } from './similar'
+import { role, roleInfo, ROLE, ROLE_SELECTION } from './role'
+import { capaPath } from './qaCapa'
 
 const route = useRoute()
+const selectedRole = computed(() => roleInfo(role.value))
+const qa = computed(() => selectedRole.value?.qa ?? false)
+const workspace = computed(() => Boolean(selectedRole.value) && route.path !== ROLE_SELECTION)
 const menu = computed(() => route.meta.menu)
 // 사이트를 열면 처음 들어온 수율 일탈을 화면 한가운데에 크게 알린다
-alarm.arm()
-const index = computed(() => Math.max(0, ['monitoring', 'reports', 'rca'].indexOf(menu.value)))
+watch(() => role.value, (value) => {
+  qaNotify.activate(value === ROLE.QUALITY)
+  if (value === ROLE.PROCESS) alarm.arm()
+  else alarm.close()
+}, { immediate: true })
+const index = computed(() => Math.max(0, ['monitoring', 'reports', qa.value ? 'capa' : 'rca'].indexOf(menu.value)))
+const capaMenu = computed(() => {
+  if (route.meta.menu === 'capa') return route.fullPath
+  const identity = route.params.submission ? route.params : { code: route.query.code, batch: route.query.batch, docNo: route.query.capaRcaDoc, submission: route.query.submission }
+  return Object.values(identity).every(Boolean) && identity.docNo && identity.submission ? { path: capaPath(identity), query: route.query } : '/qa/capa'
+})
 // 물방울이 옮겨 가는 동안만 늘어나는 움직임을 건다
 const moving = ref(false)
 watch(index, () => { moving.value = false; requestAnimationFrame(() => { moving.value = true }) })
 const router = useRouter()
-// 처음으로 되돌린다: 승인, 지운 알림, 닫은 알림 창, 고른 유사 사례, 펼친 배치 카드까지
-const fresh = ref(0)
-function resetAll() {
-  flow.reset()
-  Object.assign(similar, { no: null, shut: false })
-  notify.loaded = false // 알림을 다시 받게 한 뒤에 알림 창을 다시 건다
-  alarm.reset()
-  fresh.value++ // 수율 대시보드를 새로 그려 펼친 카드와 고른 제품을 비운다
-  router.push('/monitoring')
-  toast.show('ok', '처음 상태로 되돌렸습니다')
+// 수율 대시보드는 탭을 옮겨도 그대로 두고, 그 밖의 화면은 주소의 모양이나 배치 번호가 바뀌면 새로 만든다(탭만 바뀔 때는 그대로)
+const viewKey = computed(() => {
+  if (menu.value === 'monitoring') return (qa.value ? 'qa-' : '') + 'monitoring'
+  return qa.value ? route.path : (route.matched[0]?.path ?? route.path) + (route.params.batch ?? '')
+})
+function logout() {
+  try { role.clear() } catch { return toast.show('fail', '역할 선택을 해제하지 못했습니다') }
+  router.replace(ROLE_SELECTION)
 }
 </script>
 
 <template>
-  <div class="shell">
-    <aside class="side">
+  <div class="shell" :class="{ 'app-qa': qa, 'app-entry': !workspace }">
+    <aside v-if="workspace" class="side">
       <div class="brand"><i aria-hidden="true"></i>SK AX</div>
       <p class="service"><span>수율 분석</span><b>AI Agent</b></p>
       <p class="when"><time class="num">{{ clock.date }}</time><b class="num">{{ clock.time }}</b></p>
       <nav>
         <span v-if="menu" class="blob" :class="{ moving }" :style="{ '--i': index }" aria-hidden="true" @animationend="moving = false"></span>
-        <RouterLink to="/monitoring" :class="{ on: menu === 'monitoring' }">
+        <RouterLink :to="qa ? '/qa/monitoring' : '/monitoring'" :class="{ on: menu === 'monitoring' }">
           <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 1v16h16" /><path d="M4 12l4-5 3 3 5-6" /></svg>
           수율 대시보드
-          <span v-if="!flow.confirmed && menu !== 'monitoring'" class="dot" aria-label="할 일 있음"></span>
+          <span v-if="!qa && !flow.confirmed && menu !== 'monitoring'" class="dot" aria-label="할 일 있음"></span>
         </RouterLink>
-        <RouterLink to="/reports" :class="{ on: menu === 'reports' }">
+        <RouterLink :to="qa ? '/qa/reports' : '/reports'" :class="{ on: menu === 'reports' }">
           <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 1h8l4 4v12H3z" /><path d="M6 9h6M6 12h6" /></svg>
           보고서 관리
-          <span v-if="flow.analysed && !flow.sent && menu !== 'reports'" class="dot" aria-label="할 일 있음"></span>
+          <span v-if="!qa && flow.analysed && !flow.sent && menu !== 'reports'" class="dot" aria-label="할 일 있음"></span>
         </RouterLink>
-        <RouterLink to="/rca" :class="{ on: menu === 'rca' }">
+        <RouterLink v-if="!qa" to="/rca" :class="{ on: menu === 'rca' }">
           <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="5.5" /><path d="M11.5 11.5L17 17" /></svg>
           RCA 분석
         </RouterLink>
+        <RouterLink v-if="qa" :to="capaMenu" :class="{ on: menu === 'capa' }"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5.5" /><path d="M11.5 11.5L17 17" /></svg>CAPA 분석</RouterLink>
       </nav>
+      <!-- RCA 분석 메뉴 아래: 분석이 있는 배치가 한 줄씩. 어느 화면에서나 보인다 -->
+      <RcaHistory v-if="!qa" :batch="menu === 'rca' && route.params.batch ? Number(route.params.batch) : null" />
       <div class="me">
         <div class="who">
-          <span class="avatar">유</span>
-          <div><b>유경모</b><small>공정 엔지니어</small></div>
+          <span class="avatar" aria-hidden="true">{{ selectedRole.name[0] }}</span>
+          <div><b>{{ selectedRole.name }}</b><small>{{ selectedRole.label }}</small></div>
         </div>
-        <button type="button" @click="resetAll">
+        <button type="button" @click="logout">
           <svg width="17" height="16" viewBox="0 0 17 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 1H1v14h5M5 8h11M12 4l4 4-4 4" /></svg>
           로그아웃
         </button>
@@ -69,11 +86,18 @@ function resetAll() {
     </aside>
 
     <div class="main">
-      <RouterView :key="route.meta.menu === 'monitoring' ? 'monitoring' + fresh : (route.matched[0]?.path ?? route.path)" />
+      <RouterView v-if="workspace || route.path === ROLE_SELECTION" :key="viewKey" />
     </div>
 
-    <NotificationCenter />
+    <NotificationCenter v-if="workspace && !qa" />
+    <QaNotifications v-if="workspace && qa" />
+    <Alarm v-if="workspace && qa" :source="qaNotify" review />
+    <Ask v-if="workspace" />
     <Toast />
-    <Alarm />
+    <Alarm v-if="workspace && !qa" />
   </div>
 </template>
+
+<style scoped>
+.app-entry { grid-template-columns: minmax(0, 1fr); }
+</style>

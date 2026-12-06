@@ -1,10 +1,13 @@
 // 알림 센터의 데이터 (Batch 851 이야기).
 // kind: 'deviation' 수율 일탈(빨강 세모) / 'trend' 이상 추세(노랑 세모). to: 눌렀을 때 가는 화면.
 // 한 배치의 알람은 하나로 묶는다. 같은 배치에서 더 온 알람은 more에 줄로 붙는다.
+import { INCIDENT_KIND } from '../status'
+
 export const notifications = [
   {
     id: 'n-851',
-    kind: 'deviation',
+    kind: INCIDENT_KIND.DEVIATION,
+    code: 13,
     unread: true,
     batch: 851,
     yield: 96.506,
@@ -20,7 +23,8 @@ export const notifications = [
   },
   {
     id: 'n-850',
-    kind: 'trend',
+    kind: INCIDENT_KIND.TREND,
+    code: 13,
     batch: 850,
     yield: 97.822,
     limit: 97.684,

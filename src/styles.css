@@ -52,8 +52,9 @@ h1, h2, h3, p { margin: 0; }
 /* 틀 */
 .shell { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100%; }
 .side { margin: 16px; background: linear-gradient(160deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.42)); backdrop-filter: blur(28px) saturate(1.5); -webkit-backdrop-filter: blur(28px) saturate(1.5); border: 1px solid rgba(255, 255, 255, 0.8); border-radius: 28px; box-shadow: var(--shadow); display: flex; flex-direction: column; position: sticky; top: 16px; height: calc(100vh - 32px); }
-.side .brand { display: flex; align-items: flex-end; gap: 10px; padding: 24px 24px 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
-.side .brand i { width: 8px; height: 24px; border-radius: 3px; background: linear-gradient(#e5372b, #ff8a1f); }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.side .brand { padding: 24px 24px 0; }
+.brand i { width: 8px; height: 24px; border-radius: 3px; background: linear-gradient(#e5372b, #ff8a1f); }
 .side .brand img { height: 46px; width: auto; display: block; }
 .side .brand { justify-content: space-between; align-items: center; }
 .side .bell { position: relative; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, 0.7); box-shadow: inset 0 1px 0 #fff, 0 4px 10px -4px rgba(20, 60, 44, 0.3); display: grid; place-items: center; color: var(--ink); transition: background 0.15s ease, transform 0.15s ease; }
@@ -320,5 +321,27 @@ input, select, textarea { border-radius: 14px; }
 
 /* 흰 불투명 면 뒤를 흐리는 계산이 남아 있었다. 눈에 안 보이는 비용이라 끈다 */
 .card, .side, .side .blob, .top .bell { backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* 단계 하나가 끝날 때: 가는 빛줄기가 먼저 스치고, 그 뒤로 번진 색이 따라 지나간다. 양 끝은 흐리게 사라진다 */
+.wave-once { position: relative; animation: wave-ink 0.9s ease-out 1 both; }
+.wave-once::after {
+  content: ''; position: absolute; inset: -3px -10px; border-radius: inherit; pointer-events: none; opacity: 0;
+  background:
+    linear-gradient(104deg, transparent 47.5%, rgb(255 255 255 / 0.95) 49.6%, rgb(255 255 255 / 0.95) 50.4%, transparent 52.5%),
+    linear-gradient(104deg, transparent 30%, rgb(49 130 246 / 0.2) 41%, rgb(139 92 246 / 0.26) 50%, rgb(236 72 153 / 0.18) 59%, transparent 70%);
+  background-size: 260% 100%, 260% 100%; background-repeat: no-repeat;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+  animation: wave-pass 0.95s cubic-bezier(0.2, 0.8, 0.2, 1) 1 both;
+}
+@keyframes wave-pass {
+  0% { background-position: 150% 0, 175% 0; opacity: 0; }
+  12% { opacity: 1; }
+  78% { opacity: 1; }
+  100% { background-position: -50% 0, -75% 0; opacity: 0; }
+}
+@keyframes wave-ink { 0% { filter: brightness(1); } 35% { filter: brightness(1.04) saturate(1.2); } 100% { filter: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .wave-once { animation: none; }
+  .wave-once::after { animation: none; display: none; }
+}
 /* 위 .sk 규칙이 앞의 끔보다 뒤에 있어서, 움직임 줄이기 설정은 맨 끝에서 다시 끈다 */
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
