@@ -34,22 +34,23 @@ function readItems(storage) {
 }
 
 export function createReviewStore(storage) {
-  const get = (identity) => copy(readItems(storage)[reviewKey(identity)] ?? { comment: '', status: QA_REVIEW.PENDING })
-  function write(identity, comment, status) {
+  const get = (identity, fallback = { comment: '', status: QA_REVIEW.PENDING }) => copy(readItems(storage)[reviewKey(identity)] ?? fallback)
+  function write(identity, comment, status, source) {
     if (typeof comment !== 'string') throw new Error('검토 의견을 확인해 주세요')
     const items = readItems(storage),
       key = reviewKey(identity)
     if (items[key] && items[key].status !== QA_REVIEW.PENDING) throw new Error('이미 처리된 제출 건입니다. 새로고침해 결과를 확인해 주세요')
-    items[key] = { comment, status }
+    const snapshot = items[key]?.source ?? source
+    items[key] = { comment, status, ...(snapshot ? { source: copy(snapshot) } : {}) }
     storage.setItem(KEY, JSON.stringify(items))
     return copy(items[key])
   }
   return {
     get,
-    saveComment: (identity, comment) => write(identity, comment, QA_REVIEW.PENDING),
-    decide(identity, comment, status) {
+    saveComment: (identity, comment, source) => write(identity, comment, QA_REVIEW.PENDING, source),
+    decide(identity, comment, status, source) {
       validateReviewAction(status, comment)
-      return write(identity, comment, status)
+      return write(identity, comment, status, source)
     },
     reset: () => storage.removeItem(KEY),
   }
@@ -97,6 +98,7 @@ async function performReview(state, identity, decide, flush, status, notify) {
         ? `Batch ${identity.batch} RCA 조사 보고서를 승인했습니다`
         : `Batch ${identity.batch} RCA 조사 보고서의 보완을 요청했습니다`,
     )
+    if (result.capaStartError) notify?.('fail', `RCA 승인은 완료됐습니다. CAPA 시작 실패: ${result.capaStartError}. 대시보드에서 다시 시도해 주세요`)
     return true
   } catch (e) {
     state.error = e.message || '검토 결과를 저장하지 못했습니다'

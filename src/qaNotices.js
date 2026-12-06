@@ -62,7 +62,7 @@ export function qaNoticeItems(requests, receipts, incidents = []) {
       title: QA_NOTICE_TITLE,
       text: QA_NOTICE_TEXT,
       more: [`Code ${identity.code}, Batch ${identity.batch}`, identity.docNo, reviewLabel(s.review)],
-      action: 'RCA 보고서 열기',
+      action: 'RCA 보고서 보기',
       to: submissionPath(s),
       read: receipt?.read ?? false,
       frontClosed: !pending || (receipt?.frontClosed ?? false),

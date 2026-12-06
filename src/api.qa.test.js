@@ -15,7 +15,7 @@ it('검토 API는 실제 보관된 제출 건에만 쓰고 공정 전송 상태�
   await api.decideQaReview(identity, '근거 보완 필요', QA_REVIEW.CHANGES)
   const restored = await api.qaSubmission(identity)
   expect(restored.report).toEqual(request.report)
-  expect(restored.review).toEqual({ comment: '근거 보완 필요', status: QA_REVIEW.CHANGES })
+  expect(restored.review).toEqual({ comment: '근거 보완 필요', status: QA_REVIEW.CHANGES, source: { report: request.report, analysis: request.analysis } })
   expect(flow.sent).toBe(false)
   await expect(api.decideQaReview(identity, '', QA_REVIEW.APPROVED)).rejects.toThrow('이미 처리')
 })
@@ -50,6 +50,7 @@ it('공정 승인·분석·전송 없이 QA 초기 목록과 제출 건을 직�
   expect([flow.confirmed, flow.analysed, flow.sent]).toEqual([false, false, false])
   const requests = await api.qaSubmissions()
   expect(requests).toHaveLength(1)
+  expect(requests.some(s => s.id === 'mock-rca-851')).toBe(true)
   const initial = requests[0]
   const opened = await api.qaSubmission({ ...initial.report, submission: initial.id })
   expect(opened).toEqual(initial)
@@ -80,6 +81,8 @@ it('API가 초안과 함께 제공한 분석을 전송 본문과 보관하고 �
     expect(restored.analysis).toEqual(expected)
     expect(restored.source).toBe('local-submission')
     expect(restored.evidence).toBeNull()
-    expect((await api.qaSubmissions()).map((s) => s.id)).toEqual([saved.id])
+    const requests = await api.qaSubmissions()
+    expect(requests.filter(s => s.report.docNo === saved.report.docNo).map(s => s.id)).toEqual([saved.id])
+    expect(requests.map(s => s.id)).toEqual([saved.id])
   } finally { Object.assign(flow, before) }
 })

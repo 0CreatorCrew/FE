@@ -1,4 +1,5 @@
 <script setup>
+import { capaFocusMatches, withoutCapaContext } from '../qaCapa'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, useLoad } from '../api'
@@ -202,13 +203,24 @@ const pickedNo = computed(() => {
 // 배치를 고르면 그 배치가 든 구역이 보이게 부드럽게 옮긴다
 async function focusRun() {
   await nextTick()
+  if (props.readOnly && capaFocusMatches(window.history.state, { ...route.query, docNo: route.query.capaRcaDoc })) return
   const sec = sections.value.find((q) => q.has)
   if (!sec || sec.kind !== 'past') window.scrollTo({ top: 0, behavior: 'smooth' })
   else document.querySelector('[data-sec="past"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
+// QA의 명시적인 분석 확인 요청에서만 카드를 펼친다. 공정 선택·스크롤 동작은 그대로 둔다.
+async function revealBatch(no) {
+  const batch = batchesOf(code.value).find(b => String(b.no) === String(no))
+  if (!batch || batch.state !== 'done') return false
+  picked.value = batch.no
+  open.value = batch.no
+  await nextTick()
+  return true
+}
+defineExpose({ revealBatch })
 function selectionQuery(no) {
   const same = String(route.query.batch) === String(no) && route.query.code === code.value
-  return { ...route.query, code: code.value, batch: no, submission: same ? route.query.submission : undefined, cause: same ? route.query.cause : undefined, analysis: same ? route.query.analysis : undefined }
+  return { ...(same ? route.query : withoutCapaContext(route.query)), code: code.value, batch: no, submission: same ? route.query.submission : undefined, cause: same ? route.query.cause : undefined, analysis: same ? route.query.analysis : undefined }
 }
 function closeSelection() {
   open.value = null
@@ -226,7 +238,7 @@ function toggle(b) {
 function pick(c) {
   code.value = c; open.value = null; picked.value = null
   // 달 보기는 주소가 제품을 정하므로 주소도 같이 바꾼다
-  if (props.readOnly) router.replace({ query: { ...route.query, code: c, batch: undefined, submission: undefined, cause: undefined, analysis: undefined } })
+  if (props.readOnly) router.replace({ query: { ...withoutCapaContext(route.query), code: c, batch: undefined, submission: undefined, cause: undefined, analysis: undefined } })
   else if (route.query.month) router.replace({ query: { ...route.query, code: c } })
 }
 // 묶음을 누르면 그 묶음에서 먼저 봐야 할 배치를 연다: 조치할 일탈, 없으면 하한 아래, 없으면 마지막으로 끝난 배치

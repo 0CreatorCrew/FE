@@ -1,8 +1,10 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { dashboardStages, linkedAnalysis, QA_STAGE } from '../qaDashboard'
+import { dashboardStages, monitoringAnalysis, QA_STAGE } from '../qaDashboard'
 import { submissionPath } from '../submissions'
+import { capaContext, capaIdentity, consumeCapaFocus } from '../qaCapa'
+import QaCapaSummary from './QaCapaSummary.vue'
 import RcaPanel from './RcaPanel.vue'
 import SimilarTable from './SimilarTable.vue'
 import { similar } from '../similar'
@@ -11,23 +13,33 @@ import currentIcon from '../assets/qa-stage-current.svg'
 import doneIcon from '../assets/qa-stage-done.svg'
 import waitIcon from '../assets/qa-stage-wait.svg'
 
-const props = defineProps({ batch: { type: Object, required: true }, code: String, request: Object, loading: Boolean, failed: Boolean })
+const props = defineProps({ batch: { type: Object, required: true }, code: String, request: Object, capa: { type: Object, required: true }, loading: Boolean, failed: Boolean, focusRequest: Number })
 const route = useRoute(), router = useRouter()
-const analysis = computed(() => linkedAnalysis(props.request))
-const stages = computed(() => dashboardStages(props.request))
+const capa = props.capa, root = ref(null)
+const analysis = computed(() => monitoringAnalysis(props.request, capa.state.record))
+const stages = computed(() => dashboardStages(props.request, capa.state.record))
 const stageStatus = { [QA_STAGE.CURRENT]: '진행 중', [QA_STAGE.DONE]: '완료', [QA_STAGE.WAIT]: '예정' }
 const selected = computed(() => analysis.value?.result.cards.some((c) => c.id === route.query.cause) ? route.query.cause : '')
 const expanded = computed(() => route.query.analysis === '1')
-const context = computed(() => ({ submission: props.request?.id, cause: selected.value || undefined, analysis: expanded.value ? '1' : undefined }))
+const context = computed(() => ({ ...capaContext(route.query), submission: props.request?.id, cause: selected.value || undefined, analysis: expanded.value ? '1' : undefined }))
 const target = (suffix = '') => ({ path: submissionPath(props.request) + suffix, query: context.value })
 const comparable = computed(() => analysis.value?.result.similar)
+const comparison = computed(() => comparable.value?.cases.find(c => String(c.no) === route.query.capaSimilar))
 const whys = computed(() => (analysis.value?.causes ?? []).filter((c) => !selected.value || c.id === selected.value))
 function chooseCause(cause) { router.replace({ query: { ...route.query, cause: cause || undefined } }) }
 function toggleDetails() { router.replace({ query: { ...route.query, analysis: expanded.value ? undefined : '1' } }) }
+watch([() => props.loading, () => props.failed, () => props.request, () => capa.state.loading, () => props.focusRequest], async () => {
+  if (props.loading || props.failed || !props.request || capa.state.loading) return
+  await nextTick()
+  const title = root.value?.querySelector('#qa-capa-analysis')
+  if (!title || !consumeCapaFocus(window.history, capaIdentity(props.request))) return
+  title.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  title.focus({ preventScroll: true })
+}, { immediate: true, flush: 'post' })
 </script>
 
 <template>
-  <section class="qbatch" :aria-label="'Code ' + code + ', Batch ' + batch.no + ' 업무 진행'">
+  <section ref="root" class="qbatch" :aria-label="'Code ' + code + ', Batch ' + batch.no + ' 업무 진행'">
     <Sk v-if="loading" h="360px" />
     <template v-else-if="!failed">
     <section v-for="stage in stages" :key="stage.id" class="qbatch-stage" :class="[stage.state, 'qbatch-' + stage.id]" :aria-current="stage.state === 'current' ? 'step' : undefined">
@@ -45,17 +57,17 @@ function toggleDetails() { router.replace({ query: { ...route.query, analysis: e
       <div class="qbatch-content">
         <template v-if="stage.id === 'incident'">
           <slot />
-          <SimilarTable v-if="comparable && similar.no != null" :data="comparable" />
+          <SimilarTable v-if="comparable && comparable.kind !== 'capa' && similar.no != null" :data="comparable" />
         </template>
         <template v-else-if="stage.id === 'rca'">
           <h2 id="qa-rca-analysis" class="qbatch-focus" tabindex="-1">RCA 분석</h2>
-          <RcaPanel v-if="analysis" :no="batch.no" :data="analysis.result" selectable :selected="selected" :show-whys="expanded && !!whys.length" :whys="whys" @select="chooseCause">
-            <template #actions><div class="qbatch-actions"><button class="btn" type="button" :aria-expanded="expanded" @click="toggleDetails">{{ expanded ? '상세 접기' : '자세히 보기' }}</button><RouterLink class="btn primary btn-lg" :to="target()">RCA 보고서 열기</RouterLink></div></template>
+          <RcaPanel v-if="analysis" :no="batch.no" :data="analysis.result" :comparison="comparison" selectable :selected="selected" :show-whys="expanded && !!whys.length" :whys="whys" @select="chooseCause">
+            <template #actions><div class="qbatch-actions"><button class="btn" type="button" :aria-expanded="expanded" @click="toggleDetails">{{ expanded ? '상세 접기' : '자세히 보기' }}</button><RouterLink class="btn primary btn-lg" :to="target()">RCA 보고서 보기</RouterLink></div></template>
           </RcaPanel>
           <p v-if="analysis && expanded && !whys.length" class="qbatch-note">선택한 후보의 추가 분석 자료가 연결되지 않았습니다.</p>
-          <div v-if="!analysis" class="qbatch-note"><p>{{ request ? '제출본에 연결된 RCA 분석 자료가 없습니다.' : '이 제품과 배치에 연결된 품질 담당자 검토 요청이 없습니다.' }}</p><RouterLink v-if="request" class="btn primary btn-lg" :to="target()">RCA 보고서 열기</RouterLink></div>
+          <div v-if="!analysis" class="qbatch-note"><p>{{ request ? '제출본에 연결된 RCA 분석 자료가 없습니다.' : '이 제품과 배치에 연결된 품질 담당자 검토 요청이 없습니다.' }}</p><RouterLink v-if="request" class="btn primary btn-lg" :to="target()">RCA 보고서 보기</RouterLink></div>
         </template>
-        <p v-else-if="stage.id === 'capa'" class="qbatch-note">RCA 승인 이후의 시정조치와 예방조치 단계입니다.</p>
+        <QaCapaSummary v-else-if="stage.id === 'capa'" :request="request" :state="capa.state" @action="capa.perform" @reload="capa.load()" />
         <p v-else class="qbatch-note">조치 이행과 유효성 평가 후 일탈 완료를 확인합니다.</p>
       </div>
     </section>
