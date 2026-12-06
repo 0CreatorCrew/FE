@@ -25,7 +25,10 @@ export function dashboardStages(request) {
 }
 
 export function rcaTrends(result, cause) {
-  return (result?.trend ?? []).filter((t) => !cause || t.tags.includes(cause))
+  const trends = result?.trend ?? []
+  // 원인별 연결이 없는 공통 인자 추이는 원인 선택 후에도 유지한다.
+  if (!cause || !trends.some(t => t.tags?.length)) return trends
+  return trends.filter(t => t.tags?.includes(cause))
 }
 
 export function monitoringTarget(report, context = {}) {
