@@ -88,9 +88,9 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
       <h4 class="gap">5 Whys</h4>
       <div class="rp-whys">
         <article v-for="k in whys" :key="k.id" class="rp-box rca-analysis-card">
-          <header><span class="rp-id">{{ k.id }}</span><b>{{ k.short }}</b></header>
+          <header><RcaCauseBadge :label="k.id" /><b>{{ k.short }}</b></header>
           <ol>
-            <li v-for="(w, i) in k.whys" :key="w.q"><span class="rp-n num">{{ i + 1 }}</span><p><b>{{ w.q }}</b><span class="num">{{ w.confirmed ? w.a : w.k }}</span></p><em v-if="!w.confirmed">{{ w.a }}</em></li>
+            <li v-for="(w, i) in k.whys" :key="w.q"><span class="rp-n num">{{ i + 1 }}</span><p><b>{{ w.q }}</b><span v-if="w.confirmed ? w.a : w.k" class="num">{{ w.confirmed ? w.a : w.k }}</span></p><em v-if="!w.confirmed">{{ w.a }}</em></li>
           </ol>
         </article>
       </div>
@@ -178,6 +178,7 @@ button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-src { display: inline-block; margin-top: 10px; font-size: 14px; font-weight: 500; color: #1b64da; text-decoration: none; }
 .rp-src:hover { text-decoration: underline; text-underline-offset: 3px; }
 .rp-whys { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.rp-whys > .rp-box:only-child { grid-column: 1 / -1; }
 .rp-box ol { list-style: none; margin: 0; padding: 0; display: grid; }
 .rp-box ol li { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0; border-top: 1px solid #eef0f3; }
 .rp-n { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #f2f4f6; color: #4e5968; font-size: 14px; display: grid; place-items: center; }

@@ -26,11 +26,14 @@ export function monitoringAnalysis(request, record = null) {
   if (!analysis || String(analysis.code) !== String(request.report.code) || String(analysis.batch) !== String(request.report.batch))
     return linkedAnalysis(request)
   const cards = new Map((analysis.result?.cards ?? []).map((cause) => [cause.id, cause]))
+  const causes = capaCauses({ plan })
   return {
     ...analysis,
+    // 5 Whys는 현재 표시 자료가 아니라 해당 제출본에 연결된 분석에서 읽는다.
+    causes: (linkedAnalysis(request)?.causes ?? []).filter(cause => causes.some(item => item.id === cause.id)),
     result: {
       ...analysis.result,
-      cards: capaCauses({ plan }).map((cause) => ({
+      cards: causes.map((cause) => ({
         ...cards.get(cause.id),
         id: cause.id,
         name: cause.title ?? cause.name,

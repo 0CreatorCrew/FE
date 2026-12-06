@@ -23,6 +23,13 @@ export const capaPlan = {
     id: 'R1',
     title: '개방 대기 중 혼합분말 흡습',
     description: '상대습도 58%인 타정실에서 혼합분말이 25분간 개방 대기하며 흡습해 금형 배출 직후 치핑이 증가했고, 양품 수량이 감소했다.',
+    whys: [
+      '치핑 5,200정을 선별하면서 수율이 하한에 미달했다.',
+      '모서리 손상은 금형 배출 직후 확인됐으며 배출력이 상승한 구간에 집중됐다.',
+      '재현시험에서 투입 전 수분이 높은 개방 조건의 배출력과 치핑률이 높았다.',
+      '개방 대기 중 수분이 0.6%p 증가했고 밀폐 조건에서는 0.1%p 증가했다.',
+      '당시 제조지시와 작업 절차는 개방·밀폐 대기를 모두 허용했다.',
+    ].map(q => ({ q, confirmed: true })),
     evidence: [
       ['개방 대기', '25분 · 분말 수분 3.0% → 3.6%'],
       ['최대 배출력', '230 N · 정상 비교 배치 155 N'],
@@ -149,7 +156,7 @@ export function capaRcaPreview(original) {
           { k: 'R2', v: '문서에 원인 미기재 · 연결된 조치 자료 없음' },
         ],
       },
-      { no: 5, name: '5 Why 분석 경로', rows: [] },
+      { no: 5, name: '5 Why 분석 경로', filled: true, rows: capaPlan.causes.flatMap(cause => (cause.whys ?? []).map((why, i) => ({ k: `${cause.id} ${i + 1}차 분석`, v: why.q }))) },
       {
         no: 6,
         name: '조사 한계 및 추가 확인',
@@ -198,7 +205,7 @@ export function processRcaScenario(report, analysis, batchCase) {
   const six = scenarioSix(batchCase.six)
   const body = scenarioReport(report, six)
   const reportRows = body.sections.find(section => section.no === 4).rows.map(({ k, v }) => ({ k, v }))
-  const causes = capaPlan.causes.map(cause => ({ id: cause.id, reference: cause.reference, reportRows, m: '방법', short: cause.title, title: cause.description, whys: [] }))
+  const causes = capaPlan.causes.map(cause => ({ id: cause.id, reference: cause.reference, reportRows, m: '방법', short: cause.title, title: cause.description, whys: structuredClone(cause.whys ?? []) }))
   const result = { ...batchCase.result, cards: capaPlan.causes.map(cause => ({ id: cause.id, name: cause.title, sub: cause.description })), causeHeading: '확정 근본원인 (RCA)', trend: batchCase.result.trend.map(item => ({ ...item, tags: [] })) }
   const snapshot = { code: report.code, batch: report.batch, causes, result }
   return {

@@ -16,6 +16,15 @@ it('신규 생성은 제공 문서의 원인 연결을 보고서·분석에 함�
   expect(plan.causes.map(cause => [cause.id, cause.title])).toEqual([['R1', '개방 대기 중 혼합분말 흡습']])
   expect(plan.causes[0].reference).toEqual({ document: 'RCA-SIM-02', version: 'v1.0', id: 'R1' })
   expect(request.analysis.causes[0].reference).toEqual(plan.causes[0].reference)
+  const whyText = [
+    '치핑 5,200정을 선별하면서 수율이 하한에 미달했다.',
+    '모서리 손상은 금형 배출 직후 확인됐으며 배출력이 상승한 구간에 집중됐다.',
+    '재현시험에서 투입 전 수분이 높은 개방 조건의 배출력과 치핑률이 높았다.',
+    '개방 대기 중 수분이 0.6%p 증가했고 밀폐 조건에서는 0.1%p 증가했다.',
+    '당시 제조지시와 작업 절차는 개방·밀폐 대기를 모두 허용했다.',
+  ]
+  expect(request.analysis.causes[0].whys).toEqual(whyText.map(q => ({ q, confirmed: true })))
+  expect(request.report.sections.find(section => section.no === 5).rows.map(row => row.v)).toEqual(whyText)
   expect(JSON.stringify([rcaReport, rca, batchCase])).toBe(before)
   expect(rca[851].causes.map(cause => cause.short)).toEqual(['주성분 로트 205', '셋업 장기화'])
 })

@@ -79,6 +79,26 @@ describe('QA 대시보드 연결', () => {
     expect(JSON.stringify(current)).toBe(before)
     expect(monitoringAnalysis({ ...current, referencePlan: { ...current.referencePlan, causes: [] } }).result.cards).toEqual([])
   })
+  it('5 Whys는 표시용 빈 배열 대신 같은 제출본의 원인 ID로 연결하고 다른 원인의 본문을 섞지 않는다', () => {
+    const original = qaSubmissions[0]
+    const causes = [
+      { id: 'root-b', short: '원인 B', whys: [{ q: '제출 당시 B의 분석', confirmed: true }] },
+      { id: 'root-a', short: '원인 A', whys: [{ q: '제출 당시 A의 분석', confirmed: true }] },
+      { id: 'unrelated', short: '다른 원인', whys: [{ q: '다른 원인의 본문', confirmed: true }] },
+    ]
+    const request = { ...original, analysis: { ...original.analysis, causes }, referencePlan: {
+      causes: [{ id: 'root-a', title: '원인 A' }, { id: 'root-b', title: '원인 B' }],
+      monitoring: { code: original.report.code, batch: original.report.batch, causes: [], result: { cards: [] } },
+    } }
+    const before = JSON.stringify(request), display = monitoringAnalysis(request)
+    expect(display.causes).toEqual(causes.filter(cause => cause.id !== 'unrelated'))
+    expect(display.causes.find(cause => cause.id === 'root-a').whys[0].q).toBe('제출 당시 A의 분석')
+    expect(display.causes.find(cause => cause.id === 'root-b').whys[0].q).toBe('제출 당시 B의 분석')
+    expect(monitoringAnalysis({ ...request, analysis: null }).causes).toEqual([])
+    expect(monitoringAnalysis({ ...request, analysis: { ...request.analysis, batch: 850 } }).causes).toEqual([])
+    expect(monitoringAnalysis({ ...request, referencePlan: { ...request.referencePlan, causes: [] } }).causes).toEqual([])
+    expect(JSON.stringify(request)).toBe(before)
+  })
   it('다른 사건의 CAPA 표시 자료나 배치가 다른 참고 분석은 현재 사건에 붙이지 않는다', () => {
     const request = qaSubmissions[0],
       before = request.analysis
