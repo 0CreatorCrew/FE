@@ -54,6 +54,7 @@ src/
   data/             가짜 응답으로 쓰는 자료. api.js만 읽는다
   flow.js notify.js alarm.js similar.js   화면끼리 같이 보는 상태
   agent.js runs.js capa.js   RCA Agent 실행 상태, 분석 기록, CAPA 요청 상태
+  chat.js chatData.js   물어보기에서 나눈 말, 가짜 응답이 레크 자료에서 배치를 찾는 곳(api.js만 읽는다)
   http.js sse.js    서버를 부르는 한 곳, Agent 진행 스트림 읽기
   clock.js toast.js 화면 시계, 알림 띠
   views/            주소 하나에 화면 하나
@@ -65,7 +66,7 @@ docs/screens/       README와 PR에 쓰는 화면 그림
 README.md           시작하는 법과 화면 주소
 ```
 
-5장부터의 규칙에는 아직 올라오지 않은 화면(물어보기)과 RCA Agent 연결에 대한 것도 미리 적혀 있다.
+5장부터의 규칙에는 아직 붙지 않은 RCA Agent 연결에 대한 것도 미리 적혀 있다.
 
 ## 5. 코드 규칙
 
@@ -281,6 +282,7 @@ README.md           시작하는 법과 화면 주소
 - 분석 기록 지우기는 화면 안에서만 지운다(`runs.js`). 새로 고치거나 처음으로 되돌리면 다시 나온다. Batch 851의 기록을 지워도 결과 화면은 남고 목록과 옆 메뉴에서만 빠진다.
 - 근거 자료에서 레크에 없는 값(작업자, 작업실 온습도)은 만들지 않고 "확인할 것"으로 둔다. 저울과 설비 번호, 교정과 세척 날짜는 만든 값이다(`src/data/sources.js`의 `source: 'mock'`).
 - 보고서 화면이 있는 배치는 851 하나다(`src/data/reports.js`). 승인과 보내기는 화면 안에서만 바뀌고(`flow.js`), 고친 칸은 이 탭의 저장소에 남는다(`drafts.js`). 문서번호, 상태, 담당자, 시각, 초기 조치는 만든 값이다. 줄의 구분은 아직 `record`와 그 밖(Agent 초안) 둘뿐이고 8장의 `agent`, `human` 구분은 서버가 붙을 때 맞춘다.
+- 물어보기의 답은 가짜 응답이다(`api.ask`). 배치 번호와 제품은 레크 자료에서 찾고(`src/chatData.js`), 그 밖은 질문에 든 낱말로 Batch 851에 대해 적어 둔 답을 고른다(`src/data/chat.js`). 출처 이름은 만든 값이다. 8.4의 `work`(살펴본 일)는 아직 받지도 보이지도 않는다. 나눈 말은 이 탭의 저장소에만 남는다(`chat.js`).
 - 배치 카드에 올릴 값이 있는 배치는 851 하나다(`src/data/batchCase.js`). 다른 끝난 배치는 수율, 평소 수율, 원료 번호, 생산 기간만 보인다.
 - 배치 카드 값은 `BatchCase.vue`가 한 번 받아 화면(`Monitoring.vue`)에 올려 준다. 값이 있는 배치가 늘면 받는 곳을 화면 쪽으로 옮기는 편이 낫다.
 - 화면 한가운데의 알림 창은 수율 일탈에만 뜬다. 이상 추세는 알림 센터에만 나온다.
@@ -296,7 +298,7 @@ README.md           시작하는 법과 화면 주소
 - `styles.css`는 같은 선택자를 뒤에서 덮어쓴 층이 쌓여 있다(`.card`, `.side`, `.btn.primary`, `body`). 화면 PR에서 쓰는 규칙도 일부 먼저 들어와 있다. 화면이 다 올라온 뒤에 걷어 낸다.
 - `tokens.css`의 이름을 직접 쓰는 곳이 아직 적다. `styles.css`에는 16진수 색과 목록 밖 모서리가 남아 있다.
 - 글꼴 `Lufga`와 `Gowun Dodum`은 불러오지 않는다. 컴퓨터에 깔려 있을 때만 보이고, 없으면 `Outfit`과 `Noto Sans KR`로 보인다.
-- `eslint.config.js`의 한 낱말 이름 예외에 뒤 PR의 조각 이름(`Rca`, `Ask`)이 미리 들어 있다.
+- 물어보기는 단추(`Ask.vue`)만 첫 묶음에 있고 창 안쪽(`AskPanel.vue`)은 처음 열 때 받는다. 얼굴은 `bot-avatars`(128 kB)로 그리고, 나눈 말이 없는 창에서만 받아 움직인다. 이 패키지가 찾는 React는 `src/shims/react-stub.js`로 돌린다(`vite.config.js`의 alias).
 
 **팀과 정할 것**
 - Pinia(같이 보는 상태)와 TanStack Query(서버 값의 캐시, 다시 받기)를 넣을지. 백엔드를 붙여 화면끼리 같은 값을 다시 받기 시작하면 필요해진다.

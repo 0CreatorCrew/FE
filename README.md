@@ -2,7 +2,7 @@
 
 고형제(정제) 수율 분석 화면. 수율 일탈이 나면 공정 엔지니어가 알림을 받고, 발생 보고서를 승인하고, RCA Agent의 분석을 본 뒤, 조사 보고서 초안을 검토해 품질 담당자에게 보낸다.
 
-지금 이 저장소에는 바탕(설정, 디자인 토큰, 공통 조각)과 수율 대시보드(배치 카드, 유사 사례 표, 알림), RCA 분석(목록, 상세, 분석 기록, 근거 자료), 보고서 관리(목록, 발생 보고서, 조사 보고서)가 들어 있다. 물어보기는 뒤의 PR에서 붙는다.
+지금 이 저장소에는 바탕(설정, 디자인 토큰, 공통 조각)과 수율 대시보드(배치 카드, 유사 사례 표, 알림), RCA 분석(목록, 상세, 분석 기록, 근거 자료), 보고서 관리(목록, 발생 보고서, 조사 보고서), 물어보기(오른쪽 아래 단추로 여는 창)가 들어 있다.
 
 ## 스택
 
@@ -48,6 +48,8 @@ npm run dev    # http://127.0.0.1:5173
 | `/#/reports/851` | 발생 보고서 초안. 승인하면 RCA Agent가 돈다 |
 | `/#/reports/851/rca` | 조사 보고서 초안. 분석이 끝나야 들어간다. 고쳐서 품질 담당자에게 보낸다 |
 
+물어보기는 주소가 없다. 어느 화면에서나 오른쪽 아래의 "물어보기" 단추로 연다.
+
 화면만 따로 볼 때 쓰는 주소 값이 셋 있다. `?batch=851`은 그 배치 카드를 연 채로, `?notify=1`은 알림 센터를 연 채로 시작한다. `?month=2021-01&code=13`은 그 달의 연속 생산만 보여 준다(들어가는 단추는 아직 없다).
 
 ## 폴더
@@ -61,9 +63,12 @@ src/
   api.js            화면이 자료를 받는 유일한 곳(함수마다 서버 호출과 가짜 응답이 짝)
   data/             가짜 응답으로 쓰는 자료. api.js만 읽는다
   flow.js notify.js alarm.js similar.js   화면끼리 같이 보는 상태(승인, 알림, 알림 창, 고른 유사 사례)
+  chat.js           물어보기에서 나눈 말(이 탭의 저장소)
+  chatData.js       물어보기의 가짜 응답이 레크 자료에서 배치를 찾는 곳. api.js만 읽는다
+  shims/react-stub.js  bot-avatars가 찾는 React를 대신하는 빈 껍데기
   http.js           서버를 부르는 한 곳(/api/v1, 요청 번호, 오류 통일)
   sse.js            Agent 진행 스트림 읽기
-tools/build_data.py src/data/yieldRuns.json을 만드는 스크립트
+tools/build_data.py src/data/yieldRuns.json과 chatRuns.json을 만드는 스크립트
 docs/screens/       화면 그림
 AGENTS.md           코드 규칙, 깃 규칙, 아직 안 된 것
 ```
@@ -83,7 +88,7 @@ AGENTS.md           코드 규칙, 깃 규칙, 아직 안 된 것
 
 ## 자료 출처
 
-`src/data/yieldRuns.json`의 배치별 수율과 `src/data/batchCase.js`의 셋업 값은 Lek(슬로베니아)의 정제 제조 공개 자료에서 뽑았다. 제품과 배치 번호는 원자료에서 이미 익명 처리되어 있다.
+`src/data/yieldRuns.json`의 배치별 수율, `src/data/chatRuns.json`의 셋업 값과 평소 범위, `src/data/batchCase.js`의 셋업 값은 Lek(슬로베니아)의 정제 제조 공개 자료에서 뽑았다. 제품과 배치 번호는 원자료에서 이미 익명 처리되어 있다.
 
 - Žagar, J., Mihelič, J. "Big data collection in pharmaceutical manufacturing and its use for product quality predictions." Scientific Data (2022). https://doi.org/10.1038/s41597-022-01203-x (CC BY 4.0)
 
@@ -91,6 +96,6 @@ AGENTS.md           코드 규칙, 깃 규칙, 아직 안 된 것
 
 ## 아직 안 된 것
 
-화면 하나(물어보기)가 아직 없다. 보고서에서 고친 칸은 서버가 아니라 이 탭의 저장소(`src/drafts.js`)에 남는다.
+물어보기의 답은 서버가 아니라 화면 안의 가짜 응답이다(배치 번호와 제품은 레크 자료, 그 밖은 Batch 851에 대해 적어 둔 답). 보고서에서 고친 칸은 서버가 아니라 이 탭의 저장소(`src/drafts.js`)에 남는다.
 
-자료는 전부 `src/api.js`로 받는다. 지금은 모든 함수가 가짜 응답(`src/data`)을 주고, 승인과 분석 진행은 브라우저 안에서만 돈다. 백엔드에 화면용 주소가 생기면 `.env`의 `VITE_API_REAL`에 함수 이름을 더해 하나씩 서버로 바꾼다. `AGENTS.md`에는 남은 화면들까지 포함한 규칙이 미리 적혀 있다.
+자료는 전부 `src/api.js`로 받는다. 지금은 모든 함수가 가짜 응답(`src/data`)을 주고, 승인과 분석 진행은 브라우저 안에서만 돈다. 백엔드에 화면용 주소가 생기면 `.env`의 `VITE_API_REAL`에 함수 이름을 더해 하나씩 서버로 바꾼다. `AGENTS.md`에는 RCA Agent 연결까지 포함한 규칙이 미리 적혀 있다.
