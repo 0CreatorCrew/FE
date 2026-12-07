@@ -4,6 +4,8 @@ import { submissionKey } from './submissions'
 import { capaPath } from './qaCapa'
 import { hasCapaResult } from './qaCapaResult'
 import { evaluationKey, EVALUATION_STATE, EVALUATION_DECISION, capaEvaluations } from './qaCapaEvaluation'
+import { reportNavigationState } from './qaReportNavigation'
+import { applyReportRowReview, reportFieldError } from './reportReview'
 
 export const CAPA_REPORT_STATE = { DRAFT: 'draft', COMPLETED: 'completed' }
 export const CAPA_REPORT_STORAGE_KEY = 'yield-qa-capa-reports'
@@ -26,7 +28,7 @@ export function canWriteCapaReport(record) {
 }
 export function capaReportTarget(source, query = {}, state = {}) {
   return { path: `${capaPath(source.identity)}/report/${encodeURIComponent(source.runId)}/${encodeURIComponent(source.actionResult.id)}/${source.evaluation.revision}`,
-    query: { ...query }, ...(state.qaCapaReturn ? { state: { qaCapaReturn: copy(state.qaCapaReturn) } } : {}) }
+    query: { ...query }, state: reportNavigationState(source.identity, state) }
 }
 export function capaReportSource(record, incident = null) {
   if (!canWriteCapaReport(record)) throw new Error('같은 실행의 유효성 평가를 완료한 뒤 보고서를 작성할 수 있습니다')
@@ -50,7 +52,8 @@ export function applyCapaReportEdits(original, edited, complete = false) {
       const value = input.rows[index]?.v
       if (typeof value !== 'string') throw new Error('보고서 입력 내용을 확인해 주세요')
       if (row.kind !== 'record') row.v = value
-      if (complete && !row.v.trim()) throw new Error(`${row.k}: 필수 내용을 입력해 주세요`)
+      applyReportRowReview(row, input.rows[index], 'capa')
+      if (complete && !row.v.trim()) throw reportFieldError(section, row)
     }
   }
   if (JSON.stringify(next) !== JSON.stringify(edited)) throw new Error('연결 자료와 보고서 구성을 변경할 수 없습니다')
@@ -112,21 +115,23 @@ export function restoreCapaReport(draft, shared = capaReports) {
   return saved && saved.revision > draft.revision ? saved : draft
 }
 
-export function createCapaReportActions(state, persist, notify) {
+export function createCapaReportActions(state, persist, notify, { validate = applyCapaReportEdits, name = 'CAPA 보고서', isCurrent = () => true, onCompleted, onError } = {}) {
   let active = true
+  const current = () => active && isCurrent()
   async function save(complete) {
-    if (!active || state.processing || state.status === CAPA_REPORT_STATE.COMPLETED) return false
+    if (!current() || state.processing || state.status === CAPA_REPORT_STATE.COMPLETED) return false
     state.processing = true
     state.error = ''
     try {
-      applyCapaReportEdits(state.report, state.report, complete)
+      validate(state.report, state.report, complete)
       const saved = await persist({ report: copy(state.report), revision: state.revision }, complete)
-      if (!active) return false
+      if (!current()) return false
       Object.assign(state, saved)
-      notify?.('ok', complete ? 'CAPA 보고서 작성을 완료했습니다' : 'CAPA 보고서를 임시저장했습니다')
+      notify?.('ok', complete ? `${name} 작성을 완료했습니다` : `${name}를 임시저장했습니다`)
+      if (complete && saved.status === CAPA_REPORT_STATE.COMPLETED && current()) await onCompleted?.(saved)
       return true
-    } catch (error) { if (active) state.error = error.message || '보고서를 저장하지 못했습니다'; return false }
-    finally { if (active) state.processing = false }
+    } catch (error) { if (current()) { state.error = error.message || '보고서를 저장하지 못했습니다'; onError?.(error) } return false }
+    finally { if (current()) state.processing = false }
   }
   return { save: () => save(false), complete: () => save(true), dispose: () => { active = false } }
 }

@@ -11,6 +11,7 @@ import RcaCauseBadge from './RcaCauseBadge.vue'
 import { hasCapaResult, capaEvaluationTarget } from '../qaCapaResult'
 import { isCapaEvaluationCompleted } from '../qaCapaEvaluation'
 import QaCapaReportLink from './QaCapaReportLink.vue'
+import { qaReportProgress } from '../qaCompletionReport'
 const props = defineProps({ request: Object, state: { type: Object, required: true } })
 const emit = defineEmits(['action', 'reload'])
 const route = useRoute(), router = useRouter()
@@ -21,10 +22,11 @@ const running = computed(() => approved.value && [CAPA_STATE.STARTING, CAPA_STAT
 const approval = computed(() => capaApprovalButton(props.state))
 const visiblePlan = computed(() => [CAPA_STATE.READY, CAPA_STATE.ACTIVE].includes(props.state.record?.status))
 const showState = computed(() => !approved.value || !!props.state.error || (!visiblePlan.value && !running.value))
-const target = computed(() => capaDetailTarget(props.request, route))
+const target = computed(() => capaDetailTarget(props.request, route, window.history.state))
 const causes = computed(() => capaCauses(props.state.record).map(cause => ({ ...cause, groups: capaActionGroups(cause) })))
 const received = computed(() => hasCapaResult(props.state.record))
 const completed = computed(() => isCapaEvaluationCompleted(props.state.record))
+const progress = computed(() => qaReportProgress(props.state.record))
 const evaluationTarget = computed(() => received.value ? capaEvaluationTarget(props.state.record, route.query, target.value.state) : null)
 function approve() {
   if (approval.value.disabled) return
@@ -35,7 +37,7 @@ function approve() {
 
 <template>
   <section class="ccsummary" aria-label="CAPA 분석과 조치 계획">
-    <header v-if="!running"><h3 id="qa-capa-analysis" tabindex="-1">CAPA 분석</h3><div class="ccsummary-actions"><button v-if="ready" class="btn ccsummary-reanalyze" type="button" aria-label="다시 분석" title="다시 분석" :disabled="state.processing || state.loading || !!state.error" @click="$emit('action', CAPA_ACTION.REANALYZE)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.4-6.4L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.4 6.4L3 16M3 21v-5h5" /></svg></button><RouterLink v-if="approved" class="btn" :to="target">자세히 보기</RouterLink><RouterLink v-if="completed" class="btn" :to="evaluationTarget">평가 내용 보기</RouterLink><button v-if="approval.visible" class="btn btn-lg" :class="{ primary: approval.primary }" type="button" :disabled="approval.disabled" @click="approve">{{ approval.label }}</button><QaCapaReportLink v-if="completed" :record="state.record" /></div></header>
+    <header v-if="!running"><h3 id="qa-capa-analysis" tabindex="-1">CAPA 분석</h3><div class="ccsummary-actions"><button v-if="ready" class="btn ccsummary-reanalyze" type="button" aria-label="다시 분석" title="다시 분석" :disabled="state.processing || state.loading || !!state.error" @click="$emit('action', CAPA_ACTION.REANALYZE)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.4-6.4L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.4 6.4L3 16M3 21v-5h5" /></svg></button><RouterLink v-if="approved" class="btn" :to="target">자세히 보기</RouterLink><RouterLink v-if="progress.showEvaluation" class="btn" :to="evaluationTarget">평가 내용 보기</RouterLink><button v-if="approval.visible" class="btn btn-lg" :class="{ primary: approval.primary }" type="button" :disabled="approval.disabled" @click="approve">{{ approval.label }}</button><QaCapaReportLink v-if="completed" :record="state.record" /></div></header>
     <QaCapaState v-if="showState" :state="state" :approved="approved" :selected="route.query.capaCause" :show-progress="false" @select="choose" @retry="$emit('action', CAPA_ACTION.RETRY)" @reload="$emit('reload')" />
     <QaCapaProgress v-if="running" id="qa-capa-analysis" tabindex="-1" :record="state.record" :selected="route.query.capaCause" embedded @select="choose" />
     <section v-for="cause in visiblePlan ? causes : []" :key="cause.id" class="ccsummary-group">
@@ -58,9 +60,9 @@ function approve() {
 .ccsummary header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
 .ccsummary h3 { margin: 0; font-size: var(--font-20); font-weight: 700; scroll-margin-top: calc(var(--btn-h-lg) + var(--space-24)); }
 .ccsummary-group { min-width: 0; overflow: hidden; border: 1px solid var(--border-line); border-radius: var(--radius-14); background: var(--surface-sub); }
-.ccsummary-group-head { padding: var(--space-16); border-bottom: 1px solid var(--border-line); }
+.ccsummary-group-head { padding: var(--space-16); }
 .ccsummary-group h4 { flex: 1; min-width: 0; margin: 0; font-size: var(--font-16); font-weight: 600; overflow-wrap: anywhere; }
-.ccsummary-group-body { padding: var(--space-16); }
+.ccsummary-group-body { padding: 0 var(--space-16) var(--space-16); }
 .ccsummary-empty { margin: 0; color: var(--text-secondary); font-size: var(--font-14); }
 .ccsummary-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin-left: auto; }
 .ccsummary-actions .btn:not(.btn-lg) { height: var(--btn-h-md); border-radius: var(--radius-12); font-size: var(--font-14); padding: 0 var(--space-16); white-space: nowrap; }
@@ -68,11 +70,11 @@ function approve() {
 .ccsummary-types { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-12); align-items: start; }
 .ccsummary-two-types { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ccsummary-cards { display: grid; gap: var(--space-12); min-width: 0; }
-.ccsummary-cards article { overflow: hidden; border: 1px solid var(--border-line); border-radius: var(--radius-14); background: var(--surface-card); }
-.ccsummary-cards h5 { margin: 0; font-size: var(--font-16); font-weight: 600; }
-.ccsummary-card-head { padding: var(--space-12) var(--space-16); border-bottom: 1px solid var(--border-line); background: var(--surface-sub); }
-.ccsummary-card-body { padding: var(--space-16); }
-.ccsummary-text { font-size: var(--font-13); line-height: 1.6; }
+.ccsummary-cards article { overflow: hidden; border: 1px solid var(--border-line); border-radius: var(--radius-20); background: var(--surface-card); }
+.ccsummary-cards h5 { margin: 0; font-size: var(--font-18); font-weight: 700; }
+.ccsummary-card-head { padding: var(--space-20) var(--space-24); border-bottom: 1px solid var(--border-line); background: var(--surface-sub); }
+.ccsummary-card-body { padding: var(--space-24); }
+.ccsummary-text { font-size: var(--font-16); font-weight: 400; line-height: 1.7; word-break: keep-all; }
 .ccsummary-cards p { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }
 .ccsummary-cards .ccsummary-empty { color: var(--text-secondary); }
 @media (max-width: 760px) { .ccsummary-two-types { grid-template-columns: minmax(0, 1fr); } }

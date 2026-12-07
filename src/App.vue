@@ -14,6 +14,7 @@ import { flow } from './flow'
 import { clock } from './clock'
 import { role, roleInfo, ROLE, ROLE_SELECTION } from './role'
 import { capaPath, CAPA_MENU_LABEL } from './qaCapa'
+import { qaViewKey } from './qaReportNavigation'
 
 const route = useRoute()
 const selectedRole = computed(() => roleInfo(role.value))
@@ -53,7 +54,7 @@ const router = useRouter()
 // 수율 대시보드는 탭을 옮겨도 그대로 두고, 그 밖의 화면은 주소의 모양이나 배치 번호가 바뀌면 새로 만든다(탭만 바뀔 때는 그대로)
 const viewKey = computed(() => {
   if (menu.value === 'monitoring') return (qa.value ? 'qa-' : '') + 'monitoring'
-  return qa.value ? route.path : (route.matched[0]?.path ?? route.path) + (route.params.batch ?? '')
+  return qa.value ? qaViewKey(route) : (route.matched[0]?.path ?? route.path) + (route.params.batch ?? '')
 })
 function logout() {
   try { role.clear() } catch { return toast.show('fail', '역할 선택을 해제하지 못했습니다') }

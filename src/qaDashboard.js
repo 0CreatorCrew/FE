@@ -1,8 +1,11 @@
 import { QA_REVIEW, reviewKey } from './reviews'
-import { capaContext, withoutCapaContext, capaIdentity, capaPath, CAPA_CONTEXT_KEYS, CAPA_MENU_LABEL } from './qaCapa'
+import { capaContext, withoutCapaContext, capaIdentity, capaPath, CAPA_CONTEXT_KEYS, CAPA_MENU_LABEL, QA_FOCUS_STAGE, capaFocusMatches } from './qaCapa'
 import { capaCauses, capaDisplayPlan } from './qaCapaView'
+import { qaReportProgress, completionFocusScope, completionReportKey, canWriteCompletionReport, COMPLETION_REPORT_STATE } from './qaCompletionReport'
+import { reportEntryState } from './qaReportNavigation'
 
 export const QA_STAGE = { DONE: 'done', CURRENT: 'current', WAIT: 'wait' }
+export const sameCapaCase = (request, record) => !!request && !!record?.identity && reviewKey(record.identity) === reviewKey(capaIdentity(request))
 
 export function requestForBatch(requests, code, batch, submission) {
   const matches = requests.filter(
@@ -44,12 +47,25 @@ export function monitoringAnalysis(request, record = null) {
 }
 
 export function dashboardStages(request, capa = null) {
+  const approved = request?.review?.status === QA_REVIEW.APPROVED
+  const sameCase = sameCapaCase(request, capa)
+  const progress = qaReportProgress(approved && sameCase ? capa : null)
   return [
     { id: 'incident', label: '일탈 발생', state: request?.incident ? QA_STAGE.DONE : QA_STAGE.WAIT },
-    { id: 'rca', label: 'RCA', state: request?.review?.status === QA_REVIEW.APPROVED ? QA_STAGE.DONE : request ? QA_STAGE.CURRENT : QA_STAGE.WAIT },
-    { id: 'capa', label: 'CAPA', state: request?.review?.status === QA_REVIEW.APPROVED && capa ? QA_STAGE.CURRENT : QA_STAGE.WAIT },
-    { id: 'complete', label: '일탈 완료', state: QA_STAGE.WAIT },
+    { id: 'rca', label: 'RCA', state: approved ? QA_STAGE.DONE : request ? QA_STAGE.CURRENT : QA_STAGE.WAIT },
+    { id: 'capa', label: 'CAPA', state: approved && sameCase ? (progress.capaCompleted ? QA_STAGE.DONE : QA_STAGE.CURRENT) : QA_STAGE.WAIT },
+    { id: 'complete', label: '일탈 완료', state: progress.capaCompleted ? (progress.completed ? QA_STAGE.DONE : QA_STAGE.CURRENT) : QA_STAGE.WAIT },
   ]
+}
+export const rcaReportPrimary = (request, record) => dashboardStages(request, record).find(stage => stage.id === 'rca').state !== QA_STAGE.DONE
+export function dashboardFocusTarget(state, request, record) {
+  if (!request) return null
+  const stage = state?.qaCapaFocusStage ?? QA_FOCUS_STAGE.CAPA
+  const progress = qaReportProgress(record)
+  if (stage === QA_FOCUS_STAGE.COMPLETE && (!sameCapaCase(request, record) || !progress.writable)) return null
+  const scope = stage === QA_FOCUS_STAGE.COMPLETE ? completionFocusScope(progress.completionReport ?? { key: completionReportKey(progress.capaReport), revision: 0 }) : null
+  return capaFocusMatches(state, capaIdentity(request), stage, scope)
+    ? { stage, scope, selector: ({ incident: '#qa-incident-stage', rca: '#qa-rca-analysis', complete: '#qa-deviation-complete' })[stage] ?? '#qa-capa-analysis' } : null
 }
 
 export function rcaTrends(result, cause) {
@@ -78,19 +94,18 @@ const CAPA_RETURN_PATHS = ['/qa/monitoring', '/qa/monitoring/history']
 const CAPA_RETURN_KEYS = ['code', 'batch', 'submission', 'cause', 'analysis', 'month', ...CAPA_CONTEXT_KEYS]
 const returnQuery = (query = {}) => Object.fromEntries(CAPA_RETURN_KEYS.filter((key) => typeof query?.[key] === 'string').map((key) => [key, query[key]]))
 
-export function capaDetailTarget(request, route) {
+export function capaDetailTarget(request, route, state = {}) {
   const identity = capaIdentity(request)
+  const navigation = { ...(CAPA_RETURN_PATHS.includes(route.path) ? { qaCapaReturn: { path: route.path, query: returnQuery(route.query), identity } } : {}), ...reportEntryState(identity, route, state) }
   return {
     path: capaPath(identity),
     query: { ...route.query },
-    ...(CAPA_RETURN_PATHS.includes(route.path)
-      ? { state: { qaCapaReturn: { path: route.path, query: returnQuery(route.query), identity } } }
-      : {}),
+    ...(Object.keys(navigation).length ? { state: navigation } : {}),
   }
 }
 
 export function capaBackLink(request, query = {}, state = {}) {
-  const origin = state?.qaCapaReturn
+  const origin = state?.qaReportOrigin ?? state?.qaCapaReturn
   if (!request || !CAPA_RETURN_PATHS.includes(origin?.path) || reviewKey(origin.identity ?? {}) !== reviewKey(capaIdentity(request)))
     return { label: CAPA_MENU_LABEL, to: request ? monitoringTarget(request.report, { ...query, submission: request.id }) : '/qa/monitoring' }
   const identity = capaIdentity(request)
@@ -108,6 +123,11 @@ export function capaEvaluationBackLink(identity, query = {}, state = {}) {
   const request = { report: identity, id: identity.submission }
   const back = capaBackLink(request, query, state)
   return { label: '수율 대시보드', to: { ...back.to, state: { ...back.to.state, qaCapaFocus: capaIdentity(request) } } }
+}
+export function completionReportBackLink(saved, query = {}, state = {}) {
+  if (saved?.status !== COMPLETION_REPORT_STATE.COMPLETED || !canWriteCompletionReport(saved.source)) throw new Error('작성 완료된 완료 보고서를 확인해 주세요')
+  const back = capaEvaluationBackLink(saved.source.source.identity, query, state)
+  return { ...back, to: { ...back.to, state: { ...back.to.state, qaCapaFocusStage: QA_FOCUS_STAGE.COMPLETE, qaCapaFocusReport: completionFocusScope(saved) } } }
 }
 
 export async function reviewAndReturn(actions, status, target, navigate) {

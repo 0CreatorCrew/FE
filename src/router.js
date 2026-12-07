@@ -25,6 +25,7 @@ const routes = [
   { path: '/qa/capa/:code(\\d+)/:batch(\\d+)/:docNo/:submission', component: () => import('./views/QaCapa.vue'), meta: { menu: 'capa', qa: true } },
   { path: '/qa/capa/:code(\\d+)/:batch(\\d+)/:docNo/:submission/evaluation/:runId', component: () => import('./views/QaCapaEvaluation.vue'), meta: { menu: 'capa', qa: true } },
   { path: '/qa/capa/:code(\\d+)/:batch(\\d+)/:docNo/:submission/report/:runId/:resultId/:evaluationRevision(\\d+)', component: () => import('./views/QaCapaReport.vue'), meta: { menu: 'reports', qa: true } },
+  { path: '/qa/capa/:code(\\d+)/:batch(\\d+)/:docNo/:submission/report/:runId/:resultId/:evaluationRevision(\\d+)/completion/:capaRevision(\\d+)', component: () => import('./views/QaCompletionReport.vue'), meta: { menu: 'reports', qa: true } },
   { path: '/qa/:rest(.*)*', redirect: '/qa/reports' },
   // 옛 주소. 조사 보고서는 보고서 관리 아래에 있다
   { path: '/rca/:batch(\\d+)/report', redirect: (to) => `/reports/${to.params.batch}/rca` },

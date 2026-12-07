@@ -4,6 +4,7 @@ export const CAPA_STATE = { STARTING: 'starting', RUNNING: 'running', READY: 're
 export const CAPA_STORAGE_KEY = 'yield-qa-capa'
 export const CAPA_ACTION = { RETRY: 'retry', REANALYZE: 'reanalyze', APPROVE: 'approve' }
 export const CAPA_MENU_LABEL = 'CAPA 관리'
+export const QA_FOCUS_STAGE = { INCIDENT: 'incident', RCA: 'rca', CAPA: 'capa', COMPLETE: 'complete' }
 export const CAPA_CONTEXT_KEYS = ['capaCause', 'capaRoot', 'capaDoc', 'capaPreview', 'capaDocSection', 'capaSimilar', 'capaSimilarShut', 'capaRcaDoc']
 export const capaContext = (query) => Object.fromEntries(CAPA_CONTEXT_KEYS.filter((key) => typeof query[key] === 'string').map((key) => [key, query[key]]))
 export const withoutCapaContext = (query) => Object.fromEntries(Object.entries(query).filter(([key]) => !CAPA_CONTEXT_KEYS.includes(key)))
@@ -12,12 +13,19 @@ export const capaPath = (identity) =>
   `/qa/capa/${identity.code}/${identity.batch}/${encodeURIComponent(identity.docNo)}/${encodeURIComponent(identity.submission)}`
 const copy = (value) => JSON.parse(JSON.stringify(value))
 
-export function capaFocusMatches(state, identity) {
-  return !!state?.qaCapaFocus && reviewKey(state.qaCapaFocus) === reviewKey(identity)
+export function capaFocusMatches(state, identity, stage = QA_FOCUS_STAGE.CAPA, scope = null) {
+  if (!state?.qaCapaFocus || reviewKey(state.qaCapaFocus) !== reviewKey(identity) || (state.qaCapaFocusStage ?? QA_FOCUS_STAGE.CAPA) !== stage) return false
+  return [QA_FOCUS_STAGE.CAPA, QA_FOCUS_STAGE.INCIDENT, QA_FOCUS_STAGE.RCA].includes(stage) || !!scope && state.qaCapaFocusReport?.key === scope.key && state.qaCapaFocusReport?.revision === scope.revision
 }
-export function consumeCapaFocus(history, identity) {
-  if (!capaFocusMatches(history.state, identity)) return false
-  history.replaceState({ ...history.state, qaCapaFocus: null }, '')
+export function hasPendingCapaFocus(state, identity) {
+  return capaFocusMatches(state, identity, state?.qaCapaFocusStage, state?.qaCapaFocusReport)
+}
+export function consumeCapaFocus(history, identity, stage, scope) {
+  if (!capaFocusMatches(history.state, identity, stage, scope)) return false
+  const state = { ...history.state, qaCapaFocus: null }
+  delete state.qaCapaFocusStage
+  delete state.qaCapaFocusReport
+  history.replaceState(state, '')
   return true
 }
 
