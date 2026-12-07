@@ -156,7 +156,7 @@ describe('QA 대시보드 연결', () => {
     expect(store.list()[0].report).toEqual(initial.report)
   })
   it('선택 후보에 연결된 지표만 표시하고 해제하면 전체 지표를 복원한다', () => {
-    const result = legacyQaSubmissions.find((s) => s.id === 'mock-rca-851').analysis.result
+    const result = legacyQaSubmissions[0].analysis.result
     expect(rcaTrends(result, 'R1').every((t) => t.tags.includes('R1'))).toBe(true)
     expect(rcaTrends(result, 'R1').length).toBeGreaterThan(0)
     expect(rcaTrends(result, '')).toHaveLength(result.trend.length)

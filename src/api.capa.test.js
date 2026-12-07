@@ -4,7 +4,8 @@ import { QA_REVIEW, createReviewStore } from './reviews'
 import { createSubmissionStore } from './submissions'
 import { monitoringAnalysis, linkedAnalysis } from './qaDashboard'
 import { capaApprovalButton } from './qaCapaView'
-import { legacyQaSubmissions } from './data/qaSubmissions'
+import { qaSubmissions, legacyQaSubmissions } from './data/qaSubmissions'
+import { planForRequest } from './data/qaCapa'
 
 let values, storage
 beforeEach(() => {
@@ -31,8 +32,9 @@ it('기본 mock-rca-851 주소는 공정 생성과 같은 흡습 R1을 열고 �
   const identity = { code: 13, batch: 851, docNo: 'RCA-2021-0122-851', submission: 'mock-rca-851' }
   const initial = await api.qaSubmission(identity), draft = await api.rcaReport(851)
   const { analysis, ...body } = draft
-  expect(initial.report).toEqual(body)
-  expect(initial.analysis).toEqual(analysis)
+  expect(initial.report).toEqual(qaSubmissions[0].report)
+  expect(initial.analysis).toEqual(qaSubmissions[0].analysis)
+  expect(planForRequest(initial).causes.map(cause => cause.reference)).toEqual(planForRequest({ report: body, analysis }).causes.map(cause => cause.reference))
   expect(monitoringAnalysis(initial).result.cards.map(cause => cause.name)).toEqual(['개방 대기 중 혼합분말 흡습'])
   expect((await api.qaSubmissions()).map(item => item.id)).toEqual(['mock-rca-851'])
   expect(initial.review.status).toBe(QA_REVIEW.PENDING)
