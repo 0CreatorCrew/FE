@@ -1,15 +1,16 @@
 <script setup>
-defineProps({ columns: { type: Array, required: true }, rows: { type: Array, required: true }, highlightColumn: { type: Number, default: -1 }, actionColumn: { type: Number, default: -1 }, emptyText: String })
+import ReportReviewMark from './ReportReviewMark.vue'
+defineProps({ columns: { type: Array, required: true }, rows: { type: Array, required: true }, cellLabels: Object, rowStates: Array, highlightColumn: { type: Number, default: -1 }, actionColumn: { type: Number, default: -1 }, endActions: Boolean, emptyText: String })
 defineEmits(['open-document'])
 </script>
 
 <template>
   <div class="rreadonly-scroll">
-    <table class="rreadonly-table" :class="{ 'rreadonly-pair': columns.length === 2, 'rreadonly-with-actions': actionColumn >= 0 }">
+    <table class="rreadonly-table" :class="{ 'rreadonly-pair': columns.length === 2, 'rreadonly-with-actions': actionColumn >= 0, 'rreadonly-end-actions': endActions }">
       <colgroup v-if="actionColumn >= 0"><col v-for="column in columns" :key="column" /></colgroup>
       <thead><tr><th v-for="(column, index) in columns" :key="index" scope="col">{{ column }}</th></tr></thead>
       <tbody>
-        <tr v-for="(row, rowIndex) in rows" :key="rowIndex"><template v-for="(cell, index) in row" :key="index"><th v-if="index === 0" scope="row">{{ cell?.text ?? cell }}</th><td v-else :class="{ 'rreadonly-emphasis': index === highlightColumn, 'rreadonly-action-cell': index === actionColumn }"><button v-if="index === actionColumn && cell?.documentId" class="btn small rreadonly-link" type="button" @click="$emit('open-document', { id: cell.documentId, section: cell.section })">기록 보기</button><span v-else>{{ cell?.text ?? cell }}</span></td></template></tr>
+        <tr v-for="(row, rowIndex) in rows" :key="rowIndex"><template v-for="(cell, index) in row" :key="index"><th v-if="index === 0" scope="row"><span class="rreadonly-label">{{ cellLabels?.[cell] ?? cell?.text ?? cell }}<ReportReviewMark v-if="rowStates?.[rowIndex]" :label="rowStates[rowIndex]" /></span></th><td v-else :class="{ 'rreadonly-emphasis': index === highlightColumn, 'rreadonly-action-cell': index === actionColumn }"><button v-if="index === actionColumn && cell?.documentId" class="btn small rreadonly-link" type="button" @click="$emit('open-document', { id: cell.documentId, section: cell.section })">기록 보기</button><span v-else>{{ cell?.text ?? cell }}</span></td></template></tr>
         <tr v-if="!rows.length && emptyText"><td :colspan="columns.length" class="rreadonly-empty">{{ emptyText }}</td></tr>
       </tbody>
     </table>
@@ -17,6 +18,7 @@ defineEmits(['open-document'])
 </template>
 
 <style scoped>
+.rreadonly-label { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .rreadonly-scroll { min-width: 0; overflow-x: auto; }
 .rreadonly-table { width: 100%; border-collapse: collapse; font-size: var(--font-14); line-height: 1.6; text-align: left; }
 .rreadonly-table th, .rreadonly-table td { padding: var(--space-12) var(--space-16); border-bottom: 1px solid var(--border-line); vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -25,7 +27,7 @@ defineEmits(['open-document'])
 .rreadonly-pair tbody th { width: 216px; }
 .rreadonly-table .rreadonly-emphasis { background: var(--action-primary-tint); color: var(--action-primary-pressed); }
 .rreadonly-table td > span { display: block; }
-.rreadonly-with-actions { table-layout: fixed; min-width: 760px; }
+.rreadonly-with-actions { --rreadonly-action-width: 104px; table-layout: fixed; min-width: 760px; }
 .rreadonly-with-actions col:first-child { width: 140px; }
 .rreadonly-with-actions col:nth-child(2) { width: 104px; }
 .rreadonly-with-actions col:nth-child(3) { width: 112px; }
@@ -34,7 +36,13 @@ defineEmits(['open-document'])
 .rreadonly-with-actions td:nth-child(4) { word-break: keep-all; }
 .rreadonly-with-actions thead th:last-child { text-align: center; }
 .rreadonly-table .rreadonly-action-cell { vertical-align: middle; text-align: center; white-space: nowrap; }
-.rreadonly-link { width: 104px; }
+.rreadonly-link { width: var(--rreadonly-action-width); }
 .rreadonly-table .rreadonly-empty { color: var(--text-secondary); }
+.rreadonly-end-actions { min-width: 0; }
+.rreadonly-end-actions col:not(:last-child) { width: auto; }
+.rreadonly-end-actions col:last-child { width: calc(var(--rreadonly-action-width) + var(--space-16) * 2); }
+.rreadonly-end-actions tbody th { min-width: 0; }
+.rreadonly-end-actions thead th:nth-child(2), .rreadonly-end-actions th:nth-child(3), .rreadonly-end-actions td:nth-child(3) { white-space: normal; }
+.rreadonly-end-actions thead th:last-child, .rreadonly-end-actions .rreadonly-action-cell { text-align: right; vertical-align: middle; }
 @media (max-width: 760px) { .rreadonly-pair tbody th { width: 110px; } }
 </style>

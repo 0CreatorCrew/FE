@@ -1,5 +1,6 @@
 import { CAPA_STATE, capaPath } from './qaCapa'
 import { reviewKey } from './reviews'
+import { reportNavigationState } from './qaReportNavigation'
 
 export const CAPA_RESULT_STATUS = { RECEIVED: 'received', COMPLETED: 'completed' }
 
@@ -23,7 +24,7 @@ export function matchesCapaResult(record, result) {
 
 export const hasCapaResult = record => matchesCapaResult(record, record?.actionResult)
 export const capaEvaluationPath = (identity, runId) => `${capaPath(identity)}/evaluation/${encodeURIComponent(runId)}`
-export const capaEvaluationTarget = (record, query = {}, state = {}) => ({ path: capaEvaluationPath(record.identity, record.runId), query: { ...query }, ...(state.qaCapaReturn ? { state: { qaCapaReturn: state.qaCapaReturn } } : {}) })
+export const capaEvaluationTarget = (record, query = {}, state = {}) => ({ path: capaEvaluationPath(record.identity, record.runId), query: { ...query }, state: reportNavigationState(record.identity, state) })
 
 export function capaResultGroups(record) {
   if (!hasCapaResult(record)) return []
