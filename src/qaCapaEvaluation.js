@@ -77,8 +77,10 @@ export function applyEvaluationDraft(state, draft) {
 }
 
 // 완료는 저장 성공 후에만 반영하고 재생성은 사용자가 수정한 의견을 보존한다.
-export function createEvaluationActions(state, save, complete, generate, notify) {
-  const busy = () => state.processing || state.generating || state.status === EVALUATION_STATE.COMPLETED
+export function createEvaluationActions(state, save, complete, generate, notify, { onCompleted, isCurrent = () => true } = {}) {
+  let active = true
+  const current = () => active && isCurrent()
+  const busy = () => !current() || state.processing || state.generating || state.status === EVALUATION_STATE.COMPLETED
   async function persist(final) {
     if (busy()) return false
     state.processing = true
@@ -86,19 +88,25 @@ export function createEvaluationActions(state, save, complete, generate, notify)
     try {
       validateEvaluation(state, final)
       const result = await (final ? complete : save)(copy(state))
+      if (!current()) return false
       Object.assign(state, result)
       notify?.('ok', final ? '유효성 평가를 완료했습니다' : '유효성 평가를 임시저장했습니다')
+      if (final && result.status === EVALUATION_STATE.COMPLETED) await onCompleted?.(result)
       return true
-    } catch (error) { state.error = error.message || '평가를 저장하지 못했습니다'; return false }
-    finally { state.processing = false }
+    } catch (error) { if (current()) state.error = error.message || '평가를 저장하지 못했습니다'; return false }
+    finally { if (current()) state.processing = false }
   }
   async function regenerate() {
     if (busy()) return false
     state.generating = true
     state.error = ''
-    try { applyEvaluationDraft(state, await generate()); return true }
-    catch (error) { state.error = error.message || '초안을 생성하지 못했습니다'; return false }
-    finally { state.generating = false }
+    try {
+      const draft = await generate()
+      if (!current()) return false
+      applyEvaluationDraft(state, draft)
+      return true
+    } catch (error) { if (current()) state.error = error.message || '초안을 생성하지 못했습니다'; return false }
+    finally { if (current()) state.generating = false }
   }
-  return { save: () => persist(false), complete: () => persist(true), regenerate }
+  return { save: () => persist(false), complete: () => persist(true), regenerate, dispose: () => { active = false } }
 }

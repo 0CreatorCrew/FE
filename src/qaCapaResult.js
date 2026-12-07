@@ -81,7 +81,7 @@ export function capaYieldPlot(comparison) {
 const documentMetric = (value, unit, digits = 0, signed = false) => Number.isFinite(value)
   ? `${signed && value > 0 ? '+' : ''}${value.toLocaleString('ko-KR', { minimumFractionDigits: digits, maximumFractionDigits: 3 })}${unit === 'N' ? ' ' : ''}${unit}` : '기록 없음'
 
-function comparisonTable(comparison, metrics, changed = false) {
+export function comparisonTable(comparison, metrics, changed = false) {
   return {
     columns: ['항목', `조치 전 (Batch ${comparison.incidentBatch})`, `조치 후 (Batch ${comparison.afterBatch})`, ...(changed ? ['변동량'] : [])],
     rows: metrics.map(metric => {

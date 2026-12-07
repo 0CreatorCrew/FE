@@ -14,6 +14,8 @@ import { createReviewStore, QA_REVIEW } from './reviews'
 import { createQaNoticeStore, qaNoticeItems, capaResultNoticeItems } from './qaNotices'
 import { CAPA_STATE, createCapaStore, requestCapaAnalysis, reviewWithCapa } from './qaCapa'
 import { createCapaEvaluationStore, EVALUATION_STATE, EVALUATION_DECISION, capaEvaluations } from './qaCapaEvaluation'
+import { createCapaReportStore, CAPA_REPORT_STATE, canWriteCapaReport, capaReportSource, capaReportKey, capaReports } from './qaCapaReport'
+import { qaReportGroups } from './qaReports'
 
 const submissions = () => createSubmissionStore(sessionStorage)
 const reviews = () => createReviewStore(sessionStorage)
@@ -39,6 +41,17 @@ async function requireSubmission(identity) {
 }
 const capaStore = () => createCapaStore(sessionStorage)
 const evaluations = () => createCapaEvaluationStore(sessionStorage)
+const capaReportStore = () => createCapaReportStore(sessionStorage)
+async function currentCapaReportDraft(identity, runId, resultId, evaluationRevision, optional = false) {
+  const request = findSubmission(await qaRequests(), identity), record = request ? await readQaCapa(request) : null
+  if (!canWriteCapaReport(record) || record.runId !== runId || record.actionResult.id !== resultId || String(record.evaluation.revision) !== String(evaluationRevision)) {
+    if (optional) return null
+    throw new Error('보고서에 연결된 완료 평가와 실행 결과를 확인해 주세요')
+  }
+  const source = capaReportSource(record, request.incident)
+  const { capaReportDraft } = await import('./data/qaCapaReport')
+  return { key: capaReportKey(source), source, report: capaReportDraft(source), status: CAPA_REPORT_STATE.DRAFT, revision: 0 }
+}
 async function requireEvaluationResult(identity, runId, resultId) {
   const record = await readQaCapa(await requireSubmission(identity))
   if (!record?.actionResult || record.runId !== runId || record.actionResult.id !== resultId) throw new Error('평가에 연결된 조치 결과를 확인해 주세요')
@@ -51,7 +64,12 @@ async function readQaCapa(request) {
   const record = await capaReference(request, capaStore().get(identity))
   if (!record) return null
   const result = { ...record, actionResult: receivedCapaResult(record) }
-  return result.actionResult ? { ...result, evaluation: capaEvaluations.receive(result, evaluations().get(result)) } : result
+  if (!result.actionResult) return result
+  const evaluated = { ...result, evaluation: capaEvaluations.receive(result, evaluations().get(result)) }
+  try {
+    const report = capaReportStore().get(evaluated)
+    return { ...evaluated, capaReport: report ? capaReports.receive(report) : null }
+  } catch (error) { return { ...evaluated, capaReportError: error.message } }
 }
 async function requestQaCapa(identity, expectedRun) {
   const request = await requireSubmission(identity), module = await import('./data/qaCapa')
@@ -184,6 +202,27 @@ const mock = {
     return createQaNoticeStore(sessionStorage).mark(identity, action)
   },
   qaSubmissions: async () => wait(await qaRequests()),
+  qaReports: async () => {
+    const requests = await qaRequests(), records = await Promise.all(requests.map(readQaCapa))
+    return wait(qaReportGroups(requests, records, capaReportStore().list()))
+  },
+  qaCapaReport: async (identity, runId, resultId, evaluationRevision) => {
+    const saved = capaReportStore().find(identity, runId, resultId, evaluationRevision)
+    const current = saved?.status === CAPA_REPORT_STATE.COMPLETED ? null : await currentCapaReportDraft(identity, runId, resultId, evaluationRevision, true)
+    const draft = saved ?? current
+    const readOnly = saved?.status === CAPA_REPORT_STATE.COMPLETED || !current || !!saved && JSON.stringify(saved.source) !== JSON.stringify(current.source)
+    return wait(draft ? { ...capaReports.receive(draft), readOnly } : null, 250)
+  },
+  saveQaCapaReport: async (identity, runId, resultId, evaluationRevision, form) => {
+    await wait(null, 250)
+    const draft = await currentCapaReportDraft(identity, runId, resultId, evaluationRevision)
+    return capaReports.receive(capaReportStore().save(draft, form))
+  },
+  completeQaCapaReport: async (identity, runId, resultId, evaluationRevision, form) => {
+    await wait(null, 250)
+    const draft = await currentCapaReportDraft(identity, runId, resultId, evaluationRevision)
+    return capaReports.receive(capaReportStore().complete(draft, form))
+  },
   qaSubmission: async (identity) => wait(findSubmission(await qaRequests(), identity)),
   saveQaReviewComment: async (identity, comment) => {
     const request = await requireSubmission(identity)
@@ -203,6 +242,8 @@ const mock = {
     return wait(source ? { glance: source.glance } : null)
   },
   resetQaSubmissions: () => {
+    capaReportStore().reset()
+    capaReports.reset()
     evaluations().reset()
     capaEvaluations.reset()
     capaStore().reset()

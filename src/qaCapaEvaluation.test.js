@@ -89,7 +89,7 @@ describe('사건·실행별 유효성 평가 보관', () => {
 describe('평가 저장·재생성 요청 처리', () => {
   it('완료 검증 실패는 요청을 보내지 않고 중복 저장·완료 클릭을 차단한다', async () => {
     const current = state(), pending = deferred(), save = vi.fn(() => pending.promise), complete = vi.fn()
-    const actions = createEvaluationActions(current, save, complete, vi.fn())
+    const onCompleted = vi.fn(), actions = createEvaluationActions(current, save, complete, vi.fn(), undefined, { onCompleted })
     expect(await actions.complete()).toBe(false)
     expect(complete).not.toHaveBeenCalled()
     const saving = actions.save()
@@ -100,19 +100,52 @@ describe('평가 저장·재생성 요청 처리', () => {
     expect(await saving).toBe(true)
     expect(save).toHaveBeenCalledTimes(1)
     expect(current.status).toBe(EVALUATION_STATE.DRAFT)
+    expect(onCompleted).not.toHaveBeenCalled()
   })
 
   it('완료 저장 실패 시 입력·판정을 보존하고 같은 입력으로 재시도한다', async () => {
     const current = { ...state(), opinion: '사용자가 쓴 의견', opinionEdited: true, decision: 'observe' }
     const complete = vi.fn().mockRejectedValueOnce(new Error('용량 부족')).mockResolvedValueOnce({ revision: 1, status: EVALUATION_STATE.COMPLETED })
-    const actions = createEvaluationActions(current, vi.fn(), complete, vi.fn())
+    const onCompleted = vi.fn(), actions = createEvaluationActions(current, vi.fn(), complete, vi.fn(), undefined, { onCompleted })
     expect(await actions.complete()).toBe(false)
     expect(current).toMatchObject({ status: EVALUATION_STATE.DRAFT, opinion: '사용자가 쓴 의견', decision: 'observe', error: '용량 부족' })
+    expect(onCompleted).not.toHaveBeenCalled()
     expect(await actions.complete()).toBe(true)
     expect(current.status).toBe(EVALUATION_STATE.COMPLETED)
     expect(await actions.complete()).toBe(false)
     expect(await actions.regenerate()).toBe(false)
     expect(complete).toHaveBeenCalledTimes(2)
+    expect(onCompleted).toHaveBeenCalledExactlyOnceWith({ revision: 1, status: EVALUATION_STATE.COMPLETED })
+  })
+
+  it('완료 평가 재열람과 단순 상태 복원은 저장·완료 후 이동 콜백을 실행하지 않는다', async () => {
+    const current = { ...state(), status: EVALUATION_STATE.COMPLETED, decision: 'observe', revision: 1 }
+    const onCompleted = vi.fn(), complete = vi.fn()
+    const actions = createEvaluationActions(current, vi.fn(), complete, vi.fn(), undefined, { onCompleted })
+    expect(onCompleted).not.toHaveBeenCalled()
+    expect(await actions.complete()).toBe(false)
+    expect(await actions.save()).toBe(false)
+    expect(complete).not.toHaveBeenCalled()
+    expect(onCompleted).not.toHaveBeenCalled()
+  })
+
+  it.each([['사건 전환', false], ['사건 전환', true], ['화면 해제', false], ['화면 해제', true]])('%s 이후의 늦은 응답(실패: %s)은 이동·알림·입력을 변경하지 않는다', async (change, fail) => {
+    const current = { ...state(), opinion: '저장 대기 중 의견', decision: 'insufficient' }, pending = deferred()
+    const expectedPath = '/qa/capa/13/851/rca/submission/evaluation/run-851'
+    let path = expectedPath
+    const onCompleted = vi.fn(), notify = vi.fn(), complete = vi.fn(() => pending.promise)
+    const actions = createEvaluationActions(current, vi.fn(), complete, vi.fn(), notify, { onCompleted, isCurrent: () => path === expectedPath })
+    const saving = actions.complete()
+    if (change === '사건 전환') path = '/qa/capa/13/790/other/other/evaluation/run-790'
+    else actions.dispose()
+    if (fail) pending.reject(new Error('이전 실행 저장 실패'))
+    else pending.resolve({ status: EVALUATION_STATE.COMPLETED, revision: 1 })
+    expect(await saving).toBe(false)
+    expect(current).toMatchObject({ status: EVALUATION_STATE.DRAFT, opinion: '저장 대기 중 의견', decision: 'insufficient', error: '' })
+    expect(onCompleted).not.toHaveBeenCalled()
+    expect(notify).not.toHaveBeenCalled()
+    expect(await actions.complete()).toBe(false)
+    expect(complete).toHaveBeenCalledTimes(1)
   })
 
   it('재생성 중의 사용자 수정·판정과 복원된 의견을 덮지 않고 자동으로 완료하지 않는다', async () => {

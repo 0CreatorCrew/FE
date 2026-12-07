@@ -12,8 +12,8 @@ export function capaApprovalButton(state) {
   const status = state.record?.status, active = status === CAPA_STATE.ACTIVE, received = hasCapaResult(state.record)
   const completed = isCapaEvaluationCompleted(state.record)
   return {
-    visible: status === CAPA_STATE.READY || active,
-    label: completed ? '평가 완료' : received ? '유효성 평가' : active ? '조치 중' : '승인하기',
+    visible: !completed && (status === CAPA_STATE.READY || active),
+    label: completed ? '' : received ? '유효성 평가' : active ? '조치 중' : '승인하기',
     primary: !completed && (status === CAPA_STATE.READY || received),
     disabled: completed || (!received && status !== CAPA_STATE.READY) || !!state.processing || !!state.loading || !!state.error,
   }
