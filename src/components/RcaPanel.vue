@@ -8,14 +8,16 @@ import { capa } from '../capa'
 import SimilarPick from './SimilarPick.vue'
 import SimilarTable from './SimilarTable.vue'
 import { rcaTrends } from '../qaDashboard'
+import QaCapaPlot from './QaCapaPlot.vue'
 import RcaCauseBadge from './RcaCauseBadge.vue'
+import '../styles/rcaAnalysis.css'
 
-const props = defineProps({ no: { type: Number, required: true }, data: { type: Object, required: true }, actions: { type: Array, default: () => [] }, whys: { type: Array, default: () => [] }, six: { type: Array, default: () => [] }, detail: Boolean, selectable: Boolean, selected: String, showWhys: Boolean })
+const props = defineProps({ no: { type: Number, required: true }, data: { type: Object, required: true }, actions: { type: Array, default: () => [] }, whys: { type: Array, default: () => [] }, six: { type: Array, default: () => [] }, detail: Boolean, selectable: Boolean, selected: String, showWhys: Boolean, comparison: Object })
 const emit = defineEmits(['select'])
 
 const X0 = 44, STEP = 52, TOP = 62, BOTTOM = 124
 const fmt = (v) => (typeof v === 'number' && v >= 1000 ? v.toLocaleString('ko-KR') : v)
-const charts = computed(() => rcaTrends(props.data, props.selectable ? props.selected : '').map((t) => {
+const charts = computed(() => props.data.reference?.charts ?? rcaTrends(props.data, props.selectable ? props.selected : '').map((t) => {
   const lo = Math.min(...t.values), hi = Math.max(...t.values)
   const span = hi - lo || 1
   const pts = t.values.map((v, i) => ({ x: X0 + i * STEP, y: hi === lo ? (TOP + BOTTOM) / 2 : BOTTOM - ((v - lo) / span) * (BOTTOM - TOP) }))
@@ -23,6 +25,7 @@ const charts = computed(() => rcaTrends(props.data, props.selectable ? props.sel
   return { ...t, pts, base: path(pts.slice(0, -1)), last: path(pts.slice(-2)), now: fmt(t.values.at(-1)) }
 }))
 // 6M은 원인 후보로 남은 것만 보여 준다
+const causeTags = computed(() => [...new Set(charts.value.flatMap(chart => chart.tags ?? []).filter(id => props.data.cards.some(cause => cause.id === id)))])
 const picked6 = computed(() => props.six.filter((h) => /^R\d/.test(h.result)))
 const picked = computed(() => props.actions.filter((a) => !capa.off.has(a.text)))
 function toggle(a) { if (capa.sent) return; capa.off.has(a.text) ? capa.off.delete(a.text) : capa.off.add(a.text) }
@@ -30,26 +33,28 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
 </script>
 
 <template>
-  <div class="rp">
+  <div class="rp rca-analysis-panel">
     <header class="rp-top">
-      <h3 tabindex="-1">RCA 분석</h3>
+      <h3 class="rca-analysis-title" tabindex="-1">RCA 분석</h3>
       <slot name="actions"><p v-if="!detail" class="rp-acts"><RouterLink class="btn rp-btn" :to="`/reports/${no}/rca`">조사 보고서 열기</RouterLink><RouterLink class="btn primary rp-btn" :to="`/rca/${no}`">자세히 보기</RouterLink></p></slot>
     </header>
 
-    <h4>원인 후보</h4>
+    <h4>{{ data.causeHeading ?? '원인 후보' }}</h4>
+    <p v-if="!data.cards.length" class="rp-comparison-empty">연결된 원인 자료가 없습니다.</p>
     <div class="rp-causes">
       <component :is="selectable ? 'button' : 'article'" v-for="k in data.cards" :key="k.id" class="rp-cause" :class="{ open: k.open }" :type="selectable ? 'button' : undefined" :aria-pressed="selectable ? selected === k.id : undefined" @click="selectable && emit('select', selected === k.id ? '' : k.id)">
         <RcaCauseBadge :label="k.id" :muted="!!k.open" />
-        <div class="rp-tx"><b>{{ k.name }}<em v-if="k.stage">{{ k.stage }}</em></b><small class="num">{{ k.sub }}</small></div>
+        <div class="rp-tx"><b>{{ k.name }}<em v-if="k.stage">{{ k.stage }}</em></b><small class="num">{{ k.sub }}</small><small v-if="comparison?.causes?.some(c => c.id === k.id)" class="rp-similar-cause">유사 사례 · {{ k.name }}<br />{{ comparison.causes.find(c => c.id === k.id).text }}</small></div>
         <p v-if="k.value != null || k.unit" class="rp-val"><strong class="num">{{ k.value }}</strong><span>{{ k.unit }}</span></p>
       </component>
     </div>
 
-    <header class="rp-top gap"><h4>영향을 준 인자</h4><p class="rp-lg"><span><i class="rp-lg-now"></i>이번 배치</span><span><i class="rp-lg-prev"></i>앞 배치</span></p></header>
+    <header class="rp-top gap"><h4>{{ data.reference ? '타정 공정 인자 · IPC 비교' : '영향을 준 인자' }}</h4><p v-if="data.reference" class="rp-lg"><span v-if="comparison?.comparison || causeTags.length">{{ comparison?.comparison ? '기준 배치(0) 대비 최근 5개 배치 추이' : causeTags.join('·') + ' 배지: 해당 원인 후보와 관련된 지표' }}</span><span v-if="comparison?.comparison">현재 배치 {{ no }} · 유사 사례 {{ comparison.no }}</span></p><p v-else class="rp-lg"><span><i class="rp-lg-now"></i>이번 배치</span><span><i class="rp-lg-prev"></i>앞 배치</span></p></header>
     <div class="rp-charts">
-      <figure v-for="t in charts" :key="t.name" class="rp-chart">
-        <figcaption><b>{{ t.name }}<i v-for="g in t.tags" :key="g" :class="{ hold: g === '보류' }">{{ g }}</i></b><span class="rp-now num">{{ t.now }} {{ t.unit }}</span></figcaption>
-        <svg viewBox="0 0 352 136" preserveAspectRatio="xMidYMid meet" role="img" :aria-label="`${t.name} ${data.batches.join(', ')} 배치 값 ${t.values.join(', ')} ${t.unit}`">
+      <figure v-for="t in charts" :key="t.name" class="rp-chart" :class="{ 'rp-related': data.reference && selected && t.tags.includes(selected), 'rp-unrelated': data.reference && selected && causeTags.length && !t.tags.includes(selected) }">
+        <figcaption><b>{{ t.name }}<i v-for="g in t.tags" :key="g" :class="{ hold: g === '보류' }">{{ g }}</i></b><span class="rp-now num">{{ t.current ?? t.now }} {{ t.unit }}</span></figcaption>
+        <QaCapaPlot v-if="t.plot" :plot="t.plot" :symbols="data.reference.symbols" :comparison="!!comparison?.comparison" :name="t.name" />
+        <svg v-else viewBox="0 0 352 136" preserveAspectRatio="xMidYMid meet" role="img" :aria-label="`${t.name} ${data.batches.join(', ')} 배치 값 ${t.values.join(', ')} ${t.unit}`">
           <text x="16" y="14" class="rp-unit">{{ t.unit }}</text>
           <g class="rp-grid"><line x1="39" x2="319" y1="22" y2="22" /><line x1="39" x2="319" y1="61" y2="61" /><line x1="39" x2="319" y1="100" y2="100" /></g>
           <g transform="translate(0 -32)">
@@ -61,6 +66,7 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
         </svg>
       </figure>
     </div>
+    <p v-if="data.reference && comparison && !comparison.comparison" class="rp-comparison-empty">선택한 유사 사례의 연결된 비교 자료가 없습니다.</p>
 
     <template v-if="detail && data.similar">
       <header class="rp-top gap"><h4>유사 사례</h4><SimilarPick :cases="data.similar.cases" /></header>
@@ -70,7 +76,7 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
     <template v-if="detail">
       <h4 class="gap">6M</h4>
       <div class="rp-six">
-        <article v-for="h in picked6" :key="h.m" class="rp-box">
+        <article v-for="h in picked6" :key="h.m" class="rp-box rca-analysis-card">
           <header><b>{{ h.m }}</b><span class="rp-id">{{ h.result }}</span></header>
           <p class="num">{{ h.v }}</p>
           <small v-if="h.sub" class="num">{{ h.sub }}</small>
@@ -81,7 +87,7 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
     <template v-if="detail || showWhys">
       <h4 class="gap">5 Whys</h4>
       <div class="rp-whys">
-        <article v-for="k in whys" :key="k.id" class="rp-box">
+        <article v-for="k in whys" :key="k.id" class="rp-box rca-analysis-card">
           <header><RcaCauseBadge :label="k.id" /><b>{{ k.short }}</b></header>
           <ol>
             <li v-for="(w, i) in k.whys" :key="w.q"><span class="rp-n num">{{ i + 1 }}</span><p><b>{{ w.q }}</b><span v-if="w.confirmed ? w.a : w.k" class="num">{{ w.confirmed ? w.a : w.k }}</span></p><em v-if="!w.confirmed">{{ w.a }}</em></li>
@@ -110,10 +116,12 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
 <style scoped>
 .rp-cause[aria-pressed] { font: inherit; text-align: left; cursor: pointer; }
 .rp-cause[aria-pressed='true'] { outline: 2px solid var(--action-primary); outline-offset: 1px; }
-.rp { padding: 20px; border-radius: 16px; background: #f5f7fb; border: 1px solid #e3e9f3; animation: rp-in 0.4s ease both; }
+.rp-related { outline: 2px solid var(--action-primary); outline-offset: -2px; }
+.rp-unrelated { opacity: 0.45; }
+.rp-similar-cause, .rp-comparison-empty { padding: var(--space-8); border-radius: var(--radius-8); background: var(--surface-muted); font-size: var(--font-12); color: var(--text-secondary); }
+.rp { animation: rp-in 0.4s ease both; }
 .rp-top { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
 .rp-top.gap { margin-top: 28px; height: 30px; }
-.rp h3 { margin: 0; font-size: 20px; font-weight: 600; line-height: 28px; color: #191f28; }
 .rp h3:focus:not(:focus-visible) { outline: 0; }
 .rp h3:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 4px; border-radius: 8px; }
 .rp h4 { margin: 14px 0 10px; font-size: 16px; font-weight: 600; line-height: 24px; color: #191f28; }
@@ -161,7 +169,6 @@ button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-bx { font-size: 13px; fill: #6b7684; }
 .rp-bx.hot { fill: #d22030; }
 /* RCA 분석 화면(detail)에서만 보이는 것: 6M, 5 Whys, CAPA */
-.rp-box { margin: 0; padding: 16px 18px; border-radius: 12px; background: #fff; border: 1px solid rgba(25, 31, 40, 0.08); }
 .rp-box header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 16px; }
 .rp-six { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
 .rp-six .rp-box header { justify-content: space-between; margin-bottom: 8px; }

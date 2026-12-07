@@ -13,6 +13,7 @@ import { toast } from './toast'
 import { flow } from './flow'
 import { clock } from './clock'
 import { role, roleInfo, ROLE, ROLE_SELECTION } from './role'
+import { capaPath } from './qaCapa'
 
 const route = useRoute()
 const selectedRole = computed(() => roleInfo(role.value))
@@ -25,7 +26,12 @@ watch(() => role.value, (value) => {
   if (value === ROLE.PROCESS) alarm.arm()
   else alarm.close()
 }, { immediate: true })
-const index = computed(() => Math.max(0, ['monitoring', 'reports', 'rca'].indexOf(menu.value)))
+const index = computed(() => Math.max(0, ['monitoring', 'reports', qa.value ? 'capa' : 'rca'].indexOf(menu.value)))
+const capaMenu = computed(() => {
+  if (route.meta.menu === 'capa') return route.fullPath
+  const identity = route.params.submission ? route.params : { code: route.query.code, batch: route.query.batch, docNo: route.query.capaRcaDoc, submission: route.query.submission }
+  return Object.values(identity).every(Boolean) && identity.docNo && identity.submission ? { path: capaPath(identity), query: route.query } : '/qa/capa'
+})
 // 물방울이 옮겨 가는 동안만 늘어나는 움직임을 건다
 const moving = ref(false)
 watch(index, () => { moving.value = false; requestAnimationFrame(() => { moving.value = true }) })
@@ -63,7 +69,7 @@ function logout() {
           <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="5.5" /><path d="M11.5 11.5L17 17" /></svg>
           RCA 분석
         </RouterLink>
-        <span v-if="qa" class="app-qa-unavailable" aria-disabled="true"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5.5" /><path d="M11.5 11.5L17 17" /></svg>CAPA 분석</span>
+        <RouterLink v-if="qa" :to="capaMenu" :class="{ on: menu === 'capa' }"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5.5" /><path d="M11.5 11.5L17 17" /></svg>CAPA 분석</RouterLink>
       </nav>
       <!-- RCA 분석 메뉴 아래: 분석이 있는 배치가 한 줄씩. 어느 화면에서나 보인다 -->
       <RcaHistory v-if="!qa" :batch="menu === 'rca' && route.params.batch ? Number(route.params.batch) : null" />
@@ -94,5 +100,4 @@ function logout() {
 
 <style scoped>
 .app-entry { grid-template-columns: minmax(0, 1fr); }
-.app-qa-unavailable { gap: var(--space-12); display: flex; align-items: center; height: var(--btn-h-lg); padding: 0 var(--space-16); color: var(--text-secondary); font-size: var(--font-17); }
 </style>

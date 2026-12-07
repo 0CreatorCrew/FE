@@ -9,6 +9,16 @@ const memory = () => {
 const initialState = (comment = '') => ({ comment, status: QA_REVIEW.PENDING, processing: false, saving: false, error: '' })
 
 describe('QA 검토 보관', () => {
+  it('초기 mock의 명시적 검토 때 본문·분석을 복사하고 이후 저장이나 반환 객체 변경으로 바꾸지 않는다', () => {
+    const storage = memory(), store = createReviewStore(storage)
+    const source = { report: { docNo: identity.docNo }, analysis: { causes: [{ id: 'R1' }] } }, expected = structuredClone(source)
+    expect(store.get(identity, null)).toBeNull()
+    store.saveComment(identity, '확인', source)
+    source.analysis.causes[0].id = '바뀐 원본'
+    const result = store.decide(identity, '승인', QA_REVIEW.APPROVED, source)
+    result.source.analysis.causes[0].id = '바뀐 반환값'
+    expect(createReviewStore(storage).get(identity).source).toEqual(expected)
+  })
   it('제품·배치·문서·제출 건별로 격리하며 새 저장소에서 의견과 결정을 복원한다', () => {
     const storage = memory(),
       store = createReviewStore(storage)

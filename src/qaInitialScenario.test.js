@@ -4,6 +4,8 @@ import { initialRcaScenario } from './data/qaRcaScenario'
 import { createReviewStore, QA_REVIEW } from './reviews'
 import { createSubmissionStore } from './submissions'
 import { linkedAnalysis, rcaTrends } from './qaDashboard'
+import { CAPA_STATE } from './qaCapa'
+import { planForRequest } from './data/qaCapa'
 
 let values, storage
 beforeEach(() => {
@@ -60,7 +62,8 @@ it('기본 초기 주소 조회·새로고침은 본문을 저장하거나 승�
   const { api: restored } = await import('./api')
   expect(await restored.qaSubmission(key)).toEqual(request)
   expect(values.size).toBe(0)
-  expect(api.startQaCapa).toBeUndefined()
+  expect(await restored.qaCapa(key)).toBeNull()
+  expect(values.size).toBe(0)
 })
 
 it.each([QA_REVIEW.PENDING, QA_REVIEW.APPROVED, QA_REVIEW.CHANGES])('기존 초기 ID의 %s 검토는 당시 로트·셋업 본문으로 복원하고 저장 바이트를 보존한다', async status => {
@@ -87,7 +90,11 @@ it('새 R1의 명시적 의견 저장·승인 시 보관한 본문·분석을 �
   expect(request.review.status).toBe(QA_REVIEW.APPROVED)
   expect(values).toEqual(bytes)
   await expect(restored.decideQaReview(key, '', QA_REVIEW.APPROVED)).rejects.toThrow('이미 처리')
-  expect(values.has('yield-qa-capa')).toBe(false)
+  const capa = await restored.qaCapa(key)
+  expect(capa.status).toBe(CAPA_STATE.RUNNING)
+  expect(capa.source.report).toEqual(request.report)
+  expect(capa.source.analysis).toEqual(request.analysis)
+  expect(values).toEqual(bytes)
 })
 
 it('기존 실제 제출본과 분석 미연결 상태는 초기 R1으로 바꾸거나 보충하지 않는다', async () => {
@@ -101,10 +108,11 @@ it('기존 실제 제출본과 분석 미연결 상태는 초기 R1으로 바꾸
   expect(values).toEqual(before)
 })
 
-it('새 공정 전송은 해당 PR의 원래 생성 본문을 보관하고 품질 초기 mock으로 바꾸지 않는다', async () => {
+it('새 공정 전송은 CAPA에 연결된 R1 본문·분석을 보관하고 초기 mock이나 과거 제출본으로 바꾸지 않는다', async () => {
   const { api } = await import('./api'), { flow } = await import('./flow')
   const draft = await api.rcaReport(851), { analysis, ...body } = draft
-  expect(body).toEqual(legacyQaSubmissions[0].report)
+  expect(body).not.toEqual(legacyQaSubmissions[0].report)
+  expect(planForRequest({ report: body, analysis })?.causes.map(cause => cause.title)).toEqual(['개방 대기 중 혼합분말 흡습'])
   flow.analysed = true
   const saved = await api.submitRcaReport(draft), bytes = new Map(values), request = await api.qaSubmission(identity(saved))
   expect(request.id).toBe(saved.id)
@@ -112,5 +120,5 @@ it('새 공정 전송은 해당 PR의 원래 생성 본문을 보관하고 품�
   expect(request.analysis).toEqual(saved.analysis)
   expect((await api.qaSubmissions()).map(item => item.id)).toEqual([saved.id])
   expect(values).toEqual(bytes)
-  if (analysis) expect(analysis.causes.map(cause => cause.short)).toEqual(['주성분 로트 205', '셋업 장기화'])
+  expect(analysis.causes.map(cause => cause.short)).toEqual(['개방 대기 중 혼합분말 흡습'])
 }, 10000)

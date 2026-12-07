@@ -30,6 +30,7 @@ watch(data, (request) => {
   const identity = { ...request.report, submission: request.id }
   actions = createReviewActions(review, identity, api.saveQaReviewComment, api.decideQaReview, (kind, text) => toast.show(kind, text))
 })
+const approvedRca = computed(() => !incident.value && !evidence.value && review.status === QA_REVIEW.APPROVED)
 const locked = computed(() => review.status !== QA_REVIEW.PENDING)
 async function performReview(status) {
   const done = await reviewAndReturn(actions, status, monitoring.value, (target) => router.push(target))
@@ -52,7 +53,7 @@ async function performReview(status) {
     </section>
   </div>
   <template v-else>
-    <ReportEditor :report="report" read-only :notice="notice" :status-label="incident ? '읽기 전용' : reviewLabel(review)">
+    <ReportEditor :report="report" read-only :show-completeness="!approvedRca" :notice="notice" :status-label="incident ? '읽기 전용' : reviewLabel(review)">
       <template v-if="data && !incident" #header-actions>
         <button class="btn primary" type="button" :disabled="locked || review.processing || review.saving" @click="performReview(QA_REVIEW.APPROVED)">{{ review.processing ? '처리 중' : '승인하기' }}</button>
       </template>

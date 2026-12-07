@@ -15,7 +15,7 @@ import { useTextareaFit } from '../useTextareaFit'
 const { vFit, fit } = useTextareaFit()
 
 // 발생 보고서와 조사 보고서가 같이 쓰는 편집기. 받는 동안에는 스켈레톤, 못 받으면 다시 불러오기.
-const props = defineProps({ report: Object, failed: Boolean, readOnly: Boolean, notice: String, statusLabel: String })
+const props = defineProps({ report: Object, failed: Boolean, readOnly: Boolean, previewOnly: Boolean, showCompleteness: { type: Boolean, default: true }, notice: String, statusLabel: String })
 defineEmits(['retry'])
 const router = useRouter()
 
@@ -25,7 +25,8 @@ const MODES = [
   ['preview', '미리보기'],
 ]
 const current = ref(1)
-const mode = ref('edit')
+const selectedMode = ref('edit')
+const mode = computed(() => props.previewOnly ? 'preview' : selectedMode.value)
 // 받은 보고서에 사람이 고쳐 둔 칸을 얹은 것. 화면은 이것을 고친다
 const doc = ref(null)
 const submitting = ref(false)
@@ -44,12 +45,13 @@ watch(
     doc.value = r
     current.value = r.startSection ?? 1
     // 발생 보고서 초안은 읽는 것이 먼저라 미리보기로 연다. 고치려면 편집기를 누른다
-    mode.value = props.readOnly || r.flow === 'confirmed' ? 'preview' : 'edit'
+    selectedMode.value = props.readOnly || r.flow === 'confirmed' ? 'preview' : 'edit'
   },
   { immediate: true },
 )
 
 const section = computed(() => doc.value?.sections.find((s) => s.no === current.value))
+const following = computed(() => props.readOnly ? doc.value?.sections.filter(s => doc.value.followingSections?.[current.value]?.includes(s.no)) ?? [] : [])
 // 승인했거나 보낸 보고서는 더 고치지 못한다
 const finished = computed(() => props.readOnly || Boolean(doc.value?.flow && flow[doc.value.flow]))
 // 승인했거나 보낸 보고서는 초안이 아니다
@@ -119,7 +121,7 @@ async function submit() {
             <span class="redit-meta num">{{ doc.docNo }}, Code {{ doc.code }}, Batch {{ doc.batch }}</span>
           </div>
           <div class="redit-do">
-            <span v-if="doc.unconfirmed" class="status wait num">미확인 {{ doc.unconfirmed }}건</span>
+            <span v-if="showCompleteness && doc.unconfirmed" class="status wait num">미확인 {{ doc.unconfirmed }}건</span>
             <span class="status" :class="statusTone(status)">{{ status }}</span>
             <slot name="header-actions" />
             <button v-if="!finished" class="btn primary" type="button" :disabled="submitting" @click="submit">{{ submitting ? '보내는 중' : doc.submitLabel }}</button>
@@ -135,12 +137,14 @@ async function submit() {
             <button v-for="s in doc.sections" :key="s.no" type="button" :class="{ on: s.no === current }" :aria-current="s.no === current ? 'true' : undefined" @click="current = s.no">
               <span class="redit-no num">{{ s.no }}</span>
               <span class="redit-name">{{ s.name }}</span>
-              <svg v-if="filled.has(s.no)" class="redit-state" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="9" fill="#1b64da" /><path d="M5 9.3l2.7 2.7 5.3-5.8" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
-              <i v-else class="redit-state redit-ring" aria-hidden="true"></i>
-              <span class="redit-hide">{{ filled.has(s.no) ? '채움' : (doc.todoLabel ?? '확인 필요') }}</span>
+              <template v-if="showCompleteness">
+                <svg v-if="filled.has(s.no)" class="redit-state" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="9" fill="#1b64da" /><path d="M5 9.3l2.7 2.7 5.3-5.8" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                <i v-else class="redit-state redit-ring" aria-hidden="true"></i>
+                <span class="redit-hide">{{ filled.has(s.no) ? '채움' : (doc.todoLabel ?? '확인 필요') }}</span>
+              </template>
             </button>
             <div v-if="$slots['toc-footer']" class="redit-toc-extra"><slot name="toc-footer" /></div>
-            <p class="redit-legend" aria-hidden="true">
+            <p v-if="showCompleteness" class="redit-legend" aria-hidden="true">
               <svg width="14" height="14" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="9" fill="#1b64da" /><path d="M5 9.3l2.7 2.7 5.3-5.8" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>채움
               <i class="redit-ring"></i>{{ doc.todoLabel ?? '확인 필요' }}
             </p>
@@ -156,10 +160,10 @@ async function submit() {
             </div>
             <h3 v-else-if="section">{{ section.no }}. {{ section.name }}</h3>
             <Sk v-else w="160px" h="18px" />
-            <Sk v-if="!doc" class="redit-modes-sk" w="296px" h="44px" />
-            <div v-else class="redit-modes" role="group" aria-label="보기" :style="{ '--i': MODES.findIndex((m) => m[0] === mode) }">
+            <Sk v-if="!previewOnly && !doc" class="redit-modes-sk" w="296px" h="44px" />
+            <div v-else-if="!previewOnly" class="redit-modes" role="group" aria-label="보기" :style="{ '--i': MODES.findIndex((m) => m[0] === mode) }">
               <span class="redit-thumb" aria-hidden="true"></span>
-              <button v-for="m in MODES" :key="m[0]" type="button" :aria-pressed="mode === m[0]" :class="{ on: mode === m[0] }" @click="mode = m[0]">{{ m[1] }}</button>
+              <button v-for="m in MODES" :key="m[0]" type="button" :aria-pressed="mode === m[0]" :class="{ on: mode === m[0] }" @click="selectedMode = m[0]">{{ m[1] }}</button>
             </div>
           </header>
 
@@ -195,6 +199,8 @@ async function submit() {
                 </tr>
               </tbody>
             </table>
+            <p v-if="!section.rows.length" class="redit-notice">연결된 본문 자료가 없습니다.</p>
+            <template v-for="next in following" :key="next.no"><h3 class="redit-following">{{ next.no }}. {{ next.name }}</h3><table><thead><tr><th scope="col">항목</th><th scope="col">내용</th></tr></thead><tbody><tr v-for="row in next.rows" :key="row.k"><th scope="row">{{ row.k }}</th><td>{{ row.v }}</td></tr></tbody></table></template>
           </div>
         </section>
       </div>
@@ -204,6 +210,7 @@ async function submit() {
 
 <style scoped>
 .redit-context { min-width: 0; }
+.redit-following { margin-top: var(--space-24); font-size: var(--font-16); }
 .redit-notice { margin: var(--space-8) 0 0; color: var(--text-sub-strong); font-size: var(--font-14); line-height: 1.6; }
 .redit-related { display: flex; flex-wrap: wrap; gap: var(--space-12); margin-top: var(--space-8); font-size: var(--font-14); }
 .redit-toc-extra { margin-top: auto; }

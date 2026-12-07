@@ -89,7 +89,7 @@ describe('제출본 보존', () => {
     const draft = report(initial.report.batch, initial.report.docNo)
     const saved = store.save(draft, null, 'user-submission')
     const merged = mergeSubmissions(qaSubmissions, store.list())
-    expect(merged).toHaveLength(1)
+    expect(merged).toHaveLength(qaSubmissions.length)
     expect(merged[0]).toEqual(saved)
     expect(merged[0].source).toBe('local-submission')
     expect(findSubmission(merged, identity(initial.report, initial.id))).toBeNull()

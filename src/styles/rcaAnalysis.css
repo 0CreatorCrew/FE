@@ -1,0 +1,4 @@
+/* 공정 RcaPanel의 기존 패널·내부 카드 값을 공유한다. */
+.rca-analysis-panel { --rca-analysis-surface: #f5f7fb; --rca-analysis-line: #e3e9f3; --rca-analysis-card-line: rgba(25, 31, 40, 0.08); padding: var(--space-20); border-radius: var(--radius-16); background: var(--rca-analysis-surface); border: 1px solid var(--rca-analysis-line); }
+.rca-analysis-title { margin: 0; font-size: var(--font-20); font-weight: 600; line-height: 28px; color: var(--text-primary); }
+.rca-analysis-card { margin: 0; padding: var(--space-16) 18px; border-radius: var(--radius-12); background: var(--surface-card); border: 1px solid var(--rca-analysis-card-line); }

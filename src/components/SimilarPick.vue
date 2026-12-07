@@ -3,12 +3,14 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { similar } from '../similar'
 
-const props = defineProps({ cases: { type: Array, required: true } })
+const props = defineProps({ cases: { type: Array, required: true }, selected: { type: Number, default: undefined } })
+const emit = defineEmits(['select'])
+const chosen = computed(() => props.selected === undefined ? similar.no : props.selected)
 const open = ref(false)
 const root = ref(null)
-const label = computed(() => (similar.no == null ? '선택 안 됨' : 'Batch ' + similar.no))
+const label = computed(() => (chosen.value == null ? '선택 안 됨' : 'Batch ' + chosen.value))
 const options = computed(() => [{ no: null, name: '비교 안 함' }, ...props.cases.map((k) => ({ no: k.no, name: 'Batch ' + k.no, why: k.why }))])
-function pick(no) { similar.shut = false; similar.no = no; open.value = false }
+function pick(no) { if (props.selected === undefined) { similar.shut = false; similar.no = no } else emit('select', no); open.value = false }
 function outside(e) { if (open.value && !root.value?.contains(e.target)) open.value = false }
 onMounted(() => document.addEventListener('pointerdown', outside))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
@@ -18,13 +20,13 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', outside))
   <div ref="root" class="simpick" :class="{ open }" @keydown.esc="open = false">
     <button type="button" class="ctl" aria-haspopup="listbox" :aria-expanded="open" @click="open = !open">
       <span class="k">유사 사례 선택</span>
-      <b :class="{ none: similar.no == null }">{{ label }}</b>
+      <b :class="{ none: chosen == null }">{{ label }}</b>
       <svg width="12" height="8" viewBox="0 0 12 8" fill="none" aria-hidden="true"><path d="M1 1.5l5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
     </button>
     <Transition name="drop">
       <ul v-if="open" class="menu" role="listbox" aria-label="유사 사례">
-        <li v-for="o in options" :key="String(o.no)" role="option" :aria-selected="similar.no === o.no">
-          <button type="button" :class="{ on: similar.no === o.no }" @click="pick(o.no)"><span>{{ o.name }}</span><small v-if="o.why">{{ o.why }}</small></button>
+        <li v-for="o in options" :key="String(o.no)" role="option" :aria-selected="chosen === o.no">
+          <button type="button" :class="{ on: chosen === o.no }" @click="pick(o.no)"><span>{{ o.name }}</span><small v-if="o.why">{{ o.why }}</small></button>
         </li>
       </ul>
     </Transition>
