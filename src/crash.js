@@ -1,0 +1,74 @@
+// 전역 안전망. 화면 코드가 터졌을 때 빈 화면으로 멈추지 않게 한다.
+// 1) 화면을 그리다 터지면(setup, render) 그 화면 자리에 안내와 다시 불러오기 단추를 띄운다. 메뉴로 다른 화면에 가면 풀린다.
+// 2) 그 밖의 잡히지 않은 오류(단추 처리, 감시, 약속)는 화면을 그대로 두고 아래 알림 띠로 알린다.
+// 3) 배포 뒤에 열려 있던 탭이 옛 묶음 파일을 찾다 실패하면 한 번만 새로 고쳐 새 판을 받는다.
+import { reactive } from 'vue'
+import { toast } from './toast'
+
+export const crash = reactive({ broken: false })
+
+// Vue는 개발 때는 낱말로, 운영 빌드에서는 번호가 붙은 주소로 터진 곳을 알려 준다(0은 setup, 1은 render)
+export const brokeWhileDrawing = (info) => /^(setup function|render function)$|#runtime-[01]$/.test(String(info))
+
+// 묶음 파일을 못 받았을 때 브라우저마다 다른 글
+export const isStaleChunk = (error) =>
+  /Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed|Unable to preload CSS/i.test(
+    String(error?.message ?? error),
+  )
+
+const RELOAD_KEY = 'yield-rca-reloaded-at'
+const RELOAD_GAP_MS = 60000 // 이 안에 또 실패하면 새로 고침을 되풀이하지 않는다
+// 새로 고쳤으면 true. 방금 고쳤는데 또 실패한 것이면 false(부르는 쪽이 알림을 띄운다)
+export function reloadOnce(storage = sessionStorage, now = Date.now(), reload = () => location.reload()) {
+  let last = 0
+  try {
+    last = Number(storage.getItem(RELOAD_KEY)) || 0
+  } catch {
+    /* 저장소를 못 쓰면 한 번은 고친다 */
+  }
+  if (now - last < RELOAD_GAP_MS) return false
+  try {
+    storage.setItem(RELOAD_KEY, String(now))
+  } catch {
+    return false
+  } // 적지 못하면 되풀이를 막을 수 없으니 고치지 않는다
+  reload()
+  return true
+}
+
+let lastToast = 0
+function tell(text) {
+  // 같은 오류가 연달아 나도 알림은 3초에 하나만
+  if (Date.now() - lastToast < 3000) return
+  lastToast = Date.now()
+  toast.show('fail', text)
+}
+
+export function installCrashGuard(app, router) {
+  const stale = (error) => {
+    if (!isStaleChunk(error)) return false
+    if (!reloadOnce()) tell('새 화면을 받지 못했습니다. 새로 고쳐 주세요')
+    return true
+  }
+  app.config.errorHandler = (error, _instance, info) => {
+    console.error(error, info)
+    if (stale(error)) return
+    if (brokeWhileDrawing(info)) crash.broken = true
+    else tell('작업을 끝내지 못했습니다. 다시 시도해 주세요')
+  }
+  // 화면이 실제로 바뀐 뒤에 안내를 걷는다(옮기기 전에 걷으면 터진 화면을 한 번 더 그리다 다시 터진다)
+  router.afterEach((_to, _from, failure) => {
+    if (!failure) crash.broken = false
+  })
+  router.onError((error) => {
+    if (!stale(error)) console.error(error)
+  })
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault()
+    stale(event.payload)
+  })
+  window.addEventListener('unhandledrejection', (event) => {
+    if (event.reason?.name === 'AbortError') return // 화면을 떠나며 우리가 끊은 요청
+    if (!stale(event.reason)) tell('작업을 끝내지 못했습니다. 다시 시도해 주세요')
+  })
+}
