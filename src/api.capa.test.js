@@ -260,3 +260,89 @@ it.each([CAPA_STATE.READY, CAPA_STATE.ACTIVE])('이전 로트·셋업 제출본�
   expect(await api.rcaReport(original.report.batch)).toEqual({ ...original.report, analysis: original.analysis })
   expect(values.get('yield-rca-submissions')).toBe(submissionBefore)
 }, 10000)
+
+
+it('신규 진입은 RCA 요청 하나뿐이며 과거 별도 완료 건의 확인 이력을 삭제하거나 다시 등록하지 않는다', async () => {
+  const { api } = await import('./api')
+  const { createQaNoticeStore, QA_NOTICE_ACTION } = await import('./qaNotices')
+  const oldIdentity = { code: 13, batch: 851, docNo: 'RCA-2021-0122-851', submission: 'mock-capa-result-851-r1', runId: 'mock-capa-execution-851-r1', resultId: 'mock-capa-result-receipt-851-r1' }
+  createQaNoticeStore(storage).mark(oldIdentity, QA_NOTICE_ACTION.READ)
+  const before = new Map(values)
+  expect((await api.qaSubmissions()).map(item => item.id)).toEqual(['mock-rca-851'])
+  expect(await api.qaSubmission(oldIdentity)).toBeNull()
+  const notices = await api.qaNotifications()
+  expect(notices).toHaveLength(1)
+  expect(notices[0]).toMatchObject({ title: 'RCA 보고서 검토 요청', unread: true })
+  expect(values).toEqual(before)
+})
+
+it('RCA 승인·분석에는 예약하지 않고 계획 승인 저장 성공 후 3초 경계에서 같은 실행의 결과와 알림을 복원한다', async () => {
+  let at = 1000
+  vi.spyOn(Date, 'now').mockImplementation(() => at)
+  const { api } = await import('./api')
+  const initial = (await api.qaSubmissions())[0], identity = capaIdentity(initial)
+  await api.decideQaReview(identity, '', QA_REVIEW.APPROVED)
+  const running = await api.qaCapa(identity)
+  expect(running.mockResultDelivery).toBeUndefined()
+  at += 12001
+  const ready = await api.qaCapa(identity)
+  expect(ready.status).toBe(CAPA_STATE.READY)
+  expect(ready.mockResultDelivery).toBeUndefined()
+  const before = new Map(values), write = storage.setItem
+  storage.setItem = (key, value) => { if (key === CAPA_STORAGE_KEY) throw new Error('승인 저장 실패'); write(key, value) }
+  await expect(api.approveQaCapa(identity, ready.runId)).rejects.toThrow('승인 저장 실패')
+  expect(values).toEqual(before)
+  storage.setItem = write
+  const saved = await api.approveQaCapa(identity, ready.runId)
+  const dueAt = at + 3000, approvedBytes = values.get(CAPA_STORAGE_KEY)
+  expect(saved.mockResultDelivery.dueAt).toBe(dueAt)
+  expect(capaApprovalButton({ record: saved })).toMatchObject({ label: '조치 중', disabled: true })
+  await expect(api.approveQaCapa(identity, ready.runId)).rejects.toThrow('최신')
+  expect(values.get(CAPA_STORAGE_KEY)).toBe(approvedBytes)
+  at = dueAt - 1
+  vi.resetModules()
+  const { api: restored } = await import('./api')
+  expect(capaApprovalButton({ record: await restored.qaCapa(identity) })).toMatchObject({ label: '조치 중', disabled: true })
+  expect((await restored.qaNotifications()).some(item => item.identity.resultId)).toBe(false)
+  expect(await restored.qaCapaResult(identity, ready.runId)).toBeNull()
+  at = dueAt
+  const [monitoring, detail] = await Promise.all([restored.qaCapa(identity), restored.qaCapa(identity)])
+  for (const record of [monitoring, detail]) expect(capaApprovalButton({ record })).toMatchObject({ label: '유효성 평가', primary: true, disabled: false })
+  expect(monitoring.actionResult.identity).toEqual(identity)
+  expect(monitoring.actionResult.runId).toBe(running.runId)
+  expect(monitoring.source.report).toEqual(initial.report)
+  expect(monitoring.source.analysis).toEqual(initial.analysis)
+  const notices = await restored.qaNotifications(), notice = notices.find(item => item.identity.resultId)
+  expect(notice).toMatchObject({ text: 'Batch 851의 CAPA 조치 결과가 도착했습니다. 유효성 평가를 진행해 주세요.', unread: true })
+  const { QA_NOTICE_ACTION } = await import('./qaNotices')
+  await restored.saveQaNotice(notice.identity, QA_NOTICE_ACTION.CLOSE)
+  vi.resetModules()
+  const { api: again } = await import('./api')
+  expect((await again.qaNotifications()).find(item => item.id === notice.id)).toMatchObject({ frontClosed: true, unread: true })
+  await again.saveQaNotice(notice.identity, QA_NOTICE_ACTION.READ)
+  expect((await again.qaNotifications()).find(item => item.id === notice.id)).toMatchObject({ frontClosed: true, unread: false })
+  expect(await again.qaCapaResult(identity, running.runId)).toEqual(monitoring)
+  expect(await again.qaCapaResult(identity, 'old-run')).toBeNull()
+  expect((await again.qaSubmissions()).map(item => item.id)).toEqual([initial.id])
+  expect(values.get(CAPA_STORAGE_KEY)).toBe(approvedBytes)
+  const { dashboardStages, QA_STAGE } = await import('./qaDashboard')
+  expect(dashboardStages(await again.qaSubmission(identity), monitoring).at(-1).state).toBe(QA_STAGE.WAIT)
+}, 20000)
+
+it('이미 승인된 저장 계획에는 새 결과를 소급 예약하거나 다른 비교 자료를 붙이지 않는다', async () => {
+  const { api } = await import('./api')
+  const initial = await processSubmission(api), identity = capaIdentity(initial)
+  const review = createReviewStore(storage).decide(identity, '기존 의견', QA_REVIEW.APPROVED)
+  let at = 1000
+  vi.spyOn(Date, 'now').mockImplementation(() => at)
+  const running = await api.startQaCapa(identity)
+  at += 12001
+  createCapaStore(storage).activate({ ...initial, review }, running.runId)
+  at += 100000000
+  const before = new Map(values), record = await api.qaCapa(identity)
+  expect(capaApprovalButton({ record })).toMatchObject({ label: '조치 중', disabled: true })
+  expect(record.mockResultDelivery).toBeUndefined()
+  expect((await api.qaNotifications()).some(item => item.identity.resultId)).toBe(false)
+  expect(await api.qaCapaResult(identity, running.runId)).toBeNull()
+  expect(values).toEqual(before)
+}, 15000)

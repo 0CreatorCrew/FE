@@ -39,7 +39,7 @@ function back() {
     <span class="spacer"></span>
     <slot />
     <span class="bellroom" aria-hidden="true"></span>
-    <button class="bell puffy" :class="{ has: unread }" type="button" :data-qa-notice-trigger="route.meta.qa ? '' : undefined" :aria-expanded="noticeOpen" :aria-label="route.meta.qa ? 'RCA 보고서 검토 요청 알림' : '알림 열기'" :aria-controls="route.meta.qa ? 'qa-notification-panel' : undefined" @click="toggleNotice" @keydown.esc="route.meta.qa && qaNotify.closeCenter()">
+    <button class="bell puffy" :class="{ has: unread }" type="button" :data-qa-notice-trigger="route.meta.qa ? '' : undefined" :aria-expanded="noticeOpen" :aria-label="route.meta.qa ? '품질 담당자 알림' : '알림 열기'" :aria-controls="route.meta.qa ? 'qa-notification-panel' : undefined" @click="toggleNotice" @keydown.esc="route.meta.qa && qaNotify.closeCenter()">
       <svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8a5 5 0 0 1 10 0c0 4 1.5 5.5 1.5 5.5h-13S5 12 5 8zM8.2 16.5a2 2 0 0 0 3.6 0" /></svg>
       <i v-if="unread" class="puffy-ball">{{ unread }}</i>
     </button>

@@ -35,9 +35,9 @@ async function showAnalysis() {
   title?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   title?.focus({ preventScroll: true })
 }
-watch(data, (requests) => {
-  if (!requests || route.query.batch || route.path.endsWith('/history')) return
-  const initial = requests.find((s) => !route.query.code || String(s.report.code) === route.query.code)
+watch([data, () => route.query.batch], ([requests, batch], [previousRequests]) => {
+  if (!requests || route.query.submission || (!batch && (requests === previousRequests || route.path.endsWith('/history')))) return
+  const initial = requests.find((s) => (!route.query.code || String(s.report.code) === route.query.code) && (!route.query.batch || String(s.report.batch) === route.query.batch))
   if (initial) router.replace(monitoringTarget(initial.report, { ...route.query, submission: initial.id }))
 })
 </script>

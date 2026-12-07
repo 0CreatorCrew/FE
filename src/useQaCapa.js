@@ -4,6 +4,8 @@ import { role, ROLE } from './role'
 import { QA_REVIEW } from './reviews'
 import { CAPA_STATE, CAPA_ACTION, capaIdentity, performCapaAction } from './qaCapa'
 import { toast } from './toast'
+import { qaNotify } from './qaNotify'
+import { hasCapaResult } from './qaCapaResult'
 
 export function useQaCapa(request) {
   const state = reactive({ record: null, loading: false, processing: false, error: '' })
@@ -15,6 +17,7 @@ export function useQaCapa(request) {
   function schedule() {
     clearTimeout(timer)
     if ([CAPA_STATE.STARTING, CAPA_STATE.RUNNING].includes(state.record?.status)) timer = setTimeout(() => load(false), 700)
+    else if (state.record?.status === CAPA_STATE.ACTIVE && !hasCapaResult(state.record)) timer = setTimeout(() => load(false), state.record.mockResultDelivery ? 250 : 30000)
   }
   async function load(clearError = true) {
     clearTimeout(timer)
@@ -26,7 +29,9 @@ export function useQaCapa(request) {
     try {
       const record = await api.qaCapa(id)
       if (mine !== turn) return
+      const arrived = hasCapaResult(record) && record.actionResult.id !== state.record?.actionResult?.id
       state.record = record
+      if (arrived) void qaNotify.load()
       schedule()
     } catch (error) {
       if (mine === turn) state.error = error.message || 'CAPA를 불러오지 못했습니다'

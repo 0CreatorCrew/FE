@@ -79,7 +79,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         <p v-if="review" class="alarm-identity num">Code {{ item.code }}, Batch {{ item.batch }}<br>{{ item.docNo }}</p>
         <div class="acts">
           <button type="button" class="later" :disabled="source.processing" @click="props.source.close()">나중에 보기</button>
-          <button ref="go" type="button" class="go" :disabled="source.processing" @click="open"><span>지금 확인하기</span><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4 9h10M10 5l4 4-4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+          <button ref="go" type="button" class="go" :disabled="source.processing" @click="open"><span>{{ review ? item.frontAction ?? '지금 확인하기' : '지금 확인하기' }}</span><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4 9h10M10 5l4 4-4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
         </div>
       </section>
     </div>

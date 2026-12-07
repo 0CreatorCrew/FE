@@ -34,18 +34,18 @@ describe('QA 대시보드 연결', () => {
     expect(capaDetailTarget(request, { path: '/qa/capa', query })).not.toHaveProperty('state')
     for (const state of [undefined, null, {}]) {
       const back = capaBackLink(request, query, state)
-      expect(back).toEqual({ label: 'CAPA 분석', to: monitoringTarget(request.report, { ...query, submission: request.id }) })
+      expect(back).toEqual({ label: 'CAPA 관리', to: monitoringTarget(request.report, { ...query, submission: request.id }) })
       expect(back.to).not.toHaveProperty('state')
     }
-    expect(capaBackLink(null)).toEqual({ label: 'CAPA 분석', to: '/qa/monitoring' })
+    expect(capaBackLink(null)).toEqual({ label: 'CAPA 관리', to: '/qa/monitoring' })
   })
   it('외부·다른 역할 경로와 다른 사건의 복귀 문맥을 거부한다', () => {
     const request = qaSubmissions[0], state = capaDetailTarget(request, { path: '/qa/monitoring', query: {} }).state
     for (const path of ['https://outside.test', '//outside.test', '/monitoring', '/qa/reports'])
-      expect(capaBackLink(request, {}, { qaCapaReturn: { ...state.qaCapaReturn, path } }).label).toBe('CAPA 분석')
+      expect(capaBackLink(request, {}, { qaCapaReturn: { ...state.qaCapaReturn, path } }).label).toBe('CAPA 관리')
     for (const field of ['code', 'batch', 'docNo', 'submission']) {
       const identity = { ...state.qaCapaReturn.identity, [field]: 'another' }
-      expect(capaBackLink(request, {}, { qaCapaReturn: { ...state.qaCapaReturn, identity } }).label).toBe('CAPA 분석')
+      expect(capaBackLink(request, {}, { qaCapaReturn: { ...state.qaCapaReturn, identity } }).label).toBe('CAPA 관리')
     }
   })
   it('현재 원인 목록을 ID로 연결하고 제출 당시 스냅샷·차트 수치는 변경하지 않는다', () => {
@@ -267,4 +267,22 @@ describe('QA 검토 후 대시보드 복귀', () => {
     expect(consumeCapaFocus(history, identity)).toBe(false)
     expect(history.replaceState).toHaveBeenCalledTimes(1)
   })
+})
+
+it('평가 화면의 대시보드 복귀는 같은 사건 문맥과 CAPA 렌더링 후 포커스 의도를 유지한다', async () => {
+  const { capaEvaluationBackLink } = await import('./qaDashboard')
+  const { capaEvaluationTarget } = await import('./qaCapaResult')
+  const request = qaSubmissions[0], identity = { ...request.report, submission: request.id }
+  for (const path of ['/qa/monitoring', '/qa/monitoring/history']) {
+    const detail = capaDetailTarget(request, { path, query: { code: '13', batch: '851', submission: request.id, capaRcaDoc: request.report.docNo, month: '2021-01', capaCause: 'R1' } })
+    const evaluation = capaEvaluationTarget({ identity, runId: 'current-run' }, detail.query, detail.state)
+    const back = capaEvaluationBackLink(identity, evaluation.query, structuredClone(evaluation.state))
+    expect(back.label).toBe('수율 대시보드')
+    expect(back.to).toMatchObject({ path, query: { code: '13', batch: '851', submission: request.id, capaRcaDoc: request.report.docNo, month: '2021-01' }, state: { qaCapaFocus: identity } })
+    const history = { state: back.to.state, replaceState(next) { this.state = next } }
+    expect(consumeCapaFocus(history, identity)).toBe(true)
+    expect(consumeCapaFocus(history, identity)).toBe(false)
+  }
+  const direct = capaEvaluationBackLink(identity)
+  expect(direct.to).toMatchObject({ path: '/qa/monitoring', query: { code: '13', batch: '851', submission: request.id, capaRcaDoc: request.report.docNo }, state: { qaCapaFocus: identity } })
 })

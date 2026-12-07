@@ -1,5 +1,7 @@
 import { CAPA_STATE, capaIdentity } from './qaCapa'
 import { reviewKey } from './reviews'
+import { hasCapaResult } from './qaCapaResult'
+import { isCapaEvaluationCompleted } from './qaCapaEvaluation'
 
 // 참고 문서 표시와 보관된 실행 계획을 분리해 저장 자료를 소급 변경하지 않는다.
 export const capaDisplayPlan = (record) => record?.referencePlan ?? record?.plan
@@ -7,12 +9,13 @@ export const capaDisplayPlan = (record) => record?.referencePlan ?? record?.plan
 export const capaRcaReport = (record) => record?.source?.report ?? capaDisplayPlan(record)?.rcaPreview
 // 두 화면은 요청 시작이 아니라 저장된 업무 상태로 버튼 표시를 결정한다.
 export function capaApprovalButton(state) {
-  const status = state.record?.status, active = status === CAPA_STATE.ACTIVE
+  const status = state.record?.status, active = status === CAPA_STATE.ACTIVE, received = hasCapaResult(state.record)
+  const completed = isCapaEvaluationCompleted(state.record)
   return {
     visible: status === CAPA_STATE.READY || active,
-    label: active ? '조치 중' : '승인하기',
-    primary: status === CAPA_STATE.READY,
-    disabled: status !== CAPA_STATE.READY || !!state.processing || !!state.loading || !!state.error,
+    label: completed ? '평가 완료' : received ? '유효성 평가' : active ? '조치 중' : '승인하기',
+    primary: !completed && (status === CAPA_STATE.READY || received),
+    disabled: completed || (!received && status !== CAPA_STATE.READY) || !!state.processing || !!state.loading || !!state.error,
   }
 }
 export function capaCauses(record) {
@@ -81,10 +84,15 @@ export function toggleCapaEvidenceQuery(record, query, key) {
   return { ...query, capaDoc: keys.length ? JSON.stringify({ scope: state.scope, keys }) : undefined }
 }
 
+export function capaDocumentSection(document, selected) {
+  const sections = document?.sections ?? []
+  return sections.find((section, index) => String(section.no ?? index) === selected) ?? sections.find(section => section.no === 1) ?? sections[0]
+}
+
 export function previewCapaEvidenceQuery(record, query, key) {
   const state = capaEvidenceState(record, query)
   if (!state.scope || !state.items.some((item) => item.key === key)) return query
-  return { ...query, capaPreview: JSON.stringify({ scope: state.scope, key }), capaDocSection: state.preview?.key === key ? query.capaDocSection : undefined }
+  return { ...query, capaPreview: JSON.stringify({ scope: state.scope, key }), capaDocSection: state.preview?.key === key ? query.capaDocSection : state.items.find(item => item.key === key)?.startSection?.toString() }
 }
 export function hasStartedCapa(request, record) {
   return !!request && !!record?.identity && Object.values(CAPA_STATE).includes(record.status) && reviewKey(capaIdentity(request)) === reviewKey(record.identity)

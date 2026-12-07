@@ -13,6 +13,8 @@ import Sk from '../components/Sk.vue'
 import QaCapaState from '../components/QaCapaState.vue'
 import QaCapaDetail from '../components/QaCapaDetail.vue'
 import '../styles/rcaAnalysis.css'
+import { hasCapaResult, capaEvaluationTarget } from '../qaCapaResult'
+import { isCapaEvaluationCompleted } from '../qaCapaEvaluation'
 
 const route = useRoute(), router = useRouter()
 function choose(cause) { router.replace({ query: { ...route.query, capaCause: route.query.capaCause === cause ? undefined : cause } }) }
@@ -24,11 +26,19 @@ const approval = computed(() => capaApprovalButton(state))
 const visible = computed(() => [CAPA_STATE.READY, CAPA_STATE.ACTIVE].includes(state.record?.status))
 const showState = computed(() => !approved.value || !!state.error || !visible.value)
 const back = computed(() => capaBackLink(request.value, route.query, window.history.state))
+const completed = computed(() => isCapaEvaluationCompleted(state.record))
+const evaluationTarget = computed(() => completed.value ? capaEvaluationTarget(state.record, route.query, window.history.state) : null)
+function approve() {
+  if (approval.value.disabled) return
+  if (hasCapaResult(state.record)) router.push(capaEvaluationTarget(state.record, route.query, window.history.state))
+  else perform(CAPA_ACTION.APPROVE)
+}
 </script>
 
 <template>
   <TopBar :crumbs="[{ label: back.label, to: back.to }, { label: request ? 'Batch ' + request.report.batch : '연결된 RCA 확인' }]">
-    <button v-if="ready" class="btn btn-lg" type="button" :disabled="state.processing || state.loading || !!state.error" @click="perform(CAPA_ACTION.REANALYZE)">다시 분석</button><button v-if="approval.visible" class="btn btn-lg" :class="{ primary: approval.primary }" type="button" :disabled="approval.disabled" @click="perform(CAPA_ACTION.APPROVE)">{{ approval.label }}</button>
+    <RouterLink v-if="completed" class="btn btn-lg" :to="evaluationTarget">평가 내용 보기</RouterLink>
+    <button v-if="ready" class="btn btn-lg" type="button" :disabled="state.processing || state.loading || !!state.error" @click="perform(CAPA_ACTION.REANALYZE)">다시 분석</button><button v-if="approval.visible" class="btn btn-lg" :class="{ primary: approval.primary }" type="button" :disabled="approval.disabled" @click="approve">{{ approval.label }}</button>
   </TopBar>
   <div class="body">
     <LoadFail v-if="error" @retry="reload" />
