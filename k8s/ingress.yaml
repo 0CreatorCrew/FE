@@ -10,6 +10,11 @@ metadata:
     nginx.ingress.kubernetes.io/whitelist-source-range: "211.45.60.1/32,211.45.60.2/32,211.45.60.3/32,211.45.60.4/32,211.45.60.5/32"
 spec:
   ingressClassName: public-nginx
+  # https: 운영진이 네임스페이스에 넣어 둔 인증서(team-tls)를 쓴다. 이 부분이 없으면 입구가 가짜 인증서를 내놓아 https가 열리지 않는다.
+  # 이 설정이 들어가면 http로 온 요청은 입구가 https로 넘긴다(308).
+  tls:
+    - hosts: [p8-3.skala-ai.com]
+      secretName: team-tls
   rules:
     - host: p8-3.skala-ai.com
       http:
