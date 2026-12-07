@@ -1,17 +1,18 @@
+# 검사(CI): 깃허브가 빌려주는 컴퓨터에서 돈다. 지금 있는 ci.yml에 시험과 빌드를 더했다.
 name: CI
 on:
   pull_request:
   push:
-    branches: [develop, release]
+    branches: [develop, release, main]
 permissions:
   contents: read
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  lint:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,3 +21,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npm test
+      - run: npm run build

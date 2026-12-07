@@ -1,0 +1,25 @@
+# 바깥 주소를 화면과 백엔드로 나눠 주는 문. 화면 배포(deploy.yml)가 같이 적용한다.
+# 백엔드가 아직 안 떠 있으면 /api와 /health는 503을 주고, 화면(/)은 정상으로 열린다.
+# 운영진 규칙: 등급은 public-nginx, 주소는 p8-3.skala-ai.com 하나, 아래 주석은 값 그대로, defaultBackend 금지.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: p8-3
+  namespace: p8-3
+  annotations:
+    nginx.ingress.kubernetes.io/whitelist-source-range: "211.45.60.1/32,211.45.60.2/32,211.45.60.3/32,211.45.60.4/32,211.45.60.5/32"
+spec:
+  ingressClassName: public-nginx
+  rules:
+    - host: p8-3.skala-ai.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend: {service: {name: backend, port: {number: 80}}}
+          - path: /health
+            pathType: Prefix
+            backend: {service: {name: backend, port: {number: 80}}}
+          - path: /
+            pathType: Prefix
+            backend: {service: {name: frontend, port: {number: 80}}}
