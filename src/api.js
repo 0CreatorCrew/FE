@@ -5,6 +5,40 @@
 // 가짜 응답도 서버처럼 늦게 오고, 서버가 줄 모양 그대로 준다. 화면은 둘을 구분하지 못한다.
 import { ref } from 'vue'
 import { http } from './http'
+import { flow } from './flow'
+import { agent } from './agent'
+import { createSubmissionStore, saveAndMarkSent, submissionPath, mergeSubmissions, findSubmission } from './submissions'
+import { newRequestId } from './http'
+import { drafts } from './drafts'
+import { createReviewStore, QA_REVIEW } from './reviews'
+
+const submissions = () => createSubmissionStore(sessionStorage)
+const reviews = () => createReviewStore(sessionStorage)
+const qaRequests = async () => {
+  const { qaSubmissions, legacyQaSubmissions } = await import('./data/qaSubmissions')
+  return mergeSubmissions(qaSubmissions, submissions().list()).map((s) => {
+    const identity = { ...s.report, submission: s.id }, saved = reviews().get(identity, null)
+    // 같은 초기 ID의 과거 검토를 새 R1 본문에 적용하지 않는다. 조회는 저장하지 않는다.
+    const source = s.source === 'initial-mock' ? saved?.source : null
+    const request = source ? { ...s, report: source.report, analysis: source.analysis ?? null }
+      : s.source === 'initial-mock' && saved ? findSubmission(legacyQaSubmissions, identity) ?? s : s
+    return { ...request, review: saved ?? { comment: '', status: QA_REVIEW.PENDING } }
+  })
+}
+const initialReviewSource = (request) => request.source === 'initial-mock' ? { report: request.report, analysis: request.analysis ?? null } : undefined
+async function requireSubmission(identity) {
+  const request = findSubmission(await qaRequests(), identity)
+  if (!request) throw new Error('보관된 제출본이 없습니다')
+  return request
+}
+// QA 저장소 오류로 기존 공정 보고서 조회까지 막지 않는다. QA 화면에서는 원래 오류를 보여 준다.
+function optionalSubmissions() {
+  try {
+    return submissions().list()
+  } catch {
+    return []
+  }
+}
 
 const REAL = new Set(
   (import.meta.env.VITE_API_REAL ?? '')
@@ -16,8 +50,13 @@ const wait = (value, ms = 700) => new Promise((resolve) => setTimeout(() => reso
 
 const load = {
   monitoring: () => Promise.all([import('./data/yieldRuns.json'), import('./data/monitoring')]),
+  sources: () => import('./data/sources'),
+  rca: () => import('./data/rca'),
+  reports: () => import('./data/reports'),
   notifications: () => import('./data/notifications'),
+  rcaRuns: () => import('./data/rcaRuns'),
   batchCase: () => import('./data/batchCase'),
+  chat: () => Promise.all([import('./chatData'), import('./data/chat')]),
 }
 
 // 없는 것(404)은 실패가 아니라 "자료 없음"이다. 화면은 null을 받는다.
@@ -28,6 +67,13 @@ const real = {
   monitoring: () => http.get('/yield/overview'),
   notifications: () => http.get('/notifications'),
   batchCase: (batch) => orNull(http.get(`/batches/${batch}`)),
+  rca: (batch) => orNull(http.get(`/batches/${batch}/rca`)),
+  rcaSources: (batch) => orNull(http.get(`/batches/${batch}/rca/sources`)),
+  rcaRuns: () => http.get('/rca-runs'),
+  reportList: () => http.get('/reports'),
+  incidentReport: (batch) => orNull(http.get(`/batches/${batch}/incident-report`)),
+  rcaReport: (batch) => orNull(http.get(`/batches/${batch}/rca-report`)),
+  ask: (question) => http.post('/ask', { question }),
 }
 
 const mock = {
@@ -37,9 +83,69 @@ const mock = {
   },
   notifications: async () => wait((await load.notifications()).notifications, 500),
   batchCase: async (batch) => wait((await load.batchCase()).batchCase[batch] ?? null, 450),
+  rca: async (batch) => wait((await load.rca()).rca[batch] ?? null),
+  rcaSources: async (batch) => wait((await load.sources()).sources[batch] ?? null),
+  rcaRuns: async () => wait((await load.rcaRuns()).rcaRuns, 500),
+  // 승인하고 분석이 끝나면 서버의 목록도 바뀐다. 가짜 응답은 그 변화를 흐름 상태로 흉내 낸다
+  reportList: async () => {
+    const m = await load.reports()
+    const sent = optionalSubmissions()
+    const rows = m.liveReportRows(flow).map((r) => {
+      const saved = sent.find((s) => s.report.docNo === r.id && s.report.code === r.code && s.report.batch === r.batch)
+      return saved ? { ...r, qaTo: submissionPath(saved) } : r
+    })
+    return wait({ ...m.reportList, rows })
+  },
+  incidentReport: async (batch) => wait((await load.reports()).incidentReport[batch] ?? null),
+  rcaReport: async (batch) => wait((await load.reports()).rcaReport[batch] ?? null),
+  submitRcaReport: async (report) => {
+    if (!flow.analysed) throw new Error('RCA 분석이 끝난 뒤에 보낼 수 있습니다')
+    const m = await load.reports()
+    const original = m.rcaReport[report.batch]
+    if (!original || original.docNo !== report.docNo || original.code !== report.code) throw new Error('보고서 정보가 일치하지 않습니다')
+    const incident = JSON.parse(JSON.stringify(m.incidentReport[report.batch] ?? null))
+    for (const section of incident?.sections ?? []) {
+      for (const row of section.rows) {
+        if (row.kind !== 'record') row.v = drafts.get(incident.docNo, row.k) ?? row.v
+      }
+    }
+    return submissions().save(report, incident, newRequestId())
+  },
+  qaSubmissions: async () => wait(await qaRequests()),
+  qaSubmission: async (identity) => wait(findSubmission(await qaRequests(), identity)),
+  saveQaReviewComment: async (identity, comment) => {
+    const request = await requireSubmission(identity)
+    return reviews().saveComment(identity, comment, initialReviewSource(request))
+  },
+  decideQaReview: async (identity, comment, status) => {
+    const request = await requireSubmission(identity)
+    await wait(null, 300)
+    return reviews().decide(identity, comment, status, initialReviewSource(request))
+  },
+  qaBatchCase: async (code, batch) => {
+    const [cases, reports] = await Promise.all([load.batchCase(), load.reports()])
+    if (String(reports.rcaReport[batch]?.code) !== String(code)) return wait(null)
+    const source = cases.batchCase[batch]
+    return wait(source ? { glance: source.glance } : null)
+  },
+  resetQaSubmissions: () => {
+    reviews().reset()
+    submissions().reset()
+  },
+  // 답의 모양은 { text, sources, link, no_answer }. 배치 번호와 제품은 레크 자료에서, 그 밖은 Batch 851 이야기에서 찾는다
+  ask: async (question) => {
+    const [records, story] = await load.chat()
+    return wait(records.lookup(question) ?? story.storyAnswer(question, { flow, agent }), 400)
+  },
 }
 
-export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REAL.has('all') || REAL.has(name) ? real[name] : mock[name]]))
+const unavailable = async () => {
+  throw new Error('이 기능의 실제 서버 연결은 준비되지 않았습니다')
+}
+export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REAL.has('all') || REAL.has(name) ? (real[name] ?? unavailable) : mock[name]]))
+const saveRca = api.submitRcaReport
+api.submitRcaReport = (report) => saveAndMarkSent(report, saveRca, flow)
+api.resetQaSubmissions = mock.resetQaSubmissions
 
 // 부르는 동안 loading이 true라서 화면이 스켈레톤을 보여 준다.
 export function useLoad(fn) {
