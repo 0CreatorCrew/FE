@@ -59,3 +59,27 @@ it('공정 승인·분석·전송 없이 QA 초기 목록과 제출 건을 직�
   expect([flow.confirmed, flow.analysed, flow.sent]).toEqual([false, false, false])
   expect(data.size).toBe(0)
 })
+
+it('API가 초안과 함께 제공한 분석을 전송 본문과 보관하고 조회 객체의 후속 변경과 격리한다', async () => {
+  const values = new Map()
+  vi.stubGlobal('sessionStorage', { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, v), removeItem: (k) => values.delete(k) })
+  const { api } = await import('./api')
+  const { flow } = await import('./flow')
+  const before = { confirmed: flow.confirmed, analysed: flow.analysed, sent: flow.sent }
+  try {
+    const draft = await api.rcaReport(851)
+    draft.sections[0].rows[0].v = '전송 시 수정한 내용'
+    const expected = structuredClone(draft.analysis)
+    expect(expected).toMatchObject({ code: draft.code, batch: draft.batch })
+    flow.analysed = true
+    const saved = await api.submitRcaReport(draft)
+    draft.analysis.result.cards[0].name = '초안 분석 변경'
+    saved.analysis.result.cards[0].name = '반환 분석 변경'
+    const restored = await api.qaSubmission({ ...saved.report, submission: saved.id })
+    expect(restored.report.sections[0].rows[0].v).toBe('전송 시 수정한 내용')
+    expect(restored.analysis).toEqual(expected)
+    expect(restored.source).toBe('local-submission')
+    expect(restored.evidence).toBeNull()
+    expect((await api.qaSubmissions()).map((s) => s.id)).toEqual([saved.id])
+  } finally { Object.assign(flow, before) }
+})

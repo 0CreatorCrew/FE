@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createSubmissionStore, saveAndMarkSent, mergeSubmissions, findSubmission } from './submissions'
 import { qaSubmissions } from './data/qaSubmissions'
+import { linkedAnalysis, requestForBatch } from './qaDashboard'
+import { createRoleSession, ROLE } from './role'
 
 const report = (batch = 851, docNo = 'RCA-851') => ({ code: 13, batch, docNo, sections: [{ no: 1, rows: [{ k: '원인', v: '수정한 원인' }] }] })
 const memory = () => {
@@ -10,6 +12,48 @@ const memory = () => {
 const identity = (r, submission) => ({ code: r.code, batch: r.batch, docNo: r.docNo, submission })
 
 describe('제출본 보존', () => {
+  it('전송한 본문과 분석을 함께 복사하고 역할 전환·저장소 재조회 후에도 같은 자료를 복원한다', async () => {
+    const storage = memory(), store = createSubmissionStore(storage), initial = qaSubmissions[0]
+    const draft = { ...report(851, initial.report.docNo), analysis: structuredClone(initial.analysis) }
+    const expected = structuredClone(draft), state = { sent: false }
+    const pending = saveAndMarkSent(draft, async (body) => {
+      await Promise.resolve()
+      return store.save(body, null, 'new-analysis-submission')
+    }, state)
+    draft.sections[0].rows[0].v = '전송 후 본문 변경'
+    draft.analysis.result.cards[0].name = '전송 후 원본 분석 변경'
+    const saved = await pending
+    saved.analysis.result.cards[0].name = '반환 분석 변경'
+    const role = createRoleSession(storage)
+    role.choose(ROLE.PROCESS); role.clear(); role.choose(ROLE.QUALITY)
+    const restored = requestForBatch(mergeSubmissions(qaSubmissions, createSubmissionStore(storage).list()), 13, 851, saved.id)
+    expect(restored.report.sections).toEqual(expected.sections)
+    expect(linkedAnalysis(restored)).toEqual(expected.analysis)
+    expect(restored.report.analysis).toBeUndefined()
+    expect(restored.evidence).toBeNull()
+    expect(state.sent).toBe(true)
+  })
+
+  it('다른 제품·배치 분석은 저장하지 않고 전송 완료로 바꾸지 않는다', async () => {
+    const store = createSubmissionStore(memory()), state = { sent: false }
+    for (const change of [{ code: 23 }, { batch: 850 }]) {
+      const draft = { ...report(), analysis: { ...qaSubmissions[0].analysis, ...change } }
+      await expect(saveAndMarkSent(draft, (body) => store.save(body, null, 'mismatch'), state)).rejects.toThrow('제품·배치')
+    }
+    expect(state.sent).toBe(false)
+    expect(store.list()).toEqual([])
+  })
+
+  it('기존 미연결 제출본에는 나중에 받은 분석을 소급해서 붙이지 않는다', () => {
+    const storage = memory(), store = createSubmissionStore(storage), initial = qaSubmissions[0]
+    const draft = report(851, initial.report.docNo), saved = store.save(draft, null, 'legacy')
+    const before = storage.getItem('yield-rca-submissions')
+    const duplicate = store.save({ ...draft, analysis: initial.analysis }, null, 'new')
+    expect(duplicate).toEqual(saved)
+    expect(linkedAnalysis(duplicate)).toBeNull()
+    expect(storage.getItem('yield-rca-submissions')).toBe(before)
+  })
+
   it('손상된 기존 항목은 전송 성공으로 처리하거나 덮어쓰지 않는다', async () => {
     const storage = memory(),
       draft = report(),
