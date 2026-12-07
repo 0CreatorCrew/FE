@@ -8,8 +8,10 @@ import QaCapaProgress from './QaCapaProgress.vue'
 import { capaCauses, capaActionGroups, capaApprovalButton } from '../qaCapaView'
 import { capaDetailTarget } from '../qaDashboard'
 import RcaCauseBadge from './RcaCauseBadge.vue'
+import { hasCapaResult, capaEvaluationTarget } from '../qaCapaResult'
+import { isCapaEvaluationCompleted } from '../qaCapaEvaluation'
 const props = defineProps({ request: Object, state: { type: Object, required: true } })
-defineEmits(['action', 'reload'])
+const emit = defineEmits(['action', 'reload'])
 const route = useRoute(), router = useRouter()
 function choose(cause) { router.replace({ query: { ...route.query, capaCause: route.query.capaCause === cause ? undefined : cause } }) }
 const approved = computed(() => props.request?.review.status === QA_REVIEW.APPROVED)
@@ -20,11 +22,19 @@ const visiblePlan = computed(() => [CAPA_STATE.READY, CAPA_STATE.ACTIVE].include
 const showState = computed(() => !approved.value || !!props.state.error || (!visiblePlan.value && !running.value))
 const target = computed(() => capaDetailTarget(props.request, route))
 const causes = computed(() => capaCauses(props.state.record).map(cause => ({ ...cause, groups: capaActionGroups(cause) })))
+const received = computed(() => hasCapaResult(props.state.record))
+const completed = computed(() => isCapaEvaluationCompleted(props.state.record))
+const evaluationTarget = computed(() => received.value ? capaEvaluationTarget(props.state.record, route.query, target.value.state) : null)
+function approve() {
+  if (approval.value.disabled) return
+  if (received.value) router.push(capaEvaluationTarget(props.state.record, route.query, target.value.state))
+  else emit('action', CAPA_ACTION.APPROVE)
+}
 </script>
 
 <template>
   <section class="ccsummary" aria-label="CAPA 분석과 조치 계획">
-    <header v-if="!running"><h3 id="qa-capa-analysis" tabindex="-1">CAPA 분석</h3><div class="ccsummary-actions"><button v-if="ready" class="btn ccsummary-reanalyze" type="button" aria-label="다시 분석" title="다시 분석" :disabled="state.processing || state.loading || !!state.error" @click="$emit('action', CAPA_ACTION.REANALYZE)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.4-6.4L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.4 6.4L3 16M3 21v-5h5" /></svg></button><RouterLink v-if="approved" class="btn" :to="target">자세히 보기</RouterLink><button v-if="approval.visible" class="btn btn-lg" :class="{ primary: approval.primary }" type="button" :disabled="approval.disabled" @click="$emit('action', CAPA_ACTION.APPROVE)">{{ approval.label }}</button></div></header>
+    <header v-if="!running"><h3 id="qa-capa-analysis" tabindex="-1">CAPA 분석</h3><div class="ccsummary-actions"><button v-if="ready" class="btn ccsummary-reanalyze" type="button" aria-label="다시 분석" title="다시 분석" :disabled="state.processing || state.loading || !!state.error" @click="$emit('action', CAPA_ACTION.REANALYZE)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.4-6.4L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.4 6.4L3 16M3 21v-5h5" /></svg></button><RouterLink v-if="approved" class="btn" :to="target">자세히 보기</RouterLink><RouterLink v-if="completed" class="btn" :to="evaluationTarget">평가 내용 보기</RouterLink><button v-if="approval.visible" class="btn btn-lg" :class="{ primary: approval.primary }" type="button" :disabled="approval.disabled" @click="approve">{{ approval.label }}</button></div></header>
     <QaCapaState v-if="showState" :state="state" :approved="approved" :selected="route.query.capaCause" :show-progress="false" @select="choose" @retry="$emit('action', CAPA_ACTION.RETRY)" @reload="$emit('reload')" />
     <QaCapaProgress v-if="running" id="qa-capa-analysis" tabindex="-1" :record="state.record" :selected="route.query.capaCause" embedded @select="choose" />
     <section v-for="cause in visiblePlan ? causes : []" :key="cause.id" class="ccsummary-group">

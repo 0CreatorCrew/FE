@@ -3,6 +3,7 @@ import { QA_REVIEW, reviewKey } from './reviews'
 export const CAPA_STATE = { STARTING: 'starting', RUNNING: 'running', READY: 'ready', ACTIVE: 'active', FAILED: 'failed', EMPTY: 'empty' }
 export const CAPA_STORAGE_KEY = 'yield-qa-capa'
 export const CAPA_ACTION = { RETRY: 'retry', REANALYZE: 'reanalyze', APPROVE: 'approve' }
+export const CAPA_MENU_LABEL = 'CAPA 관리'
 export const CAPA_CONTEXT_KEYS = ['capaCause', 'capaRoot', 'capaDoc', 'capaPreview', 'capaDocSection', 'capaSimilar', 'capaSimilarShut', 'capaRcaDoc']
 export const capaContext = (query) => Object.fromEntries(CAPA_CONTEXT_KEYS.filter((key) => typeof query[key] === 'string').map((key) => [key, query[key]]))
 export const withoutCapaContext = (query) => Object.fromEntries(Object.entries(query).filter(([key]) => !CAPA_CONTEXT_KEYS.includes(key)))
@@ -103,11 +104,14 @@ export function createCapaStore(storage, now = Date.now, newId = () => crypto.ra
     if (current?.runId !== record.runId || current.attempt !== record.attempt || current.status !== CAPA_STATE.STARTING) return current
     return write(record.identity, { ...current, status: CAPA_STATE.FAILED, error: error.message || 'CAPA 분석 요청에 실패했습니다' })
   }
-  function activate(request, expectedRun) {
+  function activate(request, expectedRun, mockResult = null) {
     const identity = approved(request),
       current = get(identity)
     if (current?.runId !== expectedRun || current?.status !== CAPA_STATE.READY || !current.plan) throw new Error('최신 검토 대기 계획만 승인할 수 있습니다')
-    return write(identity, { ...current, status: CAPA_STATE.ACTIVE, decision: { status: 'approved', at: now() } })
+    const at = now()
+    return write(identity, { ...current, status: CAPA_STATE.ACTIVE, decision: { status: 'approved', at },
+      ...(mockResult ? { mockResultDelivery: { dueAt: at + mockResult.delayMs, result: copy(mockResult.result) } } : {}),
+    })
   }
   return { get, reserve, finish, fail, activate, reset: () => storage.removeItem(CAPA_STORAGE_KEY) }
 }

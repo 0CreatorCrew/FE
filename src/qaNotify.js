@@ -18,7 +18,7 @@ export function createQaNotify(load, save, fail) {
       return this.items.filter((n) => n.unread).length
     },
     get item() {
-      return this.active && !this.loading && !this.failed ? (this.items.find((n) => !n.frontClosed) ?? null) : null
+      return this.active && !this.failed ? (this.items.find((n) => !n.frontClosed) ?? null) : null
     },
     activate(active) {
       ++roleVersion
@@ -48,6 +48,7 @@ export function createQaNotify(load, save, fail) {
     },
     toggle() {
       this.open = !this.open
+      if (this.open) void this.load()
     },
     closeCenter() {
       this.open = false
@@ -75,8 +76,8 @@ export function createQaNotify(load, save, fail) {
             ? {
                 ...n,
                 ...receipt,
-                frontClosed: n.reviewStatus !== QA_REVIEW.PENDING || receipt.frontClosed,
-                unread: n.reviewStatus === QA_REVIEW.PENDING && !receipt.read,
+                frontClosed: !(n.pending ?? n.reviewStatus === QA_REVIEW.PENDING) || receipt.frontClosed,
+                unread: (n.pending ?? n.reviewStatus === QA_REVIEW.PENDING) && !receipt.read,
               }
             : n,
         )

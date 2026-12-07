@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CAPA_STATE, capaContext } from './qaCapa'
 import { QA_REVIEW } from './reviews'
-import { capaCauses, capaRcaReport, selectedCapaCause, expandedCapaCauses, selectCapaCauseQuery, toggleCapaCauseQuery, hasStartedCapa, preservedCapaCause, capaActionGroups, capaEvidenceState, toggleCapaEvidenceQuery, previewCapaEvidenceQuery, capaApprovalButton } from './qaCapaView'
+import { capaCauses, capaRcaReport, selectedCapaCause, expandedCapaCauses, selectCapaCauseQuery, toggleCapaCauseQuery, hasStartedCapa, preservedCapaCause, capaActionGroups, capaEvidenceState, capaDocumentSection, toggleCapaEvidenceQuery, previewCapaEvidenceQuery, capaApprovalButton } from './qaCapaView'
 
 const request = { id: 'submission-851', report: { code: 13, batch: 851, docNo: 'submitted-RCA' }, review: { status: QA_REVIEW.APPROVED } }
 const identity = { ...request.report, submission: request.id }
@@ -208,4 +208,17 @@ describe('CAPA 문서 근거의 독립 펼침과 미리보기', () => {
     expect(toggleCapaEvidenceQuery(evidenceRecord, query, 'removed')).toBe(query)
     expect(previewCapaEvidenceQuery(evidenceRecord, query, 'removed')).toBe(query)
   })
+})
+
+it('일반 문서는 첫 목차에서 열고 명시한 근거 위치만 직접 선택하며 원문 설정은 변경하지 않는다', () => {
+  const document = { startSection: 3, sections: [{ no: 1, title: '첫 목차' }, { no: 2, title: '둘째 목차' }, { no: 3, title: '근거 위치' }] }
+  const before = JSON.stringify(document)
+  expect(capaDocumentSection(document).no).toBe(1)
+  expect(capaDocumentSection(document, '3').no).toBe(3)
+  expect(capaDocumentSection(document, 'missing').no).toBe(1)
+  expect(capaDocumentSection(null)).toBeUndefined()
+  const linked = { identity, plan: { causes: [{ id: 'R1', documents: [{ ...document, id: 'record' }] }] } }
+  const query = previewCapaEvidenceQuery(linked, {}, 'record')
+  expect(query.capaDocSection).toBe('3')
+  expect(JSON.stringify(document)).toBe(before)
 })

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import NotificationCenter from './components/NotificationCenter.vue'
 import Toast from './components/Toast.vue'
@@ -13,13 +13,27 @@ import { toast } from './toast'
 import { flow } from './flow'
 import { clock } from './clock'
 import { role, roleInfo, ROLE, ROLE_SELECTION } from './role'
-import { capaPath } from './qaCapa'
+import { capaPath, CAPA_MENU_LABEL } from './qaCapa'
 
 const route = useRoute()
 const selectedRole = computed(() => roleInfo(role.value))
 const qa = computed(() => selectedRole.value?.qa ?? false)
 const workspace = computed(() => Boolean(selectedRole.value) && route.path !== ROLE_SELECTION)
 const menu = computed(() => route.meta.menu)
+const QA_NOTICE_POLL_MS = 1000
+function refreshQaNotices() {
+  // 열린 알림을 재조회해 키보드 포커스를 확인 단추로 되돌리지 않는다.
+  if (qaNotify.active && !qaNotify.item && !qaNotify.loading && !qaNotify.processing && !document.hidden) void qaNotify.load()
+}
+let noticeTimer
+onMounted(() => {
+  window.addEventListener('focus', refreshQaNotices)
+  noticeTimer = setInterval(refreshQaNotices, QA_NOTICE_POLL_MS)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('focus', refreshQaNotices)
+  clearInterval(noticeTimer)
+})
 // 사이트를 열면 처음 들어온 수율 일탈을 화면 한가운데에 크게 알린다
 watch(() => role.value, (value) => {
   qaNotify.activate(value === ROLE.QUALITY)
@@ -69,7 +83,7 @@ function logout() {
           <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="5.5" /><path d="M11.5 11.5L17 17" /></svg>
           RCA 분석
         </RouterLink>
-        <RouterLink v-if="qa" :to="capaMenu" :class="{ on: menu === 'capa' }"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5.5" /><path d="M11.5 11.5L17 17" /></svg>CAPA 분석</RouterLink>
+        <RouterLink v-if="qa" :to="capaMenu" :class="{ on: menu === 'capa' }"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5.5" /><path d="M11.5 11.5L17 17" /></svg>{{ CAPA_MENU_LABEL }}</RouterLink>
       </nav>
       <!-- RCA 분석 메뉴 아래: 분석이 있는 배치가 한 줄씩. 어느 화면에서나 보인다 -->
       <RcaHistory v-if="!qa" :batch="menu === 'rca' && route.params.batch ? Number(route.params.batch) : null" />

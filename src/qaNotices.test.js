@@ -146,6 +146,7 @@ describe('품질 알림 조회와 역할 전환', () => {
     state.activate(true)
     await settle()
     const pending = state.load()
+    expect(state.item?.id).toBe(items[0].id)
     expect(await state.mark(state.items[0], QA_NOTICE_ACTION.CLOSE)).toBe(true)
     stale.resolve(items)
     await pending

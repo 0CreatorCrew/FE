@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Sk from './Sk.vue'
+import ReportReadOnlyTable from './ReportReadOnlyTable.vue'
 import LoadFail from './LoadFail.vue'
 import { toast } from '../toast'
 import { statusTone } from '../status'
@@ -43,7 +44,7 @@ watch(
       }
     }
     doc.value = r
-    current.value = r.startSection ?? 1
+    current.value = props.readOnly ? 1 : r.startSection ?? 1
     // 발생 보고서 초안은 읽는 것이 먼저라 미리보기로 연다. 고치려면 편집기를 누른다
     selectedMode.value = props.readOnly || r.flow === 'confirmed' ? 'preview' : 'edit'
   },
@@ -51,7 +52,8 @@ watch(
 )
 
 const section = computed(() => doc.value?.sections.find((s) => s.no === current.value))
-const following = computed(() => props.readOnly ? doc.value?.sections.filter(s => doc.value.followingSections?.[current.value]?.includes(s.no)) ?? [] : [])
+const previewRows = computed(() => section.value?.rows.map(row => [row.k, row.v]) ?? [])
+const following = computed(() => props.readOnly ? (doc.value?.sections.filter(s => doc.value.followingSections?.[current.value]?.includes(s.no)) ?? []).map(s => ({ ...s, tableRows: s.rows.map(row => [row.k, row.v]) })) : [])
 // 승인했거나 보낸 보고서는 더 고치지 못한다
 const finished = computed(() => props.readOnly || Boolean(doc.value?.flow && flow[doc.value.flow]))
 // 승인했거나 보낸 보고서는 초안이 아니다
@@ -178,9 +180,10 @@ async function submit() {
             </div>
           </div>
 
-          <div v-else class="redit-doc" :class="{ plain: mode === 'preview' || finished }">
+          <div v-else class="redit-doc">
             <p v-if="mode === 'edit' && !finished" class="redit-key" aria-hidden="true"><span><i></i>수정</span><span><i class="lock"></i>잠김</span><span><i class="fixed"></i>고침</span></p>
-            <table>
+            <ReportReadOnlyTable v-if="mode === 'preview' || finished" :columns="['항목', '내용']" :rows="previewRows" />
+            <table v-else>
               <thead><tr><th scope="col">항목</th><th scope="col">내용</th></tr></thead>
               <tbody>
                 <tr v-for="r in section.rows" :key="r.k">
@@ -200,7 +203,7 @@ async function submit() {
               </tbody>
             </table>
             <p v-if="!section.rows.length" class="redit-notice">연결된 본문 자료가 없습니다.</p>
-            <template v-for="next in following" :key="next.no"><h3 class="redit-following">{{ next.no }}. {{ next.name }}</h3><table><thead><tr><th scope="col">항목</th><th scope="col">내용</th></tr></thead><tbody><tr v-for="row in next.rows" :key="row.k"><th scope="row">{{ row.k }}</th><td>{{ row.v }}</td></tr></tbody></table></template>
+            <template v-for="next in following" :key="next.no"><h3 class="redit-following">{{ next.no }}. {{ next.name }}</h3><ReportReadOnlyTable :columns="['항목', '내용']" :rows="next.tableRows" /></template>
           </div>
         </section>
       </div>
@@ -259,14 +262,10 @@ async function submit() {
 .redit-doc table { width: 100%; border-collapse: collapse; }
 .redit-doc thead th { padding: 6px 16px 10px; border-bottom: 1.5px solid var(--ink); font-size: 14px; font-weight: 500; color: var(--text-secondary); text-align: left; }
 .redit-doc thead th:last-child { padding-left: 14px; }
-.redit-doc.plain thead th:last-child { padding-left: 0; }
 .redit-doc tbody th { word-break: keep-all; width: 216px; padding: 14px 16px; border-bottom: 1px solid var(--line); font-weight: 500; text-align: left; vertical-align: middle; }
 .redit-doc tbody td { position: relative; padding: 5px 4px 5px 0; border-bottom: 1px solid var(--line); }
 .redit-doc td > span:first-child { display: block; padding: 8px 40px 8px 14px; border-radius: 10px; line-height: 1.55; }
 .redit-doc td.record > span:first-child { background: var(--soft); }
-/* 미리보기와 끝난 보고서: 칸의 바탕과 테두리 없이 값만 보인다 */
-.redit-doc.plain td > span:first-child { padding: 9px 0; border-radius: 0; background: none; line-height: 1.6; }
-.redit-doc.plain tbody th { vertical-align: top; font-weight: 400; color: var(--text-secondary); }
 .redit-mark { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: var(--text-secondary); pointer-events: none; }
 .redit-doc textarea { display: block; width: 100%; padding: 8px 64px 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; line-height: 1.55; color: inherit; min-height: 42px; overflow: hidden; resize: none; }
 .redit-doc textarea:hover { border-color: var(--text-secondary); }

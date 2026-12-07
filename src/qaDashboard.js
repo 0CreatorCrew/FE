@@ -1,5 +1,5 @@
 import { QA_REVIEW, reviewKey } from './reviews'
-import { capaContext, withoutCapaContext, capaIdentity, capaPath, CAPA_CONTEXT_KEYS } from './qaCapa'
+import { capaContext, withoutCapaContext, capaIdentity, capaPath, CAPA_CONTEXT_KEYS, CAPA_MENU_LABEL } from './qaCapa'
 import { capaCauses, capaDisplayPlan } from './qaCapaView'
 
 export const QA_STAGE = { DONE: 'done', CURRENT: 'current', WAIT: 'wait' }
@@ -92,7 +92,7 @@ export function capaDetailTarget(request, route) {
 export function capaBackLink(request, query = {}, state = {}) {
   const origin = state?.qaCapaReturn
   if (!request || !CAPA_RETURN_PATHS.includes(origin?.path) || reviewKey(origin.identity ?? {}) !== reviewKey(capaIdentity(request)))
-    return { label: 'CAPA 분석', to: request ? monitoringTarget(request.report, { ...query, submission: request.id }) : '/qa/monitoring' }
+    return { label: CAPA_MENU_LABEL, to: request ? monitoringTarget(request.report, { ...query, submission: request.id }) : '/qa/monitoring' }
   const identity = capaIdentity(request)
   return {
     label: '수율 대시보드',
@@ -102,6 +102,12 @@ export function capaBackLink(request, query = {}, state = {}) {
       state: { qaCapaFocus: identity },
     },
   }
+}
+
+export function capaEvaluationBackLink(identity, query = {}, state = {}) {
+  const request = { report: identity, id: identity.submission }
+  const back = capaBackLink(request, query, state)
+  return { label: '수율 대시보드', to: { ...back.to, state: { ...back.to.state, qaCapaFocus: capaIdentity(request) } } }
 }
 
 export async function reviewAndReturn(actions, status, target, navigate) {
