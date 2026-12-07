@@ -25,6 +25,17 @@ spec:
           - path: /health
             pathType: Prefix
             backend: {service: {name: backend, port: {number: 80}}}
+          # 백엔드 Swagger 화면. /openapi.json 은 그 화면이 불러오는 API 목록 파일이라 같이 열어야 한다.
+          # 백엔드가 APP_ENV=prod 이면 세 주소 모두 404 를 준다(백엔드가 스스로 끈다).
+          - path: /docs
+            pathType: Prefix
+            backend: {service: {name: backend, port: {number: 80}}}
+          - path: /redoc
+            pathType: Prefix
+            backend: {service: {name: backend, port: {number: 80}}}
+          - path: /openapi.json
+            pathType: Prefix
+            backend: {service: {name: backend, port: {number: 80}}}
           - path: /
             pathType: Prefix
             backend: {service: {name: frontend, port: {number: 80}}}
