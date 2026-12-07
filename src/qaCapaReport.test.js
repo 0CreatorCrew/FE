@@ -10,7 +10,7 @@ import { EVALUATION_STATE } from './qaCapaEvaluation'
 import { canWriteCapaReport, capaReportSource, capaReportKey, capaReportTarget, CAPA_REPORT_STATE, CAPA_REPORT_STORAGE_KEY, createCapaReportStore, createCapaReportActions, createCapaReportState, applyCapaReportEdits, restoreCapaReport } from './qaCapaReport'
 import { capaEvaluationBackLink } from './qaDashboard'
 import { completionReportTarget } from './qaCompletionReport'
-import { REPORT_REVIEW, reportRowReview, reportSectionFilled } from './reportReview'
+import { REPORT_REVIEW, reportRowReview, reportSectionFilled, editReportRow, confirmReportRow } from './reportReview'
 
 function fixture(decision = 'insufficient') {
   const request = structuredClone(qaSubmissions[0])
@@ -31,8 +31,8 @@ const form = draft => ({ report: structuredClone(draft.report), revision: draft.
 const opinion = report => report.sections[2].rows.find(row => row.kind !== 'record')
 it('승인 계획과 완료 평가 원문은 편집 가능 여부와 별개로 채움이고 근거 없는 칸·단위 불일치는 확인 필요다', () => {
   const { draft, record } = fixture()
-  expect(draft.report.sections.every(section => reportSectionFilled(section, 'capa'))).toBe(true)
-  expect(reportRowReview(opinion(draft.report), 'capa')).toBe(REPORT_REVIEW.FILLED)
+  expect(draft.report.sections.map(section => reportSectionFilled(section, 'capa'))).toEqual([true, true, false])
+  expect(reportRowReview(opinion(draft.report), 'capa')).toBe(REPORT_REVIEW.NEEDED)
   const before = JSON.stringify(draft.report)
   reportSectionFilled(draft.report.sections[0], 'capa')
   expect(JSON.stringify(draft.report)).toBe(before)
@@ -263,4 +263,23 @@ it.each(['dispose', 'switch'])('%s 후 CAPA 완료의 늦은 성공과 실패는
     expect(state.error).toBe('')
     expect(navigate).not.toHaveBeenCalled()
   }
+})
+
+it('수정과 확인을 별도 저장·복원하고 확인 범위 변조와 완료본 수정은 거부한다', () => {
+  const { draft } = fixture(), { store, storage, values } = setup(), input = form(draft)
+  const row = opinion(input.report)
+  editReportRow(row, '새로 작성한 보고서 검토 의견')
+  expect(reportRowReview(row, 'capa', draft.report.id)).toBe(REPORT_REVIEW.NEEDED)
+  confirmReportRow(row, draft.report.id)
+  const saved = store.save(draft, input), restored = createCapaReportStore(storage).get(draft.source)
+  expect(reportRowReview(opinion(restored.report), 'capa', draft.report.id)).toBe(REPORT_REVIEW.FILLED)
+  expect(opinion(restored.report).reviewOrigin).toBe('generated')
+  const foreign = form(saved); confirmReportRow(opinion(foreign.report), 'other-run')
+  const bytes = new Map(values)
+  expect(() => store.save(draft, foreign)).toThrow('연결 자료')
+  expect(values).toEqual(bytes)
+  const changed = form(saved); editReportRow(opinion(changed.report), '다시 수정한 의견')
+  const completed = store.complete(draft, changed)
+  expect(reportRowReview(opinion(completed.report), 'capa', draft.report.id)).toBe(REPORT_REVIEW.NEEDED)
+  expect(() => store.save(draft, form(completed))).toThrow('이미 작성 완료')
 })

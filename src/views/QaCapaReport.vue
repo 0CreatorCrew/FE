@@ -7,7 +7,7 @@ import { CAPA_REPORT_STATE, CAPA_REPORT_LABEL, createCapaReportActions, reportLa
 import { capaResultDocuments } from '../qaCapaResult'
 import { toast } from '../toast'
 import TopBar from '../components/TopBar.vue'
-import { applyReportRowReview } from '../reportReview'
+import { editReportRow, confirmReportRow } from '../reportReview'
 import ReportEditor from '../components/ReportEditor.vue'
 import QaCapaPreview from '../components/QaCapaPreview.vue'
 import LoadFail from '../components/LoadFail.vue'
@@ -52,8 +52,13 @@ function openDocument(id, section = 1) {
 function editRow({ section, key, value }) {
   if (readOnly.value || state.processing) return
   const row = state.report.sections.find(item => item.no === section)?.rows.find(item => item.k === key)
-  if (row && row.kind !== 'record') { row.v = value; applyReportRowReview(row, { reviewed: true }, 'capa') }
+  if (row) editReportRow(row, value)
   state.error = ''; validation.value = null
+}
+function reviewRow({ section, key, value }) {
+  if (readOnly.value || state.processing) return
+  const row = state.report.sections.find(item => item.no === section)?.rows.find(item => item.k === key)
+  if (row?.v === value) confirmReportRow(row, state.report.id)
 }
 </script>
 
@@ -63,7 +68,7 @@ function editRow({ section, key, value }) {
     <LoadFail v-if="error" @retry="reload" />
     <section v-else class="card qcr-state" role="status"><h2>연결된 완료 평가가 없습니다</h2><p>같은 사건의 유효성 평가를 완료한 뒤 보고서를 작성할 수 있습니다.</p><RouterLink class="btn" :to="back.to">수율 대시보드</RouterLink></section>
   </div>
-  <ReportEditor v-else ref="editor" :validation-error="validation" :report="state.report" managed :read-only="readOnly" :busy="state.processing" review-type="capa" :status-label="reportLabel(state)" @edit-row="editRow" @open-document="openDocument($event.id, $event.section)">
+  <ReportEditor v-else ref="editor" :validation-error="validation" :report="state.report" managed :read-only="readOnly" :busy="state.processing" review-type="capa" :status-label="reportLabel(state)" @edit-row="editRow" @review-row="reviewRow" @open-document="openDocument($event.id, $event.section)">
     <template #header-actions><button v-if="!readOnly" class="btn" type="button" :disabled="loading || state.processing" @click="actions?.save()">{{ state.processing ? '저장 중' : '임시저장' }}</button><button v-if="!readOnly || completed" class="btn" :class="{ primary: !completed }" type="button" :disabled="loading || state.processing || readOnly" @click="actions?.complete()">{{ CAPA_REPORT_LABEL.COMPLETED }}</button></template>
     <template #toc-footer><p v-if="state.error && !validation" class="qcr-error" role="alert">{{ state.error }}</p></template>
   </ReportEditor>

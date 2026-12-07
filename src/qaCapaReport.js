@@ -5,7 +5,7 @@ import { capaPath } from './qaCapa'
 import { hasCapaResult } from './qaCapaResult'
 import { evaluationKey, EVALUATION_STATE, EVALUATION_DECISION, capaEvaluations } from './qaCapaEvaluation'
 import { reportNavigationState } from './qaReportNavigation'
-import { applyReportRowReview, reportFieldError } from './reportReview'
+import { applyReportRowReview, editReportRow, reportEditsMatch, reportFieldError } from './reportReview'
 
 export const CAPA_REPORT_STATE = { DRAFT: 'draft', COMPLETED: 'completed' }
 export const CAPA_REPORT_STORAGE_KEY = 'yield-qa-capa-reports'
@@ -51,12 +51,12 @@ export function applyCapaReportEdits(original, edited, complete = false) {
     for (const [index, row] of section.rows.entries()) {
       const value = input.rows[index]?.v
       if (typeof value !== 'string') throw new Error('보고서 입력 내용을 확인해 주세요')
-      if (row.kind !== 'record') row.v = value
-      applyReportRowReview(row, input.rows[index], 'capa')
+      editReportRow(row, value)
+      applyReportRowReview(row, input.rows[index], 'capa', original.id)
       if (complete && !row.v.trim()) throw reportFieldError(section, row)
     }
   }
-  if (JSON.stringify(next) !== JSON.stringify(edited)) throw new Error('연결 자료와 보고서 구성을 변경할 수 없습니다')
+  if (!reportEditsMatch(next, edited)) throw new Error('연결 자료와 보고서 구성을 변경할 수 없습니다')
   return next
 }
 

@@ -3,7 +3,7 @@ import { reviewKey } from './reviews'
 import { canWriteCapaReport, capaReportKey, capaReportTarget, CAPA_REPORT_STATE, createCapaReportActions, completedReportSource, capaReports } from './qaCapaReport'
 import { isCapaEvaluationCompleted } from './qaCapaEvaluation'
 import { hasCapaResult } from './qaCapaResult'
-import { applyReportRowReview, reportFieldError } from './reportReview'
+import { applyReportRowReview, editReportRow, reportEditsMatch, reportFieldError } from './reportReview'
 
 export const COMPLETION_REPORT_STATE = { DRAFT: 'draft', COMPLETED: 'completed' }
 export const COMPLETION_REPORT_LABEL = { DRAFT: '완료 보고서 작성 중', COMPLETED: '완료 보고서 작성 완료' }
@@ -36,12 +36,12 @@ export function applyCompletionReportEdits(original, edited, complete = false) {
     const input = edited.sections[section.no - 1]
     if (input.rows.length !== section.rows.length) throw new Error('완료보고서 항목 구성을 변경할 수 없습니다')
     for (const [index, row] of section.rows.entries()) {
-      if (row.kind !== 'record') row.v = input.rows[index].v
-      applyReportRowReview(row, input.rows[index], 'completion')
+      editReportRow(row, input.rows[index].v)
+      applyReportRowReview(row, input.rows[index], 'completion', original.id)
       if (complete && !row.v.trim()) throw reportFieldError(section, row)
     }
   }
-  if (JSON.stringify(next) !== JSON.stringify(edited)) throw new Error('연결 자료와 보고서 구성을 변경할 수 없습니다')
+  if (!reportEditsMatch(next, edited)) throw new Error('연결 자료와 보고서 구성을 변경할 수 없습니다')
   return next
 }
 

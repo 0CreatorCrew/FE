@@ -58,7 +58,7 @@ async function performReview(status) {
     </section>
   </div>
   <template v-else>
-    <ReportEditor :report="report" read-only :show-completeness="!approvedRca" :notice="notice" :status-label="incident ? '읽기 전용' : reviewLabel(review)">
+    <ReportEditor :report="report" :review-type="incident ? 'incident' : 'rca'" :review-context="route.params.submission" :review-open="!incident && !locked" read-only :show-completeness="!approvedRca" :notice="notice" :status-label="incident ? '읽기 전용' : reviewLabel(review)">
       <template v-if="data && !incident" #header-actions>
         <button class="btn primary" type="button" :disabled="locked || review.processing || review.saving" @click="performReview(QA_REVIEW.APPROVED)">{{ review.processing ? '처리 중' : '승인하기' }}</button>
       </template>

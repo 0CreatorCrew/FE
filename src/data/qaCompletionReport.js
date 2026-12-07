@@ -1,11 +1,11 @@
 import { completionReportKey, canWriteCompletionReport } from '../qaCompletionReport'
 import { EVALUATION_DECISION } from '../qaCapaEvaluation'
-import { REPORT_ORIGIN, hasReportValue } from '../reportReview'
+import { REPORT_ORIGIN, hasReportValue, reportRowOrigin } from '../reportReview'
 
 const copy = value => JSON.parse(JSON.stringify(value))
 const text = value => value == null || value === '' ? '기록 없음' : String(value)
 const row = (k, v, extra = {}) => ({ k, v: text(v), kind: 'record', reviewOrigin: REPORT_ORIGIN.RECORD, ...extra })
-const reportRows = sections => sections.flatMap(section => section.rows.map(item => ({ ...copy(item), k: `${section.name} / ${item.k}`, v: text(item.v), kind: 'record', reviewOrigin: REPORT_ORIGIN.CONFIRMED })))
+const reportRows = (sections, type) => sections.flatMap(section => section.rows.map(item => ({ ...copy(item), k: `${section.name} / ${item.k}`, v: text(item.v), kind: 'record', reviewOrigin: REPORT_ORIGIN.CONFIRMED, sourceRef: { field: item.k, section: section.no, origin: reportRowOrigin(item, type), samePurpose: true } })))
 const reportTables = sections => sections.flatMap(section => copy(section.tables ?? []))
 
 function informationRows(capa) {
@@ -29,7 +29,7 @@ function linkedReports(capa) {
 function conclusionRow(capa) {
   const original = capa.source.source.report.sections.flatMap(section => section.rows)
     .find(item => ['RCA 조사 결론', '조사 결론', '최종 조사 결론'].includes(item.k) && hasReportValue(item.v))
-  if (original) return row('RCA 조사 결론', original.v, { kind: 'human', reviewOrigin: REPORT_ORIGIN.CONFIRMED })
+  if (original) return row('RCA 조사 결론', original.v, { kind: 'human', reviewOrigin: REPORT_ORIGIN.CONFIRMED, sourceValue: original.v, sourceRef: { field: original.k, document: capa.source.source.report.docNo, samePurpose: true } })
   const causes = capa.source.plan.causes.map(cause => `${cause.id} ${cause.title}`).join(', ')
   const results = capa.report.sections.find(section => section.no === 2)?.rows.filter(item => item.actionId && hasReportValue(item.v)).map(item => `${item.k}: ${item.v}`).join('\n')
   const draft = [`승인 RCA의 ${causes || '근본원인 기록'}에 연결된 조치 결과를 검토한다.`, results || '연결된 이행 기록의 추가 확인이 필요하다.', '원인과 조치 결과의 연관성을 확인하여 조사 결론을 검토한다.'].join('\n')
@@ -38,7 +38,7 @@ function conclusionRow(capa) {
 function finalOpinionRow(capa) {
   const original = capa.report.sections.find(section => section.no === 3)?.rows.find(item => item.k === '보고서 검토 의견' && hasReportValue(item.v))
   const opinion = original?.v ?? capa.source.evaluation.opinion
-  return hasReportValue(opinion) ? row('QA 최종 검토 의견', opinion, { kind: 'human', reviewOrigin: REPORT_ORIGIN.CONFIRMED })
+  return hasReportValue(opinion) ? row('QA 최종 검토 의견', opinion, { kind: 'human', reviewOrigin: REPORT_ORIGIN.GENERATED, sourceRef: { field: original ? '보고서 검토 의견' : 'evaluation.opinion', document: original ? capa.report.docNo : null, revision: original ? capa.revision : capa.source.evaluation.revision, samePurpose: false } })
     : row('QA 최종 검토 의견', '연결된 CAPA 및 완료 평가의 원문을 확인하여 QA 최종 검토 의견을 검토한다.', { kind: 'human', reviewOrigin: REPORT_ORIGIN.GENERATED })
 }
 // 완료 CAPA의 실제 저장 본문을 사용하며 최초 초안을 다시 만들지 않는다.
@@ -52,17 +52,17 @@ export function completionReportDraft(capa) {
     code: source.identity.code, batch: source.identity.batch, type: capa.report.type,
     sections: [
       { no: 1, name: '발생 및 보고 정보', rows: informationRows(capa), tables: [linkedReports(capa)] },
-      { no: 2, name: '발생 및 수율 상세', rows: reportRows(source.source.incident.sections.filter(section => section.no !== 1)) },
-      { no: 3, name: '근본원인 조사 결과', rows: reportRows(source.source.report.sections), tables: reportTables(source.source.report.sections) },
+      { no: 2, name: '발생 및 수율 상세', rows: reportRows(source.source.incident.sections.filter(section => section.no !== 1), 'incident') },
+      { no: 3, name: '근본원인 조사 결과', rows: reportRows(source.source.report.sections, 'rca'), tables: reportTables(source.source.report.sections) },
       { no: 4, name: '조치 확인 및 RCA 조사 결론', rows: [
-        ...reportRows(execution), conclusionRow(capa),
+        ...reportRows(execution, 'capa'), conclusionRow(capa),
       ], tables: reportTables(execution) },
       { no: 5, name: 'QA 검토 및 조사 완료', rows: [
         row('RCA 승인 검토 의견', source.source.review.comment, { reviewOrigin: REPORT_ORIGIN.CONFIRMED }),
         row('완료 평가 버전', evaluation.revision),
         row('유효성 평가 판정', EVALUATION_DECISION.find(item => item.value === evaluation.decision)?.label, { reviewOrigin: REPORT_ORIGIN.CONFIRMED }),
         row('유효성 평가 의견', evaluation.opinion, { reviewOrigin: REPORT_ORIGIN.CONFIRMED }),
-        ...reportRows(assessed), finalOpinionRow(capa),
+        ...reportRows(assessed, 'capa'), finalOpinionRow(capa),
       ], tables: reportTables(assessed) },
     ],
   }

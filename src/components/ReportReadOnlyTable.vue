@@ -1,7 +1,7 @@
 <script setup>
 import ReportReviewMark from './ReportReviewMark.vue'
-defineProps({ columns: { type: Array, required: true }, rows: { type: Array, required: true }, cellLabels: Object, rowStates: Array, highlightColumn: { type: Number, default: -1 }, actionColumn: { type: Number, default: -1 }, endActions: Boolean, emptyText: String })
-defineEmits(['open-document'])
+defineProps({ columns: { type: Array, required: true }, rows: { type: Array, required: true }, cellLabels: Object, rowStates: Array, reviewActions: Array, reviewBusy: Boolean, highlightColumn: { type: Number, default: -1 }, actionColumn: { type: Number, default: -1 }, endActions: Boolean, emptyText: String })
+defineEmits(['open-document', 'confirm-row'])
 </script>
 
 <template>
@@ -10,7 +10,7 @@ defineEmits(['open-document'])
       <colgroup v-if="actionColumn >= 0"><col v-for="column in columns" :key="column" /></colgroup>
       <thead><tr><th v-for="(column, index) in columns" :key="index" scope="col">{{ column }}</th></tr></thead>
       <tbody>
-        <tr v-for="(row, rowIndex) in rows" :key="rowIndex"><template v-for="(cell, index) in row" :key="index"><th v-if="index === 0" scope="row"><span class="rreadonly-label">{{ cellLabels?.[cell] ?? cell?.text ?? cell }}<ReportReviewMark v-if="rowStates?.[rowIndex]" :label="rowStates[rowIndex]" /></span></th><td v-else :class="{ 'rreadonly-emphasis': index === highlightColumn, 'rreadonly-action-cell': index === actionColumn }"><button v-if="index === actionColumn && cell?.documentId" class="btn small rreadonly-link" type="button" @click="$emit('open-document', { id: cell.documentId, section: cell.section })">기록 보기</button><span v-else>{{ cell?.text ?? cell }}</span></td></template></tr>
+        <tr v-for="(row, rowIndex) in rows" :key="rowIndex"><template v-for="(cell, index) in row" :key="index"><th v-if="index === 0" scope="row"><span class="rreadonly-label">{{ cellLabels?.[cell] ?? cell?.text ?? cell }}<span v-if="rowStates?.[rowIndex] || reviewActions?.[rowIndex]" class="rreadonly-review"><button v-if="reviewActions?.[rowIndex]" class="btn small" type="button" :disabled="reviewBusy" :aria-label="(cellLabels?.[cell] ?? cell) + ' 확인'" @click="$emit('confirm-row', rowIndex)">확인</button><ReportReviewMark v-if="rowStates?.[rowIndex]" :label="rowStates[rowIndex]" /></span></span></th><td v-else :class="{ 'rreadonly-emphasis': index === highlightColumn, 'rreadonly-action-cell': index === actionColumn }"><button v-if="index === actionColumn && cell?.documentId" class="btn small rreadonly-link" type="button" @click="$emit('open-document', { id: cell.documentId, section: cell.section })">기록 보기</button><span v-else>{{ cell?.text ?? cell }}</span></td></template></tr>
         <tr v-if="!rows.length && emptyText"><td :colspan="columns.length" class="rreadonly-empty">{{ emptyText }}</td></tr>
       </tbody>
     </table>
@@ -18,6 +18,7 @@ defineEmits(['open-document'])
 </template>
 
 <style scoped>
+.rreadonly-review { display: inline-flex; align-items: center; gap: var(--space-8); }
 .rreadonly-label { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .rreadonly-scroll { min-width: 0; overflow-x: auto; }
 .rreadonly-table { width: 100%; border-collapse: collapse; font-size: var(--font-14); line-height: 1.6; text-align: left; }

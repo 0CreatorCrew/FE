@@ -17,8 +17,10 @@ import { createCapaEvaluationStore, EVALUATION_STATE, EVALUATION_DECISION, capaE
 import { createCapaReportStore, CAPA_REPORT_STATE, canWriteCapaReport, capaReportSource, capaReportKey, capaReports } from './qaCapaReport'
 import { qaReportGroups } from './qaReports'
 import { createCompletionReportStore, canWriteCompletionReport, completionReportKey, completionReports, COMPLETION_REPORT_STATE } from './qaCompletionReport'
+import { createReportFieldReviewStore, processReportReviewKey } from './reportReview'
 import { monitoringWithCapaResult } from './qaMonitoring'
 
+const localReportReviewVersions = new Map()
 const submissions = () => createSubmissionStore(sessionStorage)
 const reviews = () => createReviewStore(sessionStorage)
 const qaRequests = async () => {
@@ -180,12 +182,25 @@ const mock = {
     })
     return wait({ ...m.reportList, rows })
   },
+  beginReportFieldReview: async batch => {
+    const report = (await load.reports()).rcaReport[batch]
+    if (!report) return
+    const key = processReportReviewKey(report), version = newRequestId()
+    localReportReviewVersions.set(key, version)
+    return createReportFieldReviewStore(sessionStorage).beginVersion(key, version)
+  },
+  reportFieldReviews: async scope => createReportFieldReviewStore(sessionStorage).get(scope),
+  invalidateReportField: async (scope, key) => createReportFieldReviewStore(sessionStorage).invalidate(scope, key),
+  confirmReportField: async (scope, key, value) => createReportFieldReviewStore(sessionStorage).confirm(scope, key, value),
   incidentReport: async (batch) => wait((await load.reports()).incidentReport[batch] ?? null),
   rcaReport: async (batch) => {
     const scenario = await processRcaScenario(batch)
     const saved = scenario && optionalSubmissions().find(item => String(item.report.batch) === String(batch) && item.report.docNo === scenario.report.docNo && item.report.code === scenario.report.code)
     if (saved) return wait({ ...saved.report, analysis: saved.analysis ?? null })
-    if (scenario) return wait(scenario.report)
+    if (scenario) {
+      const key = processReportReviewKey(scenario.report)
+      return wait({ ...scenario.report, fieldReviewVersion: localReportReviewVersions.get(key) ?? createReportFieldReviewStore(sessionStorage).version(key) })
+    }
     const [reports, analyses, cases] = await Promise.all([load.reports(), load.rca(), load.batchCase()])
     const report = reports.rcaReport[batch], analysis = analyses.rca[batch], result = cases.batchCase[batch]?.result
     if (!report) return wait(null)

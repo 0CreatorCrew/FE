@@ -1,9 +1,9 @@
 <script setup>
-import { computed, ref, watch, nextTick } from 'vue'
+import { computed, ref, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import Sk from './Sk.vue'
 import ReportReviewMark from './ReportReviewMark.vue'
-import { REPORT_REVIEW, reportRowReview, reportSectionFilled, applyReportRowReview } from '../reportReview'
+import { REPORT_REVIEW, reportRowReview, reportSectionFilled, reportTableRowReview, editReportRow, confirmReportRow, hasReportValue, reportReviewScope, reportFieldLabel } from '../reportReview'
 import ReportReadOnlyTable from './ReportReadOnlyTable.vue'
 import LoadFail from './LoadFail.vue'
 import { toast } from '../toast'
@@ -11,16 +11,28 @@ import { statusTone } from '../status'
 import { flow } from '../flow'
 import { agent } from '../agent'
 import { drafts } from '../drafts'
-import { api } from '../api'
+import { role } from '../role'
+import { api, useLoad } from '../api'
 import { useTextareaFit } from '../useTextareaFit'
 
-// 한글을 조합하는 동안에는 v-model이 값을 올리지 않아 updated가 불리지 않는다. 그래서 글 칸의 input에서도 바로 맞춘다
+// 입력 직후 글 칸 높이를 맞추되 입력 자체는 검토 완료로 취급하지 않는다.
 const { vFit, fit } = useTextareaFit()
 
 // 발생 보고서와 조사 보고서가 같이 쓰는 편집기. 받는 동안에는 스켈레톤, 못 받으면 다시 불러오기.
-const props = defineProps({ report: Object, reviewType: String, rowLabels: Object, tableLabels: Object, validationError: Object, endActionsSection: Number, failed: Boolean, readOnly: Boolean, previewOnly: Boolean, managed: Boolean, busy: Boolean, initialSection: Number, showCompleteness: { type: Boolean, default: true }, notice: String, statusLabel: String })
-const emit = defineEmits(['retry', 'edit-row', 'select-section', 'open-document'])
+const props = defineProps({ report: Object, reviewType: String, reviewOpen: Boolean, reviewContext: String, rowLabels: Object, tableLabels: Object, validationError: Object, endActionsSection: Number, failed: Boolean, readOnly: Boolean, previewOnly: Boolean, managed: Boolean, busy: Boolean, initialSection: Number, showCompleteness: { type: Boolean, default: true }, notice: String, statusLabel: String })
+const emit = defineEmits(['retry', 'edit-row', 'review-row', 'select-section', 'open-document'])
 const router = useRouter()
+const reviewType = computed(() => props.reviewType ?? (props.report?.flow === 'confirmed' ? 'incident' : 'rca'))
+const reviewScope = computed(() => props.report ? (props.managed ? props.report.id : reportReviewScope(props.report, reviewType.value, role.value, props.reviewContext)) : '')
+const { data: confirmations, loading: reviewLoading, error: reviewError, reload: reloadReviews } = useLoad(() => props.managed || !reviewScope.value ? {} : api.reportFieldReviews(reviewScope.value))
+watch(reviewScope, reloadReviews)
+const fieldKey = (no, key) => JSON.stringify([no, key])
+watch(confirmations, fields => {
+  if (props.managed || !doc.value || finished.value && !props.reviewOpen) return
+  for (const s of doc.value.sections) for (const row of s.rows) {
+    if (fields?.[fieldKey(s.no, row.k)]?.value === row.v) confirmReportRow(row, reviewScope.value)
+  }
+})
 
 const MODES = [
   ['edit', '편집기'],
@@ -42,10 +54,10 @@ watch(
     r = JSON.parse(JSON.stringify(r))
     for (const s of r.sections) {
       for (const row of s.rows) {
-        if (props.rowLabels?.[s.no]?.[row.k] !== undefined) row.displayLabel = props.rowLabels[s.no][row.k]
+        row.displayLabel = reportFieldLabel(props.rowLabels?.[s.no]?.[row.k] ?? row.k)
         row.first = row.v // 받은 값. 칸을 비우면 이 값으로 되돌린다
         const mine = props.managed ? undefined : drafts.get(r.docNo, row.k)
-        if (!props.readOnly && mine !== undefined) row.v = mine
+        if (!props.readOnly && mine !== undefined) editReportRow(row, mine)
       }
     }
     doc.value = r
@@ -68,10 +80,31 @@ async function focusRow(no, key) {
 defineExpose({ focusRow })
 function inputRow(row, event) {
   fit(event.target)
-  if (props.managed && props.reviewType) applyReportRowReview(row, { reviewed: true }, props.reviewType)
+  if (!props.managed && row.v !== event.target.value && (row.review || reviewing.value)) {
+    void api.invalidateReportField(reviewScope.value, fieldKey(current.value, row.k)).catch(() => toast.show('fail', '변경된 본문의 확인 상태를 저장하지 못했습니다'))
+  }
+  editReportRow(row, event.target.value)
   if (props.managed) emit('edit-row', { section: current.value, key: row.k, value: event.target.value })
 }
 
+const reviewing = ref(false)
+let active = true
+onBeforeUnmount(() => { active = false })
+function canConfirm(row) {
+  return reviewVisible.value && (!props.readOnly || props.reviewOpen) && hasReportValue(row.v) && reportRowReview(row, reviewType.value, reviewScope.value) === REPORT_REVIEW.NEEDED
+}
+async function confirmRow(row) {
+  if (!active || !canConfirm(row) || reviewing.value || props.busy || reviewLoading.value || reviewError.value) return
+  const scope = reviewScope.value, value = row.v, no = current.value
+  reviewing.value = true
+  try {
+    if (!props.managed) await api.confirmReportField(scope, fieldKey(no, row.k), value)
+    if (!active || reviewScope.value !== scope || row.v !== value) return
+    confirmReportRow(row, scope)
+    if (props.managed) emit('review-row', { section: no, key: row.k, value })
+  } catch { toast.show('fail', '확인 상태를 저장하지 못했습니다. 다시 확인해 주세요') }
+  finally { reviewing.value = false }
+}
 const section = computed(() => doc.value?.sections.find((s) => s.no === current.value))
 const previewRows = computed(() => section.value?.rows.map(row => [row.displayLabel ?? row.k, row.v]) ?? [])
 const following = computed(() => props.readOnly ? (doc.value?.sections.filter(s => doc.value.followingSections?.[current.value]?.includes(s.no)) ?? []).map(s => ({ ...s, tableRows: s.rows.map(row => [row.displayLabel ?? row.k, row.v]) })) : [])
@@ -102,9 +135,10 @@ const raw = computed(() => {
 // 지금 절에서 사람이 고친 칸의 이름
 const edited = computed(() => new Set(section.value?.rows.filter((row) => props.managed ? row.v !== row.first : drafts.get(doc.value.docNo, row.k) !== undefined).map((row) => row.k)))
 // 목차의 체크: 자료가 미확인 항목이 남았다고 적지 않은 절
-const reviewVisible = computed(() => props.showCompleteness && (!props.reviewType || !finished.value))
-const filled = computed(() => new Set(doc.value?.sections.filter(s => props.reviewType ? reportSectionFilled(s, props.reviewType) : s.filled).map(s => s.no)))
-const rowReviews = computed(() => reviewVisible.value && props.reviewType ? section.value?.rows.map(row => reportRowReview(row, props.reviewType)) : undefined)
+const reviewVisible = computed(() => props.showCompleteness && (!finished.value || props.reviewOpen))
+const filled = computed(() => new Set(doc.value?.sections.filter(s => reportSectionFilled(s, reviewType.value, reviewScope.value)).map(s => s.no)))
+const unconfirmed = computed(() => doc.value?.sections.filter(s => !filled.value.has(s.no)).length ?? 0)
+const rowReviews = computed(() => reviewVisible.value ? section.value?.rows.map(row => reportRowReview(row, reviewType.value, reviewScope.value)) : undefined)
 
 // 칸을 떠날 때 저장한다. 비운 칸은 저장하지 않고 받은 값으로 되돌린다(빈 채로 승인되거나 보내지지 않게)
 function saveRow(row) {
@@ -153,7 +187,7 @@ async function submit() {
             <span class="redit-meta num">{{ doc.docNo ? doc.docNo + ', ' : '' }}Code {{ doc.code }}, Batch {{ doc.batch }}</span>
           </div>
           <div class="redit-do">
-            <span v-if="showCompleteness && doc.unconfirmed" class="status wait num">미확인 {{ doc.unconfirmed }}건</span>
+            <span v-if="reviewVisible && doc.unconfirmed !== undefined && unconfirmed" class="status wait num">미확인 {{ unconfirmed }}건</span>
             <span class="status" :class="statusTone(status)">{{ status }}</span>
             <slot name="header-actions" />
             <button v-if="!finished && !managed" class="btn primary" type="button" :disabled="submitting" @click="submit">{{ submitting ? '보내는 중' : doc.submitLabel }}</button>
@@ -161,9 +195,10 @@ async function submit() {
         </template>
       </div>
 
+      <LoadFail v-if="reviewError && reviewVisible" @retry="reloadReviews" />
       <slot name="feedback" />
       <div class="card redit">
-        <nav class="redit-toc" :class="{ 'redit-review-toc': reviewType && reviewVisible }" aria-label="목차">
+        <nav class="redit-toc" :class="{ 'redit-review-toc': reviewVisible }" aria-label="목차">
           <div v-if="!doc" class="redit-sk"><Sk v-for="i in 5" :key="i" h="18px" /></div>
           <template v-else>
             <p>목차</p>
@@ -211,12 +246,12 @@ async function submit() {
 
           <div v-else class="redit-doc">
             <p v-if="mode === 'edit' && !finished" class="redit-key" aria-hidden="true"><span><i></i>수정</span><span><i class="lock"></i>잠김</span><span><i class="fixed"></i>고침</span></p>
-            <ReportReadOnlyTable v-if="mode === 'preview' || finished" :columns="['항목', '내용']" :rows="previewRows" :row-states="rowReviews" />
+            <ReportReadOnlyTable v-if="mode === 'preview' || finished" :columns="['항목', '내용']" :rows="previewRows" :row-states="rowReviews" :review-actions="section.rows.map(canConfirm)" :review-busy="reviewing || busy || reviewLoading || !!reviewError" @confirm-row="confirmRow(section.rows[$event])" />
             <table v-else>
               <thead><tr><th scope="col">항목</th><th scope="col">내용</th></tr></thead>
               <tbody>
                 <tr v-for="r in section.rows" :key="r.k">
-                  <th scope="row"><span class="redit-row-label">{{ r.displayLabel ?? r.k }}<ReportReviewMark v-if="reviewVisible && reviewType" :label="reportRowReview(r, reviewType)" /></span></th>
+                  <th scope="row"><span class="redit-row-label">{{ r.displayLabel ?? r.k }}<span class="redit-row-review"><button v-if="canConfirm(r)" class="btn small" type="button" :disabled="reviewing || busy || reviewLoading || !!reviewError" :aria-label="(r.displayLabel ?? r.k) + ' 확인'" @click="confirmRow(r)">확인</button><ReportReviewMark v-if="reviewVisible" :label="reportRowReview(r, reviewType, reviewScope)" /></span></span></th>
                   <td :class="{ record: r.kind === 'record' }">
                     <template v-if="mode === 'preview' || finished || r.kind === 'record'">
                       <span>{{ r.v }}</span>
@@ -224,7 +259,7 @@ async function submit() {
                       <span v-if="mode === 'edit' && !finished" class="redit-hide">잠김</span>
                     </template>
                     <template v-else>
-                      <textarea v-model="r.v" v-fit rows="1" :data-row-key="r.k" :disabled="submitting || busy" :aria-label="r.displayLabel ?? r.k" :aria-invalid="validationError?.section === current && validationError?.key === r.k || undefined" :class="{ edited: edited.has(r.k) }" @input="inputRow(r, $event)" @change="saveRow(r)"></textarea>
+                      <textarea v-fit :value="r.v" rows="1" :data-row-key="r.k" :disabled="submitting || busy" :aria-label="r.displayLabel ?? r.k" :aria-invalid="validationError?.section === current && validationError?.key === r.k || undefined" :class="{ edited: edited.has(r.k) }" @input="inputRow(r, $event)" @change="saveRow(r)"></textarea>
                       <small v-if="validationError?.section === current && validationError?.key === r.k" class="redit-row-error" role="alert">{{ validationError.message }}</small>
                       <small v-if="edited.has(r.k)" class="redit-by">고침</small>
                     </template>
@@ -233,7 +268,7 @@ async function submit() {
               </tbody>
             </table>
             <p v-if="!section.rows.length" class="redit-notice">연결된 본문 자료가 없습니다.</p>
-            <section v-for="(table, index) in section.tables ?? []" :key="index" class="redit-linked-table"><h3 v-if="table.title">{{ table.title }}</h3><ReportReadOnlyTable v-bind="table" :cell-labels="tableLabels" :end-actions="section.no === endActionsSection" @open-document="emit('open-document', $event)" /></section>
+            <section v-for="(table, index) in section.tables ?? []" :key="index" class="redit-linked-table"><h3 v-if="table.title">{{ table.title }}</h3><ReportReadOnlyTable v-bind="table" :row-states="reviewVisible ? table.rows.map(cells => reportTableRowReview(table, cells)) : undefined" :cell-labels="tableLabels" :end-actions="section.no === endActionsSection" @open-document="emit('open-document', $event)" /></section>
             <template v-for="next in following" :key="next.no"><h3 class="redit-following">{{ next.no }}. {{ next.name }}</h3><ReportReadOnlyTable :columns="['항목', '내용']" :rows="next.tableRows" /></template>
           </div>
         </section>
@@ -243,6 +278,7 @@ async function submit() {
 </template>
 
 <style scoped>
+.redit-row-review { display: inline-flex; align-items: center; gap: var(--space-8); }
 .redit-row-label { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .redit-row-error { display: block; padding: var(--space-8) var(--space-16); color: var(--status-danger-strong); font-size: var(--font-13); }
 .redit-linked-table { min-width: 0; margin-top: var(--space-24); }

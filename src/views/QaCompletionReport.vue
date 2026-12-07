@@ -8,7 +8,7 @@ import { COMPLETION_REPORT_STATE, COMPLETION_REPORT_LABEL, completionReportLabel
 import { capaResultDocuments } from '../qaCapaResult'
 import { toast } from '../toast'
 import TopBar from '../components/TopBar.vue'
-import { applyReportRowReview } from '../reportReview'
+import { editReportRow, confirmReportRow } from '../reportReview'
 import ReportEditor from '../components/ReportEditor.vue'
 import QaCapaPreview from '../components/QaCapaPreview.vue'
 import LoadFail from '../components/LoadFail.vue'
@@ -68,8 +68,13 @@ function closePreview() {
 function editRow({ section, key, value }) {
   if (readOnly.value || state.processing) return
   const row = state.report.sections.find(item => item.no === section)?.rows.find(item => item.k === key)
-  if (row && row.kind !== 'record') { row.v = value; applyReportRowReview(row, { reviewed: true }, 'completion') }
+  if (row) editReportRow(row, value)
   state.error = ''; validation.value = null
+}
+function reviewRow({ section, key, value }) {
+  if (readOnly.value || state.processing) return
+  const row = state.report.sections.find(item => item.no === section)?.rows.find(item => item.k === key)
+  if (row?.v === value) confirmReportRow(row, state.report.id)
 }
 </script>
 
@@ -79,7 +84,7 @@ function editRow({ section, key, value }) {
     <LoadFail v-if="error" @retry="reload" />
     <section v-else class="card qcompletion-state" role="status"><h2>작성 완료된 CAPA 보고서가 없습니다</h2><RouterLink class="btn" :to="back">보고서 관리</RouterLink></section>
   </div>
-  <ReportEditor v-else ref="editor" :report="state.report" :row-labels="rowLabels" :table-labels="COMPLETION_LINK_LABELS" :validation-error="validation" :end-actions-section="1" managed :read-only="readOnly" :busy="state.processing" review-type="completion" :status-label="completionReportLabel(state)" @edit-row="editRow" @open-document="openDocument($event.id, $event.section)">
+  <ReportEditor v-else ref="editor" :report="state.report" :row-labels="rowLabels" :table-labels="COMPLETION_LINK_LABELS" :validation-error="validation" :end-actions-section="1" managed :read-only="readOnly" :busy="state.processing" review-type="completion" :status-label="completionReportLabel(state)" @edit-row="editRow" @review-row="reviewRow" @open-document="openDocument($event.id, $event.section)">
     <template #header-actions><button v-if="!readOnly" class="btn" type="button" :disabled="loading || state.processing" @click="actions?.save()">{{ state.processing ? '저장 중' : '임시저장' }}</button><button v-if="!readOnly || completed" class="btn" :class="{ primary: !completed }" type="button" :disabled="loading || state.processing || readOnly" @click="actions?.complete()">{{ COMPLETION_REPORT_LABEL.COMPLETED }}</button></template>
     <template #feedback><div v-if="state.error && !validation" class="qcompletion-error" role="alert">{{ state.error }}<button class="btn" type="button" :disabled="state.processing" @click="actions?.complete()">다시 시도</button></div></template>
   </ReportEditor>
