@@ -1,0 +1,41 @@
+# 화면: 파드 지시서(Deployment) + 고정 주소(Service)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: p8-3
+  labels: {app: frontend}
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}   # 하나씩 바꿔서 화면이 끊기지 않는다
+  selector:
+    matchLabels: {app: frontend}
+  template:
+    metadata:
+      labels: {app: frontend}
+    spec:
+      securityContext: {runAsNonRoot: true}
+      containers:
+        - name: frontend
+          image: IMAGE_PLACEHOLDER   # deploy.yml이 방금 만든 이미지 주소로 바꿔서 적용한다
+          ports: [{containerPort: 8080}]
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 256Mi}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: p8-3
+spec:
+  selector: {app: frontend}
+  ports: [{port: 80, targetPort: 8080}]
