@@ -1,0 +1,346 @@
+// 화면이 자료를 받는 유일한 곳. 화면은 이 파일의 함수만 부르고, 자료 파일(src/data)이나 fetch를 직접 쓰지 않는다.
+// 함수마다 서버 호출(real)과 가짜 응답(mock)이 짝으로 있다. 백엔드에 주소가 생기면 .env의 VITE_API_REAL에 그 이름을 더한다.
+//   VITE_API_REAL=monitoring,batchCase   그 둘만 서버에서 받는다
+//   VITE_API_REAL=all                     전부 서버에서 받는다
+// 가짜 응답도 서버처럼 늦게 오고, 서버가 줄 모양 그대로 준다. 화면은 둘을 구분하지 못한다.
+import { ref } from 'vue'
+import { http } from './http'
+import { flow } from './flow'
+import { agent } from './agent'
+import { createSubmissionStore, saveAndMarkSent, submissionPath, mergeSubmissions, findSubmission } from './submissions'
+import { newRequestId } from './http'
+import { drafts } from './drafts'
+import { createReviewStore, QA_REVIEW } from './reviews'
+import { createQaNoticeStore, qaNoticeItems, capaResultNoticeItems } from './qaNotices'
+import { CAPA_STATE, createCapaStore, requestCapaAnalysis, reviewWithCapa } from './qaCapa'
+import { createCapaEvaluationStore, EVALUATION_STATE, EVALUATION_DECISION, capaEvaluations } from './qaCapaEvaluation'
+import { createCapaReportStore, CAPA_REPORT_STATE, canWriteCapaReport, capaReportSource, capaReportKey, capaReports } from './qaCapaReport'
+import { qaReportGroups } from './qaReports'
+
+const submissions = () => createSubmissionStore(sessionStorage)
+const reviews = () => createReviewStore(sessionStorage)
+const qaRequests = async () => {
+  const [{ qaSubmissions, legacyQaSubmissions }, { planForRequest }] = await Promise.all([import('./data/qaSubmissions'), import('./data/qaCapa')])
+  const savedSubmissions = submissions().list()
+  const initial = mergeSubmissions(qaSubmissions, savedSubmissions)
+  // 현재 mock 표시 자료와 전송 당시 본문·분석을 분리한다. 기존 저장소에는 쓰지 않는다.
+  return initial.map((s) => {
+    const identity = { ...s.report, submission: s.id }, saved = reviews().get(identity, null)
+    // 같은 초기 ID에 남아 있는 과거 승인을 새 본문에 적용하지 않는다.
+    const source = s.source === 'initial-mock' ? saved?.source ?? capaStore().get(identity)?.source : null
+    const request = source ? { ...s, report: source.report, analysis: source.analysis ?? null }
+      : s.source === 'initial-mock' && saved ? findSubmission(legacyQaSubmissions, identity) ?? s : s
+    return { ...request, review: saved ?? s.review ?? { comment: '', status: QA_REVIEW.PENDING }, referencePlan: structuredClone(planForRequest(request)) }
+  })
+}
+const initialReviewSource = (request) => request.source === 'initial-mock' ? { report: request.report, analysis: request.analysis ?? null } : undefined
+async function requireSubmission(identity) {
+  const request = findSubmission(await qaRequests(), identity)
+  if (!request) throw new Error('보관된 제출본이 없습니다')
+  return request
+}
+const capaStore = () => createCapaStore(sessionStorage)
+const evaluations = () => createCapaEvaluationStore(sessionStorage)
+const capaReportStore = () => createCapaReportStore(sessionStorage)
+async function currentCapaReportDraft(identity, runId, resultId, evaluationRevision, optional = false) {
+  const request = findSubmission(await qaRequests(), identity), record = request ? await readQaCapa(request) : null
+  if (!canWriteCapaReport(record) || record.runId !== runId || record.actionResult.id !== resultId || String(record.evaluation.revision) !== String(evaluationRevision)) {
+    if (optional) return null
+    throw new Error('보고서에 연결된 완료 평가와 실행 결과를 확인해 주세요')
+  }
+  const source = capaReportSource(record, request.incident)
+  const { capaReportDraft } = await import('./data/qaCapaReport')
+  return { key: capaReportKey(source), source, report: capaReportDraft(source), status: CAPA_REPORT_STATE.DRAFT, revision: 0 }
+}
+async function requireEvaluationResult(identity, runId, resultId) {
+  const record = await readQaCapa(await requireSubmission(identity))
+  if (!record?.actionResult || record.runId !== runId || record.actionResult.id !== resultId) throw new Error('평가에 연결된 조치 결과를 확인해 주세요')
+  return record
+}
+async function readQaCapa(request) {
+  if (request.review.status !== QA_REVIEW.APPROVED) return null
+  const { receivedCapaResult } = await import('./data/qaCapaResults')
+  const identity = { ...request.report, submission: request.id }
+  const record = await capaReference(request, capaStore().get(identity))
+  if (!record) return null
+  const result = { ...record, actionResult: receivedCapaResult(record) }
+  if (!result.actionResult) return result
+  const evaluated = { ...result, evaluation: capaEvaluations.receive(result, evaluations().get(result)) }
+  try {
+    const report = capaReportStore().get(evaluated)
+    return { ...evaluated, capaReport: report ? capaReports.receive(report) : null }
+  } catch (error) { return { ...evaluated, capaReportError: error.message } }
+}
+async function requestQaCapa(identity, expectedRun) {
+  const request = await requireSubmission(identity), module = await import('./data/qaCapa')
+  const existing = await readQaCapa(request)
+  if (existing?.status === CAPA_STATE.ACTIVE) {
+    if (expectedRun) throw new Error('조치 중인 계획은 다시 분석할 수 없습니다')
+    return existing
+  }
+  const record = await requestCapaAnalysis(request, expectedRun, capaStore(), async (r) => {
+    await wait(null, 400)
+    return module.planForRequest(r)
+  }, module.CAPA_MOCK_DURATION)
+  return capaReference(request, record)
+}
+async function capaReference(request, record) {
+  if (!record?.plan) return record
+  const { planForRequest, capaPlanMatches } = await import('./data/qaCapa')
+  // 과거 실행도 당시 제출 본문·분석으로 검증한다. 현재 mock으로 저장 계획을 소급 대체하지 않는다.
+  return capaPlanMatches(record.source, record.plan) && planForRequest(request)
+    ? { ...record, referencePlan: undefined }
+    : { ...record, status: CAPA_STATE.EMPTY, plan: null, referencePlan: undefined }
+}
+async function processRcaScenario(batch) {
+  const [reports, analyses, cases, scenario] = await Promise.all([load.reports(), load.rca(), load.batchCase(), import('./data/qaCapa')])
+  return scenario.processRcaScenario(reports.rcaReport[batch], analyses.rca[batch], cases.batchCase[batch])
+}
+// QA 저장소 오류로 기존 공정 보고서 조회까지 막지 않는다. QA 화면에서는 원래 오류를 보여 준다.
+function optionalSubmissions() {
+  try {
+    return submissions().list()
+  } catch {
+    return []
+  }
+}
+
+const REAL = new Set(
+  (import.meta.env.VITE_API_REAL ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+)
+const wait = (value, ms = 700) => new Promise((resolve) => setTimeout(() => resolve(structuredClone(value)), ms))
+
+const load = {
+  monitoring: () => Promise.all([import('./data/yieldRuns.json'), import('./data/monitoring')]),
+  sources: () => import('./data/sources'),
+  rca: () => import('./data/rca'),
+  reports: () => import('./data/reports'),
+  notifications: () => import('./data/notifications'),
+  rcaRuns: () => import('./data/rcaRuns'),
+  batchCase: () => import('./data/batchCase'),
+  chat: () => Promise.all([import('./chatData'), import('./data/chat')]),
+}
+
+// 없는 것(404)은 실패가 아니라 "자료 없음"이다. 화면은 null을 받는다.
+const orNull = (promise) => promise.catch((e) => (e.status === 404 ? null : Promise.reject(e)))
+
+// 서버 주소. 백엔드에 아직 없는 주소라 팀과 맞춰야 하는 제안이다. 정해지면 여기만 고친다.
+const real = {
+  monitoring: () => http.get('/yield/overview'),
+  notifications: () => http.get('/notifications'),
+  batchCase: (batch) => orNull(http.get(`/batches/${batch}`)),
+  rca: (batch) => orNull(http.get(`/batches/${batch}/rca`)),
+  rcaSources: (batch) => orNull(http.get(`/batches/${batch}/rca/sources`)),
+  rcaRuns: () => http.get('/rca-runs'),
+  reportList: () => http.get('/reports'),
+  incidentReport: (batch) => orNull(http.get(`/batches/${batch}/incident-report`)),
+  rcaReport: (batch) => orNull(http.get(`/batches/${batch}/rca-report`)),
+  ask: (question) => http.post('/ask', { question }),
+}
+
+const mock = {
+  monitoring: async () => {
+    const [{ default: products }, m] = await load.monitoring()
+    return wait({ activeDeviations: m.activeDeviations, products })
+  },
+  notifications: async () => wait((await load.notifications()).notifications, 500),
+  batchCase: async (batch) => wait((await processRcaScenario(batch))?.batchCase ?? (await load.batchCase()).batchCase[batch] ?? null, 450),
+  rca: async (batch) => wait((await processRcaScenario(batch))?.analysis ?? (await load.rca()).rca[batch] ?? null),
+  rcaSources: async (batch) => wait((await load.sources()).sources[batch] ?? null),
+  rcaRuns: async () => wait((await load.rcaRuns()).rcaRuns, 500),
+  // 승인하고 분석이 끝나면 서버의 목록도 바뀐다. 가짜 응답은 그 변화를 흐름 상태로 흉내 낸다
+  reportList: async () => {
+    const m = await load.reports()
+    const sent = optionalSubmissions()
+    const rows = m.liveReportRows(flow).map((r) => {
+      const saved = sent.find((s) => s.report.docNo === r.id && s.report.code === r.code && s.report.batch === r.batch)
+      return saved ? { ...r, qaTo: submissionPath(saved) } : r
+    })
+    return wait({ ...m.reportList, rows })
+  },
+  incidentReport: async (batch) => wait((await load.reports()).incidentReport[batch] ?? null),
+  rcaReport: async (batch) => {
+    const scenario = await processRcaScenario(batch)
+    const saved = scenario && optionalSubmissions().find(item => String(item.report.batch) === String(batch) && item.report.docNo === scenario.report.docNo && item.report.code === scenario.report.code)
+    if (saved) return wait({ ...saved.report, analysis: saved.analysis ?? null })
+    if (scenario) return wait(scenario.report)
+    const [reports, analyses, cases] = await Promise.all([load.reports(), load.rca(), load.batchCase()])
+    const report = reports.rcaReport[batch], analysis = analyses.rca[batch], result = cases.batchCase[batch]?.result
+    if (!report) return wait(null)
+    // 이 mock 초안과 함께 제공된 분석을 묶는다. 전송할 때 최신 분석이나 초기 QA 제출본을 다시 찾지 않는다.
+    const sameCase = analysis && String(analysis.code) === String(report.code) && String(analysis.batch) === String(report.batch)
+    return wait({ ...report, analysis: sameCase && result ? { code: analysis.code, batch: analysis.batch, result, causes: analysis.causes } : null })
+  },
+  submitRcaReport: async (report) => {
+    if (!flow.analysed) throw new Error('RCA 분석이 끝난 뒤에 보낼 수 있습니다')
+    const m = await load.reports()
+    const original = m.rcaReport[report.batch]
+    if (!original || original.docNo !== report.docNo || original.code !== report.code) throw new Error('보고서 정보가 일치하지 않습니다')
+    const incident = JSON.parse(JSON.stringify(m.incidentReport[report.batch] ?? null))
+    for (const section of incident?.sections ?? []) {
+      for (const row of section.rows) {
+        if (row.kind !== 'record') row.v = drafts.get(incident.docNo, row.k) ?? row.v
+      }
+    }
+    return submissions().save(report, incident, newRequestId())
+  },
+  qaNotifications: async () => {
+    const [requests, events] = await Promise.all([qaRequests(), load.notifications()])
+    const records = await Promise.all(requests.map(readQaCapa))
+    const receipts = createQaNoticeStore(sessionStorage).list()
+    return wait([...capaResultNoticeItems(records, receipts, events.notifications), ...qaNoticeItems(requests, receipts, events.notifications)], records.some(record => record?.actionResult) ? 0 : 700)
+  },
+  saveQaNotice: async (identity, action) => {
+    const request = await requireSubmission(identity)
+    if (identity.runId || identity.resultId) {
+      const record = await readQaCapa(request)
+      if (!record?.actionResult || record.runId !== identity.runId || record.actionResult.id !== identity.resultId) throw new Error('해당 실행의 조치 결과가 없습니다')
+    }
+    return createQaNoticeStore(sessionStorage).mark(identity, action)
+  },
+  qaSubmissions: async () => wait(await qaRequests()),
+  qaReports: async () => {
+    const requests = await qaRequests(), records = await Promise.all(requests.map(readQaCapa))
+    return wait(qaReportGroups(requests, records, capaReportStore().list()))
+  },
+  qaCapaReport: async (identity, runId, resultId, evaluationRevision) => {
+    const saved = capaReportStore().find(identity, runId, resultId, evaluationRevision)
+    const current = saved?.status === CAPA_REPORT_STATE.COMPLETED ? null : await currentCapaReportDraft(identity, runId, resultId, evaluationRevision, true)
+    const draft = saved ?? current
+    const readOnly = saved?.status === CAPA_REPORT_STATE.COMPLETED || !current || !!saved && JSON.stringify(saved.source) !== JSON.stringify(current.source)
+    return wait(draft ? { ...capaReports.receive(draft), readOnly } : null, 250)
+  },
+  saveQaCapaReport: async (identity, runId, resultId, evaluationRevision, form) => {
+    await wait(null, 250)
+    const draft = await currentCapaReportDraft(identity, runId, resultId, evaluationRevision)
+    return capaReports.receive(capaReportStore().save(draft, form))
+  },
+  completeQaCapaReport: async (identity, runId, resultId, evaluationRevision, form) => {
+    await wait(null, 250)
+    const draft = await currentCapaReportDraft(identity, runId, resultId, evaluationRevision)
+    return capaReports.receive(capaReportStore().complete(draft, form))
+  },
+  qaSubmission: async (identity) => wait(findSubmission(await qaRequests(), identity)),
+  saveQaReviewComment: async (identity, comment) => {
+    const request = await requireSubmission(identity)
+    if (request.review.status !== QA_REVIEW.PENDING) throw new Error('이미 처리된 제출 건입니다. 새로고침해 결과를 확인해 주세요')
+    return reviews().saveComment(identity, comment, initialReviewSource(request))
+  },
+  decideQaReview: async (identity, comment, status) => {
+    const request = await requireSubmission(identity)
+    if (request.review.status !== QA_REVIEW.PENDING) throw new Error('이미 처리된 제출 건입니다. 새로고침해 결과를 확인해 주세요')
+    await wait(null, 300)
+    return reviews().decide(identity, comment, status, initialReviewSource(request))
+  },
+  qaBatchCase: async (code, batch) => {
+    const [cases, reports] = await Promise.all([load.batchCase(), load.reports()])
+    if (String(reports.rcaReport[batch]?.code) !== String(code)) return wait(null)
+    const source = cases.batchCase[batch]
+    return wait(source ? { glance: source.glance } : null)
+  },
+  resetQaSubmissions: () => {
+    capaReportStore().reset()
+    capaReports.reset()
+    evaluations().reset()
+    capaEvaluations.reset()
+    capaStore().reset()
+    createQaNoticeStore(sessionStorage).reset()
+    reviews().reset()
+    submissions().reset()
+  },
+  qaCapa: async (identity) => {
+    const request = await requireSubmission(identity)
+    const record = await readQaCapa(request)
+    return wait(record, record?.status === CAPA_STATE.ACTIVE ? 0 : 250)
+  },
+  qaCapaResult: async (identity, runId) => {
+    const record = await readQaCapa(await requireSubmission(identity))
+    return wait(record?.runId === runId && record.actionResult ? record : null, 250)
+  },
+  qaCapaEvaluation: async (identity, runId, resultId) => {
+    const record = await requireEvaluationResult(identity, runId, resultId)
+    const { capaEvaluationDraft } = await import('./data/qaCapaResults')
+    return wait(evaluations().get(record) ?? { ...capaEvaluationDraft(record), status: EVALUATION_STATE.DRAFT, decision: EVALUATION_DECISION[0].value, opinionEdited: false, revision: 0 }, 0)
+  },
+  saveQaCapaEvaluation: async (identity, runId, resultId, form) => {
+    await wait(null, 250)
+    const record = await requireEvaluationResult(identity, runId, resultId)
+    return capaEvaluations.receive(record, evaluations().save(record, form))
+  },
+  completeQaCapaEvaluation: async (identity, runId, resultId, form) => {
+    await wait(null, 250)
+    const record = await requireEvaluationResult(identity, runId, resultId)
+    return capaEvaluations.receive(record, evaluations().complete(record, form))
+  },
+  generateQaCapaEvaluation: async (identity, runId, resultId) => {
+    const record = await requireEvaluationResult(identity, runId, resultId)
+    if (evaluations().get(record)?.status === EVALUATION_STATE.COMPLETED) throw new Error('이미 완료된 유효성 평가입니다')
+    const { capaEvaluationDraft } = await import('./data/qaCapaResults')
+    return wait(capaEvaluationDraft(record), 400)
+  },
+  startQaCapa: (identity) => requestQaCapa(identity),
+  reanalyzeQaCapa: async (identity, expectedRun) => {
+    if (typeof expectedRun !== 'string' || !expectedRun) throw new Error('다시 분석할 계획을 확인해 주세요')
+    return requestQaCapa(identity, expectedRun)
+  },
+  approveQaCapa: async (identity, expectedRun) => {
+    const request = await requireSubmission(identity)
+    const before = await capaReference(request, capaStore().get(identity))
+    if (before?.status === CAPA_STATE.EMPTY) throw new Error('해당 승인 원인에 연결된 CAPA 계획 자료가 없습니다')
+    const { prepareCapaResult } = await import('./data/qaCapaResults')
+    return capaReference(request, capaStore().activate(request, expectedRun, prepareCapaResult(before)))
+  },
+  // 답의 모양은 { text, sources, link, no_answer }. 배치 번호와 제품은 레크 자료에서, 그 밖은 Batch 851 이야기에서 찾는다
+  ask: async (question) => {
+    const [records, story] = await load.chat()
+    return wait(records.lookup(question) ?? story.storyAnswer(question, { flow, agent }), 400)
+  },
+}
+
+const unavailable = async () => {
+  throw new Error('이 기능의 실제 서버 연결은 준비되지 않았습니다')
+}
+export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REAL.has('all') || REAL.has(name) ? (real[name] ?? unavailable) : mock[name]]))
+const saveRca = api.submitRcaReport
+api.submitRcaReport = (report) => saveAndMarkSent(report, saveRca, flow)
+api.resetQaSubmissions = mock.resetQaSubmissions
+const decideReview = api.decideQaReview
+api.decideQaReview = (identity, comment, status) => reviewWithCapa(identity, comment, status, decideReview, async (id) => {
+  try { return await api.startQaCapa(id) }
+  catch (error) {
+    // 실제 미연동 오류처럼 시작 함수에 들어가지 못한 실패도 과거 승인 자료 없음과 구분한다.
+    try {
+      const store = capaStore()
+      if (!store.get(id)) store.fail(store.reserve(await requireSubmission(id)).record, error)
+    } catch { /* 저장소 자체가 막혀도 RCA 승인 성공 결과는 유지한다 */ }
+    throw error
+  }
+})
+
+// 부르는 동안 loading이 true라서 화면이 스켈레톤을 보여 준다.
+export function useLoad(fn) {
+  const data = ref(null)
+  const loading = ref(true)
+  const error = ref(null) // 실패하면 스켈레톤을 멈추고 화면이 이 값을 본다
+  let turn = 0 // 다시 부르면 앞 요청의 늦은 응답은 버린다
+  const run = async () => {
+    const mine = ++turn
+    loading.value = true
+    error.value = null
+    try {
+      const got = await fn()
+      if (mine !== turn) return
+      data.value = got
+    } catch (e) {
+      if (mine !== turn) return
+      error.value = e
+      data.value = null
+    }
+    loading.value = false
+  }
+  run()
+  return { data, loading, error, reload: run }
+}

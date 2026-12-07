@@ -147,3 +147,9 @@ vite.config.ts.timestamp-*
 
 # Turbo Repo
 .turbo
+
+# 이 저장소에서 더한 것
+.DS_Store
+.idea
+*.local
+__pycache__/

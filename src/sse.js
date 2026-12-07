@@ -1,0 +1,49 @@
+// Agent의 진행을 한 줄씩 받는다. 백엔드는 POST로 열고 `data: {...}` 줄을 흘리다 `data: [DONE]`으로 끝낸다.
+// EventSource는 GET만 되므로 fetch로 스트림을 읽는다.
+import { ApiError, open } from './http'
+
+// 받은 글 조각에서 끝난 이벤트만 꺼낸다. 남은 반 토막은 rest로 돌려 다음 조각 앞에 붙인다.
+// `:`로 시작하는 줄은 연결을 살려 두려는 빈 신호라 버린다.
+export function parseEvents(buffer) {
+  const blocks = buffer.split(/\r?\n\r?\n/)
+  const rest = blocks.pop() ?? ''
+  const events = []
+  for (const block of blocks) {
+    const data = block
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).trimStart())
+      .join('\n')
+    if (!data) continue
+    if (data === '[DONE]') {
+      events.push({ done: true })
+      continue
+    }
+    try {
+      events.push({ value: JSON.parse(data) })
+    } catch {
+      events.push({ value: { type: 'error', content: '읽을 수 없는 응답' } })
+    }
+  }
+  return { events, rest }
+}
+
+// onEvent는 { type: 'message' | 'token' | 'error', content } 를 받는다. 끝까지 받으면 true.
+// [DONE] 없이 끊기면 ApiError(0)을 던진다. 분석이 끝난 것인지 끊긴 것인지를 화면이 헷갈리지 않게 하려는 것이다.
+export async function stream(path, body, onEvent, { signal } = {}) {
+  const res = await open(path, { method: 'POST', body, signal, timeout: 0, accept: 'text/event-stream' })
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    const parsed = parseEvents(buffer + decoder.decode(value, { stream: true }))
+    buffer = parsed.rest
+    for (const event of parsed.events) {
+      if (event.done) return true
+      onEvent(event.value)
+    }
+  }
+  throw new ApiError(0, '응답이 중간에 끊겼습니다', res.headers.get('X-Request-ID'))
+}

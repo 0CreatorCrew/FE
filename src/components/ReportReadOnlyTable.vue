@@ -1,0 +1,40 @@
+<script setup>
+defineProps({ columns: { type: Array, required: true }, rows: { type: Array, required: true }, highlightColumn: { type: Number, default: -1 }, actionColumn: { type: Number, default: -1 }, emptyText: String })
+defineEmits(['open-document'])
+</script>
+
+<template>
+  <div class="rreadonly-scroll">
+    <table class="rreadonly-table" :class="{ 'rreadonly-pair': columns.length === 2, 'rreadonly-with-actions': actionColumn >= 0 }">
+      <colgroup v-if="actionColumn >= 0"><col v-for="column in columns" :key="column" /></colgroup>
+      <thead><tr><th v-for="(column, index) in columns" :key="index" scope="col">{{ column }}</th></tr></thead>
+      <tbody>
+        <tr v-for="(row, rowIndex) in rows" :key="rowIndex"><template v-for="(cell, index) in row" :key="index"><th v-if="index === 0" scope="row">{{ cell?.text ?? cell }}</th><td v-else :class="{ 'rreadonly-emphasis': index === highlightColumn, 'rreadonly-action-cell': index === actionColumn }"><button v-if="index === actionColumn && cell?.documentId" class="btn small rreadonly-link" type="button" @click="$emit('open-document', { id: cell.documentId, section: cell.section })">기록 보기</button><span v-else>{{ cell?.text ?? cell }}</span></td></template></tr>
+        <tr v-if="!rows.length && emptyText"><td :colspan="columns.length" class="rreadonly-empty">{{ emptyText }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</template>
+
+<style scoped>
+.rreadonly-scroll { min-width: 0; overflow-x: auto; }
+.rreadonly-table { width: 100%; border-collapse: collapse; font-size: var(--font-14); line-height: 1.6; text-align: left; }
+.rreadonly-table th, .rreadonly-table td { padding: var(--space-12) var(--space-16); border-bottom: 1px solid var(--border-line); vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rreadonly-table thead th { padding-top: var(--space-8); padding-bottom: var(--space-12); border-bottom-color: var(--text-sub-strong); color: var(--text-secondary); font-weight: 500; background: var(--surface-card); }
+.rreadonly-table tbody th { font-weight: 400; color: var(--text-secondary); min-width: 100px; }
+.rreadonly-pair tbody th { width: 216px; }
+.rreadonly-table .rreadonly-emphasis { background: var(--action-primary-tint); color: var(--action-primary-pressed); }
+.rreadonly-table td > span { display: block; }
+.rreadonly-with-actions { table-layout: fixed; min-width: 760px; }
+.rreadonly-with-actions col:first-child { width: 140px; }
+.rreadonly-with-actions col:nth-child(2) { width: 104px; }
+.rreadonly-with-actions col:nth-child(3) { width: 112px; }
+.rreadonly-with-actions col:last-child { width: 136px; }
+.rreadonly-with-actions thead th:nth-child(2), .rreadonly-with-actions th:nth-child(3), .rreadonly-with-actions td:nth-child(3) { white-space: nowrap; }
+.rreadonly-with-actions td:nth-child(4) { word-break: keep-all; }
+.rreadonly-with-actions thead th:last-child { text-align: center; }
+.rreadonly-table .rreadonly-action-cell { vertical-align: middle; text-align: center; white-space: nowrap; }
+.rreadonly-link { width: 104px; }
+.rreadonly-table .rreadonly-empty { color: var(--text-secondary); }
+@media (max-width: 760px) { .rreadonly-pair tbody th { width: 110px; } }
+</style>

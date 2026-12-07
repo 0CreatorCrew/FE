@@ -1,0 +1,36 @@
+{
+  "name": "yield-rca-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "lint": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write \"src/**/*.js\"",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "bot-avatars": "0.2.2",
+    "thinking-orbs": "0.3.2",
+    "vue": "3.5.46",
+    "vue-router": "4.6.5"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@vitejs/plugin-vue": "5.2.4",
+    "eslint": "9.39.5",
+    "eslint-config-prettier": "10.1.9",
+    "eslint-plugin-vue": "9.33.0",
+    "globals": "17.15.0",
+    "prettier": "3.10.1",
+    "vite": "6.4.6",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=22 <23",
+    "npm": ">=10"
+  }
+}
