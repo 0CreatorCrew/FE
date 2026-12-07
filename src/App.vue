@@ -9,6 +9,7 @@ import RcaHistory from './components/RcaHistory.vue'
 import { agent } from './agent'
 import { runs } from './runs'
 import { capa } from './capa'
+import { drafts } from './drafts'
 import { toast } from './toast'
 import { flow } from './flow'
 import { clock } from './clock'
@@ -33,6 +34,7 @@ function resetAll() {
   runs.reset()
   runs.load() // 옆 메뉴의 분석 기록은 다시 만들어지지 않으므로 여기서 다시 받는다
   capa.reset()
+  drafts.reset()
   flow.reset()
   Object.assign(similar, { no: null, shut: false })
   notify.loaded = false // 알림을 다시 받게 한 뒤에 알림 창을 다시 건다
