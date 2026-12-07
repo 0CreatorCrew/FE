@@ -104,7 +104,7 @@ export function capaBackLink(request, query = {}, state = {}) {
 export function capaEvaluationBackLink(identity, query = {}, state = {}) {
   const request = { report: identity, id: identity.submission }
   const back = capaBackLink(request, query, state)
-  return { label: '수율 대시보드', to: { ...back.to, state: { ...back.to.state, qaCapaFocus: identity } } }
+  return { label: '수율 대시보드', to: { ...back.to, state: { ...back.to.state, qaCapaFocus: capaIdentity(request) } } }
 }
 
 export async function reviewAndReturn(actions, status, target, navigate) {

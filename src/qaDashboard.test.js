@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
+import { reactive } from 'vue'
 import { requestForBatch, linkedAnalysis, monitoringAnalysis, dashboardStages, rcaTrends, monitoringTarget, reviewAndReturn, capaDetailTarget, capaBackLink, QA_STAGE } from './qaDashboard'
 import { qaSubmissions, legacyQaSubmissions } from './data/qaSubmissions'
 import { QA_REVIEW, createReviewActions, createReviewStore } from './reviews'
 import { createSubmissionStore, mergeSubmissions, submissionPath } from './submissions'
 import { qaNoticeItems } from './qaNotices'
-import { consumeCapaFocus } from './qaCapa'
+import { capaIdentity, consumeCapaFocus } from './qaCapa'
 
 describe('QA 대시보드 연결', () => {
   it.each(['/qa/monitoring', '/qa/monitoring/history'])('%s에서 CAPA 상세로 들어가면 같은 사건과 선택을 보존하고 CAPA 복귀 의도를 전달한다', (path) => {
@@ -278,11 +279,20 @@ it('평가 화면의 대시보드 복귀는 같은 사건 문맥과 CAPA 렌더�
     const evaluation = capaEvaluationTarget({ identity, runId: 'current-run' }, detail.query, detail.state)
     const back = capaEvaluationBackLink(identity, evaluation.query, structuredClone(evaluation.state))
     expect(back.label).toBe('수율 대시보드')
-    expect(back.to).toMatchObject({ path, query: { code: '13', batch: '851', submission: request.id, capaRcaDoc: request.report.docNo, month: '2021-01' }, state: { qaCapaFocus: identity } })
+    expect(back.to).toMatchObject({ path, query: { code: '13', batch: '851', submission: request.id, capaRcaDoc: request.report.docNo, month: '2021-01' }, state: { qaCapaFocus: capaIdentity(request) } })
     const history = { state: back.to.state, replaceState(next) { this.state = next } }
     expect(consumeCapaFocus(history, identity)).toBe(true)
     expect(consumeCapaFocus(history, identity)).toBe(false)
   }
   const direct = capaEvaluationBackLink(identity)
-  expect(direct.to).toMatchObject({ path: '/qa/monitoring', query: { code: '13', batch: '851', submission: request.id, capaRcaDoc: request.report.docNo }, state: { qaCapaFocus: identity } })
+  expect(direct.to).toMatchObject({ path: '/qa/monitoring', query: { code: '13', batch: '851', submission: request.id, capaRcaDoc: request.report.docNo }, state: { qaCapaFocus: capaIdentity(request) } })
+})
+
+it('평가 API에서 받은 반응형 식별자도 브라우저 history에 복제 가능한 복귀 상태로 전달한다', async () => {
+  const { capaEvaluationBackLink } = await import('./qaDashboard')
+  const identity = reactive({ code: 13, batch: 851, docNo: 'RCA-851', submission: 'sent' })
+  const back = capaEvaluationBackLink(identity)
+  expect(structuredClone(back.to.state)).toEqual({ qaCapaFocus: { code: 13, batch: 851, docNo: 'RCA-851', submission: 'sent' } })
+  identity.batch = 852
+  expect(back.to.state.qaCapaFocus.batch).toBe(851)
 })
