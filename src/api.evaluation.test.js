@@ -60,6 +60,7 @@ it('완료 검증·실패·재시도·중복 차단을 저장소에서 처리하
   await expect(api.completeQaCapaEvaluation(...scope, { ...initial, decision: null })).rejects.toThrow('판정')
   expect(values.has(EVALUATION_STORAGE_KEY)).toBe(false)
   const { capaApprovalButton } = await import('./qaCapaView')
+  const { canWriteCapaReport, completedReportSource } = await import('./qaCapaReport')
   const [monitoring, detail] = await Promise.all([api.qaCapa(scope[0]), api.qaCapa(scope[0])])
   const input = { ...initial, decision: 'effective', opinion: '검토한 의견', opinionEdited: true }, before = new Map(values), write = storage.setItem
   storage.setItem = (key, value) => { if (key === EVALUATION_STORAGE_KEY) throw new Error('용량 부족'); write(key, value) }
@@ -69,7 +70,10 @@ it('완료 검증·실패·재시도·중복 차단을 저장소에서 처리하
   storage.setItem = write
   const completed = await api.completeQaCapaEvaluation(...scope, input)
   expect(completed.status).toBe(EVALUATION_STATE.COMPLETED)
-  for (const record of [monitoring, detail]) expect(capaApprovalButton({ record })).toEqual({ visible: true, label: '평가 완료', primary: false, disabled: true })
+  for (const record of [monitoring, detail]) {
+    expect(capaApprovalButton({ record })).toEqual({ visible: false, label: '', primary: false, disabled: true })
+    expect(canWriteCapaReport(completedReportSource(record))).toBe(true)
+  }
   await expect(api.completeQaCapaEvaluation(...scope, completed)).rejects.toThrow('이미 완료')
   await expect(api.saveQaCapaEvaluation(...scope, completed)).rejects.toThrow('이미 완료')
   await expect(api.generateQaCapaEvaluation(...scope)).rejects.toThrow('이미 완료')
@@ -79,7 +83,8 @@ it('완료 검증·실패·재시도·중복 차단을 저장소에서 처리하
   const { capaApprovalButton: restoredButton } = await import('./qaCapaView')
   for (const record of await Promise.all([restored.qaCapa(scope[0]), restored.qaCapaResult(scope[0], scope[1])])) {
     expect(record.evaluation).toEqual(completed)
-    expect(restoredButton({ record })).toEqual({ visible: true, label: '평가 완료', primary: false, disabled: true })
+    expect(restoredButton({ record })).toEqual({ visible: false, label: '', primary: false, disabled: true })
+    expect(canWriteCapaReport(record)).toBe(true)
   }
   expect((await restored.qaCapa(scope[0])).status).toBe(CAPA_STATE.ACTIVE)
   expect(values.get(CAPA_STORAGE_KEY)).toBe(before.get(CAPA_STORAGE_KEY))

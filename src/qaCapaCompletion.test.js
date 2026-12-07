@@ -7,10 +7,13 @@ import { CAPA_STATE, capaIdentity } from './qaCapa'
 import { capaApprovalButton } from './qaCapaView'
 import { capaEvaluationTarget } from './qaCapaResult'
 import { capaEvaluations, createCapaEvaluationState, createCapaEvaluationStore, isCapaEvaluationCompleted, EVALUATION_STATE, EVALUATION_STORAGE_KEY } from './qaCapaEvaluation'
+import { canWriteCapaReport, completedReportSource } from './qaCapaReport'
+import { QA_REVIEW } from './reviews'
 
 const record = () => {
   const request = qaSubmissions[0]
-  const result = { identity: capaIdentity(request), runId: 'completion-run-851', attempt: 1, status: CAPA_STATE.ACTIVE, plan: structuredClone(planForRequest(request)) }
+  const result = { identity: capaIdentity(request), runId: 'completion-run-851', attempt: 1, status: CAPA_STATE.ACTIVE, plan: structuredClone(planForRequest(request)),
+    decision: { status: QA_REVIEW.APPROVED }, source: { report: request.report, review: { status: QA_REVIEW.APPROVED } } }
   return { ...result, actionResult: prepareCapaResult(result).result }
 }
 function setup() {
@@ -27,16 +30,19 @@ describe('평가 완료의 공통 CAPA 버튼 상태', () => {
     expect(capaApprovalButton({ record: { ...source, actionResult: null } })).toEqual({ visible: true, label: '조치 중', primary: false, disabled: true })
     const monitoring = computed(() => capaApprovalButton({ record: source })), detail = computed(() => capaApprovalButton({ record: source }))
     const evaluation = computed(() => isCapaEvaluationCompleted(source))
+    const reportEntry = computed(() => canWriteCapaReport(completedReportSource(source)))
     const draft = store.save(source, { ...form, decision })
     capaEvaluations.receive(source, draft)
     expect(monitoring.value).toEqual({ visible: true, label: '유효성 평가', primary: true, disabled: false })
     expect(detail.value).toEqual(monitoring.value)
     expect(evaluation.value).toBe(false)
+    expect(reportEntry.value).toBe(false)
     const completed = store.complete(source, draft)
     capaEvaluations.receive(source, completed)
-    expect(monitoring.value).toEqual({ visible: true, label: '평가 완료', primary: false, disabled: true })
+    expect(monitoring.value).toEqual({ visible: false, label: '', primary: false, disabled: true })
     expect(detail.value).toEqual(monitoring.value)
     expect(evaluation.value).toBe(true)
+    expect(reportEntry.value).toBe(true)
     expect(JSON.stringify(source)).toBe(before)
     expect(capaEvaluationTarget(source).path).toContain('/evaluation/' + source.runId)
     expect(store.get(source).status).toBe(EVALUATION_STATE.COMPLETED)
@@ -54,7 +60,8 @@ describe('평가 완료의 공통 CAPA 버튼 상태', () => {
     capaEvaluations.receive(source, null)
     capaEvaluations.receive(source, { ...draft, revision: completed.revision + 1 })
     const lateRecord = { ...source, evaluation: draft }
-    expect(capaApprovalButton({ record: lateRecord })).toMatchObject({ label: '평가 완료', disabled: true, primary: false })
+    expect(capaApprovalButton({ record: lateRecord })).toMatchObject({ visible: false, disabled: true, primary: false })
+    expect(canWriteCapaReport(completedReportSource(lateRecord))).toBe(true)
     expect(isCapaEvaluationCompleted(lateRecord)).toBe(true)
   })
 
@@ -63,6 +70,7 @@ describe('평가 완료의 공통 CAPA 버튼 상태', () => {
     storage.setItem = () => { throw new Error('저장 실패') }
     expect(() => store.complete(source, { ...form, decision: 'effective' })).toThrow('저장 실패')
     expect(capaApprovalButton({ record: source })).toMatchObject({ label: '유효성 평가', disabled: false })
+    expect(canWriteCapaReport(completedReportSource(source))).toBe(false)
     expect(values.has(EVALUATION_STORAGE_KEY)).toBe(false)
     storage.setItem = write
     const completed = store.complete(source, { ...form, decision: 'effective' })
@@ -70,7 +78,8 @@ describe('평가 완료의 공통 CAPA 버튼 상태', () => {
     const freshState = createCapaEvaluationState(), restored = createCapaEvaluationStore(storage).get(source)
     freshState.receive(source, restored)
     expect(isCapaEvaluationCompleted(source, freshState)).toBe(true)
-    expect(capaApprovalButton({ record: { ...source, evaluation: restored } })).toMatchObject({ label: '평가 완료', disabled: true })
+    expect(capaApprovalButton({ record: { ...source, evaluation: restored } })).toMatchObject({ visible: false, disabled: true })
+    expect(canWriteCapaReport({ ...source, evaluation: restored })).toBe(true)
     const returned = capaEvaluations.get(source)
     returned.status = EVALUATION_STATE.DRAFT
     expect(isCapaEvaluationCompleted(source)).toBe(true)

@@ -1,11 +1,12 @@
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, useLoad } from '../api'
 import { capaPath, CAPA_MENU_LABEL } from '../qaCapa'
 import { capaCorrectivePoints, capaResultDocuments } from '../qaCapaResult'
 import { capaEvaluationBackLink } from '../qaDashboard'
 import { createEvaluationActions, EVALUATION_STATE, capaEvaluations, isCapaEvaluationCompleted } from '../qaCapaEvaluation'
+import { canWriteCapaReport, capaReportTarget } from '../qaCapaReport'
 import { toast } from '../toast'
 import TopBar from '../components/TopBar.vue'
 import LoadFail from '../components/LoadFail.vue'
@@ -25,9 +26,17 @@ let actions = null
 watch(data, record => {
   if (!record || actions) return
   Object.assign(evaluation, record.evaluation)
-  const scope = [record.identity, record.runId, record.actionResult.id]
-  actions = createEvaluationActions(evaluation, form => api.saveQaCapaEvaluation(...scope, form), form => api.completeQaCapaEvaluation(...scope, form), () => api.generateQaCapaEvaluation(...scope), (kind, message) => toast.show(kind, message))
+  const scope = [record.identity, record.runId, record.actionResult.id], path = route.path
+  actions = createEvaluationActions(evaluation, form => api.saveQaCapaEvaluation(...scope, form), form => api.completeQaCapaEvaluation(...scope, form), () => api.generateQaCapaEvaluation(...scope), (kind, message) => toast.show(kind, message), {
+    isCurrent: () => route.path === path && data.value === record,
+    onCompleted: saved => {
+      const source = { ...record, evaluation: saved }
+      if (!canWriteCapaReport(source)) throw new Error('보고서에 연결된 완료 평가와 실행 결과를 확인해 주세요')
+      return router.push(capaReportTarget(source, route.query, window.history.state))
+    },
+  })
 })
+onBeforeUnmount(() => actions?.dispose())
 const completed = computed(() => isCapaEvaluationCompleted(data.value))
 watch(completed, done => {
   if (done) Object.assign(evaluation, capaEvaluations.get(data.value) ?? data.value.evaluation)
@@ -50,7 +59,7 @@ async function openDocument(key, section) {
 </script>
 
 <template>
-  <TopBar :crumbs="[back, { label: 'Batch ' + route.params.batch }]"><button class="btn small" type="button" :disabled="busy" @click="actions?.save()">{{ evaluation.processing ? '저장 중' : '임시저장' }}</button><button class="btn small" :class="{ primary: !completed }" type="button" :disabled="busy" @click="actions?.complete()">{{ completed ? '평가 완료' : '유효성 평가 완료' }}</button></TopBar>
+  <TopBar :crumbs="[back, { label: 'Batch ' + route.params.batch }]"><template v-if="!completed"><button class="btn" type="button" :disabled="busy" @click="actions?.save()">{{ evaluation.processing ? '저장 중' : '임시저장' }}</button><button class="btn primary" type="button" :disabled="busy" @click="actions?.complete()">유효성 평가 완료</button></template></TopBar>
   <div class="body qceval-body">
     <LoadFail v-if="error" @retry="reload" />
     <div v-else-if="loading" class="qceval-loading" aria-label="조치 결과 불러오는 중"><div class="qceval-main"><Sk h="290px" /><Sk h="290px" /></div><div class="qceval-metrics"><Sk v-for="i in 4" :key="i" h="180px" /></div><Sk h="300px" /></div>
