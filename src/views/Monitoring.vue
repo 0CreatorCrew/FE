@@ -81,7 +81,8 @@ async function loadPast(force = false) {
     const got = await api.yieldHistory({ code: code.value, from: span.value === 0 ? undefined : from.value, to: pastTo.value, context: props.monitoringContext })
     if (mine !== pastTurn) return
     Object.assign(past, { runs: got.runs, count: got.count, below: got.below, key })
-    if (span.value === 0 && got.from) from.value = got.from
+    // 끝 날짜가 첫 기록보다 앞이면 칸을 채우지 않는다(시작이 끝보다 뒤로 찍히지 않게)
+    if (span.value === 0 && got.from && got.from <= pastTo.value) from.value = got.from
   } catch (e) {
     if (mine !== pastTurn) return
     Object.assign(past, { runs: [], count: 0, below: 0, key, error: e })
@@ -106,6 +107,8 @@ const pastRuns = computed(() => hotFirst(pastExtra.value ? [...past.runs, pastEx
 const pastStat = computed(() => { const b = pastExtra.value?.batches ?? []; return { n: past.count + b.length, low: past.below + b.filter((v) => v.yield < limit.value).length } })
 // 받은 것이 지금 고른 제품과 기간의 것인지. 아니면 아직 받는 중이다
 const pastReady = computed(() => !onHistory.value || (!past.loading && past.key === pastKey.value))
+// 배치 수 글은 받는 동안 앞 값을 그대로 둔다(돌아온 연속 생산을 뺀 중간 숫자가 읽히지 않게)
+const pastShown = ref({ n: 0, low: 0 })
 // 달 보기: 주소에 ?month=2021-01 이 있을 때. 그 달에 걸친 연속 생산만 카드 하나에 모아 한 화면에 보여 준다
 const month = ref('')
 const monthRuns = computed(() => runs.value.filter((r) => isReturnRun(r) || r.batches[0].start.slice(0, 10) <= to.value && (isLive(r) ? today.value : r.batches[r.batches.length - 1].end.slice(0, 10)) >= from.value)
@@ -367,6 +370,7 @@ const router = useRouter()
 // 배치 카드 머리의 유사 사례 고르기에 쓰는 값. 배치 카드(BatchCase)가 받은 것을 올려 준다(호출은 한 번)
 const batchCase = reactive({})
 watch(pastKey, () => loadPast(), { immediate: true })
+watch([pastStat, pastReady], () => { if (pastReady.value) pastShown.value = pastStat.value }, { immediate: true })
 const incidentApproved = computed(() => incidentIsApproved(batchCase[detail.value?.no]?.incidentIdentity))
 const incidentReportTarget = computed(() => {
   const report = batchCase[detail.value?.no]?.incidentIdentity
@@ -529,7 +533,7 @@ watch([sections, pastReady], ([ss]) => {
         </div>
         <label class="dates num"><input v-model.lazy="from" type="date" :max="to" aria-label="조회 시작 날짜" @change="clearProcessReturn(); fromChanged()" /><i>~</i><input v-model.lazy="to" type="date" :min="from" :max="today" aria-label="조회 끝 날짜" @change="clearProcessReturn(); span = span === 0 ? 0 : null" /></label>
         <!-- 겉 요소는 늘 두어야 처음 채워질 때도 화면 낭독기가 읽는다 -->
-        <span class="pstat num" :class="{ stale: !pastReady }" role="status"><template v-if="!error && !past.error && past.key"><b>{{ pastStat.n }}</b>배치<template v-if="pastStat.low">, 하한 아래 <b class="red">{{ pastStat.low }}</b></template></template></span>
+        <span class="pstat num" :class="{ stale: !pastReady }" role="status"><template v-if="!error && !past.error && past.key"><b>{{ pastShown.n }}</b>배치<template v-if="pastShown.low">, 하한 아래 <b class="red">{{ pastShown.low }}</b></template></template></span>
       </header>
 
       <div v-if="loading || (sec.kind === 'past' && !pastReady && (!past.key || !past.runs.length))" class="runs" aria-busy="true"><ChartSk v-for="i in 2" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
