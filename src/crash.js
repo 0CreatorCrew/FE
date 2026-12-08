@@ -79,7 +79,8 @@ export function installCrashGuard(app, router) {
   }
   app.config.errorHandler = (error, instance, info) => {
     console.error(error, info)
-    if (stale(error, null, insideView(instance))) return
+    // 본문을 그리다 못 받은 파일일 때만 본문 자리 안내로 남긴다. 단추 처리에서 난 것이면 쓰던 화면을 두고 알림만 띄운다
+    if (stale(error, null, brokeWhileDrawing(info) && insideView(instance))) return
     if (brokeWhileDrawing(info) && insideView(instance)) Object.assign(crash, { broken: true, stale: false })
     else tell('작업을 끝내지 못했습니다. 다시 시도해 주세요')
   }
@@ -90,10 +91,7 @@ export function installCrashGuard(app, router) {
   router.onError((error, to) => {
     if (!stale(error, to, true)) console.error(error)
   })
-  window.addEventListener('vite:preloadError', (event) => {
-    event.preventDefault()
-    stale(event.payload)
-  })
+  // vite:preloadError는 듣지 않는다. 거기서 막으면 import()가 조용히 끝나서, 라우터가 가려던 화면(to)을 알려 주는 onError까지 오지 않는다
   window.addEventListener('unhandledrejection', (event) => {
     if (event.reason?.name === 'AbortError') return // 화면을 떠나며 우리가 끊은 요청
     if (!stale(event.reason)) tell('작업을 끝내지 못했습니다. 다시 시도해 주세요')
