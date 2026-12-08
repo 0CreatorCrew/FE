@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { flow } from './flow'
+import { auth } from './auth'
 import { role, roleInfo, LOGIN_PATH, ROLE_SELECTION, roleRedirect } from './role'
 
 const routes = [
@@ -39,7 +40,9 @@ const routes = [
 
 const router = createRouter({ history: createWebHashHistory(), routes })
 const KNOWN = [851] // 분석 결과 화면과 보고서 화면이 있는 배치
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
+  await auth.ensure()
+  if (auth.reloading) return false
   const redirect = roleRedirect(role.value, to)
   if (redirect) return redirect
   // 없는 주소의 404 화면은 로그인한 역할의 것으로 본다(윗줄의 종이 그 역할의 알림을 연다)
