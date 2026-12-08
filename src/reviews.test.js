@@ -63,8 +63,8 @@ describe('QA 검토 보관', () => {
 
 describe('QA 검토 입력과 처리', () => {
   it.each([
-    [QA_REVIEW.APPROVED, 'Batch 851 RCA 조사 보고서를 승인했습니다'],
-    [QA_REVIEW.CHANGES, 'Batch 851 RCA 조사 보고서의 보완을 요청했습니다'],
+    [QA_REVIEW.APPROVED, 'Batch 851 RCA 보고서를 승인했습니다'],
+    [QA_REVIEW.CHANGES, 'Batch 851 RCA 보고서의 보완을 요청했습니다'],
   ])('저장 성공 후 %s 결과만 한 번 알리고 자동 저장·중복 처리에서는 알리지 않는다', async (status, message) => {
     const state = initialState(),
       notify = vi.fn()

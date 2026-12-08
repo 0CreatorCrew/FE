@@ -2,15 +2,14 @@
 // 가운데 뜨는 작은 알림 창. 아이콘, 제목, 한 줄 설명, 단추 둘.
 // 공정 알림은 배치로, 품질 담당자 알림은 특정 제출 건으로 이동한다.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { reportEntryState } from '../qaReportNavigation'
+import { useRouter } from 'vue-router'
+import { reportNotificationState } from '../qaReportNavigation'
 import { alarm as processAlarm } from '../alarm'
 import AlarmMail from './AlarmMail.vue'
 
 const props = defineProps({ source: { type: Object, default: () => processAlarm }, review: Boolean })
 const item = computed(() => props.source.item)
 const router = useRouter()
-const route = useRoute()
 const go = ref(null)
 const batch = computed(() => String(item.value?.batch ?? item.value?.title.match(/\d+/)?.[0] ?? ''))
 const yieldNow = computed(() => item.value?.yield ?? null)
@@ -22,7 +21,7 @@ async function open() {
     const request = item.value
     if (request && await props.source.visit(request)) {
       const target = typeof request.to === 'string' ? { path: request.to } : request.to
-      router.push({ ...target, state: reportEntryState(request.identity, route, window.history.state) })
+      router.push({ ...target, state: reportNotificationState(request.identity) })
     }
     return
   }

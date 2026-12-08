@@ -63,6 +63,10 @@ export const agent = reactive({
       toast.show('fail', d === null ? `Batch ${batch}: 분석할 자료가 없습니다` : `Batch ${batch}: 분석을 시작하지 못했습니다. 다시 눌러 주세요`)
       return
     }
+    // 같은 mock 본문으로 재분석해도 이전 실행의 항목 확인을 가져오지 않는다.
+    try { await api.beginReportFieldReview(batch) }
+    catch { toast.show('fail', '새 분석의 항목 확인 범위를 저장하지 못했습니다') }
+    if (mine !== this.turn) return
     const hs = d.hypotheses
     // 원인 번호별로 6M 이름을 모은다: R1 자재, R2 방법과 설비
     const byId = new Map()

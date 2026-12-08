@@ -1,0 +1,153 @@
+<script setup>
+import { ref } from 'vue'
+import { reportListScrollTop } from '../reportListScroll'
+import Sk from './Sk.vue'
+import LoadFail from './LoadFail.vue'
+import ReportListFilters from './ReportListFilters.vue'
+
+const props = defineProps({
+  idPrefix: { type: String, required: true }, cards: { type: Array, required: true }, rows: { type: Array, required: true },
+  columns: { type: Array, required: true }, documentColumns: { type: Array, required: true }, filterOptions: { type: Array, required: true },
+  filterValues: { type: Object, required: true }, opened: { type: Set, required: true }, sortKey: { type: String, required: true },
+  direction: { type: String, required: true }, search: { type: String, required: true }, searchLabel: { type: String, required: true },
+  pending: Boolean, pendingLabel: { type: String, required: true },
+  loading: Boolean, error: { type: [Object, String], default: null }, emptyText: { type: String, required: true },
+})
+const root = ref(null)
+function scrollToRow(id) {
+  const row = [...(root.value?.querySelectorAll('[data-report-row]') ?? [])].find(el => el.dataset.reportRow === String(id))
+  if (!row) return false
+  let container = row.parentElement
+  while (container && !(container.scrollHeight > container.clientHeight && /auto|scroll/.test(getComputedStyle(container).overflowY))) container = container.parentElement
+  const scroller = container ?? document.scrollingElement
+  const containerTop = container?.getBoundingClientRect().top ?? 0
+  const header = document.querySelector('header.top')
+  const headerBottom = header && ['fixed', 'sticky'].includes(getComputedStyle(header).position) ? header.getBoundingClientRect().bottom : containerTop
+  scroller.scrollTo({ top: reportListScrollTop({ scrollTop: scroller.scrollTop, targetTop: row.getBoundingClientRect().top, containerTop, headerBottom }), behavior: 'auto' })
+  return true
+}
+defineExpose({ scrollToRow })
+const emit = defineEmits(['retry', 'summary', 'filter', 'pending', 'search', 'sort', 'toggle', 'document-action'])
+const expandedLabel = row => `${row.label} ${props.opened.has(row.id) ? '접기' : '펼치기'}`
+const ariaSort = key => props.sortKey === key ? (props.direction === 'asc' ? 'ascending' : 'descending') : 'none'
+</script>
+
+<template>
+  <div ref="root" class="body rlp-body" :aria-busy="loading">
+    <LoadFail v-if="error" @retry="emit('retry')" />
+    <template v-else>
+      <div class="rlp-cards" :style="{ '--rlp-cards': cards.length }">
+        <template v-if="loading">
+          <div v-for="card in cards" :key="card.key" class="card rlp-summary" aria-hidden="true">
+            <Sk w="52px" h="52px" /><span class="rlp-text"><Sk w="110px" h="18px" /><Sk w="48px" h="30px" /></span>
+          </div>
+        </template>
+        <template v-else>
+          <button v-for="card in cards" :key="card.key" type="button" class="card rlp-summary" :class="{ 'rlp-selected': card.selected }" :aria-pressed="!!card.selected" @click="emit('summary', card.key)">
+            <span class="rlp-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="card.icon" /></svg></span>
+            <span class="rlp-text"><b>{{ card.label }}</b><strong class="num">{{ card.count }}건</strong></span>
+          </button>
+        </template>
+      </div>
+      <ReportListFilters :id-prefix="idPrefix" :options="filterOptions" :values="filterValues" :loading="loading" :pending="pending" :pending-label="pendingLabel" :search="search" :search-label="searchLabel" @apply="emit('filter', $event)" @pending="emit('pending', $event)" @search="emit('search', $event)" />
+      <section class="card rlp-list" aria-label="보고서 목록">
+        <div class="rlp-scroll">
+          <table class="rlp-table">
+            <thead v-if="loading" aria-hidden="true"><tr><th v-for="column in columns" :key="column.key"><Sk w="56px" h="12px" /></th><th><Sk w="10px" h="12px" /></th></tr></thead>
+            <thead v-else>
+              <tr>
+                <th v-for="column in columns" :key="column.key" scope="col" :aria-sort="ariaSort(column.key)">
+                  <button type="button" class="rlp-sort" @click="emit('sort', column.key)">{{ column.label }}
+                    <svg v-if="sortKey === column.key" width="9" height="11" viewBox="0 0 9 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="direction === 'desc' ? 'M4.5 1v9M1 6.5l3.5 3.5L8 6.5' : 'M4.5 10V1M1 4.5L4.5 1 8 4.5'" /></svg>
+                    <svg v-else class="rlp-idle" width="8" height="11" viewBox="0 0 8 11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 4l3-3 3 3M1 7l3 3 3-3" /></svg>
+                  </button>
+                </th>
+                <th scope="col"><span class="rlp-hidden">펼치기</span></th>
+              </tr>
+            </thead>
+            <tbody v-if="loading" aria-hidden="true"><tr v-for="i in 2" :key="i"><td v-for="column in columns" :key="column.key"><Sk w="72px" /></td><td><Sk w="10px" /></td></tr></tbody>
+            <tbody v-else>
+              <template v-for="row in rows" :key="row.id">
+                <tr :data-report-row="row.id" class="rlp-row" :class="{ 'rlp-open': opened.has(row.id) }">
+                  <td v-for="(column, index) in columns" :key="column.key" :class="{ num: column.numeric, 'rlp-bold': column.bold }">
+                    <button v-if="index === 0" type="button" class="rlp-go rlp-stretch" :aria-expanded="opened.has(row.id)" :aria-label="expandedLabel(row)" @click="emit('toggle', row.id)">
+                      <i v-if="row.marker" class="rlp-marker" :class="'rlp-' + row.marker" aria-hidden="true"></i>{{ row.values[column.key] }}
+                    </button>
+                    <span v-else-if="column.badge" class="status" :class="row.tone">{{ row.values[column.key] }}</span>
+                    <template v-else>{{ row.values[column.key] }}</template>
+                  </td>
+                  <td><svg class="rlp-chevron" width="14" height="8" viewBox="0 0 14 8" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M1 1l6 6 6-6" /></svg></td>
+                </tr>
+                <tr v-if="opened.has(row.id)" class="rlp-detail">
+                  <td :colspan="columns.length + 1">
+                    <table class="rlp-documents" :aria-label="row.label">
+                      <thead><tr><th v-for="column in documentColumns" :key="column.key" scope="col">{{ column.label }}</th><th scope="col"><span class="rlp-hidden">열람</span></th></tr></thead>
+                      <tbody>
+                        <tr v-for="document in row.documents" :key="document.id" class="rlp-document" :class="{ 'rlp-actionable': document.action }">
+                          <td v-for="(column, index) in documentColumns" :key="column.key" :class="{ num: column.numeric }">
+                            <template v-if="index === 0 && document.action">
+                              <RouterLink v-if="document.action.to" class="rlp-go rlp-stretch" :to="document.action.to" :aria-label="document.action.label">{{ document[column.key] }}</RouterLink>
+                              <button v-else type="button" class="rlp-go rlp-stretch" :aria-label="document.action.label" @click="emit('document-action', document.action)">{{ document[column.key] }}</button>
+                            </template>
+                            <template v-else>{{ document[column.key] }}</template>
+                          </td>
+                          <td><svg v-if="document.action?.to" width="8" height="14" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M1 1l6 6-6 6" /></svg></td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </td>
+                </tr>
+              </template>
+              <tr v-if="!rows.length"><td :colspan="columns.length + 1" class="rlp-empty" role="status">{{ emptyText }}</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.rlp-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.rlp-cards { display: grid; grid-template-columns: repeat(var(--rlp-cards), minmax(0, 1fr)); gap: var(--space-16); }
+.rlp-summary { display: flex; align-items: center; gap: var(--space-20); padding: var(--space-20) var(--space-24); border: 0; border-radius: var(--radius-24); font: inherit; color: var(--text-primary); text-align: left; }
+button.rlp-summary { cursor: pointer; }
+button.rlp-summary.rlp-selected { box-shadow: inset 0 0 0 2px var(--action-primary-pressed); }
+button.rlp-summary:focus-visible { outline: 2px solid var(--action-primary); outline-offset: 2px; }
+button.rlp-summary:active { transform: scale(var(--press-scale)); }
+.rlp-icon { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--radius-12); background: var(--surface-muted); }
+.rlp-text { display: grid; gap: var(--space-4); min-width: 0; }
+.rlp-text b { font-size: var(--font-17); font-weight: 700; }
+.rlp-text strong { font-size: var(--font-30); font-weight: 700; line-height: 1.15; }
+.rlp-list { padding: var(--space-8) 0; border-radius: var(--radius-24); }
+.rlp-scroll { overflow-x: auto; }
+.rlp-list table { width: 100%; border-collapse: collapse; }
+.rlp-table { min-width: 860px; }
+.rlp-list th { padding: var(--space-8) var(--space-12); font-size: var(--font-15); font-weight: 500; color: var(--text-sub-strong); text-align: left; }
+.rlp-sort { display: inline-flex; align-items: center; gap: var(--space-8); padding: var(--space-8) 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.rlp-sort:focus-visible, .rlp-go:focus-visible { outline: 2px solid var(--action-primary); outline-offset: 2px; border-radius: var(--radius-8); }
+.rlp-idle { color: var(--text-secondary); }
+.rlp-list th:first-child, .rlp-list td:first-child { padding-left: var(--space-24); }
+.rlp-list td { padding: var(--space-16) var(--space-12); border-top: 1px solid var(--border-line); white-space: nowrap; }
+.rlp-list td:last-child { width: var(--btn-h-md); padding-right: var(--space-24); color: var(--text-secondary); text-align: right; }
+.rlp-bold { font-weight: 700; }
+.rlp-row, .rlp-document { position: relative; }
+.rlp-row:hover, .rlp-actionable:hover { background: var(--surface-muted); }
+.rlp-go { display: inline-flex; align-items: center; gap: var(--space-12); padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--text-primary); text-decoration: none; cursor: pointer; }
+/* 네이티브 단추·링크의 클릭 영역을 행 전체로 넓혀 표 의미와 키보드 조작을 함께 유지한다. */
+.rlp-stretch::after { content: ''; position: absolute; inset: 0; z-index: 1; cursor: pointer; }
+.rlp-stretch:focus-visible::after { outline: 2px solid var(--action-primary); outline-offset: -2px; border-radius: var(--radius-8); }
+.rlp-chevron { transition: transform 0.2s var(--ease-out); }
+.rlp-open .rlp-chevron { transform: rotate(180deg); }
+.rlp-marker { width: var(--space-8); height: var(--space-8); transform: rotate(45deg); }
+.rlp-danger { background: var(--status-danger); }
+.rlp-warn { background: var(--status-warn); }
+.rlp-list .rlp-detail > td { width: auto; padding: 0 var(--space-16) var(--space-16); border-top: 0; color: inherit; text-align: left; }
+.rlp-documents { border-radius: var(--radius-12); background: var(--surface-muted); overflow: hidden; }
+.rlp-documents th { padding: var(--space-12) var(--space-12) var(--space-4); }
+.rlp-documents td { padding: var(--space-12); }
+.rlp-documents .rlp-actionable:hover { background: var(--action-neutral); }
+.rlp-list .rlp-empty { padding: var(--btn-h-lg) var(--space-12); color: var(--text-secondary); text-align: center; }
+@media (max-width: 900px) { .rlp-cards { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .rlp-chevron { transition: none; } button.rlp-summary:active { transform: none; } }
+</style>

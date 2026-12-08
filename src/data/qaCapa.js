@@ -1,4 +1,6 @@
 // Code 13 / Batch 851의 표시 자료. 제공된 교육용 RCA·CAPA 문서 내용을 사용하며 저장된 제출본은 변경하지 않는다.
+import { pdfRcaReport } from './reportPdf'
+import { RCA_PDF_FORM_VERSION } from '../reportFields'
 import { monitoringCharts, plotSymbols } from './qaCapaMonitoring'
 
 export const CAPA_MOCK_DURATION = 12000
@@ -180,7 +182,7 @@ export function planForRequest(request) {
     const row = rows.find(item => sameReference(item.cause, cause.reference))
     const unchanged = cause.reportRows?.length && cause.reportRows.every(original => rows.some(item => item.k === original.k && item.v === original.v))
     // 연결 표식과 승인 스냅샷을 함께 검사한다. 원인 본문이 수정됐으면 기존 조치를 재사용하지 않는다.
-    return linked && unchanged && row?.v === cause.short && cause.short === linked.title
+    return linked && unchanged && (report.rcaFormVersion === RCA_PDF_FORM_VERSION ? row?.v === cause.title && cause.title === linked.description : row?.v === cause.short) && cause.short === linked.title
       ? { ...linked, id: cause.id }
       : { id: cause.id, title: cause.short ?? cause.title, missing: true, actions: [], documents: [] }
   })
@@ -208,10 +210,11 @@ export function processRcaScenario(report, analysis, batchCase) {
   const causes = capaPlan.causes.map(cause => ({ id: cause.id, reference: cause.reference, reportRows, m: '방법', short: cause.title, title: cause.description, whys: structuredClone(cause.whys ?? []) }))
   const result = { ...batchCase.result, cards: capaPlan.causes.map(cause => ({ id: cause.id, name: cause.title, sub: cause.description })), causeHeading: '확정 근본원인 (RCA)', trend: batchCase.result.trend.map(item => ({ ...item, tags: [] })) }
   const snapshot = { code: report.code, batch: report.batch, causes, result }
+  const legacyReport = { ...body, analysis: snapshot }, pdfReport = pdfRcaReport(legacyReport)
   return {
-    report: { ...body, analysis: snapshot },
-    analysis: { ...analysis, causes, hypotheses: six.map(item => ({ m: item.m, name: item.v, value: item.sub, ...(item.tone === 'cause' ? { result: item.result } : {}) })) },
-    batchCase: { ...batchCase, six, result },
+    report: pdfReport, legacyReport,
+    analysis: { ...analysis, causes: pdfReport.analysis.causes, hypotheses: six.map(item => ({ m: item.m, name: item.v, value: item.sub, ...(item.tone === 'cause' ? { result: item.result } : {}) })) },
+    batchCase: { ...batchCase, six, result, reportIdentity: { code: report.code, batch: report.batch, docNo: report.docNo } },
   }
 }
 
