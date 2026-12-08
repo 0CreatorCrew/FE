@@ -309,7 +309,7 @@ CAPA 결과 수신 후 현재 사건·실행의 후속 배치 수율은 `api.mon
 | `api.readNotification(id, options)` | POST `/api/v1/notifications/{id}/read` | 본문 없음. `{notification, unreadCount}` 반환. 실제 기록을 바꾸므로 조회 검증에서 호출하지 않음 |
 | `api.notificationBatch(batchNo, options)` | GET `/api/v1/batches/{batch_no}/card` | 읽음 응답에도 사건 ID가 null일 때만 배치를 확인. orderId·문자열 batchNo·productCode만 사용 |
 
-`options.signal`로 취소한다. `http.js`의 쿠키·요청 번호·ApiError와 #59의 인증·401 처리·사용자 저장소를 재사용한다. #59와 첫 API는 아직 develop에 미병합이며 이 브랜치에 일반 merge로 포함했다. 다른 작업본의 미커밋 파일은 가져오지 않았다.
+`options.signal`로 취소한다. `http.js`의 쿠키·요청 번호·ApiError와 #59의 인증·401 처리·사용자 저장소를 재사용한다. 최초 조사에서는 #59와 첫 API가 develop에 미병합이었으나, 2026-12-08 재확인에서 #59는 병합 완료이며 첫 API는 아직 develop에 없다. 이 브랜치는 두 선행 코드를 일반 merge로 포함한다. 다른 작업본의 미커밋 파일은 가져오지 않았다.
 
 `notificationData.js`는 ID를 `id/recipientId`, 시각을 `createdAt/readAt`, 배치를 문자열 `batch/target.batchNo`, target을 `orderId/stepNo/incidentId/processName/report`로 변환한다. `type_label`은 `typeLabel`, `summary`는 기존 FE의 `text`이며 제목과 `popupTitle`은 서버 문자열 그대로다. 수율 일탈/이상은 기존 deviation/trend, 다른 유형은 kind=null이다. 알 수 없는 유형·report 값도 보존하지만 `to`·문서번호·사건번호를 만들지 않는다. 센터는 일반 텍스트로 그리고 서버 createdAt을 기존 `reportListDate`로 표시한다. mock의 방금·현재 시각을 넣지 않는다.
 
@@ -342,9 +342,9 @@ notifications.dispose() // 명시적 폐기
 
 첫 API 커밋 `7fb97a9`의 검증 기록은64파일·627개 테스트와 lint/build 성공이다. 이번 UI 통합본은 Node22에서 새로 설치하고 **76파일·792개 테스트 통과**, lint 오류·경고0, build 성공을 확인했다. 임시 세션으로 이번5190 프록시의 로그인·내 정보·알림 목록·전체 건수·다음 쪽·배치 card GET을 확인하고 로그아웃했다. 실제 읽음 POST·승인·분석·demo는 호출하지 않았다. HTTP200과 자동 검사로 브라우저 표시나 실제 클릭 검증을 완료했다고 판단하지 않는다.
 
-이번 UI 차수의 서버는 `/private/tmp/fe-notification-ui-api`, 브랜치 `feat/SCRUM-92-notification-ui-api`, 실제 바인딩 `127.0.0.1:5190`이다. 로그인·공정·QA 조작, 캡처와 검증 한계는 [알림 UI 확인 절차](docs/notification-ui-api.md)를 따른다. 기존5181은 인증 worktree이며 이번 실행본이 아니다. 브라우저·Safari·실제 읽음 클릭·앱 계정 전환은 사용자가 확인한다. 현재 미읽음 자료가 없어 미읽음 클릭 전후의 실제 흐름은 미검증이며 자료 생성 요청을 하지 않았다.
+이번 UI 차수의 서버는 `/private/tmp/fe-notification-ui-api`, 브랜치 `feat/SCRUM-92-notification-ui-api`, 실제 바인딩 `127.0.0.1:5190`이다. 로그인·공정·QA 조작, 캡처와 검증 한계는 [알림 UI 확인 절차](docs/notification-ui-api.md)를 따른다. 기존5181은 인증 worktree이며 이번 실행본이 아니다. 사용자는 2026-12-08 이5190 서버에서 안내된 알림 화면 흐름을 직접 확인했고 정상 작동한다고 전달했다. 에이전트의 브라우저·Safari 검증 결과가 아니다. 미읽음 자료가 없어 읽음 전후 전체 미읽음 건수 감소는 미검증으로 유지하며 자료 생성 요청을 하지 않았다. 콘솔·접근성·세부 오류 시나리오를 확인했다고 확대하지 않는다.
 
-부분 PR 본문은 독립된 `Refs #39` 줄을 쓴다. #59의 보존 예외는 UI head에 포함됐으나 실제 develop base에는 없다. **PR 등록 전 #59와 첫 API의 선행 병합을 확인한다.** develop 대비에는 선행 변경도 포함되어 독립적인 UI diff라고 볼 수 없다. 이번에는 자동화 별도 수정·PR 등록·#39 종료를 하지 않는다. SSE는 별도 후속 범위다.
+부분 PR 본문은 독립된 `Refs #39` 줄과 `Jira: SCRUM-92`를 쓴다. 최신 develop `17410e2`에는 #59의 부분 참조 보존 예외가 있다. 실제 base YAML로 이번 본문의 opened/reopened/edited 보존 분기를 확인했으며 워크플로는 수정하지 않았다. 첫 API `7fb97a9`는 아직 미병합이다. 현재 GitHub develop 비교는 여러 merge base 중 `8a6fa98`을 골라 이미 병합된 인증까지 포함한42파일을 표시하므로 순수 UI diff라고 볼 수 없다. **선행 API 병합과 이력 정리 방식 확인이 등록 전 남은 항목이다.** 자세한 비교와 사용자 확인 한계는 [알림 UI 확인 절차](docs/notification-ui-api.md)를 따른다. PR 등록·#39 종료·임의 이력 통합은 하지 않으며 SSE는 후속 범위다.
 
 ## 같이 일하는 법
 
