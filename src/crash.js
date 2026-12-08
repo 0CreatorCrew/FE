@@ -74,7 +74,8 @@ export function installCrashGuard(app, router) {
     if (action === 'offline') tell('연결이 끊겼습니다. 연결을 확인한 뒤 다시 시도해 주세요')
     // 알림 띠는 5초 뒤 사라지므로, 본문을 그리지 못한 경우의 안내는 본문 자리에 남긴다
     if (action === 'notice' && view) Object.assign(crash, { broken: true, stale: true })
-    if (action === 'notice' && !view) tell('새 화면을 받지 못했습니다. 새로 고쳐 주세요')
+    // 같은 실패가 라우터 오류로도 와서 본문 안내가 이미 떴으면 알림 띠를 겹치지 않는다(어느 쪽이 먼저 올지 몰라 한 박자 늦춰 본다)
+    if (action === 'notice' && !view) setTimeout(() => crash.stale || tell('새 화면을 받지 못했습니다. 새로 고쳐 주세요'), 0)
     return true
   }
   app.config.errorHandler = (error, instance, info) => {

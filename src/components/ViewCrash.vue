@@ -5,8 +5,10 @@ import { crash } from '../crash'
 
 const again = ref(null)
 const reload = () => location.reload()
-// 본문이 통째로 바뀌어 초점이 사라지므로 단추로 옮겨 준다
-onMounted(() => again.value?.focus())
+// 본문이 통째로 바뀌어 초점이 사라지므로 단추로 옮겨 준다. 알림 창처럼 위에 뜬 창이 있으면 그 창의 초점을 뺏지 않는다
+onMounted(() => {
+  if (!document.querySelector('[aria-modal="true"]')) again.value?.focus()
+})
 </script>
 
 <template>
