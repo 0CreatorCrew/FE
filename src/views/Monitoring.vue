@@ -17,7 +17,7 @@ import Sk from '../components/Sk.vue'
 import { nowMs } from '../clock'
 import { monitoringSelectionContext } from '../qaMonitoring'
 import { yieldProcessSteps, yieldBatchDetail, unavailableYieldAction } from '../yieldBatchCard'
-import { summarizeYieldCampaign, yieldPlotSegments } from '../yieldPresentation'
+import { summarizeYieldCampaign, yieldPlotLayout, yieldPlotSegments, yieldTooltipLayout } from '../yieldPresentation'
 import { readYieldSelection, yieldSelectionQuery } from '../yieldSelection'
 import { createYieldRequest } from '../yieldRequest'
 import { REAL_YIELD } from '../yieldConfig'
@@ -46,7 +46,10 @@ const open = ref(null) // 펼친 배치 번호
 const nowMin = computed(() => Math.floor(nowMs.value / 60000) * 60000)
 const hover = ref(null) // 올려 둔 배치 번호
 // 값 풍선을 그릴 배치: 이 줄에 올려 둔 배치가 있으면 그것 하나, 없으면 없음
-const tipOf = (r) => { const i = r.batches.findIndex((b) => b.no === hover.value); return i < 0 ? [] : [{ b: r.batches[i], i }] }
+const tipOf = (r) => {
+  const i = r.batches.findIndex((b) => b.no === hover.value)
+  return i < 0 ? [] : [{ b: r.batches[i], ...yieldTooltipLayout(x(i, r), { left: (plotScroll.get(r) ?? 0) - GUTTER, width: plotW.value + GUTTER }) }]
+}
 
 const product = computed(() => data.value?.products[code.value])
 const limit = computed(() => product.value?.limit ?? null)
@@ -208,7 +211,7 @@ const shortDate = value => value ? value.slice(5, 10).replace('-', '.') : '기�
 // 세로 눈금: 가장 낮은 수율부터 가장 높은 수율까지. 달 보기는 그 달의 줄, 과거 이력은 진행 중인 줄과 고른 기간의 줄로 잡는다.
 // 실시간 탭은 줄이 한둘뿐이라 최근 3달의 끝난 줄까지 넣어 잡는다(하한선이 위쪽 글자에 붙지 않게). 과거 이력에서 기간을 바꿔도 실시간 눈금은 그대로다
 // GUTTER: 그래프 왼쪽에 하한선 딱지("하한선 97.684")가 놓이는 자리
-const CELL = 104, TOP = 22, PLOT = 84, H = 184, GUTTER = 102
+const TOP = 22, PLOT = 84, H = 184, GUTTER = 102
 const recentRuns = computed(() => {
   const d = new Date(today.value + 'T00:00'); d.setMonth(d.getMonth() - 3)
   const since = iso(d)
@@ -225,8 +228,11 @@ const domain = computed(() => {
 const y = (v) => TOP + ((domain.value.hi - v) / (domain.value.hi - domain.value.lo)) * PLOT
 // 칸 너비는 화면 너비에 맞춘다. 넓으면 오른쪽 끝까지 펴고, 좁으면 76까지 줄인다.
 const plotW = ref(0)
-const cw = (r) => (plotW.value ? Math.max(76, Math.min(240, Math.floor(plotW.value / r.batches.length))) : CELL)
-const x = (i, r) => (i + 0.5) * cw(r)
+const plotScroll = reactive(new WeakMap())
+const plots = computed(() => new Map(sections.value.flatMap(q => q.runs.map(r => [r, yieldPlotLayout(r.batches.length, plotW.value)]))))
+const plotWidth = r => plots.value.get(r).width
+const cw = r => plots.value.get(r).cellWidth
+const x = (i, r) => plots.value.get(r).centers[i]
 const lowerOf = b => REAL_YIELD ? batchLowerLimit(b) : limit.value
 const runLimit = r => REAL_YIELD ? r.limit : limit.value
 const below = b => belowYieldLimit(b, limit.value)
@@ -266,7 +272,7 @@ onBeforeUnmount(() => { mounted = false; ro?.disconnect() })
 let ro
 function measurePlot() {
   const el = [...(chartCard.value?.querySelectorAll('.plot') || [])].find((e) => e.offsetWidth > 0)
-  if (el) plotW.value = el.clientWidth - GUTTER
+  if (el) plotW.value = Math.max(0, el.clientWidth - GUTTER)
 }
 watch(() => chartCard.value, (el) => {
   ro?.disconnect()
@@ -559,6 +565,8 @@ watch([sections, pastReady], ([ss]) => {
   if (loading.value || !pastReady.value || (onHistory.value && past.error)) return
   if (picked.value != null && !ss.some((q) => q.runs.some((r) => r.batches.some((b) => b.no === picked.value)))) { open.value = null; picked.value = null }
 })
+// 최초 응답이나 기간 전환으로 그래프가 생긴 뒤 실제 표시 폭을 다시 읽는다.
+watch([sections, loading, () => past.loading], measurePlot, { flush: 'post' })
 // 처음에는 아무 배치도 펼치지 않는다. 배치를 누르거나 알림에서 배치 번호를 달고 들어왔을 때만 펼친다
 </script>
 
@@ -636,12 +644,12 @@ watch([sections, pastReady], ([ss]) => {
               <span v-else-if="summary(r).low" class="chip">하한 아래 {{ summary(r).low }} / {{ summary(r).done }}</span>
               <span v-else class="chip ok">{{ summary(r).label }}</span>
             </button>
-            <div class="plot">
+            <div class="plot" @scroll.passive="plotScroll.set(r, $event.target.scrollLeft)">
               <span v-if="runLimit(r) != null" class="limit-tag num" :class="{ hot: summary(r).active }" :style="{ top: y(runLimit(r)) - 12 + 'px' }">하한선 {{ fx(runLimit(r)) }}</span>
-              <div class="canvas" :style="{ width: r.batches.length * cw(r) + 'px' }">
-                <svg :width="r.batches.length * cw(r)" :height="H" role="group" :aria-label="'Batch ' + r.from + '부터 ' + r.to + '까지 타정 수율'">
-                  <rect v-if="summary(r).active && runLimit(r) != null" x="0" :y="y(runLimit(r))" :width="r.batches.length * cw(r)" :height="TOP + PLOT - y(runLimit(r)) + 4" fill="var(--danger-soft)" rx="6" />
-                  <line v-if="runLimit(r) != null" x1="0" :x2="r.batches.length * cw(r)" :y1="y(runLimit(r))" :y2="y(runLimit(r))" :stroke="summary(r).active ? 'var(--danger)' : '#c9a09b'" :stroke-width="summary(r).active ? 1.5 : 1.2" stroke-dasharray="5 4" />
+              <div class="canvas" :style="{ width: plotWidth(r) + 'px' }">
+                <svg :width="plotWidth(r)" :height="H" role="group" :aria-label="'Batch ' + r.from + '부터 ' + r.to + '까지 타정 수율'">
+                  <rect v-if="summary(r).active && runLimit(r) != null" x="0" :y="y(runLimit(r))" :width="plotWidth(r)" :height="TOP + PLOT - y(runLimit(r)) + 4" fill="var(--danger-soft)" rx="6" />
+                  <line v-if="runLimit(r) != null" x1="0" :x2="plotWidth(r)" :y1="y(runLimit(r))" :y2="y(runLimit(r))" :stroke="summary(r).active ? 'var(--danger)' : '#c9a09b'" :stroke-width="summary(r).active ? 1.5 : 1.2" stroke-dasharray="5 4" />
                   <polyline v-for="(segment, segmentIndex) in plotSegments(r)" :key="segmentIndex" :points="segment" fill="none" stroke="var(--data)" stroke-width="2" stroke-linejoin="round" />
                   <g
 v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month && !inMonth(b), sel: b.no === open, pick: b.no === pickedNo, act: active(b), low: below(b) && !active(b) }]"
@@ -666,10 +674,10 @@ v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month
                     <text :x="x(i, r)" :y="H - 19" text-anchor="middle" class="no num">{{ b.no }}</text>
                   </g>
                 </svg>
-                <template v-for="{ b, i } in tipOf(r)" :key="'t' + b.no">
+                <template v-for="{ b, left, width } in tipOf(r)" :key="'t' + b.no">
                   <div
-class="tip btip" :class="{ flip: i > r.batches.length - 3 && i > 2 }"
-                    :style="{ left: x(i, r) + ((i > r.batches.length - 3 && i > 2) ? -1 : 1) * (cw(r) / 2 + 14) + 'px', top: (b.yield != null ? Math.min(H - 160, Math.max(-6, y(b.yield) - 30)) : TOP + 10) + 'px' }">
+class="tip btip"
+                    :style="{ left: left + 'px', width: width + 'px', top: (b.yield != null ? Math.min(H - 160, Math.max(-6, y(b.yield) - 30)) : TOP + 10) + 'px' }">
                     <p class="btip-hd"><b class="num">Batch {{ b.no }}</b><em :class="tipTone(b)">{{ tipState(b) }}</em></p>
                     <template v-if="b.yield != null">
                       <p><span>타정 수율</span><b class="num" :class="{ bad: below(b) }">{{ fx(b.yield) }}</b></p>
@@ -975,8 +983,7 @@ g.running .tag { fill: #ffc342; stroke: none; }
 g.running .no { fill: #191f28; }
 g.planned .tag { fill: #fff; stroke: #e5e8eb; stroke-width: 1; stroke-dasharray: none; }
 g.planned .no { fill: #b0b8c1; font-weight: 500; }
-.tip.btip { display: grid; gap: 0; align-items: stretch; height: auto; width: 208px; padding: 14px 16px 10px; border-radius: 16px; border: 0; background: #fff; box-shadow: 0 12px 28px -10px rgba(25, 31, 40, 0.28), 0 0 0 1px rgba(2, 32, 71, 0.06); transform: none; animation: btip-in 0.16s ease-out both; }
-.tip.btip.flip { transform: translateX(-100%); }
+.tip.btip { display: grid; gap: 0; align-items: stretch; height: auto; padding: 14px 16px 10px; border-radius: 16px; border: 0; background: #fff; box-shadow: 0 12px 28px -10px rgba(25, 31, 40, 0.28), 0 0 0 1px rgba(2, 32, 71, 0.06); transform: none; animation: btip-in 0.16s ease-out both; }
 /* 살짝만 입체: 번호 원 아래에 옅은 그림자 */
 g.act .tag { filter: drop-shadow(0 3px 4px rgba(240, 68, 82, 0.35)); }
 g.done:not(.act) .tag { stroke: rgba(25, 31, 40, 0.1); stroke-width: 1; }
