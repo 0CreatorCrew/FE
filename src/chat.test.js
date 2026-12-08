@@ -191,6 +191,30 @@ describe('저장소에 적기', () => {
     expect(chat.current).toBe(chat.threads[0].id)
   })
 
+  it('한도를 넘겨도 열려 있는 대화와 답을 기다리는 대화는 버리지 않는다', async () => {
+    const chat = keptChat(fake())
+    const long = '가'.repeat(ROOM / 3)
+    const ids = []
+    for (let i = 1; i <= 3; i++) {
+      chat.fresh()
+      ids.push(chat.ask(`Batch ${800 + i} 알려줘`))
+      chat.settle(ids.at(-1), chat.turn, { ...A, text: i < 3 ? long : A.text })
+      for (let n = 0; n < 4; n++) await nextTick()
+    }
+    // 가장 오래된 대화를 열어 묻는다. 답이 들어오며 한도를 넘는다
+    chat.open(ids[0])
+    chat.ask('Batch 850과 851 비교')
+    chat.fresh() // 기다리는 동안 새 대화 화면으로 간다
+    for (let n = 0; n < 4; n++) await nextTick()
+    expect(chat.busy).toBe(ids[0])
+    chat.open(ids[0])
+    chat.settle(ids[0], chat.turn, { ...A, text: long })
+    for (let n = 0; n < 6; n++) await nextTick()
+    expect(chat.current).toBe(ids[0])
+    expect(chat.log).toHaveLength(4)
+    expect(chat.threads.map((t) => t.id)).toEqual([ids[2], ids[0]]) // 그다음으로 오래된 것이 버려졌다
+  })
+
   it('저장소가 아예 없어도 빈 채로 시작해 그대로 쓸 수 있다', async () => {
     const chat = keptChat(null)
     chat.ask(Q.text)

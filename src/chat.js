@@ -114,11 +114,22 @@ export function keptChat(storage) {
     () => [chat.threads, chat.current],
     () => {
       try {
-        const body = JSON.stringify({ threads: chat.threads, current: chat.current })
-        if (body.length > ROOM && chat.threads.length > 1) {
-          chat.remove(chat.threads.at(-1).id) // 줄어든 목록으로 이 감시가 다시 돈다
+        // 대화마다 한 번씩만 직렬화해 크기를 잰다. 한도를 넘으면 넘은 만큼을 오래된 것부터 한꺼번에 버린다
+        // 열려 있는 대화와 답을 기다리는 대화는 버리지 않는다. 버릴 것이 없으면 그대로 적는다
+        const parts = chat.threads.map((t) => JSON.stringify(t))
+        let over = parts.reduce((n, part) => n + part.length + 1, 0) - ROOM
+        const drop = new Set()
+        for (let at = chat.threads.length - 1; at >= 0 && over > 0; at--) {
+          const { id } = chat.threads[at]
+          if (id === chat.current || id === chat.busy) continue
+          drop.add(id)
+          over -= parts[at].length + 1
+        }
+        if (drop.size) {
+          chat.threads = chat.threads.filter((t) => !drop.has(t.id)) // 줄어든 목록으로 이 감시가 한 번 더 돈다
           return
         }
+        const body = `{"threads":[${parts.join(',')}],"current":${JSON.stringify(chat.current)}}`
         storage.setItem(KEY, body)
         storage.removeItem(OLD)
       } catch {
