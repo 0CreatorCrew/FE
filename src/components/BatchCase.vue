@@ -81,7 +81,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 
 <template>
   <div v-if="loading" class="glance bcase-sk" aria-hidden="true">
-    <div class="bcase-now"><Sk w="72px" h="18px" /><Sk w="210px" h="52px" /><Sk h="12px" /><Sk w="56%" h="14px" /></div>
+    <div class="bcase-now"><Sk w="72px" h="20px" /><Sk w="210px" h="52px" /><Sk w="228px" h="22px" /><Sk h="14px" shape="pill" /><Sk w="56%" h="16px" /></div>
     <div class="side2"><p v-for="i in 6" :key="i"><Sk w="84px" h="16px" /><Sk w="120px" h="20px" /></p></div>
   </div>
   <LoadFail v-else-if="error" class="bcase-fail" :error="error" @retry="reload" />
@@ -221,10 +221,11 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 @keyframes bcase-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @media (max-width: 1100px) { .bcase-six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .simrow { grid-column: 1 / -1; margin-top: 20px; }
-.bcase-sk .bcase-now { display: grid; gap: 18px; align-content: start; }
+/* 실제 요약과 같은 높이: 왼쪽 234, 오른쪽 첫 줄 40과 나머지 53 */
+.bcase-sk .bcase-now { display: grid; gap: 18px; align-content: start; box-sizing: content-box; min-height: 234px; }
 .bcase-sk .side2 { display: grid; gap: 0; }
-.bcase-sk .side2 p { margin: 0; height: 53px; display: flex; align-items: center; gap: 48px; border-top: 1px solid #f2f4f6; }
-.bcase-sk .side2 p:first-child { border-top: 0; }
+.bcase-sk .side2 p { margin: 0; height: 53px; box-sizing: border-box; display: flex; align-items: center; gap: 48px; border-top: 1px solid var(--surface-muted); }
+.bcase-sk .side2 p:first-child { height: 40px; border-top: 0; }
 /* 자료에서 오는 상태 이름에 걸리는 규칙 */
 .bcase-m6.hold .bcase-st { background: #fff9e7; color: #8f4a00; }
 /* 진행 줄이 나타나고 사라지는 움직임. 이름이 템플릿의 name에만 나오므로 지울 때 조심한다 */

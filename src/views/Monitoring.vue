@@ -14,6 +14,7 @@ import { toast } from '../toast'
 import { toastFor } from '../oops'
 import AgentThinking from '../components/AgentThinking.vue'
 import Sk from '../components/Sk.vue'
+import { skCount, skSeen } from '../skCount'
 import { nowMs } from '../clock'
 import { monitoringSelectionContext } from '../qaMonitoring'
 import { yieldProcessSteps, yieldBatchDetail, unavailableYieldAction } from '../yieldBatchCard'
@@ -574,6 +575,8 @@ watch([sections, pastReady], ([ss]) => {
 // 최초 응답이나 기간 전환으로 그래프가 생긴 뒤 실제 표시 폭을 다시 읽는다.
 watch([sections, loading, () => past.loading], measurePlot, { flush: 'post' })
 // 처음에는 아무 배치도 펼치지 않는다. 배치를 누르거나 알림에서 배치 번호를 달고 들어왔을 때만 펼친다
+// 다음에 같은 줄 수만큼 스켈레톤을 그리려고, 다 받은 뒤의 줄 수를 적어 둔다
+watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.value && !error.value && (sec.kind !== 'past' || (pastReady.value && !past.error))]), (list) => list.forEach(([kind, n, ready]) => ready && skSeen('runs:' + kind, n)), { immediate: true })
 </script>
 
 <template>
@@ -591,9 +594,16 @@ watch([sections, loading, () => past.loading], measurePlot, { flush: 'post' })
     <section class="card chartcard" :class="sec.kind" :data-sec="sec.kind" :style="{ order: sec.kind === 'past' ? 3 : 1 }">
       <!-- 제품 목록과 하한선도 서버에서 온다. 받기 전에는 머리 줄 전체가 스켈레톤이다 -->
       <header v-if="catalogLoading" class="chart-head" aria-hidden="true">
-        <Sk w="64px" h="24px" />
-        <span class="sk-tabs"><Sk v-for="i in 3" :key="i" w="76px" h="28px" /></span>
-        <span class="legend"><Sk v-for="i in (sec.kind === 'live' ? 5 : 2)" :key="i" w="64px" h="14px" /></span>
+        <template v-if="sec.kind === 'past'">
+          <Sk class="sk-h2" w="78px" h="30px" /><Sk w="57px" h="23px" />
+          <span class="sk-tabs"><Sk v-for="i in 4" :key="i" w="47px" h="28px" shape="pill" /></span>
+          <Sk w="276px" h="32px" /><Sk class="sk-end" w="51px" h="27px" />
+        </template>
+        <template v-else>
+          <Sk class="sk-h2" w="56px" h="30px" />
+          <span class="sk-tabs"><Sk v-for="i in 3" :key="i" w="76px" h="28px" shape="pill" /></span>
+          <span class="legend"><Sk v-for="i in (sec.kind === 'live' ? 5 : 4)" :key="i" w="64px" h="21px" /></span>
+        </template>
       </header>
       <header v-else-if="sec.kind === 'month'" class="chart-head">
         <h2 class="num">{{ month.slice(0, 4) }}년 {{ Number(month.slice(5)) }}월</h2>
@@ -633,7 +643,7 @@ watch([sections, loading, () => past.loading], measurePlot, { flush: 'post' })
         <span class="pstat num" :class="{ stale: !pastReady }" role="status"><template v-if="!error && !past.error && past.key"><b>{{ pastShown.n }}</b>배치<template v-if="pastShown.low">, 하한 아래 <b class="red">{{ pastShown.low }}</b></template></template></span>
       </header>
 
-      <div v-if="loading || (onHistory && !pastReady && (!past.key || !past.runs.length))" class="runs" aria-busy="true"><ChartSk v-for="i in 2" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
+      <div v-if="loading || (onHistory && !pastReady && (!past.key || !past.runs.length))" class="runs" aria-busy="true"><ChartSk v-for="i in skCount('runs:' + sec.kind, sec.kind === 'live' ? 2 : 1)" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
       <LoadFail v-else-if="error" :error="error" @retry="reload" />
       <LoadFail v-else-if="onHistory && past.error" :error="past.error" @retry="retryPast" />
       <p v-else-if="!sec.runs.length" class="norun">{{ sec.kind === 'live' ? '진행 중인 연속 생산이 없습니다' : sec.kind === 'month' ? '이 달에 연속 생산이 없습니다' : '이 기간에 끝난 연속 생산이 없습니다' }}</p>
@@ -832,8 +842,9 @@ class="tip btip"
 .chart-head { flex-wrap: wrap; row-gap: 12px; }
 .think-btn { background: #f3f6ff; cursor: default; }
 .btn.think-btn[aria-disabled='true']:active { transform: none; }
-.sk-tabs { display: inline-flex; gap: 8px; }
-.sk-tabs :deep(.sk) { border-radius: 14px; }
+.sk-tabs { display: inline-flex; gap: var(--space-8); }
+.sk-h2 { margin-right: var(--space-12); }
+.sk-end { margin-left: auto; }
 .chart-head h2 { font-size: 20px; margin-right: 12px; }
 .tabs { display: flex; gap: 8px; }
 .tab { height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); font-size: 14px; color: var(--gray); transition: background 0.15s ease; }
@@ -965,7 +976,8 @@ article.run.open { box-shadow: 0 0 0 1.5px var(--cta); background: #f5f8fd; }
 .dates input { border: 0; background: none; font: inherit; font-size: 14px; color: var(--ink); outline: none; }
 .dates:focus-within { border-color: var(--primary); }
 .dates i { font-style: normal; color: var(--mid); }
-.pstat { margin-left: auto; font-size: 14px; color: var(--gray); }
+/* 비어 있는 동안에도 자리를 지켜, 숫자가 들어올 때 머리 줄의 줄 수가 바뀌지 않게 한다 */
+.pstat { margin-left: auto; min-width: 51px; min-height: 27px; font-size: 14px; color: var(--gray); }
 .pstat.stale, .runs.stale { opacity: 0.4; }
 .pstat b { font-size: 18px; font-weight: 600; color: var(--ink); margin-right: 2px; } .pstat b.red { color: var(--danger); margin-left: 4px; }
 .norun { margin: 0; padding: 26px 28px 34px; color: var(--mid); font-size: 15px; }
