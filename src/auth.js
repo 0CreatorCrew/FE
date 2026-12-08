@@ -58,11 +58,29 @@ export function createAuthSession({ transport, roles, real, owner, selectOwner, 
       else state.status = AUTH_STATE.READY
     } catch (error) { fail(error, mine) }
   }
+  // 이미 확인한 동일 사용자라면 화면과 세대를 유지하고, 변경·실패는 즉시 차단한다.
+  async function recheck() {
+    let mine = version
+    profileRead = new AbortController()
+    const options = { signal: profileRead.signal }
+    try {
+      const status = await transport.authStatus(options)
+      if (mine !== version) return
+      if (typeof status?.authenticated !== 'boolean') throw new Error('로그인 상태 응답을 확인하지 못했습니다.')
+      if (!status.authenticated) { expired(mine); return }
+      const user = await transport.currentUser(options)
+      if (mine !== version) return
+      if (user.personId !== state.user?.personId || user.role !== state.user?.role || owner() !== String(user.personId)) {
+        mine = ++version; clear(); state.status = AUTH_STATE.CHECKING
+        accept(user, mine, true)
+      } else { Object.assign(state.user, user); state.error = '' }
+    } catch (error) { fail(error, mine) }
+  }
   function ensure(force = false) {
     if (!real || state.pending || state.reloading) return Promise.resolve()
     if (checking) return checking
     if (!force && state.status !== AUTH_STATE.IDLE) return Promise.resolve()
-    checking = restore().finally(() => { checking = null })
+    checking = (force && state.user && state.status === AUTH_STATE.READY ? recheck() : restore()).finally(() => { checking = null })
     return checking
   }
   function mutate(task) {

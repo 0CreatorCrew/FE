@@ -5,7 +5,7 @@
 - 전용 worktree: `/Users/kyj/Documents/skala/29_final_project/FE-report-query-api`
 - 브랜치: `feat/SCRUM-91-report-query-api`
 - 기준 HEAD: `4a98f24f1e82d19134db27dd8f8b84322e1cf8ae`. 착수 시 GitHub에서 PR #59의 미병합 상태와 동일 head를 확인하여 별도 브랜치로 분기했다. 인증 브랜치에는 변경을 추가하지 않았다.
-- 착수 시 확인한 FE origin/develop: `6f369e23f1a726d71af20e7c7da54e8d9072a787`. 인증 기준 HEAD는 이를 포함한다. PR #59가 이후 squash 병합되면 실제 이력을 확인한 뒤 후속 통합 방식을 정한다.
+- 착수 시 확인한 FE origin/develop: `6f369e23f1a726d71af20e7c7da54e8d9072a787`. 인증 기준 HEAD는 이를 포함한다. 후속 재확인에서 #59가 일반 merge로 병합된 것을 확인했으며 아래 통합 기록을 따른다.
 - BE 실행본: `BE-auth-local`의 `dae5673bfa1f7499e03dc4498eea5c2a3864e98a`. fetch한 BE develop `251ce699500c31a19cf2367d0e7ce88affe3e94f`와의 차이는 `k8s/backend.yaml`뿐이며 관련 앱 코드 차이는 없다. 실행본을 전환하거나 재시작하지 않았다.
 - 직접 확인한 BE 자료: `app/api/v1/incidents.py`, incident 스키마·서비스·repository, report workflow와 products 라우터·스키마, 실행 중 `/openapi.json`. README·실행 설정도 확인했다.
 - [Notion API](https://app.notion.com/p/API-4f08321a2bb3834dae188177ef7b90c4)와 [시나리오](https://app.notion.com/p/42f8321a2bb380a29307c55bb7bbb3b1)는 연결 도구의 `object_not_found`로 원문을 읽지 못했다. Notion과 BE의 차이는 확정하지 않는다. 공통 규칙 MD도 접근했다고 주장하지 않으며 전달 기준과 실제 AGENTS를 적용했다. Figma 대조는 수행하지 않았다.
@@ -67,7 +67,7 @@ BE `ReportKind`는 incident/rca/capa/effectiveness/completion 5종이다. `readI
 
 ## 인증·취소·본문 미연동 경계
 
-`auth.status === READY`, 사용자 확인, pending/reloading 해제 후 조회한다. `createReportQueryLoader`는 요청별 AbortController와 조회 순서, `auth.version()`·personId·role 검사로 빠른 조건 변경·화면 이탈·로그아웃·계정 변경 후 이전 응답을 차단한다. 한 병렬 조회가 실패하면 나머지를 취소하고 전체를 오류로 처리한다. 공유 메모리 목록 캐시나 서버 자료 저장은 만들지 않았다.
+`auth.status === READY`, 사용자 확인, pending/reloading 해제 후 조회한다. `createReportQueryLoader`는 요청별 AbortController와 조회 순서, `auth.version()`·personId·role 검사로 빠른 조건 변경·화면 이탈·로그아웃·계정 변경 후 이전 응답을 차단한다. 최초 조회·조건 변경의 병렬 조회가 실패하면 나머지를 취소하고 전체를 오류로 처리한다. 창 복귀의 조용한 재조회는 아래 #64 통합 정책대로 이전 서버 자료와 stale 실패를 구분한다. 공유 메모리 목록 캐시나 서버 자료 저장은 만들지 않았다.
 
 기존 `http`의 credentials/include·X-Request-ID·15초 제한·401 관찰자를 사용한다. 401은 인증 만료, 403 권한, 404 경로, 422 조건, 통신/시간 초과는 별도 오류로 안내하며 재시도할 수 있다. 정상 빈 목록만 total=0으로 처리하고 실패를 mock 성공으로 대체하지 않는다.
 
@@ -122,11 +122,28 @@ VITE_AUTH_MODE=real VITE_REPORT_QUERY_MODE=real VITE_API_REAL= npm run dev -- --
 
 높이 수정 검증: `npm run lint` 오류·경고 0, `npm run build` 성공, `git diff --check` 통과. 5182의 기존 PID 72390과 cwd 유지, 최신 패널 모듈 GET 200을 확인했다. 화면 렌더링·브라우저 검증은 수행하지 않았고 이전 775개 테스트 결과를 이번 레이아웃 검증으로 재사용하지 않는다.
 
-## 최종 커밋 전 검토·검증·PR 선행 관계
+## #69 이후 develop 반영을 위한 통합
 
-- 사용자는 마지막 높이 조정까지 정상 반영을 확인했다. Codex는 브라우저·Safari·촬영·브라우저 권한 요청을 수행하지 않았다. 위 775개 기능 검사와 높이만의 린트/빌드 기록은 당시 결과이며, 이번에는 최종 코드 전체를 Node 22로 다시 실행해 71개 파일·775개 테스트, 린트 오류·경고 0, 빌드·diff 검사 통과를 확인했다.
-- 기존 BE :8000과 현재 worktree의 FE 프록시 :5182에서 pro·qa 각각 목록/요약/제품 200, 6가지 sort × asc/desc 12조합 200, 반복 status/type/product와 배치 검색 200, 빈 검색 0건, offset=1 빈 페이지, 잘못된 상태/정렬/limit/offset 422를 다시 확인했다. health 200/database=ok, 담당 사건은 완료된 incident_id=1/Batch 717 한 건, 제품은 2개, q=851과 pending은 0건이다. 실제 populated 다중 페이지와 진행 중 사건 검증은 자료 부족으로 남는다. 업무 자료를 변경하거나 seed를 추가하지 않았다. 검증 쿠키는 메모리에서만 사용 후 제거했다.
-- 원격 재확인 시 PR #59는 open/미병합, head `4a98f24f1e82d19134db27dd8f8b84322e1cf8ae`로 동일했다. 이번 변경은 그 head 대비 조회 단계만 검토한다. 즉시 등록하는 후속 PR의 base는 `feat/SCRUM-91-auth-report-api`, compare는 `feat/SCRUM-91-report-query-api`다. 인증 브랜치에는 이번 커밋을 추가하지 않는다.
-- fetch한 최신 origin/develop은 `8a6fa984ebdb289c285f9fbda4705f1b0f265f88`이며 #60 오류 표시와 #64 보고서 재포커스 수정이 포함돼 있다. 자동 통합·rebase·cherry-pick은 하지 않았다. 공통 조상 `6f369e2`를 사용해 임시 파일에서 수행한 파일별 3-way 모의 검사는 src/api.js에 텍스트 충돌이 없고 src/components/ReportListPanel.vue에는 3블록 충돌이 있음을 보였다. 실제 merge나 인덱스 충돌을 만든 것은 아니며 전체 통합본의 병합 가능 판정도 아니다.
-- #64는 useLoad.refresh의 조용한 재조회, stale 자료 유지, 401/403 처리, 패널 초점 복구, 1초 focus 중복 제한을 추가했다. 현재 실제 목록의 createReportQueryLoader는 조건 변경/재조회 시 loading을 켜고 이전 실패를 지우며, 패널은 refreshing 때 행을 스켈레톤으로 바꾼다. App의 focus → auth.ensure(true)도 사용자 상태를 비우고 CHECKING으로 전환하므로 목록이 다시 만들어질 수 있다. #64를 합치기만 해도 새 실제 목록에 같은 UX가 자동 적용된다고 가정하지 않는다. 향후 인증 사용자 세대/취소를 유지하며 이 경계를 함께 조정하고 다시 검증해야 한다. 현재 창 복귀 깜빡임·초점 유지가 해결됐다고 보고하지 않는다.
-- 최종 PR 대상은 develop이다. #59 병합 후 실제 merge/squash/rebase 결과와 조상을 확인하고 인증 변경이 중복되지 않는지 검토한 뒤, 위 패널 충돌 및 실제 목록/인증 포커스 호환성을 통합·재검증해야 한다. base만 바꾸면 된다고 단정하지 않는다. GitHub CI와 실제 후속 PR 이벤트는 아직 미검증이다.
+#59는 merge commit `17410e2f01d4c0589c66aa011ffd2a6b94bd013d`로 develop에 병합됐다. 부모는 `8a6fa98`과 인증 head `4a98f24`이며 squash가 아니다. #69는 조회 head `6e452aac471f284352d75caec43bc732d48e849a`를 인증 브랜치에 merge commit `305daf82cff503825bba150011adcae5267c52de`로 병합했다. develop에는 조회 변경이 없음을 확인하고 조회 브랜치에 확인된 최신 develop `17410e2`를 merge했다. #59/#69를 revert하거나 이력을 재작성하지 않았다.
+
+통합 전 HEAD는 로컬 `refs/backup/SCRUM-91-report-query-before-develop-20261208`에 보존했다. 실제 충돌은 `src/components/ReportListPanel.vue` 한 파일의 3곳이다. import는 computed와 nextTick/watch를 합쳤고, root의 접근성·초점 복구·오류 전달과 조회 단계의 busy/페이지/높이 CSS를 모두 유지했다. api.js 등 자동 병합 파일도 확인해 인증·사용자별 저장소·실제 조회 API와 develop useLoad.refresh/stale·오류 안내를 보존했다.
+
+새 PR base는 반드시 `develop`, compare는 `feat/SCRUM-91-report-query-api`다. 이전 인증 브랜치 base 안내는 #69 이전 기록이며 새 PR에 사용하지 않는다. 인증 브랜치와 develop에는 직접 push하지 않는다.
+
+### #64와 실제 조회·인증 경계의 결합
+
+- 일반 화면의 develop useLoad.refresh·stale와 공통 focus 1초 중복 제한을 유지했다. 실제 목록은 기존 취소/세대 로더에 quiet 조회를 추가해 현재 표·실패 안내·검색·펼침·높이를 유지한다. 배경 503/통신 실패는 이전 서버 자료와 별도 stale 오류를 유지하고 토스트로 한 번 알린다. 성공하면 stale을 해제한다. mock이나 새 성공 자료로 대체하는 것이 아니다.
+- 배경 401/403·응답 계약 불일치는 자료를 비우고 기존 오류/인증 경계로 처리한다. 사용자가 누른 재시도와 조회 조건 변경은 기존 로딩·취소·늦은 응답 검사를 유지한다. 배경 처리 중 aria-busy만 알리고 표를 스켈레톤으로 바꾸지 않는다. develop 패널의 안내 전환 초점 복구와 안쪽 포커스 테두리를 보존했다.
+- 창 복귀의 세션 재확인은 이전에 서버로 확정한 동일 사용자만 화면·세대를 유지한다. 최초 진입/새로고침은 기존처럼 인증·내 정보 확인 전 보호 화면을 열지 않는다. 사용자 또는 역할 변경은 세대를 올리고 기존 역할을 해제한 뒤 문서를 다시 불러와 메모리·저장소를 격리한다. 세션 없음은 만료 처리, 통신·내 정보 실패는 오류 처리하며 이전 사용자 상태를 해제한다.
+- 실제 목록 요청은 진행 중인 인증 확인을 기다린 뒤, 취소·동일 사용자 세대를 다시 확인하고 서버 조회를 시작한다. 따라서 창 복귀 세션 확인과 목록 재조회가 경합하거나 로그아웃/계정 전환한 뒤 이전 조회가 출발·반영되지 않게 한다. 같은 사용자 확인은 공유 Promise를 사용한다.
+- 레이아웃·7개 상태/3열·문서 4종·실제 식별자·서버 total은 유지했다. 본문·업무 쓰기·SSE는 추가하지 않았고 기존 mock 저장본·DB/seed 자료를 보존했다.
+
+통합 후 화면은 에이전트가 브라우저로 확인하지 않았다. 이전 높이 조정까지의 사용자 정상 확인은 통합 이전 조회 head에 대한 기록이다. 새 통합본은 창 복귀 시 표/실패 안내와 초점 유지, 1초 내 연속 focus, 계정 변경/만료, 작은 화면·문서 펼침을 사용자가 재확인해야 한다.
+
+### 통합본 검증 결과
+
+최종 수정까지 포함해 Node 22로 `npm test` 75개 파일·811개 테스트, `npm run lint` 오류·경고 0, `npm run build`, `git diff --check`를 새로 통과했다. 이전 775개 결과를 재사용하지 않았다. 조용한 자료/실패 유지·stale 회복·401/403 해제·사용자/역할 변경·취소·늦은 응답·이동 실패 상태 해제·focus 1초 제한/해제 회귀를 포함한다. 계정 변경 후 문서 이동이 실패하는 새 경로는 실패 테스트로 재현한 뒤 새 세대로 오류를 정리하도록 수정해 통과시켰다.
+
+BE :8000 및 기존 FE :5182에서 pro·qa의 목록/요약/제품 200, 반복 조건 200, sort 6종 × 두 방향 200, 빈 검색·offset=1 빈 페이지, 잘못된 상태 422를 확인했다. health 200/database=ok, 사건은 incident_id=1/Batch 717/완료 1건이고 제품은 2개, pending 카드 값은 모두 0이다. 진행 사건·populated 다중 페이지·실제 브라우저의 DOM/초점 검증은 남아 있다. 브라우저·Safari·촬영은 수행하지 않았고 기존 FE/BE/DB 서버를 재시작하거나 업무 자료를 변경하지 않았다.
+
+최종 develop 대비 diff는 조회 단계 파일과 auth.js·인증/재조회 회귀 등 필요한 호환성 변경만 포함한다. 최신 develop의 오류 안내·토스트·공통 재조회 코드는 그대로 보존했다. #59/#69를 revert하거나 인증 브랜치/develop에 직접 push하지 않는다. PR 생성·병합과 외부 이슈/Jira/Notion 수정은 수행하지 않는다.

@@ -15,7 +15,7 @@ async function close() {
 </script>
 
 <template>
-  <div class="ask" @keydown.esc="open && close()">
+  <div class="ask" :class="{ open }" @keydown.esc="open && close()">
     <AskPanel v-if="open" id="ask-panel" @close="close" />
     <button v-show="!open" ref="launch" type="button" class="ask-launch" aria-haspopup="dialog" :aria-expanded="open" @click="open = true">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h16v10.5H10l-4.5 3.5V16H4z" /></svg>물어보기
@@ -29,4 +29,10 @@ async function close() {
 .ask > * { pointer-events: auto; }
 .ask-launch { display: inline-flex; align-items: center; gap: var(--space-8); height: 48px; padding: 0 var(--space-20) 0 var(--space-16); border-radius: var(--radius-14); border: 1px solid var(--border-line); background: var(--surface-card); color: var(--text-primary); font-size: var(--font-16); font-weight: 700; box-shadow: var(--float); }
 .ask-launch:hover { background: var(--action-primary-tint); }
+/* 가운데 아래에 뜨는 토스트와 자리가 겹치면 토스트가 떠 있는 동안 그 위로 비켜 선다(높이는 Toast.vue가 알려 주고, 창은 AskPanel.vue가 그만큼 줄인다).
+   창은 넓어서 폭 1300쯤까지 토스트에 닿으므로 열려 있으면 언제나, 단추는 폭 900 이하에서만 비킨다 */
+.ask { transition: bottom 0.2s ease; }
+.ask.open { bottom: calc(28px + var(--toast-lift, 0px)); }
+@media (max-width: 900px) { .ask { bottom: calc(28px + var(--toast-lift, 0px)); } }
+@media (prefers-reduced-motion: reduce) { .ask { transition: none; } }
 </style>

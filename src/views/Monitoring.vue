@@ -12,6 +12,7 @@ import SimilarPick from '../components/SimilarPick.vue'
 import { agent } from '../agent'
 import { flow } from '../flow'
 import { toast } from '../toast'
+import { toastFor } from '../oops'
 import AgentThinking from '../components/AgentThinking.vue'
 import Sk from '../components/Sk.vue'
 import { nowMs } from '../clock'
@@ -347,7 +348,7 @@ async function approve(no) {
     flow.confirmed = true
     toast.show('ok', approved.doneToast)
     if (approved.startAgent) agent.start(approved.startAgent)
-  } catch (error) { toast.show('fail', error.message) }
+  } catch (error) { toast.show('fail', toastFor(error, globalThis.navigator?.onLine !== false)) }
   finally { approvingIncident.value = false }
 }
 // 승인하기, RCA 분석 중, RCA 분석하기, RCA 분석 확인은 같은 자리에서 바뀌는 단추다. 초점이 그 단추에 있었으면 바뀐 단추로 옮겨 준다
@@ -538,8 +539,8 @@ watch([sections, pastReady], ([ss]) => {
       </header>
 
       <div v-if="loading || (sec.kind === 'past' && !pastReady && (!past.key || !past.runs.length))" class="runs" aria-busy="true"><ChartSk v-for="i in 2" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
-      <LoadFail v-else-if="error" @retry="reload" />
-      <LoadFail v-else-if="sec.kind === 'past' && past.error" @retry="retryPast" />
+      <LoadFail v-else-if="error" :error="error" @retry="reload" />
+      <LoadFail v-else-if="sec.kind === 'past' && past.error" :error="past.error" @retry="retryPast" />
       <p v-else-if="!sec.runs.length" class="norun">{{ sec.kind === 'live' ? '진행 중인 연속 생산이 없습니다' : sec.kind === 'month' ? '이 달에 연속 생산이 없습니다' : '이 기간에 끝난 연속 생산이 없습니다' }}</p>
 
       <!-- 다시 받는 동안에는 앞 목록을 흐리게 남겨 높이가 튀지 않게 하고, 누르지 못하게 한다 -->

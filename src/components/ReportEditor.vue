@@ -14,6 +14,7 @@ import ReportLockedValue from './ReportLockedValue.vue'
 import ReportReadOnlyTable from './ReportReadOnlyTable.vue'
 import LoadFail from './LoadFail.vue'
 import { toast } from '../toast'
+import { toastFor } from '../oops'
 import { statusTone } from '../status'
 import { flow } from '../flow'
 import { agent } from '../agent'
@@ -27,7 +28,7 @@ import { useTextareaFit } from '../useTextareaFit'
 const { vFit, fit } = useTextareaFit()
 
 // 발생 보고서와 조사 보고서가 같이 쓰는 편집기. 받는 동안에는 스켈레톤, 못 받으면 다시 불러오기.
-const props = defineProps({ report: Object, actor: String, reviewSource: Object, reviewType: String, reviewContext: String, rowLabels: Object, tableLabels: Object, validationError: Object, endActionsSection: Number, failed: Boolean, readOnly: Boolean, previewOnly: Boolean, managed: Boolean, busy: Boolean, initialSection: Number, showCompleteness: { type: Boolean, default: true }, notice: String, statusLabel: String })
+const props = defineProps({ report: Object, actor: String, reviewSource: Object, reviewType: String, reviewContext: String, rowLabels: Object, tableLabels: Object, validationError: Object, endActionsSection: Number, failed: Boolean, error: { type: null, default: null }, readOnly: Boolean, previewOnly: Boolean, managed: Boolean, busy: Boolean, initialSection: Number, showCompleteness: { type: Boolean, default: true }, notice: String, statusLabel: String })
 const emit = defineEmits(['retry', 'save-row', 'edit-row', 'edit-cell', 'select-section', 'open-document'])
 const router = useRouter()
 const reviewType = computed(() => props.reviewType ?? (props.report?.flow === 'confirmed' ? 'incident' : 'rca'))
@@ -209,7 +210,7 @@ function saveRow(row) {
     return toast.show('fail', `${row.k}: 비울 수 없어 처음 값으로 되돌렸습니다`)
   }
   if (row.v === row.first) drafts.remove(id, row.k)
-  else { void api.saveProcessReportField(doc.value.batch, current.value, row.k, row.v, reviewScope.value).then(() => toast.show('ok', '저장했습니다')).catch(error => toast.show('fail', error.message)); return }
+  else { void api.saveProcessReportField(doc.value.batch, current.value, row.k, row.v, reviewScope.value).then(() => toast.show('ok', '저장했습니다')).catch(error => toast.show('fail', toastFor(error, globalThis.navigator?.onLine !== false))); return }
   toast.show('ok', '저장했습니다')
 }
 
@@ -231,7 +232,7 @@ async function submit() {
 
 <template>
   <div ref="root" class="body" :class="{ 'redit-preview-only': previewOnly }">
-    <LoadFail v-if="failed" @retry="$emit('retry')" />
+    <LoadFail v-if="failed" :error="error" @retry="$emit('retry')" />
     <template v-else>
       <div class="redit-head">
         <template v-if="!doc">
@@ -254,7 +255,7 @@ async function submit() {
         </template>
       </div>
 
-      <LoadFail v-if="reviewError && reviewVisible" @retry="reloadReviews" />
+      <LoadFail v-if="reviewError && reviewVisible" plain :error="reviewError" @retry="reloadReviews" />
       <slot name="feedback" />
       <div class="card redit">
         <nav ref="toc" class="redit-toc" :style="tocStyle" aria-label="목차">

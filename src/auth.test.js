@@ -188,7 +188,7 @@ it('인증 세션이 사라진 뒤 재확인은 현재 역할과 사용자를 �
   await state.ensure(true)
   expect(roles.value).toBeNull()
   expect(state.user).toBeNull()
-  expect(state.error).toBe('')
+  expect(state.error).toContain('만료')
 })
 
 it('계정 영역을 저장하지 못하면 기존 메모리를 가진 채 정상 진입하지 않는다', async () => {
@@ -338,4 +338,53 @@ it('App의 인증 상태 감시는 최초 보호 상세 주소를 역할 시작 
   const session = { status: AUTH_STATE.READY, pending: false, reloading: false }
   expect(authRouteRedirect(session, ROLE.QUALITY, { path: '/' })).toBeNull()
   expect(authRouteRedirect(session, ROLE.PROCESS, { path: '/reports/851' })).toBeNull()
+})
+
+it('동일 사용자 창 복귀 확인은 역할·화면·세대를 유지하고 동시에 온 확인을 공유한다', async () => {
+  const { state, roles, transport } = setup()
+  await state.ensure()
+  const user = state.user, version = state.version(), pending = deferred()
+  transport.authStatus.mockReturnValueOnce(pending.promise)
+  const first = state.ensure(true), second = state.ensure(true)
+  expect(first).toBe(second)
+  expect(state.status).toBe(AUTH_STATE.READY)
+  expect(state.user).toBe(user)
+  expect(roles.value).toBe(ROLE.PROCESS)
+  pending.resolve({ authenticated: true }); await first
+  expect(state.user).toBe(user)
+  expect(state.version()).toBe(version)
+})
+it.each([['person', 8, '품질 담당자'], ['role', 7, '품질 담당자']])('창 복귀 후 %s 변경은 이전 세대를 무효화하고 문서 재로딩 전까지 역할을 열지 않는다', async (_kind, personId, role) => {
+  const { state, roles, transport, reload } = setup()
+  await state.ensure(); const version = state.version()
+  transport.currentUser.mockResolvedValueOnce(readUser(profile(personId, role)))
+  await state.ensure(true)
+  expect(state.version()).toBeGreaterThan(version)
+  expect(state).toMatchObject({ user: null, reloading: true })
+  expect(roles.value).toBeNull()
+  expect(reload).toHaveBeenCalledExactlyOnceWith('/qa/monitoring', true)
+})
+it('조용한 인증 확인 중 로그아웃한 뒤 늦은 내 정보가 돌아와도 복원하지 않는다', async () => {
+  const { state, transport } = setup(); await state.ensure()
+  const pending = deferred(); transport.currentUser.mockReturnValueOnce(pending.promise)
+  const refresh = state.ensure(true); await Promise.resolve(); await Promise.resolve()
+  await state.logout(); pending.resolve(readUser(profile())); await refresh
+  expect(state.user).toBeNull()
+})
+it('창 복귀 확인 실패는 신뢰한 사용자라도 해제하고 오류로 끝낸다', async () => {
+  const { state, roles, transport } = setup(); await state.ensure()
+  transport.authStatus.mockRejectedValueOnce(new ApiError(503, '확인 실패'))
+  await state.ensure(true)
+  expect(state).toMatchObject({ user: null, status: AUTH_STATE.ERROR, error: '확인 실패' })
+  expect(roles.value).toBeNull()
+})
+
+it('창 복귀에서 계정 변경 뒤 문서 이동이 실패해도 재로딩 상태를 해제한다', async () => {
+  const { state, roles, transport, reload } = setup(); await state.ensure()
+  transport.currentUser.mockResolvedValueOnce(readUser(profile(8, '품질 담당자')))
+  reload.mockImplementationOnce(() => { throw new Error('navigation denied') })
+  await state.ensure(true)
+  expect(state).toMatchObject({ user: null, status: AUTH_STATE.ERROR, reloading: false })
+  expect(roles.value).toBeNull()
+  expect(state.error).toContain('화면을 다시 열지 못했습니다')
 })

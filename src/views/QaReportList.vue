@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useReportListRefresh } from '../useReportListRefresh'
+import { toast } from '../toast'
 import { api, useLoad } from '../api'
 import { qaReportSummary, filterQaReports, sortQaReports, qaReportFilterOptions } from '../qaReports'
 import { qaReportListRows } from '../qaReportListPresentation'
@@ -13,11 +14,13 @@ import TopBar from '../components/TopBar.vue'
 import ReportListPanel from '../components/ReportListPanel.vue'
 
 const route = useRoute(), router = useRouter()
-const { data, loading, error, reload } = useLoad(async () => {
+const { data, loading, error, stale, reload, refresh } = useLoad(async () => {
   const [groups, reference] = await Promise.all([api.qaReports(), api.reportList()])
   return { groups, products: reference.products }
 })
-useReportListRefresh(reload)
+useReportListRefresh(refresh)
+// 보던 목록은 그대로 두고, 최신으로 바꾸지 못했다는 것만 한 번 알린다
+watch(stale, (now, was) => { if (now && !was) toast.once('fail', '최신 목록을 받지 못했습니다') })
 const restored = readQaReportListQuery(route.query)
 const query = ref(restored.search), summary = ref(restored.summary), filters = ref(restored.filters)
 const opened = ref(new Set(restored.opened)), sort = ref(restored.sort), direction = ref(restored.direction)

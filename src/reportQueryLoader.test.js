@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createReportQueryLoader } from './reportQueryLoader'
+import { createReportQueryLoader, authenticatedReportQuery } from './reportQueryLoader'
 import { readIncidentQuery } from './incidentQuery'
 import { http } from './http'
 
@@ -74,4 +74,57 @@ it('하나의 병렬 조회가 실패하면 나머지도 중단하고 취소 오
   expect(loader).toMatchObject({ data: null, loading: false, status: 'error' })
   await loader.load(readIncidentQuery())
   expect(loader.status).toBe('ready')
+})
+
+it('조용한 재조회는 자료·로딩·실패 안내를 유지하며 503은 stale로 구분하고 회복한다', async () => {
+  const pending = deferred(), transport = vi.fn().mockResolvedValueOnce(result()).mockReturnValueOnce(pending.promise).mockResolvedValueOnce(result(8))
+  const loader = createReportQueryLoader(transport, owner); await loader.load(readIncidentQuery())
+  const data = loader.data, refresh = loader.load(readIncidentQuery(), true)
+  expect(loader).toMatchObject({ loading: false, refreshing: true, error: null })
+  expect(loader.data).toBe(data)
+  pending.reject(Object.assign(new Error('일시 실패'), { status: 503 })); await refresh
+  expect(loader.data).toBe(data)
+  expect(loader).toMatchObject({ loading: false, refreshing: false, error: null, stale: { status: 503 } })
+  await loader.load(readIncidentQuery(), true)
+  expect(loader).toMatchObject({ error: null, stale: null }); expect(loader.data.items[0].incidentId).toBe(8)
+})
+it('실패 상태의 조용한 재조회는 안내를 지우거나 스켈레톤으로 바꾸지 않는다', async () => {
+  const pending = deferred(), error = Object.assign(new Error('실패'), { status: 503 })
+  const loader = createReportQueryLoader(vi.fn().mockRejectedValueOnce(error).mockReturnValueOnce(pending.promise), owner)
+  await loader.load(readIncidentQuery()); const refresh = loader.load(readIncidentQuery(), true)
+  expect(loader).toMatchObject({ loading: false, refreshing: true, error })
+  pending.reject(error); await refresh
+  expect(loader).toMatchObject({ loading: false, refreshing: false, error })
+})
+it.each([401, 403, 200])('조용한 재조회 HTTP %s는 오래된 자료를 유지하지 않고 오류로 바꾼다', async status => {
+  const loader = createReportQueryLoader(vi.fn().mockResolvedValueOnce(result()).mockRejectedValueOnce(Object.assign(new Error('확인 필요'), { status })), owner)
+  await loader.load(readIncidentQuery()); await loader.load(readIncidentQuery(), true)
+  expect(loader).toMatchObject({ data: null, error: { status }, stale: null, loading: false })
+})
+it('조용한 재조회보다 새 검색·사용자 변경이 우선하고 늦은 실패도 반영하지 않는다', async () => {
+  let user = owner(); const pending = deferred()
+  const loader = createReportQueryLoader(vi.fn().mockResolvedValueOnce(result()).mockReturnValueOnce(pending.promise).mockResolvedValueOnce(result(8)), () => user)
+  await loader.load(readIncidentQuery()); const quiet = loader.load(readIncidentQuery(), true)
+  user = { ...user, personId: 8, version: 2 }
+  await loader.load(readIncidentQuery({ q: 'new' }))
+  pending.reject(new Error('이전 실패')); await quiet
+  expect(loader).toMatchObject({ error: null, stale: null, refreshing: false })
+  expect(loader.data.items[0].incidentId).toBe(8)
+})
+it.each(['changed', 'disposed'])('인증 확인을 기다리는 요청은 %s 후 새 계정 자료를 요청하지 않는다', async mode => {
+  let user = owner(); const pending = deferred(), read = vi.fn(async () => result())
+  const loader = createReportQueryLoader(authenticatedReportQuery(read, () => pending.promise, () => user), () => user)
+  const loading = loader.load(readIncidentQuery())
+  expect(read).not.toHaveBeenCalled()
+  if (mode === 'changed') user = { ...user, personId: 8, version: 2 }
+  else loader.dispose()
+  pending.resolve(); await loading
+  expect(read).not.toHaveBeenCalled(); expect(loader.data).toBeNull()
+})
+it('인증 확인을 공유한 동일 사용자 요청만 서버 조회를 시작한다', async () => {
+  const pending = deferred(), read = vi.fn(async () => result())
+  const loader = createReportQueryLoader(authenticatedReportQuery(read, () => pending.promise, owner), owner)
+  const request = loader.load(readIncidentQuery()); expect(read).not.toHaveBeenCalled()
+  pending.resolve(); await request
+  expect(read).toHaveBeenCalledOnce(); expect(loader.status).toBe('ready')
 })

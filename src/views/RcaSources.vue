@@ -52,7 +52,7 @@ watch(() => tab.value?.id, place, { immediate: true })
 <template>
   <TopBar :crumbs="[{ label: 'RCA 분석', to: '/rca/' + batch }, { label: 'Batch ' + batch, to: '/rca/' + batch }, { label: '근거 자료' }]" />
   <div class="body">
-    <LoadFail v-if="error || (!loading && !tab)" @retry="reload" />
+    <LoadFail v-if="error || (!loading && !tab)" :error="error" @retry="reload" />
     <template v-else>
       <nav ref="bar" class="rsrc-tabs" aria-label="6M">
         <span v-if="pill" class="rsrc-pill" :style="pill" aria-hidden="true"></span>

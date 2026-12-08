@@ -49,7 +49,7 @@ async function performReview(status) {
     <RouterLink v-if="data && !fromDashboard" class="btn btn-lg" :to="dashboard">수율 대시보드에서 보기</RouterLink>
   </TopBar>
   <div v-if="error || (!loading && (!data || !report || evidence))" class="body">
-    <LoadFail v-if="error" @retry="reload" />
+    <LoadFail v-if="error" :error="error" @retry="reload" />
     <section v-else class="card qar-empty" role="status">
       <h2>{{ !data ? '보관된 제출본이 없습니다' : evidence ? '연결된 분석 실행과 근거 정보가 없습니다' : '연결된 발생보고서가 없습니다' }}</h2>
       <p v-if="!data">이 주소의 제품, 배치, 문서, 제출 건을 확인해 주세요. 전송 완료 표시만 있는 보고서는 제출 당시 내용을 확인할 수 없습니다.</p>

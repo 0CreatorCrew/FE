@@ -7,6 +7,7 @@ export const notify = reactive({
   loading: true,
   loaded: false,
   failed: false,
+  error: null,
   items: [],
   get unread() {
     return this.items.length
@@ -14,10 +15,12 @@ export const notify = reactive({
   async load() {
     this.loading = true
     this.failed = false
+    this.error = null
     try {
       this.items = await api.notifications()
       this.loaded = true
-    } catch {
+    } catch (error) {
+      this.error = error // 안내가 코드에 맞는 글을 고르게 남겨 둔다
       // 실패하면 스켈레톤을 멈추고 알림 센터가 다시 불러오기를 보인다
       this.items = []
       this.failed = true

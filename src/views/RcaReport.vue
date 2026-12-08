@@ -22,5 +22,5 @@ const analysis = computed(() => processReportTarget(data.value, '/rca/' + batch,
     <RouterLink v-if="data && !fromDashboard" class="btn btn-lg" :to="dashboard">수율 대시보드에서 보기</RouterLink>
     <RouterLink class="btn btn-lg" :to="analysis">RCA 분석 보기</RouterLink>
   </TopBar>
-  <ReportEditor :report="data" :actor="ROLE.PROCESS" review-type="rca" :failed="Boolean(error) || (!loading && !data)" @retry="reload" />
+  <ReportEditor :report="data" :actor="ROLE.PROCESS" review-type="rca" :failed="Boolean(error) || (!loading && !data)" :error="error" @retry="reload" />
 </template>
