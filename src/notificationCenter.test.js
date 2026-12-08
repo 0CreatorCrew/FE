@@ -1,0 +1,134 @@
+import { expect, it, vi } from 'vitest'
+import { createNotificationCenter } from './notificationCenter'
+import { notificationBadge } from './notificationPresentation'
+
+const notice = (id = 91, person = 42, read = true, incidentId = 18, report = 'rca') => ({ id, recipientId: person, read, unread: !read,
+  createdAt: '2020-08-26T17:12:00+09:00', title: '서버 제목', text: '서버 본문', target: { orderId: 12, batchNo: 'LOT-007', stepNo: 3, incidentId, report } })
+const page = (items = [notice()], unreadCount = 0, nextBeforeId = null) => ({ items, unreadCount, nextBeforeId })
+function setup() {
+  const api = { notificationPage: vi.fn(async () => page()), notificationUnreadCount: vi.fn(async () => 0),
+    readNotification: vi.fn(async (id) => ({ notification: notice(id), unreadCount: 0 })),
+    notificationBatch: vi.fn(async () => ({ orderId: 12, batchNo: 'LOT-007', productCode: '0013' })) }
+  const center = createNotificationCenter(api)
+  return { api, center }
+}
+async function login(center, person = 42, version = 1) { center.setUser(person, version); await center.load() }
+
+it('확정 사용자의 첫 조회와 센터 열기 재조회를 합치고 읽은 항목을 유지한다', async () => {
+  const { api, center } = setup()
+  await login(center)
+  expect(center.items).toHaveLength(1)
+  expect(notificationBadge(center.unread).visible).toBe(false)
+  expect(center.items[0].read).toBe(true)
+  center.toggle(); await center.load()
+  expect(center.open).toBe(true)
+  expect(api.notificationPage).toHaveBeenCalledTimes(2)
+  center.close()
+  expect(center.open).toBe(false)
+  expect(api.readNotification).not.toHaveBeenCalled()
+})
+
+it('한 페이지 수와 무관한 전체 배지 및 cursor 수동 조회를 사용한다', async () => {
+  const { api, center } = setup()
+  api.notificationPage.mockResolvedValueOnce(page([notice()], 37, 91)).mockResolvedValueOnce(page([notice(), notice(92)], 36))
+  await login(center)
+  expect(notificationBadge(center.unread).text).toBe('37')
+  expect(center.hasMore).toBe(true)
+  await center.loadMore()
+  expect(center.items.map((n) => n.id)).toEqual([91, 92])
+  expect(api.notificationPage.mock.calls[1][0].beforeId).toBe(91)
+  expect(center.hasMore).toBe(false)
+})
+
+it('미조회·실패는 0건이나 mock 성공이 아니고 재시도 후 빈 목록을 구분한다', async () => {
+  const { api, center } = setup(), error = new Error('실제 서버 오류')
+  expect(center.unread).toBeNull()
+  api.notificationPage.mockRejectedValueOnce(error).mockResolvedValueOnce(page([], 0))
+  await login(center)
+  expect(center.failed).toBe(true)
+  expect(center.error).toBe(error)
+  expect(center.unread).toBeNull()
+  expect(center.items).toEqual([])
+  await center.load()
+  expect(center.failed).toBe(false)
+  expect(center.unread).toBe(0)
+})
+
+it('읽음 실패 후 재시도와 중복 클릭에서 최신 notification·target·건수를 사용한다', async () => {
+  const { api, center } = setup(), pending = Promise.withResolvers()
+  api.notificationPage.mockResolvedValue(page([notice(91, 42, false)], 19))
+  await login(center)
+  api.readNotification.mockRejectedValueOnce(new Error('읽음 실패')).mockReturnValueOnce(pending.promise)
+  const item = center.items[0]
+  expect(await center.visit(item)).toBeNull()
+  expect(center.message(91)).toBe('읽음 실패')
+  expect(center.unread).toBe(19)
+  const a = center.visit(item), b = center.visit(item)
+  expect(a).toBe(b)
+  expect(center.processing).toBe(true)
+  pending.resolve({ notification: notice(91, 42, true, 811), unreadCount: 12 })
+  expect(await a).toMatchObject({ target: { incidentId: 811 } })
+  expect(center.items).toHaveLength(1)
+  expect(center.items[0].read).toBe(true)
+  expect(center.unread).toBe(12)
+  expect(center.processing).toBe(false)
+  expect(center.message(91)).toContain('실제 RCA 보고서 화면은 아직 연결되지')
+  expect(api.notificationBatch).not.toHaveBeenCalled()
+})
+
+it('null 사건과 문자열 배치에서는 실제 배치만 조회하고 다른 mock 경로를 생성하지 않는다', async () => {
+  const { api, center } = setup()
+  api.readNotification.mockResolvedValue({ notification: notice(91, 42, true, null), unreadCount: 0 })
+  await login(center)
+  const latest = await center.visit(center.items[0])
+  expect(latest.target.incidentId).toBeNull()
+  expect(api.notificationBatch.mock.calls[0][0]).toBe('LOT-007')
+  expect(center.message(91)).toContain('Code 0013, Batch LOT-007')
+  expect(center.items[0]).not.toHaveProperty('to')
+})
+
+it('미지원 대상은 배치 조회·외부 주소·mock 문서 이동을 하지 않는다', async () => {
+  const { api, center } = setup()
+  api.readNotification.mockResolvedValue({ notification: notice(91, 42, true, null, 'unknown'), unreadCount: 0 })
+  await login(center)
+  await center.visit(center.items[0])
+  expect(center.message(91)).toContain('지원하지 않습니다')
+  expect(api.notificationBatch).not.toHaveBeenCalled()
+})
+
+it('닫기만 해서는 읽지 않으며 진행 중 배치 조회의 이전 계정 메시지도 버린다', async () => {
+  const { api, center } = setup(), pending = Promise.withResolvers()
+  api.readNotification.mockResolvedValue({ notification: notice(91, 42, true, null), unreadCount: 0 })
+  api.notificationBatch.mockReturnValueOnce(pending.promise)
+  await login(center)
+  center.toggle(); center.close()
+  expect(api.readNotification).not.toHaveBeenCalled()
+  const opened = center.visit(center.items[0])
+  await vi.waitFor(() => expect(api.notificationBatch).toHaveBeenCalledTimes(1))
+  const signal = api.notificationBatch.mock.calls[0][1].signal
+  center.setUser(null, 2)
+  expect(center.open).toBe(false)
+  expect(center.items).toEqual([])
+  expect(center.unread).toBeNull()
+  expect(signal.aborted).toBe(true)
+  expect(center.processing).toBe(false)
+  pending.resolve({ orderId: 12, batchNo: 'LOT-007', productCode: '0013' })
+  expect(await opened).toBeNull()
+  expect(center.message(91)).toBeUndefined()
+})
+
+it('A→B→A와 먼저 시작한 목록의 역전 응답은 현재 배지·읽음을 바꾸지 못한다', async () => {
+  const { api, center } = setup(), old = Promise.withResolvers()
+  await login(center)
+  api.notificationPage.mockReturnValueOnce(old.promise)
+  const loading = center.load(); await Promise.resolve()
+  center.setUser(77, 2)
+  center.setUser(42, 3)
+  await center.load()
+  await center.visit(center.items[0])
+  old.resolve(page([notice(91, 42, false)], 99)); await loading
+  expect(center.items[0].read).toBe(true)
+  expect(center.unread).toBe(0)
+  center.dispose()
+  expect(center.items).toEqual([])
+})

@@ -35,7 +35,8 @@ import { pickHistory } from './yieldHistory'
 import { yieldBatchCardApi } from './yieldBatchCard'
 import { yieldDashboardApi } from './yieldDashboardApi'
 import { REAL_YIELD } from './yieldConfig'
-import { readNotificationPage, readNotificationCount, readNotificationReceipt, requireNotificationId } from './notificationData'
+import { readNotificationPage, readNotificationCount, readNotificationReceipt, requireNotificationId, readNotificationBatch } from './notificationData'
+import { REAL_NOTIFICATIONS } from './notificationConfig'
 
 const SERVER_ROLES = { '공정 엔지니어': ROLE.PROCESS, '품질 담당자': ROLE.QUALITY }
 const nullableText = (value) => value === null || value === undefined || typeof value === 'string'
@@ -527,12 +528,13 @@ const unavailable = async () => {
 export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REAL.has('all') || REAL.has(name) ? (real[name] ?? unavailable) : mock[name]]))
 if (REAL_YIELD) Object.assign(api, { yieldBatchCard: yieldBatchCardApi, yieldProducts: yieldDashboardApi.products, monitoring: real.monitoring, yieldHistory: real.yieldHistory })
 // 배열을 쓰는 기존 화면과 분리한다. all이나 화면의 로그인 역할로 실제 알림을 켜지 않는다.
-const notificationRequest = (request) => import.meta.env.VITE_NOTIFICATION_API === 'real' ? request() : unavailable()
+const notificationRequest = (request) => REAL_NOTIFICATIONS ? request() : unavailable()
 api.notificationPage = (query = {}, options) => notificationRequest(async () => readNotificationPage(
   await http.get('/notifications', { limit: query.limit, before_id: query.beforeId }, options),
 ))
 api.notificationUnreadCount = (options) => notificationRequest(async () => readNotificationCount(await http.get('/notifications/unread-count', undefined, options)))
 api.readNotification = (id, options) => notificationRequest(async () => readNotificationReceipt(await http.post(`/notifications/${requireNotificationId(id)}/read`, undefined, options)))
+api.notificationBatch = (batchNo, options) => notificationRequest(async () => readNotificationBatch(await http.get(`/batches/${encodeURIComponent(batchNo)}/card`, undefined, options)))
 // 네 인증 API는 업무 API 선택과 독립적이다. 실제 실패를 mock으로 바꾸지 않는다.
 api.login = REAL_AUTH ? real.login : mock.login
 api.authStatus = real.authStatus

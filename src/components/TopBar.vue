@@ -3,15 +3,23 @@ import { useRoute, useRouter } from 'vue-router'
 import { notify } from '../notify'
 import { qaNotify } from '../qaNotify'
 import { computed } from 'vue'
+import { REAL_NOTIFICATIONS } from '../notificationConfig'
+import { serverNotifications } from '../notificationUi'
+import { notificationBadge, selectNotificationCenter } from '../notificationPresentation'
 
 // crumbs: [{ label, to? }]. 첫 칸은 메뉴 이름, 뒤 칸은 들어간 깊이. to가 있으면 누를 수 있다.
 // 메뉴의 첫 화면에서는 메뉴 이름만 제목으로 보인다.
 const props = defineProps({ crumbs: { type: Array, default: () => [] }, sub: String })
 const route = useRoute()
 const router = useRouter()
-const unread = computed(() => route.meta.qa ? qaNotify.unread : notify.unread)
-const noticeOpen = computed(() => route.meta.qa ? qaNotify.open : notify.open)
-function toggleNotice() { if (route.meta.qa) qaNotify.toggle(); else notify.toggle() }
+const center = computed(() => selectNotificationCenter(REAL_NOTIFICATIONS, route.meta.qa, { server: serverNotifications, quality: qaNotify, process: notify }))
+const unread = computed(() => center.value.unread)
+const badge = computed(() => notificationBadge(unread.value, REAL_NOTIFICATIONS && Boolean(center.value.error)))
+const noticeOpen = computed(() => center.value.open)
+const panelId = computed(() => REAL_NOTIFICATIONS ? 'server-notification-panel' : route.meta.qa ? 'qa-notification-panel' : undefined)
+const noticeLabel = computed(() => REAL_NOTIFICATIONS ? `알림 열기, ${badge.value.label}` : route.meta.qa ? '품질 담당자 알림' : '알림 열기')
+function toggleNotice() { center.value.toggle() }
+function closeNotice() { if (REAL_NOTIFICATIONS) serverNotifications.close(); else if (route.meta.qa) qaNotify.closeCenter(); else notify.close() }
 // 뒤로는 "방금 있던 화면"이 아니라 "한 단계 위"로 간다. 어디서 들어왔든 같은 곳으로 돌아간다.
 const ROOT = { monitoring: '/monitoring', reports: '/reports', rca: '/rca' }
 function back() {
@@ -39,9 +47,9 @@ function back() {
     <span class="spacer"></span>
     <slot />
     <span class="bellroom" aria-hidden="true"></span>
-    <button class="bell puffy" :class="{ has: unread }" type="button" :data-qa-notice-trigger="route.meta.qa ? '' : undefined" :aria-expanded="noticeOpen" :aria-label="route.meta.qa ? '품질 담당자 알림' : '알림 열기'" :aria-controls="route.meta.qa ? 'qa-notification-panel' : undefined" @click="toggleNotice" @keydown.esc="route.meta.qa && qaNotify.closeCenter()">
+    <button class="bell puffy" :class="{ has: unread > 0 }" type="button" :data-qa-notice-trigger="route.meta.qa ? '' : undefined" :aria-expanded="noticeOpen" :aria-label="noticeLabel" :aria-controls="panelId" @click="toggleNotice" @keydown.esc="closeNotice">
       <svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8a5 5 0 0 1 10 0c0 4 1.5 5.5 1.5 5.5h-13S5 12 5 8zM8.2 16.5a2 2 0 0 0 3.6 0" /></svg>
-      <i v-if="unread" class="puffy-ball">{{ unread }}</i>
+      <i v-if="badge.visible" class="puffy-ball" aria-hidden="true">{{ badge.text }}</i>
     </button>
   </header>
 </template>
