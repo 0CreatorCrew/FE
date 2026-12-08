@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { reportListScrollTop } from '../reportListScroll'
 import Sk from './Sk.vue'
 import LoadFail from './LoadFail.vue'
@@ -26,6 +26,12 @@ function scrollToRow(id) {
   scroller.scrollTo({ top: reportListScrollTop({ scrollTop: scroller.scrollTop, targetTop: row.getBoundingClientRect().top, containerTop, headerBottom }), behavior: 'auto' })
   return true
 }
+// 안내의 단추에 초점이 있을 때 뒤에서 받은 결과로 안내가 사라지거나 다른 모양으로 바뀌면, 초점을 새 단추나 목록 틀로 옮긴다
+watch(() => props.error, async () => {
+  if (!root.value?.querySelector('.loadfail')?.contains(document.activeElement)) return
+  await nextTick()
+  if (root.value && !root.value.contains(document.activeElement)) (root.value.querySelector('.loadfail button') ?? root.value).focus()
+}, { flush: 'pre' })
 defineExpose({ scrollToRow })
 const emit = defineEmits(['retry', 'summary', 'filter', 'pending', 'search', 'sort', 'toggle', 'document-action'])
 const expandedLabel = row => `${row.label} ${props.opened.has(row.id) ? '접기' : '펼치기'}`
@@ -33,7 +39,7 @@ const ariaSort = key => props.sortKey === key ? (props.direction === 'asc' ? 'as
 </script>
 
 <template>
-  <div ref="root" class="body rlp-body" :aria-busy="loading">
+  <div ref="root" class="body rlp-body" tabindex="-1" :aria-busy="loading">
     <LoadFail v-if="error" :error="error" @retry="emit('retry')" />
     <template v-else>
       <div class="rlp-cards" :style="{ '--rlp-cards': cards.length }">
