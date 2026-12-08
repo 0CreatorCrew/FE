@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { flow } from './flow'
+import { auth } from './auth'
 import { role, LOGIN_PATH, ROLE_SELECTION, roleRedirect } from './role'
 
 const routes = [
@@ -37,7 +38,9 @@ const routes = [
 
 const router = createRouter({ history: createWebHashHistory(), routes })
 const KNOWN = [851] // 분석 결과 화면과 보고서 화면이 있는 배치
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
+  await auth.ensure()
+  if (auth.reloading) return false
   const redirect = roleRedirect(role.value, to)
   if (redirect) return redirect
   if (to.meta.qa) return true // 제출본 유무는 API 조회로 구분한다. 역할 권한 검사가 아니다

@@ -1,3 +1,4 @@
+import { businessStorage } from './businessStorage'
 // 화면이 자료를 받는 유일한 곳. 화면은 이 파일의 함수만 부르고, 자료 파일(src/data)이나 fetch를 직접 쓰지 않는다.
 // 함수마다 서버 호출(real)과 가짜 응답(mock)이 짝으로 있다. 백엔드에 주소가 생기면 .env의 VITE_API_REAL에 그 이름을 더한다.
 //   VITE_API_REAL=monitoring,batchCase   그 둘만 서버에서 받는다
@@ -5,6 +6,8 @@
 // 가짜 응답도 서버처럼 늦게 오고, 서버가 줄 모양 그대로 준다. 화면은 둘을 구분하지 못한다.
 import { ref } from 'vue'
 import { http } from './http'
+import { REAL_AUTH } from './authConfig'
+import { ROLE } from './role'
 import { flow } from './flow'
 import { agent } from './agent'
 import { createSubmissionStore, saveAndMarkSent, submissionPath, mergeSubmissions, findSubmission } from './submissions'
@@ -19,8 +22,21 @@ import { qaReportGroups } from './qaReports'
 import { createCompletionReportStore, canWriteCompletionReport, completionReportKey, completionReports, COMPLETION_REPORT_STATE } from './qaCompletionReport'
 import { monitoringWithCapaResult } from './qaMonitoring'
 
-const submissions = () => createSubmissionStore(sessionStorage)
-const reviews = () => createReviewStore(sessionStorage)
+const SERVER_ROLES = { '공정 엔지니어': ROLE.PROCESS, '품질 담당자': ROLE.QUALITY }
+const nullableText = (value) => value === null || value === undefined || typeof value === 'string'
+export function readUser(profile) {
+  const mapped = Object.hasOwn(SERVER_ROLES, profile?.role) ? SERVER_ROLES[profile.role] : null
+  if (!mapped) throw new Error('지원하지 않는 사용자 역할입니다. 관리자에게 문의해 주세요.')
+  if (!Number.isInteger(profile.person_id) || typeof profile.login_id !== 'string' || !profile.login_id ||
+      !nullableText(profile.person_name) || !nullableText(profile.department)) {
+    throw new Error('내 정보 응답을 확인하지 못했습니다. 다시 시도해 주세요.')
+  }
+  return { personId: profile.person_id, loginId: profile.login_id, name: profile.person_name ?? null,
+    role: mapped, department: profile.department ?? null }
+}
+
+const submissions = () => createSubmissionStore(businessStorage)
+const reviews = () => createReviewStore(businessStorage)
 const qaRequests = async () => {
   const [{ qaSubmissions, legacyQaSubmissions }, { planForRequest }] = await Promise.all([import('./data/qaSubmissions'), import('./data/qaCapa')])
   const savedSubmissions = submissions().list()
@@ -41,10 +57,10 @@ async function requireSubmission(identity) {
   if (!request) throw new Error('보관된 제출본이 없습니다')
   return request
 }
-const capaStore = () => createCapaStore(sessionStorage)
-const evaluations = () => createCapaEvaluationStore(sessionStorage)
-const capaReportStore = () => createCapaReportStore(sessionStorage)
-const completionReportStore = () => createCompletionReportStore(sessionStorage)
+const capaStore = () => createCapaStore(businessStorage)
+const evaluations = () => createCapaEvaluationStore(businessStorage)
+const capaReportStore = () => createCapaReportStore(businessStorage)
+const completionReportStore = () => createCompletionReportStore(businessStorage)
 async function currentCompletionReportDraft(identity, runId, resultId, evaluationRevision, capaRevision, optional = false) {
   const source = capaReportStore().find(identity, runId, resultId, evaluationRevision)
   if (!canWriteCompletionReport(source) || String(source.revision) !== String(capaRevision)) {
@@ -143,8 +159,12 @@ const load = {
 // 없는 것(404)은 실패가 아니라 "자료 없음"이다. 화면은 null을 받는다.
 const orNull = (promise) => promise.catch((e) => (e.status === 404 ? null : Promise.reject(e)))
 
-// 서버 주소. 백엔드에 아직 없는 주소라 팀과 맞춰야 하는 제안이다. 정해지면 여기만 고친다.
+// 인증 네 주소는 BE 계약이다. 아래 업무 주소는 아직 연결하지 않은 제안이다.
 const real = {
+  login: ({ username, password }) => http.post('/auth/login', { login_id: username, password }, { authentication: false, expectedStatus: 204 }),
+  authStatus: (options) => http.get('/auth/status', undefined, { ...options, authentication: false, expectedStatus: 200 }),
+  currentUser: (options) => http.get('/users/me', undefined, { ...options, expectedStatus: 200 }).then(readUser),
+  logout: () => http.post('/auth/logout', undefined, { authentication: false, expectedStatus: 204 }),
   monitoring: () => http.get('/yield/overview'),
   notifications: () => http.get('/notifications'),
   batchCase: (batch) => orNull(http.get(`/batches/${batch}`)),
@@ -213,7 +233,7 @@ const mock = {
   qaNotifications: async () => {
     const [requests, events] = await Promise.all([qaRequests(), load.notifications()])
     const records = await Promise.all(requests.map(readQaCapa))
-    const receipts = createQaNoticeStore(sessionStorage).list()
+    const receipts = createQaNoticeStore(businessStorage).list()
     return wait([...capaResultNoticeItems(records, receipts, events.notifications), ...qaNoticeItems(requests, receipts, events.notifications)], records.some(record => record?.actionResult) ? 0 : 700)
   },
   saveQaNotice: async (identity, action) => {
@@ -222,7 +242,7 @@ const mock = {
       const record = await readQaCapa(request)
       if (!record?.actionResult || record.runId !== identity.runId || record.actionResult.id !== identity.resultId) throw new Error('해당 실행의 조치 결과가 없습니다')
     }
-    return createQaNoticeStore(sessionStorage).mark(identity, action)
+    return createQaNoticeStore(businessStorage).mark(identity, action)
   },
   qaSubmissions: async () => wait(await qaRequests()),
   qaReports: async () => {
@@ -289,7 +309,7 @@ const mock = {
     evaluations().reset()
     capaEvaluations.reset()
     capaStore().reset()
-    createQaNoticeStore(sessionStorage).reset()
+    createQaNoticeStore(businessStorage).reset()
     reviews().reset()
     submissions().reset()
   },
@@ -346,8 +366,11 @@ const unavailable = async () => {
   throw new Error('이 기능의 실제 서버 연결은 준비되지 않았습니다')
 }
 export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REAL.has('all') || REAL.has(name) ? (real[name] ?? unavailable) : mock[name]]))
-// #38에서 서버 인증 계약을 맞춘 뒤 real.login과 세션 확인으로 교체한다. 지금은 REAL 설정과 무관하게 로컬 판별만 한다.
-api.login = mock.login
+// 네 인증 API는 업무 API 선택과 독립적이다. 실제 실패를 mock으로 바꾸지 않는다.
+api.login = REAL_AUTH ? real.login : mock.login
+api.authStatus = real.authStatus
+api.currentUser = real.currentUser
+api.logout = real.logout
 const saveRca = api.submitRcaReport
 api.submitRcaReport = (report) => saveAndMarkSent(report, saveRca, flow)
 api.resetQaSubmissions = mock.resetQaSubmissions

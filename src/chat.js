@@ -1,10 +1,11 @@
+import { businessStorage } from './businessStorage'
 // 물어보기에서 나눈 말. 이 탭에 보관하고 명시적 업무 초기화에서만 비운다. 로그아웃은 보존한다.
 import { reactive, watch } from 'vue'
 
 const KEY = 'yield-rca-chat'
 let saved = []
 try {
-  saved = JSON.parse(sessionStorage.getItem(KEY) || '[]')
+  saved = JSON.parse(businessStorage.getItem(KEY) || '[]')
 } catch {
   /* 저장소를 못 쓰면 빈 채로 */
 }
@@ -21,7 +22,7 @@ watch(
   () => chat.log,
   (log) => {
     try {
-      sessionStorage.setItem(KEY, JSON.stringify(log))
+      businessStorage.setItem(KEY, JSON.stringify(log))
     } catch {
       /* 무시 */
     }

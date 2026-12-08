@@ -1,0 +1,98 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { nextTick, watch } from 'vue'
+
+vi.mock('vue-router', async (original) => {
+  const router = await original()
+  return { ...router, createWebHashHistory: () => router.createMemoryHistory() }
+})
+vi.mock('./views/RoleSelection.vue', () => ({ default: {} }))
+vi.mock('./views/Monitoring.vue', () => ({ default: {} }))
+vi.mock('./views/QaReport.vue', () => ({ default: {} }))
+
+let stopWatching
+async function setup(authenticated = false, selectedRole = 'process') {
+  vi.stubEnv('VITE_AUTH_MODE', 'real')
+  vi.resetModules()
+  const values = new Map([['yield-auth-business-owner', '7']])
+  vi.stubGlobal('sessionStorage', { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) })
+  const reload = vi.fn()
+  vi.stubGlobal('window', { location: { reload }, history: { state: null, replaceState: vi.fn() } })
+  const { api } = await import('./api')
+  vi.spyOn(api, 'authStatus').mockImplementation(async () => ({ authenticated }))
+  vi.spyOn(api, 'currentUser').mockResolvedValue({ personId: 7, loginId: 'test', name: null, role: selectedRole, department: null })
+  vi.spyOn(api, 'logout').mockImplementation(async () => { authenticated = false })
+  const { auth, authRouteRedirect } = await import('./auth')
+  const { role } = await import('./role')
+  const { default: router } = await import('./router')
+  let navigation = Promise.resolve()
+  stopWatching = watch(() => authRouteRedirect(auth, role.value, router.currentRoute.value), (path) => {
+    if (path) navigation = router.replace(path)
+  })
+  const settle = async () => { await nextTick(); await navigation }
+  return { auth, api, role, router, reload, settle }
+}
+afterEach(() => {
+  stopWatching?.()
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+  vi.resetModules()
+})
+
+it('실제 라우터 가드와 App 이동 감시가 미인증 최초 진입을 로그인으로 끝낸다', async () => {
+  const { router, auth, api, settle } = await setup()
+  await router.push('/monitoring')
+  await settle()
+  expect(router.currentRoute.value.path).toBe('/login')
+  expect(auth).toMatchObject({ status: 'ready', user: null, pending: false, reloading: false })
+  expect(api.authStatus).toHaveBeenCalledTimes(1)
+  expect(api.currentUser).not.toHaveBeenCalled()
+})
+
+it('실제 라우터 가드는 세션과 내 정보 조회 뒤에 보호 화면으로 끝난다', async () => {
+  const { router, auth, role, api, settle } = await setup(true)
+  await router.push('/monitoring')
+  await settle()
+  expect(router.currentRoute.value.path).toBe('/monitoring')
+  expect(auth).toMatchObject({ status: 'ready', pending: false, reloading: false })
+  expect(role.value).toBe('process')
+  expect(api.authStatus).toHaveBeenCalledTimes(1)
+  expect(api.currentUser).toHaveBeenCalledTimes(1)
+})
+
+it('품질 담당자 세션의 최초 상세 주소도 순환 이동 없이 보존한다', async () => {
+  const { router, settle } = await setup(true, 'quality')
+  const path = '/qa/reports/13/851/doc/submission'
+  await router.push(path)
+  await settle()
+  expect(router.currentRoute.value.path).toBe(path)
+})
+
+it('창 복귀 확인에서 세션이 사라지면 실제 가드와 이동 감시가 로그인으로 끝난다', async () => {
+  const { router, auth, api, settle } = await setup(true)
+  await router.push('/monitoring')
+  api.authStatus.mockResolvedValueOnce({ authenticated: false })
+  await auth.ensure(true)
+  await settle()
+  expect(router.currentRoute.value.path).toBe('/login')
+  expect(auth).toMatchObject({ status: 'ready', user: null, pending: false, reloading: false })
+})
+
+it('로그아웃 서버 실패는 현재 화면과 재시도 가능한 상태를 남긴다', async () => {
+  const { router, auth, api, settle } = await setup(true)
+  await router.push('/monitoring')
+  api.logout.mockRejectedValueOnce(new Error('통신 실패'))
+  await expect(auth.logout()).rejects.toThrow('서버 로그아웃')
+  await settle()
+  expect(router.currentRoute.value.path).toBe('/monitoring')
+  expect(auth).toMatchObject({ status: 'ready', pending: false, reloading: false })
+})
+
+it('로그아웃 성공 뒤 문서 이동이 실패해도 실제 가드가 로그인 오류 화면으로 끝난다', async () => {
+  const { router, auth, reload, settle } = await setup(true)
+  await router.push('/monitoring')
+  reload.mockImplementation(() => { throw new Error('navigation denied') })
+  await auth.logout().catch(() => {})
+  await settle()
+  expect(router.currentRoute.value.path).toBe('/login')
+  expect(auth).toMatchObject({ status: 'error', user: null, pending: false, reloading: false })
+})
