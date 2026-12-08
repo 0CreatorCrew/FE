@@ -81,8 +81,8 @@ async function loadPast(force = false) {
     const got = await api.yieldHistory({ code: code.value, from: span.value === 0 ? undefined : from.value, to: pastTo.value, context: props.monitoringContext })
     if (mine !== pastTurn) return
     Object.assign(past, { runs: got.runs, count: got.count, below: got.below, key })
-    // 끝 날짜가 첫 기록보다 앞이면 칸을 채우지 않는다(시작이 끝보다 뒤로 찍히지 않게)
-    if (span.value === 0 && got.from && got.from <= pastTo.value) from.value = got.from
+    // 끝 날짜가 첫 기록보다 앞이면 칸을 비운다(시작이 끝보다 뒤로 찍히거나 남지 않게)
+    if (span.value === 0 && got.from) from.value = got.from <= pastTo.value ? got.from : ''
   } catch (e) {
     if (mine !== pastTurn) return
     Object.assign(past, { runs: [], count: 0, below: 0, key, error: e })
