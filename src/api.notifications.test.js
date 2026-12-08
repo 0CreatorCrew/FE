@@ -40,7 +40,16 @@ it.each(['', 'mock', 'typo'])('새 알림은 명시적 real 외에는 all로도 
   await expect(api.notificationPage()).rejects.toThrow('준비되지')
   await expect(api.notificationUnreadCount()).rejects.toThrow('준비되지')
   await expect(api.readNotification(41)).rejects.toThrow('준비되지')
+  await expect(api.notificationBatch('LOT-007')).rejects.toThrow('준비되지')
   expect(fetch).not.toHaveBeenCalled()
+})
+
+it('null 사건 진입의 배치는 실제 card 경로에서 문자열·order·제품 코드만 읽는다', async () => {
+  const fetch = vi.fn(async () => reply({ order_id: 99, batch_no: 'LOT/0007', product_code: '0013', incident: { incident_id: 12 } }))
+  vi.stubGlobal('fetch', fetch)
+  const api = await apiFor()
+  expect(await api.notificationBatch('LOT/0007')).toEqual({ orderId: 99, batchNo: 'LOT/0007', productCode: '0013' })
+  expect(fetch.mock.calls[0][0]).toBe('/api/v1/batches/LOT%2F0007/card')
 })
 
 it('알림 API를 켜도 기존 notifications 배열·화면의 mock 계약은 그대로다', async () => {

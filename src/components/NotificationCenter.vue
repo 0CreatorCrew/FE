@@ -16,11 +16,13 @@ const emit = defineEmits(['close'])
 const router = useRouter()
 const route = useRoute()
 
-const rows = computed(() => notificationRows(props.center.items))
-const line = notificationLine
+const rows = computed(() => notificationRows(props.center.items).map(row => row.n && props.center.server
+  ? { ...row, message: props.center.message(row.n.id) } : row))
+const line = n => notificationLine(n, props.center.server)
 // 공정 알림은 제거하고, 검토 요청은 읽음만 저장해 같은 제출 건을 다시 열 수 있게 한다.
 async function go(n) {
   if (props.center.processing) return
+  if (props.center.server) { await props.center.visit(n); return }
   if (props.center.visit && !(await props.center.visit(n))) return
   props.center.dismiss?.(n.id)
   close()
@@ -60,7 +62,7 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
       <LoadFail v-else-if="center.failed" plain :error="center.error" @retry="center.load()" />
       <div v-else-if="!center.items.length" class="nc-empty">
         <svg width="40" height="40" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8a5 5 0 0 1 10 0c0 4 1.5 5.5 1.5 5.5h-13S5 12 5 8zM8.2 16.5a2 2 0 0 0 3.6 0" /></svg>
-        <p>새 알림이 없습니다</p>
+        <p>{{ center.server ? '알림이 없습니다' : '새 알림이 없습니다' }}</p>
       </div>
       <TransitionGroup v-else name="nc-cards" tag="div" class="nc-list">
         <template v-for="r in rows" :key="r.key">
@@ -71,19 +73,30 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
               <svg v-else width="30" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6" /></svg>
             </span>
             <div class="nc-text">
-              <div class="nc-head"><b><span v-if="r.n.unread" class="nc-unread" role="img" aria-label="읽지 않음"></span>{{ r.n.title }}</b><time v-if="r.n.time" :datetime="r.n.createdAt">{{ r.n.time }}</time><span v-else class="nc-time">일시 기록 없음</span></div>
+              <div class="nc-head"><b><span v-if="r.n.unread" class="nc-unread" role="img" aria-label="읽지 않음"></span>{{ r.n.title }}<small v-if="center.server" class="nc-read-state">{{ r.n.read ? '읽음' : '읽지 않음' }}</small></b><time v-if="r.n.time" :datetime="r.n.createdAt">{{ r.n.time }}</time><span v-else class="nc-time">일시 기록 없음</span></div>
               <p>{{ line(r.n) }}</p>
               <ul v-if="r.n.more?.length" class="nc-more"><li v-for="m in r.n.more" :key="m">{{ m }}</li></ul>
               <button type="button" class="nc-action" :aria-label="r.n.title + ' ' + r.n.action" :disabled="center.processing" @click="go(r.n)">{{ r.n.action }}<svg width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 1l5 5-5 5" /></svg></button>
+              <p v-if="r.message" class="nc-entry-message" role="status">{{ r.message }}</p>
             </div>
           </article>
         </template>
       </TransitionGroup>
+      <footer v-if="center.server && !center.failed && (center.hasMore || center.updating || center.error)" class="nc-page">
+        <LoadFail v-if="center.error" plain :error="center.error" @retry="center.load()" />
+        <span v-else-if="center.updating" role="status">불러오는 중</span>
+        <button v-if="center.hasMore" type="button" :disabled="center.updating || center.processing" @click="center.loadMore()">이전 알림 더 보기</button>
+      </footer>
     </aside>
   </Transition>
 </template>
 
 <style scoped>
+.nc-page { display: grid; gap: var(--space-8); padding: var(--space-12) var(--space-16); color: var(--text-secondary); font-size: var(--font-13); }
+.nc-page button { height: var(--btn-h-sm); border-radius: var(--radius-10); background: var(--surface-card); border: 1px solid var(--border-line); color: var(--action-primary); }
+.nc-page button:active { transform: scale(var(--press-scale)); }
+.nc-entry-message { color: var(--text-sub-strong); }
+.nc-read-state { display: inline-block; margin-left: var(--space-8); color: var(--text-secondary); font-size: var(--font-12); font-weight: 500; }
 .nc-scrim { position: fixed; inset: 0; z-index: 20; }
 .nc-panel { position: fixed; top: calc(var(--space-24) * 3 + var(--space-12)); right: var(--space-24); max-height: calc(100dvh - var(--space-24) * 4 - var(--space-12)); width: calc(var(--space-16) * 28); max-width: calc(100vw - var(--space-16) * 2); z-index: 21; border-radius: var(--radius-24); display: flex; flex-direction: column; background: var(--surface-muted); color: var(--text-primary); box-shadow: 0 var(--space-24) calc(var(--space-24) * 2) calc(var(--space-16) * -1) color-mix(in srgb, var(--text-primary) 40%, transparent); }
 .nc-header { display: flex; align-items: center; justify-content: space-between; padding: var(--space-24) var(--space-24) var(--space-12); }

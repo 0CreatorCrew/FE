@@ -7,7 +7,7 @@
 
 고형제(정제) 수율 분석 화면이다. 수율 일탈이 나면 공정 엔지니어가 알림을 받고, 발생 보고서를 승인하고, RCA Agent가 원인을 분석하고, 조사 보고서 초안을 검토해 품질 담당자에게 보낸다.
 
-- 인증은 `src/api.js`의 네 API로 서버 세션에 연결한다. 업무 화면은 아직 가짜 응답으로 돈다. 알림 HTTP API 첫 단계는 구현했지만 화면·앱 인증 상태·SSE에는 연결하지 않았다. 인증·업무·알림 API 모드는 별개이며 설정은 README를 따른다.
+- 인증은 `src/api.js`의 네 API로 서버 세션에 연결한다. `VITE_NOTIFICATION_API=real`에서 공정·QA 알림 센터·종 배지·읽음을 서버에 연결한다. 실제 문서 경로·SSE와 나머지 업무 화면은 후속 범위다.
 - 백엔드는 따로 있는 서비스들(MSA)이고 이 저장소는 게이트웨이 하나만 부른다.
 - 화면 속 "지금"은 2021-01-22 04:12이다. 그때 끝난 배치는 Batch 851까지다.
 
@@ -58,7 +58,8 @@ src/
   agent.js runs.js capa.js   RCA Agent 실행 상태, 분석 기록, CAPA 요청 상태
   chat.js chatData.js   물어보기에서 나눈 말, 가짜 응답이 레크 자료에서 배치를 찾는 곳(api.js만 읽는다)
   http.js sse.js    서버를 부르는 한 곳, Agent 진행 스트림 읽기
-  notificationData.js notificationState.js   실제 알림 응답 변환과 사용자별 요청 상태(화면 미연결)
+  notificationData.js notificationState.js   실제 알림 응답 변환과 사용자별 요청 상태
+  notificationCenter.js notificationUi.js notificationPresentation.js notificationConfig.js   공통 알림 UI와 인증 연결
   clock.js toast.js 화면 시계, 알림 띠
   views/            주소 하나에 화면 하나
   components/       화면 조각
@@ -280,8 +281,7 @@ README.md           시작하는 법과 화면 주소
 지금 저장소에 있는 코드 기준이다. 화면이 올라올 때마다 이 장을 고친다.
 
 **자료와 값**
-- 인증·사용자 정보는 실제 서버에 연결하며 업무 화면 값은 가짜 응답이다. 별도의 알림 목록·전체 건수·읽음 함수는 BE 실제 계약으로 구현했으며 `VITE_NOTIFICATION_API=real`에서만 호출한다. 기존 mock 소비처와 분리하고 `VITE_API_REAL=all`로 새 함수를 켜지 않는다. 나머지 업무 주소와 Agent 사건 모양(8.2)은 후속 대조가 필요하다.
-- 알림 읽음 POST는 `api.readNotification`에 있다. 알림 상태에 서버 사용자 ID·인증 세대를 주입하는 경계만 제공하며 App의 로그인·로그아웃·알림 화면과 연결하지 않았다.
+- 인증·사용자 정보와 real 알림 센터·배지·읽음은 서버에 연결한다. real에서 mock 팝업과 QA polling을 사용하지 않는다. 서버의 사건·문서 경로가 미통합이므로 읽음 후 mock 문서로 보내지 않고 미연결 안내를 표시한다. null 사건은 실제 배치 조회로 식별자를 대조한다. 그 밖의 업무 API 대조·SSE는 후속 범위다.
 - 발생 보고서와 RCA 제출·QA 검토·보완 초안 저장은 `api.js`의 mock 쓰기로 처리한다. 이 업무의 실제 서버 연결은 아직 없다. 최초 분석 완료 표시는 `flow.js`에 남고 배치 구분이 없다.
 - 로그인·로그아웃 쓰기는 `api.js`에 있다. 업무 쓰기는 아직 서버에 연결하지 않았다. 발생 보고서는 사건별 저장·승인 사본과 검토 상태를 탭에 보관하며, 실제 인증에서는 `businessStorage`의 사용자별 영역을 사용한다. 보고서 원문·항목 검토 버전·초안 직접 저장·CAPA 및 완료보고서 작성 시작 기록도 같은 영역이다. 작성 시작만으로 본문을 저장하지 않는다. 공정 분석 흐름은 기존 `flow.js`의 탭 상태를 유지한다.
 - RCA 분석은 가짜 실행이다(`agent.js`). 진행 기록은 메모리에만 있어서 새로 고치면 사라지고, 분석 중에 새로 고치면 "RCA 분석하기" 단추로 다시 돌린다(RCA 분석 화면에도 같은 단추가 나온다). CAPA 요청(`capa.js`)도 화면 안에서만 바뀐다.
