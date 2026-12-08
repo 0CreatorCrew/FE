@@ -1,20 +1,27 @@
 <script setup>
-// 물어보기 창의 안쪽: 나눈 말, 먼저 보여 주는 질문, 질문 칸. Ask.vue가 처음 열 때 받는다.
+// 물어보기 창의 안쪽: 대화와 기록 탭, 나눈 말, 먼저 보여 주는 질문, 질문 칸. Ask.vue가 처음 열 때 받는다.
 // 답은 api.ask()로 받는다. 받은 글은 글자로만 그리고, 출처가 없는 답은 보이지 않는다(AGENTS.md 8.4).
-import { computed, defineAsyncComponent, nextTick, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
 import { chat } from '../chat'
+import { clock } from '../clock'
+import { fitSize, shown } from '../askView'
 
 // 얼굴(그리기 패키지 128 kB)은 나눈 말이 없는 창에서만 받는다
 const AgentBot = defineAsyncComponent(() => import('./AgentBot.vue'))
 const route = useRoute()
 const router = useRouter()
-defineEmits(['close'])
-const busy = ref(false)
+const emit = defineEmits(['close'])
 const text = ref('')
 const input = ref(null)
 const scroller = ref(null)
+const hist = ref(null)
+const tabs = ref(null)
+const tab = ref('chat') // chat 대화, history 기록
+const full = ref(false) // 화면 가득
+const opened = ref([]) // 살펴본 과정을 펼친 답
+const copied = ref(null) // 방금 복사한 답 { i, ok }
 // 화면마다 먼저 보여 주는 질문
 const STARTS = {
   monitoring: ['Batch 851이 왜 낮나요', 'Batch 850과 851 비교'],
@@ -23,40 +30,90 @@ const STARTS = {
 }
 // 질문은 500자까지. 서버가 붙은 뒤에도 요청 크기를 막아 준다
 const MAX = 500
-const NONE = '자료에서 답을 찾지 못했습니다'
+const SIZE_KEY = 'yield-rca-chat-size'
+const STEP = 24 // 화살표 키 한 번에 바뀌는 크기
 const suggestions = computed(() => STARTS[route.meta.menu] ?? [])
-const ready = computed(() => text.value.trim() !== '' && !busy.value)
+const waiting = computed(() => chat.busy != null)
+const ready = computed(() => text.value.trim() !== '' && !waiting.value)
+const known = (to) => router.resolve(to).matched.some((r) => !r.redirect)
+const view = () => ({ w: window.innerWidth, h: window.innerHeight })
 
-// 받은 답에서 보일 것만 고른다. 출처가 없으면 글을 버리고, 이동 단추는 이 사이트에 있는 화면의 주소일 때만 만든다
-function shown(a) {
-  if (!a || a.no_answer || !a.sources?.length || !a.text) return { none: true, text: NONE }
-  const to = a.link?.[1]
-  const inside = typeof to === 'string' && to.startsWith('/') && !to.startsWith('//')
-  const known = inside && router.resolve(to).matched.some((r) => !r.redirect)
-  return { text: a.text, sources: a.sources.join(', '), link: known ? [a.link[0], to] : null }
+// 창의 크기는 이 탭이 열려 있는 동안 남는다
+function savedSize() {
+  try {
+    return JSON.parse(sessionStorage.getItem(SIZE_KEY) || 'null')
+  } catch {
+    return null
+  }
 }
+const size = ref(fitSize(savedSize(), view()))
+function keepSize() {
+  try {
+    sessionStorage.setItem(SIZE_KEY, JSON.stringify(size.value))
+  } catch {
+    /* 무시 */
+  }
+}
+// 왼쪽 위 모서리를 끌어 크기를 바꾼다. 창은 오른쪽 아래에 붙어 있어서 왼쪽 위로 끌수록 커진다
+let drag = null
+function dragMove(e) {
+  if (drag) size.value = fitSize({ w: drag.w + (drag.x - e.clientX), h: drag.h + (drag.y - e.clientY) }, view())
+}
+function dragEnd() {
+  if (!drag) return
+  drag = null
+  window.removeEventListener('pointermove', dragMove)
+  window.removeEventListener('pointerup', dragEnd)
+  window.removeEventListener('pointercancel', dragEnd)
+  keepSize()
+}
+function dragStart(e) {
+  if (e.button !== 0) return
+  e.preventDefault()
+  drag = { x: e.clientX, y: e.clientY, ...size.value }
+  window.addEventListener('pointermove', dragMove)
+  window.addEventListener('pointerup', dragEnd)
+  window.addEventListener('pointercancel', dragEnd)
+}
+// 키보드로는 화살표 키. 모서리가 움직이는 쪽과 같다: 왼쪽과 위는 키우고 오른쪽과 아래는 줄인다
+const NUDGE = { ArrowLeft: [STEP, 0], ArrowRight: [-STEP, 0], ArrowUp: [0, STEP], ArrowDown: [0, -STEP] }
+function dragKey(e) {
+  const by = NUDGE[e.key]
+  if (!by) return
+  e.preventDefault()
+  size.value = fitSize({ w: size.value.w + by[0], h: size.value.h + by[1] }, view())
+  keepSize()
+}
+
 async function toBottom() {
   await nextTick()
   if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
 }
+function grow() {
+  const el = input.value
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = el.scrollHeight + 'px'
+}
 async function send(q = text.value) {
   q = q.trim().slice(0, MAX)
-  if (!q || busy.value) return
+  if (!q || waiting.value) return
   const turn = chat.turn
-  chat.log.push({ me: true, text: q })
+  const id = chat.ask(q, `${clock.value.date} ${clock.value.time}`)
+  chat.busy = id
+  tab.value = 'chat'
   text.value = ''
-  busy.value = true
-  toBottom()
+  nextTick(grow)
+  const from = Date.now()
   let a
   try {
-    a = shown(await api.ask(q))
+    a = shown(await api.ask(q), known)
   } catch {
     a = { none: true, text: '답을 받지 못했습니다. 다시 물어봐 주세요' }
   }
-  busy.value = false
   if (turn !== chat.turn) return // 기다리는 동안 처음으로 되돌렸다
-  chat.log.push(a)
-  toBottom()
+  chat.busy = null
+  chat.answer(id, a.none ? a : { ...a, sec: Math.max(1, Math.round((Date.now() - from) / 1000)) })
 }
 function key(e) {
   // 한글을 조합하는 중의 Enter는 보내지 않는다
@@ -65,73 +122,227 @@ function key(e) {
   e.preventDefault()
   send()
 }
+
+async function show(name) {
+  tab.value = name
+  await toBottom()
+}
+// 탭은 좌우 화살표 키로 옮긴다
+function tabKey(e) {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+  e.preventDefault()
+  show(tab.value === 'chat' ? 'history' : 'chat')
+  nextTick(() => tabs.value?.querySelector('[aria-selected="true"]')?.focus())
+}
+async function newChat() {
+  chat.fresh()
+  await show('chat')
+  input.value?.focus()
+}
+async function openThread(id) {
+  chat.open(id)
+  await show('chat')
+  input.value?.focus()
+}
+// 지우면 그 줄이 사라진다. 초점은 같은 자리의 다음 줄로, 줄이 없으면 기록 탭으로 옮긴다
+async function removeThread(id, at) {
+  chat.remove(id)
+  await nextTick()
+  const rows = hist.value?.querySelectorAll('.askp-hmain') ?? []
+  ;(rows[Math.min(at, rows.length - 1)] ?? tabs.value?.querySelector('[aria-selected="true"]'))?.focus()
+}
+function follow(to) {
+  full.value = false // 화면 가득이면 옮겨 간 화면이 가려진다
+  router.push(to)
+}
+const toggle = (i) => (opened.value = opened.value.includes(i) ? opened.value.filter((v) => v !== i) : [...opened.value, i])
+let copyTimer = 0
+async function copy(i, t) {
+  let ok = true
+  try {
+    await navigator.clipboard.writeText(t)
+  } catch {
+    ok = false // 복사를 못 하는 환경
+  }
+  copied.value = { i, ok }
+  clearTimeout(copyTimer)
+  copyTimer = setTimeout(() => (copied.value = null), 1600)
+}
+const copyLabel = (i) => (copied.value?.i !== i ? '답 복사' : copied.value.ok ? '복사했습니다' : '복사하지 못했습니다')
+
+// 다른 대화를 열면 펼쳐 둔 것과 복사 표시는 그 대화의 것이 아니다
+watch(() => chat.current, () => {
+  opened.value = []
+  copied.value = null
+})
+watch(() => [chat.log.length, chat.busy, chat.current], toBottom)
+watch(full, async () => {
+  await toBottom()
+  grow()
+})
 onMounted(async () => {
   await toBottom()
   input.value?.focus()
 })
+onBeforeUnmount(() => {
+  dragEnd()
+  clearTimeout(copyTimer)
+})
 </script>
 
 <template>
-  <section class="askp-panel" role="dialog" aria-label="물어보기">
+  <section class="askp-panel" :class="{ full }" :style="{ '--askp-w': size.w + 'px', '--askp-h': size.h + 'px' }" role="dialog" aria-label="물어보기">
+    <button v-if="!full" type="button" class="askp-grip" aria-label="창 크기 바꾸기" title="끌거나 화살표 키로 크기 바꾸기" @pointerdown="dragStart" @keydown="dragKey"></button>
     <header class="askp-head">
-      <h2>물어보기</h2>
-      <button type="button" class="askp-x" aria-label="닫기" @click="$emit('close')"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" /></svg></button>
-    </header>
-    <div ref="scroller" class="askp-log" role="log" aria-label="나눈 말" tabindex="0">
-      <div v-if="!chat.log.length" class="askp-hello">
-        <span class="askp-face"><AgentBot :size="72" /></span>
-        <p>배치 번호, 제품, 하한, 보고서를 물어볼 수 있습니다</p>
+      <div ref="tabs" class="askp-tabs" role="tablist" aria-label="물어보기" @keydown="tabKey">
+        <button id="askp-tab-chat" type="button" role="tab" aria-controls="askp-chat" :aria-selected="tab === 'chat'" :tabindex="tab === 'chat' ? 0 : -1" @click="show('chat')">대화</button>
+        <button id="askp-tab-history" type="button" role="tab" aria-controls="askp-history" :aria-selected="tab === 'history'" :tabindex="tab === 'history' ? 0 : -1" @click="show('history')">기록<span v-if="chat.threads.length" class="askp-count num"><span class="askp-who">지난 대화 </span>{{ chat.threads.length }}<span class="askp-who">개</span></span></button>
       </div>
-      <template v-for="(m, i) in chat.log" :key="i">
-        <p v-if="m.me" class="askp-me"><span class="askp-who">내 질문</span>{{ m.text }}</p>
-        <div v-else class="askp-bot" :class="{ none: m.none }">
-          <p><span class="askp-who">답</span>{{ m.text }}</p>
-          <small v-if="m.sources">출처: {{ m.sources }}</small>
-          <button v-if="m.link" type="button" class="askp-link" @click="router.push(m.link[1])">{{ m.link[0] }}</button>
+      <span class="askp-gap"></span>
+      <button type="button" class="askp-tool" aria-label="새 대화" title="새 대화" @click="newChat"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3H4a1.5 1.5 0 0 0-1.5 1.5V12A1.5 1.5 0 0 0 4 13.5h7.5A1.5 1.5 0 0 0 13 12V9M9 9.5l-2.5.5.5-2.5 5.8-5.8 2 2z" /></svg></button>
+      <button type="button" class="askp-tool" :aria-label="full ? '작게' : '화면 가득'" :title="full ? '작게' : '화면 가득'" @click="full = !full">
+        <svg v-if="full" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 2.5v4h-4M9.5 13.5v-4h4" /></svg>
+        <svg v-else width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4" /></svg>
+      </button>
+      <button type="button" class="askp-tool" aria-label="접기" title="접기" @click="emit('close')"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" /></svg></button>
+    </header>
+
+    <!-- 기록: 지난 대화. 누르면 그 대화가 열린다 -->
+    <div v-if="tab === 'history'" id="askp-history" ref="hist" class="askp-hist" role="tabpanel" aria-labelledby="askp-tab-history">
+      <p v-if="!chat.threads.length" class="askp-nohist">지난 대화가 없습니다</p>
+      <ul v-else>
+        <li v-for="(t, at) in chat.threads" :key="t.id" :class="{ on: t.id === chat.current }">
+          <button type="button" class="askp-hmain" :aria-current="t.id === chat.current ? 'true' : undefined" @click="openThread(t.id)">
+            <b>{{ t.title }}</b>
+            <small class="num">{{ t.at ? `${t.at}, ` : '' }}질문 {{ t.log.filter((m) => m.me).length }}개</small>
+          </button>
+          <button type="button" class="askp-hdel" :aria-label="`대화 지우기: ${t.title}`" title="지우기" @click="removeThread(t.id, at)"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" /></svg></button>
+        </li>
+      </ul>
+    </div>
+
+    <div v-show="tab === 'chat'" id="askp-chat" class="askp-chat" role="tabpanel" aria-labelledby="askp-tab-chat">
+      <div ref="scroller" class="askp-log" role="log" aria-label="나눈 말" tabindex="0">
+        <div class="askp-col">
+          <div v-if="!chat.log.length" class="askp-hello">
+            <span class="askp-face"><AgentBot :size="72" /></span>
+            <p>무엇을 도와드릴까요</p>
+          </div>
+          <template v-for="(m, i) in chat.log" :key="i">
+            <p v-if="m.me" class="askp-me"><span class="askp-who">내 질문</span>{{ m.text }}</p>
+            <div v-else class="askp-bot" :class="{ none: m.none }">
+              <template v-if="m.steps?.length">
+                <button type="button" class="askp-work" :aria-expanded="opened.includes(i)" @click="toggle(i)"><span class="num">{{ m.sec }}초 동안 살펴봄</span><svg :class="{ down: opened.includes(i) }" width="7" height="11" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1l6 6-6 6" /></svg></button>
+                <ul v-if="opened.includes(i)" class="askp-steps"><li v-for="s in m.steps" :key="s">{{ s }}</li></ul>
+              </template>
+              <p><span class="askp-who">답</span>{{ m.text }}</p>
+              <ul v-if="m.sources?.length" class="askp-srcs" aria-label="출처">
+                <li v-for="s in m.sources" :key="s.label"><i :class="s.kind === 'DB' ? 'db' : 'doc'">{{ s.kind }}</i>{{ s.label }}</li>
+              </ul>
+              <div v-if="!m.none" class="askp-acts">
+                <button v-if="m.link" type="button" class="askp-link" @click="follow(m.link[1])">{{ m.link[0] }}</button>
+                <button type="button" class="askp-copy" :class="{ bad: copied?.i === i && !copied.ok }" :aria-label="copyLabel(i)" :title="copyLabel(i)" @click="copy(i, m.text)">
+                  <svg v-if="copied?.i === i && copied.ok" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.3 3.3L13 4.8" /></svg>
+                  <svg v-else width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="2" /><path d="M10.5 5.5v-1a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h1" /></svg>
+                </button>
+              </div>
+            </div>
+          </template>
+          <p v-if="waiting && chat.busy === chat.current" class="askp-wait">자료를 살펴보는 중</p>
         </div>
-      </template>
-      <p v-if="busy" class="askp-wait">자료를 살펴보는 중</p>
+      </div>
+      <div class="askp-foot">
+        <div class="askp-col">
+          <div v-if="suggestions.length" class="askp-starts">
+            <button v-for="s in suggestions" :key="s" type="button" :disabled="waiting" @click="send(s)">{{ s }}</button>
+          </div>
+          <form class="askp-form" @submit.prevent="send()">
+            <textarea ref="input" v-model="text" rows="1" placeholder="무엇이든 물어보세요" aria-label="질문" :maxlength="MAX" @input="grow" @keydown="key"></textarea>
+            <button type="submit" class="askp-send" :disabled="!ready" aria-label="보내기" title="보내기"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 12.5v-11M2.5 6L7 1.5 11.5 6" /></svg></button>
+          </form>
+        </div>
+      </div>
     </div>
-    <div v-if="suggestions.length" class="askp-starts">
-      <button v-for="s in suggestions" :key="s" type="button" :disabled="busy" @click="send(s)">{{ s }}</button>
-    </div>
-    <form class="askp-form" @submit.prevent="send()">
-      <textarea ref="input" v-model="text" rows="2" placeholder="예: Batch 829 알려줘" aria-label="질문" :maxlength="MAX" @keydown="key"></textarea>
-      <button type="submit" class="askp-send" :disabled="!ready">보내기</button>
-    </form>
+    <span class="askp-who" role="status">{{ copied ? copyLabel(copied.i) : '' }}</span>
   </section>
 </template>
 
 <style scoped>
-.askp-face { display: grid; place-items: center; width: 72px; height: 72px; }
-.askp-panel { display: grid; grid-template-rows: auto 1fr auto auto; width: min(400px, calc(100vw - 56px)); height: min(560px, calc(100vh - 176px)); border-radius: 20px; border: 1px solid var(--line); background: var(--card); box-shadow: 0 12px 40px rgba(20, 40, 30, 0.16); overflow: hidden; animation: askp-in 0.18s ease-out; }
+.askp-panel { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(var(--askp-w), calc(100vw - 56px)); height: min(var(--askp-h), calc(100vh - 56px)); border-radius: 28px; border: 1px solid var(--line); background: var(--card); box-shadow: 0 24px 56px rgba(15, 36, 26, 0.24); overflow: hidden; animation: askp-in 0.18s ease-out; }
+/* 화면 가득: 옆 메뉴와 위의 종은 남기고 본문 자리를 다 쓴다 */
+.askp-panel.full { position: fixed; left: 272px; top: 84px; right: 16px; bottom: 16px; width: auto; height: auto; }
 @keyframes askp-in { from { opacity: 0; transform: translateY(8px); } }
-.askp-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--line); }
-.askp-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
-.askp-x { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; border: 0; background: none; color: var(--ink); }
-.askp-x:hover { background: var(--primary-tint); }
-.askp-log { display: flex; flex-direction: column; gap: 10px; padding: 16px; overflow-y: auto; overscroll-behavior: contain; }
-.askp-log:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.askp-hello { display: grid; justify-items: center; gap: 12px; margin: auto 0; text-align: center; color: var(--gray); font-size: 14px; }
-.askp-hello p { margin: 0; }
 .askp-who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.askp-me, .askp-bot { position: relative; max-width: 88%; margin: 0; padding: 10px 14px; border-radius: 14px; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
-.askp-me { align-self: flex-end; background: #1b64da; color: #fff; white-space: pre-wrap; }
-.askp-bot { align-self: flex-start; display: grid; justify-items: start; gap: 8px; background: #f2f4f6; color: var(--ink); }
-.askp-bot p { margin: 0; }
-.askp-bot.none, .askp-bot small { color: #4e5968; }
-.askp-bot small { font-size: 13px; }
-.askp-link { height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: #1b64da; font-size: 14px; font-weight: 600; }
-.askp-wait { margin: 0; color: var(--gray); font-size: 14px; }
-.askp-starts { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 10px; }
-.askp-starts button { height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 14px; }
-.askp-starts button:hover:not(:disabled), .askp-link:hover { background: var(--primary-tint); }
-.askp-starts button:disabled { color: var(--gray); }
-.askp-form { display: flex; align-items: flex-end; gap: 8px; padding: 12px 16px 16px; border-top: 1px solid var(--line); }
-.askp-form textarea { flex: 1; min-height: 56px; max-height: 120px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: 15px; line-height: 1.45; resize: none; }
-.askp-form textarea::placeholder { color: var(--gray); }
-.askp-form textarea:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-.askp-send { height: 40px; padding: 0 16px; border-radius: 12px; border: 0; background: #1b64da; color: #fff; font-size: 15px; font-weight: 700; }
-.askp-send:disabled { background: #e5e8eb; color: #4e5968; }
-@media (prefers-reduced-motion: reduce) { .askp-panel { animation: none; } }
+.askp-grip { position: absolute; left: 0; top: 0; z-index: 1; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 28px 0 8px 0; background: none; cursor: nwse-resize; touch-action: none; }
+.askp-grip::before { content: ''; position: absolute; left: 9px; top: 9px; width: 9px; height: 9px; border-left: 2px solid #6b7684; border-top: 2px solid #6b7684; border-radius: 3px 0 0 0; }
+.askp-grip:hover::before, .askp-grip:focus-visible::before { border-color: var(--primary); }
+.askp-head { display: flex; align-items: center; gap: 2px; padding: 12px 12px 10px 26px; border-bottom: 1px solid var(--line); }
+.askp-panel.full .askp-head { padding-left: 14px; }
+.askp-tabs { display: flex; padding: 3px; border-radius: 18px; background: rgba(22, 38, 27, 0.08); }
+.askp-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 16px; border-radius: 15px; border: 0; background: none; color: #4e5968; font-size: 15px; }
+.askp-tabs button[aria-selected='true'] { background: var(--card); color: var(--ink); font-weight: 700; box-shadow: 0 4px 10px -4px rgba(20, 60, 44, 0.3); }
+.askp-count { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: rgba(22, 38, 27, 0.1); font-size: 13px; font-weight: 500; }
+.askp-gap { flex: 1; }
+.askp-tool { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 0; background: none; color: var(--ink); }
+.askp-tool:hover { background: var(--primary-tint); }
+
+.askp-hist { overflow-y: auto; overscroll-behavior: contain; padding: 12px 12px 16px; }
+.askp-hist ul { display: grid; gap: 4px; width: 100%; max-width: 760px; margin: 0 auto; padding: 0; list-style: none; }
+.askp-hist li { display: flex; align-items: center; border-radius: 14px; }
+.askp-hist li:hover, .askp-hist li.on { background: var(--soft); }
+.askp-nohist { margin: 0; padding: 40px 0; text-align: center; color: #4e5968; font-size: 14px; }
+.askp-hmain { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 10px 14px; border: 0; border-radius: 14px; background: none; color: var(--ink); text-align: left; }
+.askp-hmain b { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.askp-hist li.on .askp-hmain b { font-weight: 700; }
+.askp-hmain small { font-size: 13px; color: #4e5968; }
+.askp-hdel { display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin-right: 8px; border-radius: 50%; border: 0; background: none; color: #4e5968; }
+.askp-hdel:hover { background: var(--card); color: var(--danger); }
+
+.askp-chat { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+.askp-col { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 760px; margin: 0 auto; }
+.askp-log { display: flex; padding: 20px 20px 8px; overflow-y: auto; overscroll-behavior: contain; }
+.askp-log:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.askp-panel.full .askp-log { padding: 32px 40px 12px; }
+.askp-hello { display: grid; justify-items: center; gap: 16px; margin: auto 0; text-align: center; }
+.askp-log .askp-col:has(.askp-hello) { margin: auto; }
+.askp-hello p { margin: 0; font-size: 18px; font-weight: 500; }
+.askp-face { display: grid; place-items: center; width: 72px; height: 72px; }
+.askp-me, .askp-bot p { margin: 0; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.askp-me { position: relative; align-self: flex-end; max-width: 78%; padding: 10px 16px; border-radius: 20px 20px 6px 20px; background: var(--sunken); color: var(--ink); white-space: pre-wrap; }
+/* 답은 말풍선에 가두지 않고 본문처럼 둔다 */
+.askp-bot { position: relative; display: grid; justify-items: start; gap: 8px; color: var(--ink); animation: askp-in 0.24s ease-out; }
+.askp-bot.none { color: #4e5968; }
+.askp-work { display: inline-flex; align-items: center; gap: 8px; min-height: 24px; padding: 0; border: 0; background: none; color: #4e5968; font-size: 14px; }
+.askp-work:hover { color: var(--ink); }
+.askp-work svg { transition: transform 0.2s ease; }
+.askp-work svg.down { transform: rotate(90deg); }
+.askp-steps { display: grid; gap: 4px; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); list-style: none; color: #4e5968; font-size: 14px; }
+.askp-srcs { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; color: #4e5968; font-size: 13px; }
+.askp-srcs li { display: inline-flex; align-items: center; gap: 6px; }
+.askp-srcs i { padding: 2px 7px; border-radius: 6px; font-style: normal; font-size: 12px; font-weight: 700; }
+.askp-srcs .db { background: #e3ecff; color: #2d4f9e; }
+.askp-srcs .doc { background: #fff1dc; color: #8a4b00; }
+.askp-acts { display: flex; align-items: center; gap: 6px; }
+.askp-link { height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--line); background: var(--card); color: #1b64da; font-size: 14px; font-weight: 600; }
+.askp-link:hover { background: var(--primary-tint); }
+.askp-copy { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 0; background: none; color: #4e5968; }
+.askp-copy:hover { background: var(--soft); color: var(--ink); }
+.askp-copy.bad { color: var(--danger); }
+.askp-wait { margin: 0; color: #4e5968; font-size: 14px; }
+
+.askp-foot { padding: 6px 20px 18px; }
+.askp-panel.full .askp-foot { padding: 6px 40px 28px; }
+.askp-foot .askp-col { gap: 10px; }
+.askp-starts { display: flex; flex-wrap: wrap; gap: 8px; }
+.askp-starts button { height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 14px; }
+.askp-starts button:hover:not(:disabled) { background: var(--primary-tint); }
+.askp-starts button:disabled { color: #6b7684; }
+.askp-form { display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 18px; border-radius: 26px; border: 1px solid var(--line); background: var(--card); box-shadow: var(--shadow); }
+.askp-form:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-tint); }
+.askp-form textarea { flex: 1; min-width: 0; max-height: 120px; padding: 6px 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; line-height: 1.6; resize: none; }
+.askp-form textarea::placeholder { color: #6b7684; }
+.askp-send { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: #1b64da; color: #fff; }
+.askp-send:disabled { background: #e5e8eb; color: #6b7684; }
+@media (max-width: 900px) { .askp-panel.full { left: 16px; } }
+@media (prefers-reduced-motion: reduce) { .askp-panel, .askp-bot { animation: none; } .askp-work svg { transition: none; } }
 </style>
