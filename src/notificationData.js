@@ -78,3 +78,7 @@ export function readNotificationReceipt(value) {
 export function mergeNotifications(items, incoming) {
   return [...new Map([...items, ...incoming].map((item) => [item.id, item])).values()]
 }
+
+export function readNotificationBatch(value) {
+  return { orderId: integer(value?.order_id), batchNo: text(value?.batch_no), productCode: text(value?.product_code) }
+}

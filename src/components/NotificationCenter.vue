@@ -20,16 +20,17 @@ const rows = computed(() => {
   const out = []
   for (const day of [...new Set(props.center.items.map((n) => n.day))]) {
     if (day) out.push({ key: 'day-' + day, day })
-    for (const n of props.center.items.filter((x) => x.day === day)) out.push({ key: n.id, n })
+    for (const n of props.center.items.filter((x) => x.day === day)) out.push({ key: n.id, n, message: props.center.server ? props.center.message(n.id) : null })
   }
   return out
 })
 
 // 알림 한 줄. 수율과 하한은 알림이 준 값으로 적는다(문장에 숫자를 따로 적어 두지 않는다)
-const line = (n) => (n.yield != null && n.limit != null ? `타정 수율 ${n.yield.toFixed(3)}, 하한 ${n.limit.toFixed(3)} ${n.kind === 'deviation' ? '아래' : '가까움'}` : n.text)
+const line = (n) => (!props.center.server && n.yield != null && n.limit != null ? `타정 수율 ${n.yield.toFixed(3)}, 하한 ${n.limit.toFixed(3)} ${n.kind === 'deviation' ? '아래' : '가까움'}` : n.text)
 // 공정 알림은 제거하고, 검토 요청은 읽음만 저장해 같은 제출 건을 다시 열 수 있게 한다.
 async function go(n) {
   if (props.center.processing) return
+  if (props.center.server) { await props.center.visit(n); return }
   if (props.center.visit && !(await props.center.visit(n))) return
   props.center.dismiss?.(n.id)
   close()
@@ -69,7 +70,7 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
       <LoadFail v-else-if="center.failed" plain :error="center.error" @retry="center.load()" />
       <div v-else-if="!center.items.length" class="empty">
         <svg width="40" height="40" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8a5 5 0 0 1 10 0c0 4 1.5 5.5 1.5 5.5h-13S5 12 5 8zM8.2 16.5a2 2 0 0 0 3.6 0" /></svg>
-        <p>새 알림이 없습니다</p>
+        <p>{{ center.server ? '알림이 없습니다' : '새 알림이 없습니다' }}</p>
       </div>
       <TransitionGroup v-else name="cards" tag="div" class="list">
         <template v-for="r in rows" :key="r.key">
@@ -80,19 +81,30 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
               <svg v-else width="30" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6" /></svg>
             </span>
             <div class="text">
-              <div class="head"><b>{{ r.n.title }}</b><time v-if="r.n.time">{{ r.n.time }}</time></div>
+              <div class="head"><b>{{ r.n.title }}<small v-if="center.server" class="nc-read-state">{{ r.n.read ? '읽음' : '읽지 않음' }}</small></b><time v-if="r.n.time" :datetime="r.n.createdAt">{{ r.n.time }}</time></div>
               <p>{{ line(r.n) }}</p>
               <ul v-if="r.n.more.length" class="more"><li v-for="m in r.n.more" :key="m">{{ m }}</li></ul>
               <button type="button" class="act" :disabled="center.processing" @click="go(r.n)">{{ r.n.action }}<svg width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 1l5 5-5 5" /></svg></button>
+              <p v-if="r.message" class="nc-entry-message" role="status">{{ r.message }}</p>
             </div>
           </article>
         </template>
       </TransitionGroup>
+      <footer v-if="center.server && !center.failed && (center.hasMore || center.updating || center.error)" class="nc-page">
+        <LoadFail v-if="center.error" plain :error="center.error" @retry="center.load()" />
+        <span v-else-if="center.updating" role="status">불러오는 중</span>
+        <button v-if="center.hasMore" type="button" :disabled="center.updating || center.processing" @click="center.loadMore()">이전 알림 더 보기</button>
+      </footer>
     </aside>
   </Transition>
 </template>
 
 <style scoped>
+.nc-page { display: grid; gap: var(--space-8); padding: var(--space-12) var(--space-16); color: var(--text-secondary); font-size: var(--font-13); }
+.nc-page button { height: var(--btn-h-sm); border-radius: var(--radius-10); background: var(--surface-card); border: 1px solid var(--border-line); color: var(--action-primary); }
+.nc-page button:active { transform: scale(var(--press-scale)); }
+.nc-entry-message { color: var(--text-sub-strong); }
+.nc-read-state { display: inline-block; margin-left: var(--space-8); color: var(--text-secondary); font-size: var(--font-12); font-weight: 500; }
 .scrim { position: fixed; inset: 0; z-index: 20; }
 /* 판은 반쯤 비치는 볼록한 면(옆 메뉴의 물방울과 같은 재질). 안의 카드는 읽기 좋게 불투명한 흰 면으로 둔다 */
 .panel { position: fixed; top: 84px; right: 24px; max-height: calc(100vh - 108px); width: 448px; max-width: calc(100vw - 32px); z-index: 21; border-radius: 32px; display: flex; flex-direction: column;
