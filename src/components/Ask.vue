@@ -29,7 +29,8 @@ async function close() {
 .ask > * { pointer-events: auto; }
 .ask-launch { display: inline-flex; align-items: center; gap: var(--space-8); height: 48px; padding: 0 var(--space-20) 0 var(--space-16); border-radius: var(--radius-14); border: 1px solid var(--border-line); background: var(--surface-card); color: var(--text-primary); font-size: var(--font-16); font-weight: 700; box-shadow: var(--float); }
 .ask-launch:hover { background: var(--action-primary-tint); }
-/* 좁은 화면에서는 아래에 뜨는 토스트와 자리가 겹친다. 토스트가 떠 있는 동안 그 위로 비켜 선다(높이는 Toast.vue가 알려 준다) */
-@media (max-width: 640px) { .ask-launch { transform: translateY(calc(-1 * var(--toast-lift, 0px))); transition: transform 0.2s ease; } }
-@media (prefers-reduced-motion: reduce) { .ask-launch { transition: none; } }
+/* 폭이 좁으면 가운데 아래에 뜨는 토스트와 자리가 겹친다(긴 글의 토스트는 폭 780쯤까지 닿는다).
+   토스트가 떠 있는 동안 단추와 창이 그 위로 비켜 선다(높이는 Toast.vue가 알려 주고, 창은 AskPanel.vue가 그만큼 줄인다) */
+@media (max-width: 900px) { .ask { bottom: calc(28px + var(--toast-lift, 0px)); transition: bottom 0.2s ease; } }
+@media (prefers-reduced-motion: reduce) { .ask { transition: none; } }
 </style>

@@ -375,7 +375,7 @@ onBeforeUnmount(() => {
 .askp-send { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: #1b64da; color: #fff; }
 .askp-send:disabled { background: var(--border-line); color: var(--text-secondary); }
 /* 옆 메뉴가 없는 폭에서는 왼쪽까지 쓴다 */
-@media (max-width: 900px) { .askp-panel { width: min(var(--askp-w), calc(100vw - 56px)); } .askp-panel.full { left: 16px; } }
+@media (max-width: 900px) { .askp-panel { width: min(var(--askp-w), calc(100vw - 56px)); height: min(var(--askp-h), calc(100vh - 112px - var(--toast-lift, 0px))); } .askp-panel.full { left: 16px; bottom: calc(16px + var(--toast-lift, 0px)); height: auto; } }
 /* 폭 320에서도 윗줄의 접기 단추가 창 안에 들어오게 줄인다 */
 /* 지난 대화 수는 눈에서만 가리고 화면 읽기 프로그램에는 남긴다 */
 @media (max-width: 400px) { .askp-head { gap: 0; padding: 12px 8px 10px 24px; } .askp-tabs button { padding: 0 8px; } .askp-tool { width: 30px; height: 30px; } .askp-count { position: absolute; width: 1px; height: 1px; min-width: 0; padding: 0; overflow: hidden; clip-path: inset(50%); } }
