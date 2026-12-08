@@ -493,3 +493,71 @@ api.login = REAL_AUTH ? real.login : mock.login
 api.authStatus = real.authStatus
 api.currentUser = real.currentUser
 api.logout = real.logout
+const readIncident = api.incidentReport
+api.incidentReport = async batch => receiveIncidentStatus(await readIncident(batch))
+const approveIncident = api.approveIncidentReport
+api.approveIncidentReport = async report => {
+  const approved = await approveIncident(report)
+  flow.confirmed = true
+  return receiveIncidentStatus(approved)
+}
+const saveRca = api.submitRcaReport
+api.submitRcaReport = (report) => saveAndMarkSent(report, saveRca, flow)
+api.resetQaSubmissions = mock.resetQaSubmissions
+const decideReview = api.decideQaReview
+api.decideQaReview = (identity, comment, status) => reviewWithCapa(identity, comment, status, decideReview, async (id) => {
+  try { return await api.startQaCapa(id) }
+  catch (error) {
+    // 실제 미연동 오류처럼 시작 함수에 들어가지 못한 실패도 과거 승인 자료 없음과 구분한다.
+    try {
+      const store = capaStore()
+      if (!store.get(id)) store.fail(store.reserve(await requireSubmission(id)).record, error)
+    } catch { /* 저장소 자체가 막혀도 RCA 승인 성공 결과는 유지한다 */ }
+    throw error
+  }
+})
+
+const reportMutations = ['beginQaCapaReport', 'beginQaCompletionReport', 'saveQaCapaReport', 'completeQaCapaReport',
+  'saveQaCompletionReport', 'completeQaCompletionReport', 'saveProcessReportField', 'saveIncidentReport', 'approveIncidentReport', 'submitRcaReport',
+  'saveQaReviewComment', 'decideQaReview', 'saveQaCapaEvaluation', 'completeQaCapaEvaluation', 'startQaCapa', 'reanalyzeQaCapa', 'approveQaCapa']
+for (const name of reportMutations) api[name] = reportListChanges.after(api[name])
+const resetReports = api.resetQaSubmissions
+api.resetQaSubmissions = (...args) => { const result = resetReports(...args); reportListChanges.invalidate(); return result }
+
+// 부르는 동안 loading이 true라서 화면이 스켈레톤을 보여 준다.
+const LASTING = new Set([401, 403])
+
+export function useLoad(fn) {
+  const data = ref(null)
+  const loading = ref(true)
+  const error = ref(null) // 실패하면 스켈레톤을 멈추고 화면이 이 값을 본다
+  const stale = ref(null) // 자료를 보여 주는 채로 뒤에서 다시 받다가 실패한 오류. 보이던 자료는 그대로 둔다
+  let turn = 0 // 다시 부르면 앞 요청의 늦은 응답은 버린다
+  // quiet: 이미 보여 주는 것(자료나 실패 안내)을 그대로 둔 채 뒤에서 다시 받는다
+  const run = async (quiet = false) => {
+    const mine = ++turn
+    const keep = quiet === true && !loading.value
+    if (!keep) {
+      loading.value = true
+      error.value = null
+    }
+    try {
+      const got = await fn()
+      if (mine !== turn) return
+      data.value = got
+      error.value = null
+      stale.value = null
+    } catch (e) {
+      if (mine !== turn) return
+      // 로그인이 풀렸거나 권한이 없어진 것은 다시 받아도 풀리지 않는다. 보던 자료를 두지 않고 안내로 바꾼다
+      if (keep && data.value !== null && !LASTING.has(e?.status)) stale.value = e
+      else {
+        error.value = e
+        data.value = null
+      }
+    }
+    loading.value = false
+  }
+  run()
+  return { data, loading, error, stale, reload: () => run(), refresh: () => run(true) }
+}
