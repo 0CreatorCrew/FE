@@ -1,10 +1,11 @@
+import { businessStorage } from './businessStorage'
 // 보고서에서 사람이 고친 칸. 서버 저장이 붙기 전까지 이 탭의 저장소에 둔다(새로고침·로그아웃에도 보존한다).
 import { reactive, watch } from 'vue'
 
 const KEY = 'yield-rca-drafts'
 let saved = {}
 try {
-  saved = JSON.parse(sessionStorage.getItem(KEY) || '{}')
+  saved = JSON.parse(businessStorage.getItem(KEY) || '{}')
 } catch {
   /* 저장소를 못 쓰면 처음 상태로 */
 }
@@ -16,7 +17,7 @@ export const drafts = reactive({
   },
   set(doc, k, v) {
     const values = { ...this.values, [doc + '|' + k]: v }
-    sessionStorage.setItem(KEY, JSON.stringify(values))
+    businessStorage.setItem(KEY, JSON.stringify(values))
     this.values = values
   },
   remove(doc, k) {
@@ -28,7 +29,7 @@ export const drafts = reactive({
 })
 watch(drafts, (d) => {
   try {
-    sessionStorage.setItem(KEY, JSON.stringify(d.values))
+    businessStorage.setItem(KEY, JSON.stringify(d.values))
   } catch {
     /* 무시 */
   }

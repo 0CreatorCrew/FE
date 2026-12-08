@@ -1,3 +1,4 @@
+import { businessStorage } from './businessStorage'
 import { extendCapaReportDraft } from './qaCapaReportForm'
 // 화면이 자료를 받는 유일한 곳. 화면은 이 파일의 함수만 부르고, 자료 파일(src/data)이나 fetch를 직접 쓰지 않는다.
 // 함수마다 서버 호출(real)과 가짜 응답(mock)이 짝으로 있다. 백엔드에 주소가 생기면 .env의 VITE_API_REAL에 그 이름을 더한다.
@@ -6,6 +7,7 @@ import { extendCapaReportDraft } from './qaCapaReportForm'
 // 가짜 응답도 서버처럼 늦게 오고, 서버가 줄 모양 그대로 준다. 화면은 둘을 구분하지 못한다.
 import { ref } from 'vue'
 import { http } from './http'
+import { REAL_AUTH } from './authConfig'
 import { flow } from './flow'
 import { agent } from './agent'
 import { createSubmissionStore, saveAndMarkSent, submissionPath, mergeSubmissions, findSubmission } from './submissions'
@@ -28,11 +30,24 @@ import { createReportFieldReviewStore, processReportReviewKey, reportReviewScope
 import { monitoringWithCapaResult } from './qaMonitoring'
 import { pickHistory } from './yieldHistory'
 
+const SERVER_ROLES = { '공정 엔지니어': ROLE.PROCESS, '품질 담당자': ROLE.QUALITY }
+const nullableText = (value) => value === null || value === undefined || typeof value === 'string'
+export function readUser(profile) {
+  const mapped = Object.hasOwn(SERVER_ROLES, profile?.role) ? SERVER_ROLES[profile.role] : null
+  if (!mapped) throw new Error('지원하지 않는 사용자 역할입니다. 관리자에게 문의해 주세요.')
+  if (!Number.isInteger(profile.person_id) || typeof profile.login_id !== 'string' || !profile.login_id ||
+      !nullableText(profile.person_name) || !nullableText(profile.department)) {
+    throw new Error('내 정보 응답을 확인하지 못했습니다. 다시 시도해 주세요.')
+  }
+  return { personId: profile.person_id, loginId: profile.login_id, name: profile.person_name ?? null,
+    role: mapped, department: profile.department ?? null }
+}
+
+const submissions = () => createSubmissionStore(businessStorage)
+const reviews = () => createReviewStore(businessStorage)
 const localReportReviewVersions = new Map()
-const incidentStore = () => createIncidentReportStore(sessionStorage)
-const reportSources = () => createReportDraftSourceStore(sessionStorage)
-const submissions = () => createSubmissionStore(sessionStorage)
-const reviews = () => createReviewStore(sessionStorage)
+const incidentStore = () => createIncidentReportStore(businessStorage)
+const reportSources = () => createReportDraftSourceStore(businessStorage)
 const qaRequests = async () => {
   const [{ qaSubmissions, legacyQaSubmissions }, { planForRequest }] = await Promise.all([import('./data/qaSubmissions'), import('./data/qaCapa')])
   const savedSubmissions = submissions().list()
@@ -53,11 +68,11 @@ async function requireSubmission(identity) {
   if (!request) throw new Error('보관된 제출본이 없습니다')
   return request
 }
-const capaStore = () => createCapaStore(sessionStorage)
-const evaluations = () => createCapaEvaluationStore(sessionStorage)
-const capaReportStore = () => createCapaReportStore(sessionStorage)
-const completionReportStore = () => createCompletionReportStore(sessionStorage)
-const reportStarts = () => createReportStartStore(sessionStorage)
+const capaStore = () => createCapaStore(businessStorage)
+const evaluations = () => createCapaEvaluationStore(businessStorage)
+const capaReportStore = () => createCapaReportStore(businessStorage)
+const completionReportStore = () => createCompletionReportStore(businessStorage)
+const reportStarts = () => createReportStartStore(businessStorage)
 async function beginCurrentReport(kind, loadDraft, readSaved) {
   if (readSaved()?.revision > 0) return null
   const draft = await loadDraft()
@@ -167,8 +182,12 @@ const load = {
 // 없는 것(404)은 실패가 아니라 "자료 없음"이다. 화면은 null을 받는다.
 const orNull = (promise) => promise.catch((e) => (e.status === 404 ? null : Promise.reject(e)))
 
-// 서버 주소. 백엔드에 아직 없는 주소라 팀과 맞춰야 하는 제안이다. 정해지면 여기만 고친다.
+// 인증 네 주소는 BE 계약이다. 아래 업무 주소는 아직 연결하지 않은 제안이다.
 const real = {
+  login: ({ username, password }) => http.post('/auth/login', { login_id: username, password }, { authentication: false, expectedStatus: 204 }),
+  authStatus: (options) => http.get('/auth/status', undefined, { ...options, authentication: false, expectedStatus: 200 }),
+  currentUser: (options) => http.get('/users/me', undefined, { ...options, expectedStatus: 200 }).then(readUser),
+  logout: () => http.post('/auth/logout', undefined, { authentication: false, expectedStatus: 204 }),
   monitoring: () => http.get('/yield/overview'),
   // 과거 이력: 제품과 기간으로 끝난 연속 생산을 받는다. from을 비우면 첫 기록부터다
   yieldHistory: ({ code, from, to } = {}) => http.get('/yield/history', { product_code: code, from, to }),
@@ -225,11 +244,11 @@ const mock = {
     if (!report) return
     const key = processReportReviewKey(report), version = newRequestId()
     localReportReviewVersions.set(key, version)
-    return createReportFieldReviewStore(sessionStorage).beginVersion(key, version)
+    return createReportFieldReviewStore(businessStorage).beginVersion(key, version)
   },
-  reportFieldReviews: async scope => createReportFieldReviewStore(sessionStorage).get(scope),
-  invalidateReportField: async (scope, key) => createReportFieldReviewStore(sessionStorage).invalidate(scope, key),
-  confirmReportField: async (scope, key, value) => createReportFieldReviewStore(sessionStorage).confirm(scope, key, value),
+  reportFieldReviews: async scope => createReportFieldReviewStore(businessStorage).get(scope),
+  invalidateReportField: async (scope, key) => createReportFieldReviewStore(businessStorage).invalidate(scope, key),
+  confirmReportField: async (scope, key, value) => createReportFieldReviewStore(businessStorage).confirm(scope, key, value),
   rememberReportSource: async report => {
     const reports = await load.reports()
     if (Object.values(reports.incidentReport).some(item => item.docNo === report.docNo)) throw new Error('발생 보고서는 전용 저장 기능을 사용해 주세요')
@@ -244,7 +263,7 @@ const mock = {
     if (!row) throw new Error('보고서 항목을 확인해 주세요')
     const saved = drafts.get(base.docNo, key)
     if (saved !== undefined) editReportRow(row, saved, true)
-    const proof = createReportFieldReviewStore(sessionStorage).get(scope)[JSON.stringify([section, key])]
+    const proof = createReportFieldReviewStore(businessStorage).get(scope)[JSON.stringify([section, key])]
     if (proof?.value === row.v) confirmReportRow(row, scope)
     if (!canEditReportField(ROLE.PROCESS, 'rca', flow.sent, policyRowReview(row, section, policy, scope))) throw new Error('잠긴 보고서 항목은 변경할 수 없습니다')
     reportSources().remember(base)
@@ -281,7 +300,7 @@ const mock = {
     if (scenario) {
       const key = processReportReviewKey(scenario.report)
       const original = reportSources().get(scenario.report) ?? (Object.keys(drafts.values).some(name => name.startsWith(scenario.report.docNo + '|')) ? scenario.legacyReport : scenario.report)
-      return wait({ ...original, fieldReviewVersion: localReportReviewVersions.get(key) ?? createReportFieldReviewStore(sessionStorage).version(key) })
+      return wait({ ...original, fieldReviewVersion: localReportReviewVersions.get(key) ?? createReportFieldReviewStore(businessStorage).version(key) })
     }
     const [reports, analyses, cases] = await Promise.all([load.reports(), load.rca(), load.batchCase()])
     const report = reports.rcaReport[batch], analysis = analyses.rca[batch], result = cases.batchCase[batch]?.result
@@ -296,7 +315,7 @@ const mock = {
     const original = m.rcaReport[report.batch]
     if (!original || original.docNo !== report.docNo || original.code !== report.code) throw new Error('보고서 정보가 일치하지 않습니다')
     const base = editorReportBody(await mock.rcaReport(report.batch)), scope = reportReviewScope(base, 'rca', ROLE.PROCESS)
-    const current = editorReportBody(base), proofs = createReportFieldReviewStore(sessionStorage).get(scope)
+    const current = editorReportBody(base), proofs = createReportFieldReviewStore(businessStorage).get(scope)
     for (const s of current.sections) for (const row of s.rows) {
       const saved = drafts.get(current.docNo, row.k)
       if (saved !== undefined) editReportRow(row, saved, true)
@@ -314,7 +333,7 @@ const mock = {
   qaNotifications: async () => {
     const [requests, events] = await Promise.all([qaRequests(), load.notifications()])
     const records = await Promise.all(requests.map(readQaCapa))
-    const receipts = createQaNoticeStore(sessionStorage).list()
+    const receipts = createQaNoticeStore(businessStorage).list()
     return wait([...capaResultNoticeItems(records, receipts, events.notifications), ...qaNoticeItems(requests, receipts, events.notifications)], records.some(record => record?.actionResult) ? 0 : 700)
   },
   saveQaNotice: async (identity, action) => {
@@ -323,7 +342,7 @@ const mock = {
       const record = await readQaCapa(request)
       if (!record?.actionResult || record.runId !== identity.runId || record.actionResult.id !== identity.resultId) throw new Error('해당 실행의 조치 결과가 없습니다')
     }
-    return createQaNoticeStore(sessionStorage).mark(identity, action)
+    return createQaNoticeStore(businessStorage).mark(identity, action)
   },
   qaSubmissions: async () => wait(await qaRequests()),
   qaReports: async () => {
@@ -404,7 +423,7 @@ const mock = {
     evaluations().reset()
     capaEvaluations.reset()
     capaStore().reset()
-    createQaNoticeStore(sessionStorage).reset()
+    createQaNoticeStore(businessStorage).reset()
     reviews().reset()
     submissions().reset()
   },
@@ -461,8 +480,11 @@ const unavailable = async () => {
   throw new Error('이 기능의 실제 서버 연결은 준비되지 않았습니다')
 }
 export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REAL.has('all') || REAL.has(name) ? (real[name] ?? unavailable) : mock[name]]))
-// #38에서 서버 인증 계약을 맞춘 뒤 real.login과 세션 확인으로 교체한다. 지금은 REAL 설정과 무관하게 로컬 판별만 한다.
-api.login = mock.login
+// 네 인증 API는 업무 API 선택과 독립적이다. 실제 실패를 mock으로 바꾸지 않는다.
+api.login = REAL_AUTH ? real.login : mock.login
+api.authStatus = real.authStatus
+api.currentUser = real.currentUser
+api.logout = real.logout
 const readIncident = api.incidentReport
 api.incidentReport = async batch => receiveIncidentStatus(await readIncident(batch))
 const approveIncident = api.approveIncidentReport
