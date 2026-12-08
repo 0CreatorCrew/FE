@@ -3,13 +3,14 @@ import { editReportRow } from './reportReview'
 import { createReportDraftSourceStore } from './reportDraftSource'
 import { incidentReport } from './data/reports'
 import { INCIDENT_STORAGE_KEY } from './incidentReport'
+import { ROLE, ROLE_STORAGE_KEY } from './role'
 
 let values, storage
 const target = report => report.sections.find(s => s.no === 4).rows.find(r => r.k === '초기 원인 추정 및 공정 영향')
 const edit = (report, value) => editReportRow(target(report), value, true)
 beforeEach(() => {
   vi.resetModules()
-  values = new Map([['yield-selected-role', 'process'], ['unrelated-user-key', '보존']])
+  values = new Map([[ROLE_STORAGE_KEY, ROLE.PROCESS], ['unrelated-user-key', '보존']])
   storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) }
   vi.stubGlobal('sessionStorage', storage)
 })
@@ -66,7 +67,7 @@ it('승인 저장 실패 시 승인 완료와 공통 흐름을 바꾸지 않고 
   expect((await api.approveIncidentReport(saved)).incidentApproved).toBe(true)
 }, 15000)
 it('품질 담당자는 승인 전후 직접 저장과 승인 API를 실행할 수 없다', async () => {
-  values.set('yield-selected-role', 'quality')
+  values.set(ROLE_STORAGE_KEY, ROLE.QUALITY)
   const { api } = await import('./api')
   const report = await api.incidentReport(851); edit(report, 'QA 변조')
   await expect(api.saveIncidentReport(report)).rejects.toThrow('권한')

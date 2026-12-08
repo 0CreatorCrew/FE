@@ -167,6 +167,10 @@ const real = {
 }
 
 const mock = {
+  login: async (credentials) => {
+    const { mockLogin } = await import('./data/login')
+    return wait(mockLogin(credentials), 400)
+  },
   monitoring: async (context = null) => {
     const [{ default: products }, m] = await load.monitoring()
     const base = { activeDeviations: m.activeDeviations, products }
@@ -429,6 +433,8 @@ const unavailable = async () => {
   throw new Error('이 기능의 실제 서버 연결은 준비되지 않았습니다')
 }
 export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REAL.has('all') || REAL.has(name) ? (real[name] ?? unavailable) : mock[name]]))
+// #38에서 서버 인증 계약을 맞춘 뒤 real.login과 세션 확인으로 교체한다. 지금은 REAL 설정과 무관하게 로컬 판별만 한다.
+api.login = mock.login
 const readIncident = api.incidentReport
 api.incidentReport = async batch => receiveIncidentStatus(await readIncident(batch))
 const approveIncident = api.approveIncidentReport
