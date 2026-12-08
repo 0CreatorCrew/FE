@@ -1,3 +1,4 @@
+import { REAL_AUTH } from './authConfig'
 import { reactive } from 'vue'
 
 export const ROLE = { PROCESS: 'process', QUALITY: 'quality' }
@@ -46,7 +47,11 @@ export function createRoleSession(storage) {
   })
 }
 
-export const role = createRoleSession({
+export const role = createRoleSession(REAL_AUTH ? {
+  getItem: () => null,
+  setItem: () => {},
+  removeItem: () => {},
+} : {
   getItem: (key) => sessionStorage.getItem(key),
   setItem: (key, value) => sessionStorage.setItem(key, value),
   removeItem: (key) => sessionStorage.removeItem(key),

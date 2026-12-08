@@ -129,3 +129,31 @@ it('실서버 미지원 기능은 mock 성공으로 대체하지 않는다', asy
     expect(values.size).toBe(0)
   } finally { vi.unstubAllEnvs(); vi.resetModules() }
 })
+
+it('실제 인증의 보완 초안·의견·알림 확인은 사용자별로 격리하고 기존 mock 저장본을 보존한다', async () => {
+  vi.stubEnv('VITE_AUTH_MODE', 'real'); vi.resetModules()
+  values.set('yield-auth-business-owner', '7')
+  values.set('yield-rca-revisions', '기존 mock 초안')
+  try {
+    const first = await import('./api'), firstRole = (await import('./role')).role
+    firstRole.login(ROLE.QUALITY)
+    const request = (await first.api.qaSubmissions())[0], identity = revisionIdentity(request)
+    await first.api.decideQaReview(identity, '사용자 7의 검토 의견', QA_REVIEW.CHANGES)
+    firstRole.login(ROLE.PROCESS)
+    const draft = await first.api.processRcaReport(identity.batch)
+    await first.api.readRcaRevisionNotice(identity)
+    await first.api.closeRcaRevisionNotice(identity)
+    for (const key of ['yield-qa-reviews', 'yield-rca-revisions', 'yield-rca-revision-notices', 'yield-rca-revision-front-closed']) {
+      expect(values.has(`yield-user:7:${key}`)).toBe(true)
+    }
+    values.set('yield-auth-business-owner', '8'); vi.resetModules()
+    const next = await import('./api')
+    ;(await import('./role')).role.login(ROLE.PROCESS)
+    expect((await next.api.notifications()).filter(n => n.revision)).toEqual([])
+    expect((await next.api.processRcaReport(identity.batch)).revision).toBeNull()
+    await first.api.saveRcaRevision(identity, draft.report, draft.revision.version)
+    expect(values.has('yield-user:8:yield-rca-revisions')).toBe(false)
+    expect(values.get('yield-rca-revisions')).toBe('기존 mock 초안')
+    expect(values.get('yield-user:7:yield-qa-reviews')).toContain('사용자 7의 검토 의견')
+  } finally { vi.unstubAllEnvs(); vi.resetModules() }
+}, 15000)

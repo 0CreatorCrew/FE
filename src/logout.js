@@ -28,3 +28,30 @@ export function createLogoutActions(state, session, navigate) {
   }
   return { logout }
 }
+
+// 서버 로그아웃과 SPA 복귀를 분리해 이동 재시도에서 서버 요청을 반복하지 않는다.
+export function createAuthenticatedLogout(state, session, auth, navigate) {
+  const navigation = createLogoutActions(state, session, navigate)
+  async function logout() {
+    if (state.authenticating || state.processing || auth.pending) return false
+    state.authenticating = true
+    state.error = ''
+    let version
+    try {
+      if (session.value) {
+        const ending = auth.logout()
+        version = auth.version()
+        await ending
+        if (version !== auth.version()) return false
+      }
+    } catch (error) {
+      if (version !== undefined && version !== auth.version()) return false
+      state.failure = error; state.error = error.message; return false
+    }
+    finally { state.authenticating = false }
+    if (auth.reloading) return true
+    if (session.value) return false
+    return navigation.logout()
+  }
+  return { logout }
+}

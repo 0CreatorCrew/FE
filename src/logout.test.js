@@ -2,7 +2,8 @@ import { expect, it, vi } from 'vitest'
 import { createRouter, createMemoryHistory, isNavigationFailure } from 'vue-router'
 import { createRoleSession, sessionScope, workspaceVisible, ROLE, LOGIN_PATH } from './role'
 import { createRouteGuard, finalRoleGuard } from './routeGuard'
-import { createLogoutActions } from './logout'
+import { createAuthSession } from './auth'
+import { createLogoutActions, createAuthenticatedLogout } from './logout'
 const deferred = () => { let resolve; const promise = new Promise(yes => { resolve = yes }); return { promise, resolve } }
 function fixture(access = async () => true, extra = []) {
   const values = new Map([['yield-qa-reviews', 'saved-review'], ['yield-rca-revisions', 'saved-draft']])
@@ -76,4 +77,55 @@ it.each([ROLE.PROCESS, ROLE.QUALITY])('develop의 없는 주소도 %s 역할 알
   await createLogoutActions({}, f.session, to => f.router.replace(to)).logout()
   expect(f.router.currentRoute.value.path).toBe(LOGIN_PATH)
   expect(workspaceVisible(f.session, f.router.currentRoute.value)).toBe(false)
+})
+
+function authFixture(real = false, transport = {}, reload = vi.fn()) {
+  const f = fixture()
+  const auth = createAuthSession({ transport, roles: f.session, real, owner: () => '7', selectOwner: vi.fn(), reload })
+  const state = {}, controller = createAuthenticatedLogout(state, f.session, auth, target => f.router.replace(target))
+  return { ...f, auth, state, controller, reload }
+}
+it('mock 인증 로그아웃 성공·복귀 실패 뒤에는 서버 요청 없이 이동만 재시도하고 업무를 보존한다', async () => {
+  const f = authFixture(), end = vi.spyOn(f.auth, 'logout')
+  await f.router.push('/monitoring')
+  let block = true; f.router.beforeEach(to => to.path === LOGIN_PATH && block ? false : true)
+  expect(await f.controller.logout()).toBe(false)
+  expect(f.state.error).toContain('로그아웃은 완료됐지만')
+  expect(f.session.value).toBeNull()
+  block = false
+  expect(await f.controller.logout()).toBe(true)
+  expect(end).toHaveBeenCalledTimes(1)
+  expect(f.router.currentRoute.value.path).toBe(LOGIN_PATH)
+  expect(f.values.get('yield-qa-reviews')).toBe('saved-review')
+})
+it('실제 인증 로그아웃 서버 실패는 역할·주소와 재시도를 유지한다', async () => {
+  const f = authFixture(true, { logout: vi.fn().mockRejectedValue(new Error('통신 실패')) })
+  await f.router.push('/monitoring')
+  expect(await f.controller.logout()).toBe(false)
+  expect(f.state.error).toContain('서버 로그아웃을 확인하지 못했습니다')
+  expect(f.session.value).toBe(ROLE.PROCESS)
+  expect(f.router.currentRoute.value.path).toBe('/monitoring')
+  expect(f.reload).not.toHaveBeenCalled()
+})
+it('실제 인증의 격리 재로딩은 중복 SPA 이동 없이 develop 동작을 유지한다', async () => {
+  const f = authFixture(true, { logout: vi.fn().mockResolvedValue(null) })
+  await f.router.push('/monitoring')
+  expect(await f.controller.logout()).toBe(true)
+  expect(f.auth.reloading).toBe(true)
+  expect(f.reload).toHaveBeenCalledExactlyOnceWith(LOGIN_PATH, true)
+  expect(f.router.currentRoute.value.path).toBe('/monitoring')
+  expect(f.session.value).toBeNull()
+})
+it('이전 인증 로그아웃 완료는 다음 로그인 세대의 주소와 상태를 바꾸지 않는다', async () => {
+  const gate = deferred(), started = deferred()
+  const transport = { logout: vi.fn(() => { started.resolve(); return gate.promise }), login: vi.fn(async () => null), currentUser: vi.fn(async () => ({ personId: 7, role: ROLE.QUALITY })) }
+  const f = authFixture(true, transport)
+  await f.router.push('/monitoring')
+  const ending = f.controller.logout(); await started.promise
+  const entering = f.auth.login({ username: 'qa', password: 'test-only' })
+  gate.resolve(); expect(await ending).toBe(false); await entering
+  expect(f.router.currentRoute.value.path).toBe('/monitoring')
+  expect(f.state.error).toBe('')
+  expect(f.reload).toHaveBeenCalledTimes(1)
+  expect(f.reload).toHaveBeenCalledWith('/qa/monitoring', true)
 })
