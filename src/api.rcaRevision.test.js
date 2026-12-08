@@ -1,0 +1,94 @@
+import { beforeEach, afterEach, expect, it, vi } from 'vitest'
+import { ROLE, role } from './role'
+import { QA_REVIEW, reviewKey } from './reviews'
+import { REVISION_AGENT, revisionIdentity, revisionFieldKey } from './rcaRevision'
+import { editReportRow } from './reportReview'
+import { qaNoticeKey } from './qaNotices'
+
+let values, storage
+beforeEach(() => {
+  values = new Map()
+  storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) }
+  vi.stubGlobal('sessionStorage', storage)
+  role.value = ROLE.PROCESS
+})
+afterEach(() => vi.unstubAllGlobals())
+it('QA 보완 요청부터 공정 알림·저장·재제출·새 QA 검토까지 같은 사건과 본문을 보존한다', async () => {
+  const { api } = await import('./api')
+  const request = (await api.qaSubmissions())[0], identity = revisionIdentity(request)
+  role.value = ROLE.QUALITY
+  await expect(api.decideQaReview(identity, '  ', QA_REVIEW.CHANGES)).rejects.toThrow('사유')
+  await api.decideQaReview(identity, '기존 기록의 검증 근거를 정리해 주세요', QA_REVIEW.CHANGES)
+  const original = await api.qaSubmission(identity)
+  role.value = ROLE.PROCESS
+  let notices = (await api.notifications()).filter(n => n.revision)
+  expect(notices).toHaveLength(1)
+  expect(notices[0].identity).toEqual(identity)
+  const target = notices[0].to
+  await api.readRcaRevisionNotice(identity)
+  notices = await api.rcaRevisionNotices()
+  expect(notices[0].unread).toBe(false)
+  expect((await api.qaSubmission(identity)).review.status).toBe(QA_REVIEW.CHANGES)
+  const envelope = await api.processRcaReport(identity.batch, target.query)
+  expect(envelope.revision.source.report).toEqual(original.report)
+  expect(envelope.locked).toBe(false)
+  const generated = await api.runRcaRevision(identity)
+  expect(generated.agent.status).toBe(REVISION_AGENT.SUCCEEDED)
+  expect((await api.runRcaRevision(identity)).agent.attempt).toBe(1)
+  const form = structuredClone(generated.report), row = form.sections[2].rows.find(r => r.fieldId === 'rca.records')
+  editReportRow(row, '공정 엔지니어가 확인한 기존 기록의 검증 근거', true)
+  const touched = [revisionFieldKey(3, row.k)]
+  const saved = await api.saveRcaRevision(identity, form, generated.version, touched)
+  const restored = await api.processRcaReport(identity.batch, target.query)
+  expect(restored.report).toEqual(saved.report)
+  expect((await api.qaSubmission(identity)).report).toEqual(original.report)
+  role.value = ROLE.QUALITY
+  await expect(api.saveRcaRevision(identity, form, saved.version, touched)).rejects.toThrow('공정 엔지니어')
+  role.value = ROLE.PROCESS
+  const sent = await api.resubmitRcaRevision(identity, saved.report, saved.version, [])
+  const submittedText = sent.report.sections[2].rows.find(r => r.k === row.k).v
+  row.v = '제출 후 수정'
+  expect(submittedText).toBe('공정 엔지니어가 확인한 기존 기록의 검증 근거')
+  expect(sent.parentSubmission).toBe(request.id)
+  expect(sent.version).toBe(2)
+  const latest = (await api.qaSubmissions())[0]
+  expect(latest.id).toBe(sent.id)
+  expect(latest.report).toEqual(sent.report)
+  expect(latest.analysis).toEqual(original.analysis)
+  expect(latest.review.status).toBe(QA_REVIEW.PENDING)
+  expect(await api.qaSubmission(identity)).toEqual(original)
+  expect((await api.processRcaReport(identity.batch, target.query)).locked).toBe(true)
+  await expect(api.saveRcaRevision(identity, saved.report, saved.version)).rejects.toThrow('최신 제출본')
+  const qaNotices = await api.qaNotifications()
+  expect(qaNotices.find(n => n.identity.submission === sent.id).id).toBe(qaNoticeKey(revisionIdentity(sent)))
+  expect(qaNotices.find(n => n.identity.submission === sent.id).unread).toBe(true)
+  expect((await api.reportList()).rows.find(r => r.id === sent.report.docNo).status).toBe('재검토 중')
+  expect((await api.batchCase(identity.batch)).rcaWorkflow.status).toBe('재검토 중')
+  role.value = ROLE.QUALITY
+  await api.decideQaReview(revisionIdentity(sent), '새 제출본의 추가 보완 의견', QA_REVIEW.CHANGES)
+  expect((await api.qaSubmission(identity)).review.comment).toBe(original.review.comment)
+  role.value = ROLE.PROCESS
+  const next = await api.processRcaReport(identity.batch)
+  expect(reviewKey(next.revision.identity)).not.toBe(reviewKey(identity))
+  expect(next.revision.agent.status).toBe(REVISION_AGENT.IDLE)
+  expect(next.revision.source.report).toEqual(sent.report)
+  const finalSubmission = await api.resubmitRcaRevision(next.revision.identity, next.report, next.revision.version)
+  role.value = ROLE.QUALITY
+  expect((await api.decideQaReview(revisionIdentity(finalSubmission), '', QA_REVIEW.APPROVED)).status).toBe(QA_REVIEW.APPROVED)
+  const capa = await api.qaCapa(revisionIdentity(finalSubmission))
+  expect(capa.identity.submission).toBe(finalSubmission.id)
+  expect(capa.source.report).toEqual(finalSubmission.report)
+  expect((await api.qaSubmission(identity)).report).toEqual(original.report)
+}, 30000)
+it('실서버 미지원 기능은 mock 성공으로 대체하지 않는다', async () => {
+  vi.resetModules()
+  vi.stubEnv('VITE_API_REAL', 'rcaReport,decideQaReview')
+  try {
+    const { api } = await import('./api')
+    const identity = { code: 13, batch: 851, docNo: 'RCA-2021-0122-851', submission: 'missing' }
+    await expect(api.processRcaReport(851, { revision: 'missing' })).rejects.toThrow('실제 서버 연결')
+    await expect(api.runRcaRevision(identity)).rejects.toThrow('실제 서버 연결')
+    await expect(api.resubmitRcaRevision(identity, {}, 0)).rejects.toThrow('실제 서버 연결')
+    expect(values.size).toBe(0)
+  } finally { vi.unstubAllEnvs(); vi.resetModules() }
+})

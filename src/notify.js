@@ -1,23 +1,31 @@
 // 알림 센터의 상태. 위 줄의 알림 단추와 알림 판이 같이 쓴다.
 import { reactive } from 'vue'
+import { toast } from './toast'
 import { api } from './api'
 
+let loadVersion = 0
+const dismissed = new Set()
 export const notify = reactive({
   open: false,
   loading: true,
   loaded: false,
   failed: false,
+  processing: false,
   items: [],
   get unread() {
-    return this.items.length
+    return this.items.filter(item => item.unread !== false).length
   },
   async load() {
+    const version = ++loadVersion
     this.loading = true
     this.failed = false
     try {
-      this.items = await api.notifications()
+      const items = await api.notifications()
+      if (version !== loadVersion) return this.items
+      this.items = items.filter(item => item.revision || !dismissed.has(item.id))
       this.loaded = true
     } catch {
+      if (version !== loadVersion) return this.items
       // 실패하면 스켈레톤을 멈추고 알림 센터가 다시 불러오기를 보인다
       this.items = []
       this.failed = true
@@ -27,13 +35,27 @@ export const notify = reactive({
   },
   toggle() {
     this.open = !this.open
-    if (this.open && !this.loaded) this.load()
+    if (this.open) void this.load()
   },
   close() {
     this.open = false
   },
-  // 누른 알림은 목록에서 빠진다.
+  async visit(item) {
+    if (!item.revision) return true
+    if (this.processing) return false
+    this.processing = true
+    try {
+      await api.readRcaRevisionNotice(item.identity)
+      ++loadVersion
+      this.loading = false
+      this.items = this.items.map(n => n.id === item.id ? { ...n, read: true, unread: false } : n)
+      return true
+    } catch (error) { toast.show('fail', error.message || '알림 확인 상태를 저장하지 못했습니다'); return false }
+    finally { this.processing = false }
+  },
+  // 보완 요청은 읽은 뒤에도 목록에서 다시 열 수 있다.
   dismiss(id) {
-    this.items = this.items.filter((x) => x.id !== id)
+    if (!this.items.find(item => item.id === id)?.revision) dismissed.add(id)
+    this.items = this.items.filter((x) => x.id !== id || x.revision)
   },
 })

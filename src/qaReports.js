@@ -32,7 +32,7 @@ function currentDocuments(request, record, reports) {
   const base = submissionPath(request)
   const documents = [
     ...(request.incident ? [{ id: base + '/incident', kind: QA_REPORT_KIND.INCIDENT, label: '발생보고서', docNo: request.incident.docNo, status: '읽기 전용', to: base + '/incident' }] : []),
-    { id: base, kind: QA_REPORT_KIND.RCA, label: 'RCA 보고서', docNo: request.report.docNo, status: reviewLabel(request.review), to: base },
+    { id: base, kind: QA_REPORT_KIND.RCA, label: 'RCA 보고서', docNo: request.report.docNo, status: reviewLabel(request.review, !!request.parentSubmission), to: base },
   ]
   if (canWriteCapaReport(record)) {
     const current = reports.find(item => item.key === capaReportKey(record)) ?? { key: capaReportKey(record), source: record, report: { docNo: record.plan.documentRefs?.capa } }
@@ -48,7 +48,7 @@ export function qaReportGroups(requests, records, reports, completions = []) {
     const documents = currentDocuments(request, record, saved), current = documents.find(doc => doc.kind === QA_REPORT_KIND.CAPA && doc.current)
     const rcaPending = request.review.status === QA_REVIEW.PENDING, capaPending = !!current && !current.completed
     groups.set(key, { id: key, identity, type: request.report.type, code: identity.code, batch: identity.batch,
-      status: current?.status ?? (request.review.status === QA_REVIEW.APPROVED ? 'CAPA 진행 중' : reviewLabel(request.review)),
+      status: current?.status ?? (request.review.status === QA_REVIEW.APPROVED ? 'CAPA 진행 중' : reviewLabel(request.review, !!request.parentSubmission)),
       owner: request.owner ?? request.report.owner ?? null, documents, rcaPending, capaPending, pending: rcaPending || capaPending })
   }
   for (const saved of reports) {
