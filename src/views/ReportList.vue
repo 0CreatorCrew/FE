@@ -132,7 +132,7 @@ function openDoc(d) {
 <template>
   <TopBar :crumbs="[{ label: '보고서 관리' }]" />
   <div class="body" @click="closeMenu" @keydown.esc="closeMenu">
-    <LoadFail v-if="error" @retry="reload" />
+    <LoadFail v-if="error" :error="error" @retry="reload" />
     <template v-else>
       <div v-if="loading" class="rpl-cards" aria-hidden="true">
         <div v-for="c in CARDS" :key="c.key" class="card rpl-sum"><Sk w="52px" h="52px" /><span class="rpl-txt"><Sk w="110px" h="18px" /><Sk w="48px" h="30px" /></span></div>

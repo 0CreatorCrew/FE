@@ -19,5 +19,5 @@ const analysisTarget = computed(() => data.value ? processRcaAnalysisTarget(data
   <TopBar :crumbs="crumbs">
     <RouterLink class="btn btn-lg" :to="analysisTarget">RCA 분석 보기</RouterLink>
   </TopBar>
-  <ReportEditor :report="data" :failed="Boolean(error) || (!loading && !data)" @retry="reload" />
+  <ReportEditor :report="data" :failed="Boolean(error) || (!loading && !data)" :error="error" @retry="reload" />
 </template>

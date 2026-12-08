@@ -74,7 +74,7 @@ const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes
       <RcaSk />
     </template>
 
-    <LoadFail v-else-if="failed" @retry="reload(); reloadBc()" />
+    <LoadFail v-else-if="failed" :error="failed" @retry="reload(); reloadBc()" />
     <RcaSk v-else-if="busy" />
 
     <!-- 결과 화면이 없는 배치: 분석 기록만 -->

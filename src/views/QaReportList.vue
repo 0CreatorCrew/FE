@@ -48,7 +48,7 @@ const changed = value => value ? new Date(value).toLocaleString('ko-KR') : '기�
 <template>
   <TopBar :crumbs="[{ label: '보고서 관리' }]" />
   <div class="body">
-    <LoadFail v-if="error" @retry="reload" />
+    <LoadFail v-if="error" :error="error" @retry="reload" />
     <template v-else>
       <div class="qal-cards"><template v-if="loading"><div v-for="i in 3" :key="i" class="card qal-summary"><Sk w="180px" h="16px" /><Sk w="70px" h="24px" /></div></template><template v-else><button v-for="card in cards" :key="card.key" type="button" class="card qal-summary" :class="{ 'qal-selected': summary === card.key }" :aria-pressed="summary === card.key" @click="pickSummary(card.key)"><b>{{ card.label }}</b><span><strong class="num">{{ card.count }}/{{ data.length }}</strong><small>전체 사건 {{ data.length }}건 중</small></span></button></template></div>
       <div v-if="loading" class="qal-loading" aria-label="보고서 불러오는 중"><Sk h="34px" /><Sk v-for="i in 4" :key="i" h="48px" /></div>

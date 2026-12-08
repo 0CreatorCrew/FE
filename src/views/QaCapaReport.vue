@@ -67,7 +67,7 @@ function editCell({ section, table, row, column, value }) {
 <template>
   <TopBar :crumbs="[entryBack, { label: 'Batch ' + route.params.batch }, { label: 'CAPA 보고서' }]" />
   <div v-if="error || (!loading && !data)" class="body">
-    <LoadFail v-if="error" @retry="reload" />
+    <LoadFail v-if="error" :error="error" @retry="reload" />
     <section v-else class="card qcr-state" role="status"><h2>연결된 완료 평가가 없습니다</h2><p>같은 사건의 유효성 평가를 완료한 뒤 보고서를 작성할 수 있습니다.</p><RouterLink class="btn" :to="back.to">수율 대시보드</RouterLink></section>
   </div>
   <ReportEditor v-else ref="editor" :actor="ROLE.QUALITY" :review-source="state.source" :validation-error="validation" :report="state.report" managed :read-only="readOnly" :busy="state.processing" review-type="capa" :status-label="reportLabel(state)" @edit-row="editRow" @edit-cell="editCell" @open-document="openDocument($event.id, $event.section)">

@@ -26,7 +26,7 @@ import { useTextareaFit } from '../useTextareaFit'
 const { vFit, fit } = useTextareaFit()
 
 // 발생 보고서와 조사 보고서가 같이 쓰는 편집기. 받는 동안에는 스켈레톤, 못 받으면 다시 불러오기.
-const props = defineProps({ report: Object, actor: String, reviewSource: Object, reviewType: String, reviewContext: String, rowLabels: Object, tableLabels: Object, validationError: Object, endActionsSection: Number, failed: Boolean, readOnly: Boolean, previewOnly: Boolean, managed: Boolean, busy: Boolean, initialSection: Number, showCompleteness: { type: Boolean, default: true }, notice: String, statusLabel: String })
+const props = defineProps({ report: Object, actor: String, reviewSource: Object, reviewType: String, reviewContext: String, rowLabels: Object, tableLabels: Object, validationError: Object, endActionsSection: Number, failed: Boolean, error: { type: null, default: null }, readOnly: Boolean, previewOnly: Boolean, managed: Boolean, busy: Boolean, initialSection: Number, showCompleteness: { type: Boolean, default: true }, notice: String, statusLabel: String })
 const emit = defineEmits(['retry', 'save-row', 'edit-row', 'edit-cell', 'select-section', 'open-document'])
 const router = useRouter()
 const reviewType = computed(() => props.reviewType ?? (props.report?.flow === 'confirmed' ? 'incident' : 'rca'))
@@ -230,7 +230,7 @@ async function submit() {
 
 <template>
   <div ref="root" class="body">
-    <LoadFail v-if="failed" @retry="$emit('retry')" />
+    <LoadFail v-if="failed" :error="error" @retry="$emit('retry')" />
     <template v-else>
       <div class="redit-head">
         <template v-if="!doc">
@@ -253,7 +253,7 @@ async function submit() {
         </template>
       </div>
 
-      <LoadFail v-if="reviewError && reviewVisible" @retry="reloadReviews" />
+      <LoadFail v-if="reviewError && reviewVisible" plain :error="reviewError" @retry="reloadReviews" />
       <slot name="feedback" />
       <div class="card redit">
         <nav ref="toc" class="redit-toc" :style="tocStyle" aria-label="목차">

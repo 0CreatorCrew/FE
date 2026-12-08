@@ -43,7 +43,7 @@ onBeforeRouteUpdate(leaveReport)
 
 <template>
   <TopBar :crumbs="[back, { label: 'Batch ' + batch }, { label: '발생 보고서' }]" />
-  <ReportEditor :key="batch" :report="state.report" :actor="ROLE.PROCESS" review-type="incident" managed :read-only="!!state.report?.incidentApproved || role.value !== ROLE.PROCESS" :busy="state.processing" :failed="Boolean(error) || (!loading && !data)" @retry="reload" @edit-row="actions?.edit($event)" @save-row="save">
+  <ReportEditor :key="batch" :report="state.report" :actor="ROLE.PROCESS" review-type="incident" managed :read-only="!!state.report?.incidentApproved || role.value !== ROLE.PROCESS" :busy="state.processing" :failed="Boolean(error) || (!loading && !data)" :error="error" @retry="reload" @edit-row="actions?.edit($event)" @save-row="save">
     <template #header-actions>
       <button v-if="state.report && !state.report.incidentApproved && role.value === ROLE.PROCESS" class="btn primary" type="button" :disabled="state.processing" @click="actions?.approve()">{{ state.processing ? '승인 중' : '승인하기' }}</button>
     </template>
