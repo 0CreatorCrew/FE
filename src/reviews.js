@@ -1,11 +1,12 @@
+import { RCA_REVISION_STATUS } from './status'
 import { submissionKey } from './submissions'
 
 export const QA_REVIEW = { PENDING: 'pending', APPROVED: 'approved', CHANGES: 'changes-requested' }
 const KEY = 'yield-qa-reviews'
 const copy = (value) => JSON.parse(JSON.stringify(value))
 export const reviewKey = (identity) => JSON.stringify([...JSON.parse(submissionKey(identity)), identity.submission])
-export const reviewLabel = (review) =>
-  ({ [QA_REVIEW.PENDING]: '품질 담당자 검토 중', [QA_REVIEW.APPROVED]: '품질 담당자 승인 완료', [QA_REVIEW.CHANGES]: '품질 담당자 보완 요청' })[review?.status ?? QA_REVIEW.PENDING]
+export const reviewLabel = (review, resubmitted = false) =>
+  ({ [QA_REVIEW.PENDING]: resubmitted ? RCA_REVISION_STATUS.REVIEW : '품질 담당자 검토 중', [QA_REVIEW.APPROVED]: '품질 담당자 승인 완료', [QA_REVIEW.CHANGES]: '품질 담당자 보완 요청' })[review?.status ?? QA_REVIEW.PENDING]
 
 export function validateReviewAction(status, comment) {
   if (typeof comment !== 'string') throw new Error('검토 의견을 확인해 주세요')
