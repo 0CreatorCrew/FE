@@ -12,7 +12,7 @@ import { ROLE } from '../role'
 import { QA_REVIEW, reviewLabel, createReviewActions } from '../reviews'
 import { toast } from '../toast'
 import { qaNotify } from '../qaNotify'
-import { reportBackLink } from '../qaReportNavigation'
+import { reportBackLink, reportFromDashboard, reportDashboardTarget } from '../qaReportNavigation'
 import { capaIdentity, QA_FOCUS_STAGE } from '../qaCapa'
 
 const route = useRoute()
@@ -26,6 +26,8 @@ const base = computed(() => data.value ? submissionPath(data.value) : '')
 const back = computed(() => reportBackLink(data.value ? capaIdentity(data.value) : route.params, incident.value ? QA_FOCUS_STAGE.INCIDENT : QA_FOCUS_STAGE.RCA, window.history.state,
   { label: '보고서 관리', to: '/qa/reports' }))
 const monitoring = computed(() => data.value ? monitoringTarget(data.value.report, { ...route.query, submission: data.value.id }) : '/qa/monitoring')
+const fromDashboard = computed(() => data.value && reportFromDashboard(capaIdentity(data.value), window.history.state))
+const dashboard = computed(() => data.value ? reportDashboardTarget(capaIdentity(data.value), incident.value ? QA_FOCUS_STAGE.INCIDENT : QA_FOCUS_STAGE.RCA, route.query) : monitoring.value)
 const review = reactive({ comment: '', status: QA_REVIEW.PENDING, saving: false, processing: false, error: '' })
 let actions = null
 watch(data, (request) => {
@@ -44,7 +46,7 @@ async function performReview(status) {
 
 <template>
   <TopBar :crumbs="[back, { label: 'Batch ' + route.params.batch }, { label }]">
-    <RouterLink v-if="data && incident" class="btn btn-lg" :to="monitoring">수율 대시보드에서 보기</RouterLink>
+    <RouterLink v-if="data && !fromDashboard" class="btn btn-lg" :to="dashboard">수율 대시보드에서 보기</RouterLink>
   </TopBar>
   <div v-if="error || (!loading && (!data || !report || evidence))" class="body">
     <LoadFail v-if="error" @retry="reload" />
@@ -56,7 +58,7 @@ async function performReview(status) {
     </section>
   </div>
   <template v-else>
-    <ReportEditor :report="report" :review-type="incident ? 'incident' : 'rca'" :review-context="route.params.submission" :actor="ROLE.QUALITY" read-only :show-completeness="false" notice="" :status-label="incident ? '읽기 전용' : reviewLabel(review)">
+    <ReportEditor :report="report" :review-type="incident ? 'incident' : 'rca'" :review-context="route.params.submission" :actor="ROLE.QUALITY" :preview-only="!incident" read-only :show-completeness="false" notice="" :status-label="incident ? '읽기 전용' : reviewLabel(review)">
       <template v-if="data && !incident" #header-actions>
         <button class="btn primary" type="button" :disabled="locked || review.processing || review.saving" @click="performReview(QA_REVIEW.APPROVED)">{{ review.processing ? '처리 중' : '승인하기' }}</button>
       </template>

@@ -12,6 +12,7 @@ import { capaReportKey, capaReportSource, CAPA_REPORT_STATE, createCapaReportSta
 import { canWriteCompletionReport, completionSource, completionReportKey, completionReportTarget, COMPLETION_REPORT_STATE,
   COMPLETION_REPORT_STORAGE_KEY, createCompletionReportStore, createCompletionReportState, createCompletionReportActions,
   qaReportProgress, completionReportButton, completionReportLabel } from './qaCompletionReport'
+import { QA_CASE_LABEL } from './qaReportListState'
 import { qaReportGroups, qaReportSummary, filterQaReports, QA_REPORT_KIND } from './qaReports'
 import { dashboardStages, QA_STAGE, completionReportBackLink, dashboardFocusTarget, rcaReportPrimary, capaEvaluationBackLink } from './qaDashboard'
 import { completionReportLabels, completionRowLabel } from './qaCompletionReportView'
@@ -161,18 +162,20 @@ it('공통 상태는 늦은 초안으로 완료 상태를 되돌리지 않는다
   const other = structuredClone(draft.source); other.revision++
   expect(shared.get(other)).toBeNull()
 })
-it('목록·보고서 유형·상태·건수는 같은 완료보고서 주소를 사용하고 완료 저장본으로 일탈 완료 단계를 표시한다', () => {
+it('목록·진행 상태·문서 상태·건수는 같은 완료보고서 주소를 사용하고 완료 저장본으로 일탈 완료 단계를 표시한다', () => {
   const { request, record, capa, draft } = fixture(), { store } = setup()
   const pending = qaReportGroups([request], [record], [capa])
   expect(pending[0].completionPending).toBe(true)
+  expect(pending[0].status).toBe(QA_CASE_LABEL.COMPLETION)
   expect(qaReportSummary(pending).map(card => card.count)).toEqual([0, 0, 1])
-  expect(filterQaReports(pending, { pending: false, type: [], kind: [QA_REPORT_KIND.COMPLETION], code: [], status: ['CAPA 보고서 작성 완료'] })).toHaveLength(0)
+  expect(filterQaReports(pending, { pending: false, type: [], code: [], progress: [QA_CASE_LABEL.DONE] })).toHaveLength(0)
   const saved = store.complete(draft, fill(draft)), groups = qaReportGroups([request], [record], [capa], [saved])
+  expect(groups[0].status).toBe(QA_CASE_LABEL.DONE)
   const doc = groups[0].documents.find(doc => doc.kind === QA_REPORT_KIND.COMPLETION)
   expect(doc).toMatchObject({ completed: true, current: true, to: completionReportTarget(capa) })
-  const filters = { pending: false, type: [], kind: [QA_REPORT_KIND.COMPLETION], code: [], status: [doc.status] }
+  const filters = { pending: false, type: [], code: [], progress: [QA_CASE_LABEL.DONE] }
   expect(filterQaReports(groups, filters)).toHaveLength(1)
-  expect(filterQaReports(groups, filters, '', 'completionCompleted')).toHaveLength(1)
+  expect(filterQaReports(groups, filters, '', 'completionPending')).toHaveLength(0)
   expect(qaReportSummary(groups).map(card => card.count)).toEqual([0, 0, 0])
   record.capaReport = capa; record.completionReport = saved
   expect(dashboardStages(request, record).at(-1).state).toBe(QA_STAGE.DONE)
@@ -181,6 +184,7 @@ it('목록·보고서 유형·상태·건수는 같은 완료보고서 주소를
   old.source.key = capaReportKey(old.source.source); old.key = completionReportKey(old.source)
   const archived = qaReportGroups([request], [record], [capa], [old])
   expect(archived[0].completionPending).toBe(true)
+  expect(archived[0].status).toBe(QA_CASE_LABEL.COMPLETION)
   expect(archived[0].documents.filter(doc => doc.kind === QA_REPORT_KIND.COMPLETION)).toHaveLength(2)
   expect(qaReportSummary(archived).at(-1).count).toBe(1)
 })

@@ -11,8 +11,8 @@ import RcaPanel from '../components/RcaPanel.vue'
 import RcaSk from '../components/RcaSk.vue'
 import RcaThread from '../components/RcaThread.vue'
 import LoadFail from '../components/LoadFail.vue'
+import { processReportTarget } from '../processReportNavigation'
 import { runs } from '../runs'
-import { processRcaReportTarget } from '../processRcaNavigation'
 
 // 구슬은 그릴 때 받는다(엔진이 따로 떨어진 묶음이다). 받는 동안에도 자리는 잡아 둔다
 const AgentOrb = defineAsyncComponent(() => import('../components/AgentOrb.vue'))
@@ -24,7 +24,7 @@ const { data: bc, loading: bcLoading, error: bcError, reload: reloadBc } = useLo
 const { data, loading, error, reload } = useLoad(() => api.rca(batch))
 runs.load()
 const run = computed(() => runs.of(batch)[0])
-const reportTarget = computed(() => processRcaReportTarget(bc.value?.reportIdentity ?? { batch }, null, window.history.state))
+const reportTarget = computed(() => processReportTarget(bc.value?.reportIdentity, '/reports/' + batch + '/rca', route, window.history.state))
 const busy = computed(() => loading.value || bcLoading.value || runs.loading)
 const failed = computed(() => error.value || bcError.value)
 // 결과 화면은 없고 기록만 남은 배치. 기록도 없으면 목록으로 돌려보낸다

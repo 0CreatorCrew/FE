@@ -23,15 +23,15 @@ it('실행 증빙의 자료·관련 조치·배치·기록·문서 연결을 함
   }
   expect(table).toEqual(before)
 })
-it('CAPA 행 표시 옵션은 항목명에 한 번만 적용하고 미리보기는 모든 본문 배지를 계속 숨긴다', () => {
+it('CAPA 행 검토 표시는 편집기에 전달하고 미리보기에서는 모든 본문 배지를 숨긴다', () => {
   const read = file => readFileSync(new URL(file, import.meta.url), 'utf8')
   const editor = read('./components/ReportEditor.vue'), table = read('./components/ReportReadOnlyTable.vue')
   const body = read('./components/CapaReportBody.vue')
   expect(editor).toContain("const bodyReviewVisible = computed(() => reviewVisible.value && mode.value !== 'preview')")
   expect(editor).toContain(':review-visible="bodyReviewVisible"')
   expect(body).toContain('rowReviewOnly: true')
-  expect(body).toContain(':show-review="false"')
-  expect(body.match(/<ReportReviewMark\b/g)).toHaveLength(1)
+  expect(body).toContain(':show-review="reviewVisible"')
+  expect(body.match(/<ReportReviewMark\b/g)).toHaveLength(3)
   expect(table).toContain('showReview && displayStates[rowIndex]?.[index]')
   expect(table).toContain('vertical-align: middle;')
   for (const name of ['QaCapaReport', 'QaCompletionReport']) {
