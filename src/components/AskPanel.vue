@@ -17,6 +17,7 @@ const text = ref('')
 const input = ref(null)
 const scroller = ref(null)
 const hist = ref(null)
+const panel = ref(null)
 const tabs = ref(null)
 const tab = ref('chat') // chat 대화, history 기록
 const full = ref(false) // 화면 가득
@@ -192,6 +193,16 @@ watch(() => chat.current, () => {
   copied.value = null
 })
 watch(() => [chat.log.length, chat.busy, chat.current], toBottom)
+// 저장 한도를 넘으면 오래된 대화가 기록에서 빠진다. 초점이 그 줄에 있었으면 창 밖으로 떨어지지 않게 기록 탭으로 옮긴다
+watch(
+  () => chat.threads.length,
+  async () => {
+    if (!panel.value?.contains(document.activeElement)) return
+    await nextTick()
+    if (!panel.value?.contains(document.activeElement)) tabs.value?.querySelector('[aria-selected="true"]')?.focus()
+  },
+  { flush: 'pre' },
+)
 watch(full, async () => {
   await toBottom()
   grow()
@@ -208,7 +219,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="askp-panel" :class="{ full }" :style="{ '--askp-w': size.w + 'px', '--askp-h': size.h + 'px' }" role="dialog" aria-label="물어보기">
+  <section ref="panel" class="askp-panel" :class="{ full }" :style="{ '--askp-w': size.w + 'px', '--askp-h': size.h + 'px' }" role="dialog" aria-label="물어보기">
     <button v-if="!full" type="button" class="askp-grip" aria-label="창 크기 바꾸기" title="끌거나 화살표 키로 크기 바꾸기" @pointerdown="dragStart" @keydown="dragKey"></button>
     <header class="askp-head">
       <div ref="tabs" class="askp-tabs" role="tablist" aria-label="물어보기" @keydown="tabKey">
