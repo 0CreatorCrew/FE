@@ -6,14 +6,15 @@ import { toast } from '../toast'
 const box = ref(null)
 let watcher = null
 // 값은 물어보기 조각(.ask)에 적는다. 뿌리 요소에 적으면 토스트가 뜨고 질 때마다 문서 전체의 스타일을 다시 계산한다
-let written = '0px'
+// 단추와 보통 창은 토스트와 같이 아래에서 28 떨어져 있어 틈 8만 더하고, 넓게 편 창은 16 떨어져 있어 그 차이 12를 더 올린다
+let written = 0
 function lift(px) {
   const ask = document.querySelector('.ask')
-  // 20: 토스트는 아래에서 28, 넓게 편 창은 16 떨어져 있어 그 차이(12)에 틈 8을 더한다
-  const next = px && ask ? `${Math.ceil(px) + 20}px` : '0px'
+  const next = px && ask ? Math.ceil(px) + 8 : 0
   if (next === written) return
   written = next
-  ask?.style.setProperty('--toast-lift', next)
+  ask?.style.setProperty('--toast-lift', `${next}px`)
+  ask?.style.setProperty('--toast-lift-full', `${next ? next + 12 : 0}px`)
 }
 // 닫기 단추로 닫으면 초점이 갈 곳을 잃는다. 단추에 오기 전에 있던 자리를 적어 두었다가 돌려준다
 const cameFrom = new Map()

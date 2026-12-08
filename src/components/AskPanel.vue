@@ -297,10 +297,10 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.askp-panel { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); width: min(var(--askp-w), calc(100vw - 300px)); height: min(var(--askp-h), calc(100vh - 112px)); border-radius: var(--radius-24); border: 1px solid var(--line); background: var(--card); box-shadow: 0 24px 56px rgba(15, 36, 26, 0.24); overflow: hidden; animation: askp-in 0.18s ease-out; }
+.askp-panel { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); width: min(var(--askp-w), calc(100vw - 300px)); height: min(var(--askp-h), calc(100vh - 112px - var(--toast-lift, 0px))); border-radius: var(--radius-24); border: 1px solid var(--line); background: var(--card); box-shadow: 0 24px 56px rgba(15, 36, 26, 0.24); overflow: hidden; animation: askp-in 0.18s ease-out; }
 /* 화면 가득: 옆 메뉴와 위의 종은 남기고 본문 자리를 다 쓴다 */
 /* 넓게 편 창은 가운데 아래에 뜨는 토스트와 어느 폭에서나 겹치므로, 토스트가 떠 있는 동안 아래를 그만큼 올린다 */
-.askp-panel.full { position: fixed; left: 272px; top: 84px; right: 16px; bottom: calc(16px + var(--toast-lift, 0px)); width: auto; height: auto; }
+.askp-panel.full { position: fixed; left: 272px; top: 84px; right: 16px; bottom: calc(16px + var(--toast-lift-full, 0px)); width: auto; height: auto; }
 @keyframes askp-in { from { opacity: 0; transform: translateY(8px); } }
 .askp-who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .askp-grip { position: absolute; left: 0; top: 0; z-index: 1; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-24) 0 var(--radius-8) 0; background: none; cursor: nwse-resize; touch-action: none; }
@@ -376,7 +376,7 @@ onBeforeUnmount(() => {
 .askp-send { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: #1b64da; color: #fff; }
 .askp-send:disabled { background: var(--border-line); color: var(--text-secondary); }
 /* 옆 메뉴가 없는 폭에서는 왼쪽까지 쓴다 */
-@media (max-width: 900px) { .askp-panel { width: min(var(--askp-w), calc(100vw - 56px)); height: min(var(--askp-h), calc(100vh - 112px - var(--toast-lift, 0px))); } .askp-panel.full { left: 16px; height: auto; } }
+@media (max-width: 900px) { .askp-panel { width: min(var(--askp-w), calc(100vw - 56px)); } .askp-panel.full { left: 16px; } }
 /* 폭 320에서도 윗줄의 접기 단추가 창 안에 들어오게 줄인다 */
 /* 지난 대화 수는 눈에서만 가리고 화면 읽기 프로그램에는 남긴다 */
 @media (max-width: 400px) { .askp-head { gap: 0; padding: 12px 8px 10px 24px; } .askp-tabs button { padding: 0 8px; } .askp-tool { width: 30px; height: 30px; } .askp-count { position: absolute; width: 1px; height: 1px; min-width: 0; padding: 0; overflow: hidden; clip-path: inset(50%); } }
