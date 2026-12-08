@@ -662,6 +662,7 @@ api.resetQaSubmissions = (...args) => { const result = resetReports(...args); re
 
 // 부르는 동안 loading이 true라서 화면이 스켈레톤을 보여 준다.
 const LASTING = new Set([401, 403])
+const SK_SHOW = 150, SK_HOLD = 300
 
 export function useLoad(fn) {
   const data = ref(null)
@@ -672,25 +673,35 @@ export function useLoad(fn) {
   // quiet: 이미 보여 주는 것(자료나 실패 안내)을 그대로 둔 채 뒤에서 다시 받는다
   const run = async (quiet = false) => {
     const mine = ++turn
+    const began = Date.now()
     const keep = quiet === true && !loading.value
     if (!keep) {
       loading.value = true
       error.value = null
     }
+    let got = null, failed = null
     try {
-      const got = await fn()
+      got = await fn()
+    } catch (e) {
+      failed = e
+    }
+    if (mine !== turn) return
+    // 스켈레톤은 0.15초 뒤에 나타난다(styles.css). 막 나타난 참에 자료가 오면 번쩍이고 사라지므로, 한번 보였으면 0.3초는 둔다
+    const shown = Date.now() - began - SK_SHOW
+    if (!keep && shown > 0 && shown < SK_HOLD) {
+      await new Promise((resolve) => setTimeout(resolve, SK_HOLD - shown))
       if (mine !== turn) return
+    }
+    if (!failed) {
       data.value = got
       error.value = null
       stale.value = null
-    } catch (e) {
-      if (mine !== turn) return
-      // 로그인이 풀렸거나 권한이 없어진 것은 다시 받아도 풀리지 않는다. 보던 자료를 두지 않고 안내로 바꾼다
-      if (keep && data.value !== null && !LASTING.has(e?.status)) stale.value = e
-      else {
-        error.value = e
-        data.value = null
-      }
+    } else if (keep && data.value !== null && !LASTING.has(failed?.status)) {
+      // 뒤에서 받다 실패하면 보던 자료를 둔다. 로그인이 풀렸거나 권한이 없어진 것은 다시 받아도 풀리지 않으니 안내로 바꾼다
+      stale.value = failed
+    } else {
+      error.value = failed
+      data.value = null
     }
     loading.value = false
   }
