@@ -5,7 +5,10 @@ import { asSources } from './askView'
 const KEY = 'yield-rca-chats'
 const OLD = 'yield-rca-chat' // 대화가 하나뿐이던 때의 열쇠
 export const KEEP = 30 // 남겨 두는 대화 수
-export const TALK = 60 // 대화 하나에 남겨 두는 말 수(문답 30번). 넘으면 오래된 문답부터 버린다. 답이 2,000자여도 저장소 한도의 절반을 넘지 않는다
+export const TALK = 60 // 대화 하나에 남겨 두는 말 수(문답 30번). 넘으면 오래된 문답부터 버린다
+// 저장하는 글자 수의 한도. 저장소(크롬에서 약 524만 자)는 초안, 제출, 검토와 나눠 쓰므로 3분의 1 아래로 잡는다
+// 말 수만으로는 긴 답을 막지 못한다. 넘으면 오래된 대화부터 버린다
+export const ROOM = 1_500_000
 export const LOST = '답을 받지 못했습니다. 다시 물어봐 주세요'
 const EMPTY = Object.freeze([])
 
@@ -16,7 +19,8 @@ function said(m) {
   const sources = asSources(m.sources)
   if (m.none || !sources.length) return { none: true, text: m.text }
   const steps = Array.isArray(m.steps) && Number.isFinite(m.sec) ? m.steps.map(String) : []
-  const link = Array.isArray(m.link) && typeof m.link[0] === 'string' && typeof m.link[1] === 'string' ? [m.link[0], m.link[1]] : null
+  // 이동 단추는 이 사이트 안의 주소일 때만 살린다
+  const link = Array.isArray(m.link) && typeof m.link[0] === 'string' && typeof m.link[1] === 'string' && /^\/(?!\/)/.test(m.link[1]) ? [m.link[0], m.link[1]] : null
   return { text: m.text, sources, steps, ...(steps.length ? { sec: m.sec } : {}), link }
 }
 // 말 목록. 답을 기다리다 새로 고쳐서 질문으로 끝난 대화에는 답을 못 받았다고 적어 둔다
@@ -110,7 +114,12 @@ export function keptChat(storage) {
     () => [chat.threads, chat.current],
     () => {
       try {
-        storage.setItem(KEY, JSON.stringify({ threads: chat.threads, current: chat.current }))
+        const body = JSON.stringify({ threads: chat.threads, current: chat.current })
+        if (body.length > ROOM && chat.threads.length > 1) {
+          chat.remove(chat.threads.at(-1).id) // 줄어든 목록으로 이 감시가 다시 돈다
+          return
+        }
+        storage.setItem(KEY, body)
         storage.removeItem(OLD)
       } catch {
         /* 무시 */
@@ -120,5 +129,12 @@ export function keptChat(storage) {
   )
   return chat
 }
-// 저장소가 없는 곳(시험)에서는 보관하지 않는다
-export const chat = keptChat(typeof sessionStorage === 'undefined' ? { getItem: () => null, setItem() {}, removeItem() {} } : sessionStorage)
+// 저장소가 없거나(시험) 접근이 막힌 브라우저에서는 보관하지 않고 빈 채로 시작한다. 막힌 곳에서는 이름을 읽기만 해도 던진다
+function tabStorage() {
+  try {
+    return globalThis.sessionStorage ?? null
+  } catch {
+    return null
+  }
+}
+export const chat = keptChat(tabStorage())

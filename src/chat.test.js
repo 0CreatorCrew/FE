@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
-import { KEEP, LOST, TALK, keptChat, makeChat, restore } from './chat'
+import { KEEP, LOST, ROOM, TALK, keptChat, makeChat, restore } from './chat'
 
 const Q = { me: true, text: 'Batch 851이 왜 낮나요' }
 const A = { text: '셋업 폐기가 24,254정이었습니다.', sources: [{ kind: 'DB', label: '타정 기록' }], steps: ['타정 기록에서 찾음'], sec: 1, link: null }
@@ -174,5 +174,33 @@ describe('저장소에 적기', () => {
     chat.ask(Q.text)
     await nextTick()
     expect(chat.log).toHaveLength(1)
+  })
+
+  it('저장할 글자가 한도를 넘으면 오래된 대화부터 버려 한도 안에 든다', async () => {
+    const storage = fake()
+    const chat = keptChat(storage)
+    const long = '가'.repeat(ROOM / 4)
+    for (let i = 1; i <= 6; i++) {
+      chat.fresh()
+      const id = chat.ask(`Batch ${800 + i} 알려줘`)
+      chat.settle(id, chat.turn, { ...A, text: long })
+      for (let n = 0; n < 4; n++) await nextTick()
+    }
+    expect(storage.data['yield-rca-chats'].length).toBeLessThanOrEqual(ROOM)
+    expect(chat.threads.map((t) => t.title)).toEqual(['Batch 806 알려줘', 'Batch 805 알려줘', 'Batch 804 알려줘'])
+    expect(chat.current).toBe(chat.threads[0].id)
+  })
+
+  it('저장소가 아예 없어도 빈 채로 시작해 그대로 쓸 수 있다', async () => {
+    const chat = keptChat(null)
+    chat.ask(Q.text)
+    await nextTick()
+    expect(chat.log).toHaveLength(1)
+  })
+
+  it('저장분의 이동 단추는 이 사이트 안의 주소일 때만 살린다', () => {
+    const log = [Q, { ...A, link: ['밖', 'https://evil.example'] }, Q, { ...A, link: ['밖', '//evil.example'] }, Q, { ...A, link: ['안', '/monitoring'] }]
+    const got = restore({ threads: [{ id: 1, title: Q.text, at: '', log }], current: 1 })
+    expect(got.threads[0].log.filter((m) => !m.me).map((m) => m.link)).toEqual([null, null, ['안', '/monitoring']])
   })
 })
