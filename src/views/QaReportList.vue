@@ -13,11 +13,11 @@ import TopBar from '../components/TopBar.vue'
 import ReportListPanel from '../components/ReportListPanel.vue'
 
 const route = useRoute(), router = useRouter()
-const { data, loading, error, reload } = useLoad(async () => {
+const { data, loading, error, reload, refresh } = useLoad(async () => {
   const [groups, reference] = await Promise.all([api.qaReports(), api.reportList()])
   return { groups, products: reference.products }
 })
-useReportListRefresh(reload)
+useReportListRefresh(refresh)
 const restored = readQaReportListQuery(route.query)
 const query = ref(restored.search), summary = ref(restored.summary), filters = ref(restored.filters)
 const opened = ref(new Set(restored.opened)), sort = ref(restored.sort), direction = ref(restored.direction)

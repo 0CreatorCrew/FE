@@ -17,8 +17,8 @@ import { processReportGroups, processReportCards, processReportFilterOptions, fi
 
 const route = useRoute(), router = useRouter()
 const restored = readProcessReportListQuery(route.query)
-const { data, loading, error, reload } = useLoad(api.reportList)
-useReportListRefresh(reload, [() => flow.confirmed, () => flow.analysed, () => flow.sent])
+const { data, loading, error, reload, refresh } = useLoad(api.reportList)
+useReportListRefresh(refresh, [() => flow.confirmed, () => flow.analysed, () => flow.sent])
 const groups = computed(() => processReportGroups(data.value?.rows ?? []))
 const todo = ref(restored.pending), picked = ref(restored.summary), query = ref(restored.search)
 const applied = reactive(restored.filters)

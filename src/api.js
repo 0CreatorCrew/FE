@@ -500,14 +500,19 @@ export function useLoad(fn) {
   const loading = ref(true)
   const error = ref(null) // 실패하면 스켈레톤을 멈추고 화면이 이 값을 본다
   let turn = 0 // 다시 부르면 앞 요청의 늦은 응답은 버린다
-  const run = async () => {
+  // quiet: 이미 보여 주는 것(자료나 실패 안내)을 그대로 둔 채 뒤에서 다시 받는다
+  const run = async (quiet = false) => {
     const mine = ++turn
-    loading.value = true
-    error.value = null
+    const keep = quiet === true && !loading.value
+    if (!keep) {
+      loading.value = true
+      error.value = null
+    }
     try {
       const got = await fn()
       if (mine !== turn) return
       data.value = got
+      error.value = null
     } catch (e) {
       if (mine !== turn) return
       error.value = e
@@ -516,5 +521,5 @@ export function useLoad(fn) {
     loading.value = false
   }
   run()
-  return { data, loading, error, reload: run }
+  return { data, loading, error, reload: () => run(), refresh: () => run(true) }
 }
