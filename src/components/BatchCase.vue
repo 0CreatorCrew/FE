@@ -10,6 +10,7 @@ import { flow } from '../flow'
 import RcaPanel from './RcaPanel.vue'
 import SimilarTable from './SimilarTable.vue'
 import { yieldGaugePosition } from '../yieldBatchCard'
+import { yieldAnalysisState } from '../yieldPresentation'
 import { similar } from '../similar'
 
 // 구슬을 그리는 엔진(13 kB)은 분석이 시작될 때 받는다. 승인하지 않는 사람은 받지 않는다
@@ -26,8 +27,9 @@ watch(() => [props.no, props.code], () => { if (!props.recordState) local.reload
 // 받은 값을 화면(Monitoring)에도 올린다. 받는 동안과 실패했을 때는 null을 올려 유사 사례 고르기를 숨긴다
 watch([got, loading], () => emit('loaded', loading.value ? null : got.value), { immediate: true })
 const c = computed(() => (loading.value ? null : got.value))
-const running = computed(() => !props.recordState && agent.running && Number(agent.batch) === props.no)
-const done = computed(() => !!c.value && (props.recordState ? !!c.value.result : flow.analysed) && !running.value)
+const analysisState = computed(() => yieldAnalysisState(c.value, { real: !!props.recordState, analysed: flow.analysed, agentRunning: agent.running && Number(agent.batch) === props.no }))
+const running = computed(() => analysisState.value.running)
+const done = computed(() => analysisState.value.done)
 const analysisMissing = computed(() => !!c.value?.actions && !c.value.result)
 const incidentTitle = ref(null)
 watch([c, incidentTitle], async () => {
@@ -82,7 +84,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
     <div class="bcase-now"><Sk w="72px" h="18px" /><Sk w="210px" h="52px" /><Sk h="12px" /><Sk w="56%" h="14px" /></div>
     <div class="side2"><p v-for="i in 6" :key="i"><Sk w="84px" h="16px" /><Sk w="120px" h="20px" /></p></div>
   </div>
-  <LoadFail v-else-if="error" class="bcase-fail" @retry="reload" />
+  <LoadFail v-else-if="error" class="bcase-fail" :error="error" @retry="reload" />
   <template v-else>
     <p v-if="!c" class="bcase-empty" role="status">연결된 수율 상세 기록이 없습니다.</p>
     <!-- 알람 직후: 얼마나 낮은가, 얼마나 잃었나, 어느 설비에서 언제 어떤 원료로 찍었나 -->
@@ -140,12 +142,14 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
         </div>
       </div>
 
-      <RcaPanel v-if="done" ref="rcaPanel" :no="no" :data="c.result" :report-to="reportTo" :analysis-to="analysisTo" />
+      <p v-if="c.rcaWorkflow?.status" class="bcase-revision-status" role="status">{{ c.rcaWorkflow.status }}</p>
+      <RcaPanel v-if="done" ref="rcaPanel" :no="no" :data="c.rcaWorkflow?.status ? c.rcaWorkflow.analysis?.result ?? c.result : c.result" :report-to="c.rcaWorkflow?.status ? c.rcaWorkflow.to : reportTo" :analysis-to="analysisTo" />
     </section>
   </template>
 </template>
 
 <style scoped>
+.bcase-revision-status { color: var(--text-sub-strong); font-size: var(--font-14); margin: var(--space-12) 0; }
 .bcase-incident-title { grid-column: 1 / -1; margin: 0; font-size: var(--font-18); color: var(--text-primary); scroll-margin-top: var(--space-24); }
 .bcase-empty { grid-column: 1 / -1; color: var(--text-sub-strong); font-size: var(--font-14); }
 .glance { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0; align-items: start; }

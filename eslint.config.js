@@ -5,7 +5,8 @@ import globals from 'globals'
 import prettier from 'eslint-config-prettier'
 
 export default [
-  { ignores: ['dist/**', 'node_modules/**', 'tools/**'] },
+  // 작업 환경이 생성하는 런타임은 앱 소스 검사가 아니다.
+  { ignores: ['dist/**', 'node_modules/**', 'tools/**', '.github/modernize/.runtime/**'] },
   js.configs.recommended,
   ...vue.configs['flat/recommended'],
   prettier,

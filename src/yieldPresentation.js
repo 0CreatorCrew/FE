@@ -22,6 +22,12 @@ export function yieldTooltipLayout(point, viewport) {
   return { left: Math.max(viewport.left, Math.min(end, left)), width }
 }
 
+export function yieldAnalysisState(record, { real, analysed, agentRunning }) {
+  const running = !real && agentRunning
+  const done = !!record && !running && (real ? !!record.result : analysed || !!record.rcaWorkflow?.status)
+  return { running, done }
+}
+
 export function summarizeYieldCampaign(run) {
   const measured = run.batches.filter((batch) => batch.yield != null)
   const low = measured.filter((batch) => belowYieldLimit(batch)).length

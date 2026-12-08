@@ -79,9 +79,9 @@ it('과거 QA 진행 상태는 공통 선택값으로 복원하고 선택지에 
   const query = { search: '851', sort: 'batch', direction: 'asc', summary: 'completionPending', opened: '["case"]', code: '13', batch: '851', submission: 'sent',
     filters: JSON.stringify({ pending: true, type: ['수율 일탈'], code: ['13', '17'], progress: ['RCA 검토 대기', '일탈 완료 진행 중', '일탈 완료', 'RCA 보완 요청', '보관된 제출 건'] }) }
   const state = readQaReportListQuery(query)
-  expect(state.filters).toEqual({ pending: true, type: ['수율 일탈'], code: ['13', '17'], progress: ['RCA 보고서 검토 중', '완료보고서 작성 중', '완료'] })
+  expect(state.filters).toEqual({ pending: true, type: ['수율 일탈'], code: ['13', '17'], progress: ['RCA 보고서 검토 중', '완료보고서 작성 중', '완료', '보완 필요'] })
   const normalized = qaReportListQuery(state, query)
   expect(normalized).toMatchObject({ search: '851', sort: 'batch', direction: 'asc', summary: 'completionPending', opened: '["case"]', code: '13', batch: '851', submission: 'sent' })
   expect(readQaReportListQuery(normalized)).toEqual(state)
-  expect(readQaReportListQuery({ filters: '{"progress":["RCA 보완 요청","보관된 제출 건"]}' }).filters.progress).toEqual([])
+  expect(readQaReportListQuery({ filters: '{"progress":["RCA 보완 요청","보관된 제출 건"]}' }).filters.progress).toEqual(['보완 필요'])
 })

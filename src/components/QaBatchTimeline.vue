@@ -71,7 +71,7 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
       <div :id="stage.id === 'complete' ? 'qa-deviation-complete' : stage.id === 'incident' ? 'qa-incident-stage' : undefined" class="qbatch-content" :tabindex="['complete', 'incident'].includes(stage.id) ? -1 : undefined" :aria-label="stage.id === 'complete' ? '일탈 완료' : undefined">
         <template v-if="stage.id === 'incident'">
           <slot />
-          <LoadFail v-if="recordState?.data?.workflowError" @retry="recordState.reload" />
+          <LoadFail v-if="recordState?.data?.workflowError" :error="recordState.data.workflowError" @retry="recordState.reload" />
           <SimilarTable v-if="comparable && comparable.kind !== 'capa' && similar.no != null" :data="comparable" />
         </template>
         <template v-else-if="stage.id === 'rca'">

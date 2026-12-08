@@ -12,6 +12,7 @@ import SimilarPick from '../components/SimilarPick.vue'
 import { agent } from '../agent'
 import { flow } from '../flow'
 import { toast } from '../toast'
+import { toastFor } from '../oops'
 import AgentThinking from '../components/AgentThinking.vue'
 import Sk from '../components/Sk.vue'
 import { nowMs } from '../clock'
@@ -403,7 +404,7 @@ async function approve(no) {
     flow.confirmed = true
     toast.show('ok', approved.doneToast)
     if (approved.startAgent) agent.start(approved.startAgent)
-  } catch (error) { toast.show('fail', error.message) }
+  } catch (error) { toast.show('fail', toastFor(error, globalThis.navigator?.onLine !== false)) }
   finally { approvingIncident.value = false }
 }
 // 승인하기, RCA 분석 중, RCA 분석하기, RCA 분석 확인은 같은 자리에서 바뀌는 단추다. 초점이 그 단추에 있었으면 바뀐 단추로 옮겨 준다
@@ -442,7 +443,7 @@ function receiveBatchCase(record) {
   if (record?.real && (record.code !== code.value || record.no !== String(detail.value.no))) return
   batchCase[detail.value.no] = record
 }
-const incidentApproved = computed(() => !detail.value?.real && incidentIsApproved(batchCase[detail.value?.no]?.incidentIdentity))
+const incidentApproved = computed(() => !detail.value?.real && (!!batchCase[detail.value?.no]?.rcaWorkflow?.status || incidentIsApproved(batchCase[detail.value?.no]?.incidentIdentity)))
 const incidentReportTarget = computed(() => {
   if (detail.value?.real) return detail.value.actions.reportTo
   const report = batchCase[detail.value?.no]?.incidentIdentity
@@ -628,8 +629,8 @@ watch([sections, loading, () => past.loading], measurePlot, { flush: 'post' })
       </header>
 
       <div v-if="loading || (onHistory && !pastReady && (!past.key || !past.runs.length))" class="runs" aria-busy="true"><ChartSk v-for="i in 2" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
-      <LoadFail v-else-if="error" @retry="reload" />
-      <LoadFail v-else-if="onHistory && past.error" @retry="retryPast" />
+      <LoadFail v-else-if="error" :error="error" @retry="reload" />
+      <LoadFail v-else-if="onHistory && past.error" :error="past.error" @retry="retryPast" />
       <p v-else-if="!sec.runs.length" class="norun">{{ sec.kind === 'live' ? '진행 중인 연속 생산이 없습니다' : sec.kind === 'month' ? '이 달에 연속 생산이 없습니다' : '이 기간에 끝난 연속 생산이 없습니다' }}</p>
 
       <!-- 다시 받는 동안에는 앞 목록을 흐리게 남겨 높이가 튀지 않게 하고, 누르지 못하게 한다 -->
@@ -703,7 +704,7 @@ class="tip btip"
           <div v-if="pendingInfo" class="pending">
             <b>{{ pendingInfo.title }}</b>
             <Sk v-if="selectedCardState?.loading" h="56px" />
-              <LoadFail v-else-if="selectedCardState?.error" @retry="selectedCard.reload" />
+              <LoadFail v-else-if="selectedCardState?.error" :error="selectedCardState.error" @retry="selectedCard.reload" />
               <div v-else class="steps inpanel" aria-label="이 배치의 공정">
                 <template v-for="(st, i) in bandSteps" :key="st.name">
                   <i v-if="i" class="conn" :class="{ on: ['done', 'going', 'alert', 'low'].includes(st.tone) }" aria-hidden="true"></i>
@@ -731,17 +732,19 @@ class="tip btip"
                 <template v-if="!readOnly && detail.kind === 'active'">
                   <RouterLink v-if="incidentReportTarget" class="btn btn-lg" :to="incidentReportTarget">발생 보고서 보기</RouterLink>
                   <button v-else type="button" class="btn btn-lg" disabled :title="unavailableYieldAction">발생 보고서 보기</button>
+                  <template v-if="!batchCase[detail.no]?.rcaWorkflow?.status">
                   <button v-if="!incidentApproved" ref="rcaBtn" class="btn primary btn-lg" type="button" :disabled="approvingIncident || !batchCase[detail.no]?.incidentIdentity" :title="detail.actions?.reason" @click="approve(detail.no)">승인하기</button>
                   <button v-else-if="rcaRunning" ref="rcaBtn" class="btn btn-lg tonal think-btn" type="button" aria-disabled="true"><AgentThinking label="RCA 분석 중" /></button>
                   <button v-else-if="!flow.analysed" ref="rcaBtn" class="btn btn-lg tonal" type="button" @click="agent.start(detail.no)"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0l1.8 5.2a1.6 1.6 0 0 0 1 1L16 8l-5.2 1.8a1.6 1.6 0 0 0-1 1L8 16l-1.8-5.2a1.6 1.6 0 0 0-1-1L0 8l5.2-1.8a1.6 1.6 0 0 0 1-1z" /></svg>RCA 분석하기</button>
                   <button v-else ref="rcaBtn" class="btn primary btn-lg" type="button" @click="toRca">RCA 분석 확인</button>
+                  </template>
                 </template>
                 </slot>
                 <button class="fold" type="button" aria-label="접기" title="접기" @click="closeSelection"><svg width="22" height="13" viewBox="0 0 18 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5l7-7 7 7" /></svg></button>
               </div>
               <component :is="batchLayout || PlainBatchContent" v-bind="batchLayoutProps" :batch="detail" :code="code" :record-state="selectedCardState">
               <Sk v-if="selectedCardState?.loading" h="56px" />
-              <LoadFail v-else-if="selectedCardState?.error" @retry="selectedCard.reload" />
+              <LoadFail v-else-if="selectedCardState?.error" :error="selectedCardState.error" @retry="selectedCard.reload" />
               <div v-else class="steps inpanel" aria-label="이 배치의 공정">
                 <template v-for="(st, i) in bandSteps" :key="st.name">
                   <i v-if="i" class="conn" :class="{ on: ['done', 'going', 'alert', 'low'].includes(st.tone) }" aria-hidden="true"></i>

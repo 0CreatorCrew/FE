@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { summarizeYieldCampaign, yieldPlotLayout, yieldPlotSegments, yieldTooltipLayout } from './yieldPresentation'
+import { summarizeYieldCampaign, yieldAnalysisState, yieldPlotLayout, yieldPlotSegments, yieldTooltipLayout } from './yieldPresentation'
 import { YIELD_STATE } from './yieldDashboardApi'
 const batch = (values = {}) => ({ real: true, yield: 98, limit: 95, serverState: YIELD_STATE.NORMAL, ...values })
 it('수율이 정상 범위여도 사건이 조치 필요이면 조치 필요로 요약한다', () => {
@@ -77,4 +77,18 @@ it('좌우로 스크롤해도 풍선이 현재 보이는 영역을 벗어나지 
 })
 it('풍선보다 좁은 표시 영역에서는 영역 폭에 맞춘다', () => {
   expect(yieldTooltipLayout(50, { left: -102, width: 180 })).toEqual({ left: -102, width: 180 })
+})
+
+it('실제 배치 카드는 mock 완료·실행·보완 상태를 분석 결과로 사용하지 않는다', () => {
+  expect(yieldAnalysisState({ rcaWorkflow: { status: '보완 필요' } }, { real: true, analysed: true, agentRunning: true })).toEqual({ running: false, done: false })
+})
+it('mock 보완 제출 건은 최초 분석 플래그가 없어도 보관된 결과를 표시한다', () => {
+  expect(yieldAnalysisState({ rcaWorkflow: { status: '보완 필요' } }, { real: false, analysed: false, agentRunning: false })).toEqual({ running: false, done: true })
+})
+it('mock 분석 중에는 완료 결과를 표시하지 않는다', () => {
+  expect(yieldAnalysisState({ result: {} }, { real: false, analysed: true, agentRunning: true })).toEqual({ running: true, done: false })
+})
+it('실제 결과가 있으면 표시하고 상세가 없으면 완료 상태를 만들지 않는다', () => {
+  expect(yieldAnalysisState({ result: {} }, { real: true, analysed: false, agentRunning: false })).toEqual({ running: false, done: true })
+  expect(yieldAnalysisState(null, { real: false, analysed: true, agentRunning: false })).toEqual({ running: false, done: false })
 })
