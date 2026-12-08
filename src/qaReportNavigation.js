@@ -22,11 +22,16 @@ export function reportEntryState(identity, route, state = {}) {
 }
 export function reportBackLink(identity, stage, state, fallback, scope = null) {
   const origin = reportNavigationState(identity, state).qaReportOrigin
-  if (!origin) return fallback
-  if (origin.path === LIST) return { label: '보고서 관리', to: { path: LIST, query: origin.query } }
+  if (!origin || origin.path === LIST) return { label: '보고서 관리', to: { path: LIST, query: origin?.query ?? {}, state: { qaReportListFocus: plainIdentity(identity) } } }
   return { label: '수율 대시보드', to: { path: origin.path,
     query: { ...origin.query, code: String(identity.code), batch: String(identity.batch), submission: identity.submission, capaRcaDoc: identity.docNo },
     state: { qaCapaFocus: plainIdentity(identity), qaCapaFocusStage: stage, ...(scope ? { qaCapaFocusReport: { key: scope.key, revision: scope.revision } } : {}) } } }
 }
 
 export const qaReportStatus = (request, review, incident = false) => incident ? '읽기 전용' : reviewLabel(review, !!request?.parentSubmission)
+export const reportNotificationState = identity => reportEntryState(identity, { path: LIST, query: {} })
+export const reportFromDashboard = (identity, state) => DASHBOARDS.includes(reportNavigationState(identity, state).qaReportOrigin?.path)
+export function reportDashboardTarget(identity, stage, query = {}, scope = null) {
+  return { path: '/qa/monitoring', query: { ...Object.fromEntries(Object.entries(cleanQuery(query)).filter(([key]) => !['search', 'filters', 'summary', 'sort', 'direction', 'opened'].includes(key))), code: String(identity.code), batch: String(identity.batch), submission: identity.submission, capaRcaDoc: identity.docNo },
+    state: { qaCapaFocus: plainIdentity(identity), qaCapaFocusStage: stage, ...(scope ? { qaCapaFocusReport: scope } : {}) } }
+}

@@ -4,6 +4,8 @@ import { QA_REVIEW, reviewKey } from './reviews'
 import { REVISION_AGENT, revisionIdentity, revisionFieldKey } from './rcaRevision'
 import { selectProcessAlarm, alarmTarget } from './alarm'
 import { editReportRow } from './reportReview'
+import { reportListChanges } from './reportListChanges'
+import { processReportGroups, processReportListRows } from './processReportList'
 import { qaNoticeKey } from './qaNotices'
 
 let values, storage
@@ -30,6 +32,10 @@ it('QA 보완 요청부터 공정 알림·저장·재제출·새 QA 검토까지
   notices = await api.rcaRevisionNotices()
   expect(notices[0].unread).toBe(false)
   expect((await api.qaSubmission(identity)).review.status).toBe(QA_REVIEW.CHANGES)
+  const listBefore = await api.reportList(), context = { search: String(identity.batch), sort: 'batch', direction: 'asc' }
+  const listDocument = processReportListRows(processReportGroups(listBefore.rows), context).flatMap(r => r.documents).find(d => d.id === identity.docNo)
+  expect(listDocument.action.to).toMatchObject({ path: target.path, query: target.query })
+  expect(listDocument.status).toBe('작성 중')
   const envelope = await api.processRcaReport(identity.batch, target.query)
   expect(envelope.revision.source.report).toEqual(original.report)
   expect(envelope.locked).toBe(false)
@@ -39,14 +45,21 @@ it('QA 보완 요청부터 공정 알림·저장·재제출·새 QA 검토까지
   const form = structuredClone(generated.report), row = form.sections[2].rows.find(r => r.fieldId === 'rca.records')
   editReportRow(row, '공정 엔지니어가 확인한 기존 기록의 검증 근거', true)
   const touched = [revisionFieldKey(3, row.k)]
+  const beforeSave = reportListChanges.version.value
   const saved = await api.saveRcaRevision(identity, form, generated.version, touched)
+  expect(reportListChanges.version.value).toBe(beforeSave + 1)
   const restored = await api.processRcaReport(identity.batch, target.query)
   expect(restored.report).toEqual(saved.report)
   expect((await api.qaSubmission(identity)).report).toEqual(original.report)
   role.value = ROLE.QUALITY
   await expect(api.saveRcaRevision(identity, form, saved.version, touched)).rejects.toThrow('공정 엔지니어')
   role.value = ROLE.PROCESS
+  const beforeSubmit = reportListChanges.version.value
   const sent = await api.resubmitRcaRevision(identity, saved.report, saved.version, [])
+  expect(reportListChanges.version.value).toBe(beforeSubmit + 1)
+  const qaGroup = (await api.qaReports()).find(group => group.identity.submission === sent.id)
+  expect(qaGroup).toMatchObject({ status: '재검토 중', rcaPending: true })
+  expect(qaGroup.documents.find(doc => doc.kind === 'rca').status).toBe('재검토 중')
   const submittedText = sent.report.sections[2].rows.find(r => r.k === row.k).v
   row.v = '제출 후 수정'
   expect(submittedText).toBe('공정 엔지니어가 확인한 기존 기록의 검증 근거')

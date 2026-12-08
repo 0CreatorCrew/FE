@@ -66,3 +66,14 @@ it('같은 역할 재로그인도 이전 응답 범위를 무효화한다', () =
   f.session.clear(); f.session.login(ROLE.PROCESS)
   expect(current()).toBe(false)
 })
+
+it.each([ROLE.PROCESS, ROLE.QUALITY])('develop의 없는 주소도 %s 역할 알림·업무 틀을 유지하고 로그아웃하면 해제한다', async actor => {
+  const f = fixture(undefined, [{ path: '/missing', component: {}, meta: { missing: true } }])
+  f.session.login(actor)
+  await f.router.push('/missing')
+  expect(f.router.currentRoute.value.meta.qa).toBe(actor === ROLE.QUALITY)
+  expect(workspaceVisible(f.session, f.router.currentRoute.value)).toBe(true)
+  await createLogoutActions({}, f.session, to => f.router.replace(to)).logout()
+  expect(f.router.currentRoute.value.path).toBe(LOGIN_PATH)
+  expect(workspaceVisible(f.session, f.router.currentRoute.value)).toBe(false)
+})

@@ -6,18 +6,20 @@ import { api, useLoad } from '../api'
 import ChartSk from '../components/ChartSk.vue'
 import LoadFail from '../components/LoadFail.vue'
 import TopBar from '../components/TopBar.vue'
+import { processReportTarget as reportNavigationTarget } from '../processReportNavigation'
 import BatchCase from '../components/BatchCase.vue'
 import SimilarPick from '../components/SimilarPick.vue'
 import { agent } from '../agent'
 import { flow } from '../flow'
 import { toast } from '../toast'
+import { toastFor } from '../oops'
 import AgentThinking from '../components/AgentThinking.vue'
 import Sk from '../components/Sk.vue'
 import { nowMs } from '../clock'
 import { monitoringSelectionContext } from '../qaMonitoring'
 import { incidentIsApproved } from '../incidentReport'
-import { createProcessIncidentFocus, processIncidentSelection, processIncidentTarget } from '../processIncidentNavigation'
-import { createProcessRcaFocus, processRcaSelection, processRcaReportTarget, processRcaAnalysisTarget } from '../processRcaNavigation'
+import { createProcessIncidentFocus, processIncidentSelection } from '../processIncidentNavigation'
+import { createProcessRcaFocus, processRcaSelection } from '../processRcaNavigation'
 
 const props = defineProps({ readOnly: Boolean, monitoringContext: Object, batchLayout: [Object, Function], batchLayoutProps: Object })
 // 레이아웃을 지정하지 않은 공정 화면에서는 감싸는 DOM 없이 원래 콘텐츠 순서를 유지한다.
@@ -40,11 +42,13 @@ const tipOf = (r) => { const i = r.batches.findIndex((b) => b.no === hover.value
 
 const product = computed(() => data.value?.products[code.value])
 const limit = computed(() => product.value?.limit ?? null)
-const runs = computed(() => {
-  const list = product.value?.runs ?? []
+// 조치가 필요한 배치가 든 연속 생산을 맨 위로 올린다. 실시간과 과거 이력이 같이 쓴다
+const hotFirst = (list) => {
+  if (!product.value || !data.value) return list // 전체 자료를 다시 받다 실패하면 제품 정보가 없다
   const hot = (r) => r.batches.some((b) => b.yield != null && b.yield < product.value.limit && data.value.activeDeviations.includes(b.no))
   return [...list].sort((a, b) => hot(b) - hot(a))
-})
+}
+const runs = computed(() => hotFirst(product.value?.runs ?? []))
 const codes = computed(() => Object.keys(data.value?.products ?? {}))
 // 화면은 둘로 나뉜다. 실시간: 아직 끝나지 않은 연속 생산. 과거 이력: 다 끝난 연속 생산을 날짜로 찾아본다.
 const isLive = (r) => r.batches.some((b) => b.state !== 'done')
@@ -55,12 +59,58 @@ const from = ref(''), to = ref('')
 function setSpan(m) {
   span.value = m; to.value = today.value
   if (m) { const d = new Date(nowMs.value); d.setMonth(d.getMonth() - m); from.value = iso(d) }
-  else from.value = Object.values(data.value?.products ?? {}).flatMap((q) => q.runs.map((r) => r.batches[0].start.slice(0, 10))).sort()[0] ?? ''
+  // 전체(0): 시작 날짜는 보내지 않는다. 칸의 값은 서버가 첫 기록의 날짜로 바꿔 줄 때까지 그대로 둔다
 }
 setSpan(3)
 const liveRuns = computed(() => runs.value.filter(isLive))
-const pastRuns = computed(() => runs.value.filter((r) => !isLive(r) && (isReturnRun(r) || r.batches[0].start.slice(0, 10) <= to.value && r.batches[r.batches.length - 1].end.slice(0, 10) >= from.value)))
-const pastStat = computed(() => { const b = pastRuns.value.flatMap((r) => r.batches); return { n: b.length, low: b.filter((v) => v.yield < limit.value).length } })
+// 과거 이력은 제품과 기간을 서버에 보내 받는다. 단추나 날짜를 바꿀 때마다 다시 받고, 늦게 온 앞 응답은 버린다
+const past = reactive({ runs: [], count: 0, below: 0, loading: false, error: null, key: '' })
+const onHistory = computed(() => route.path.endsWith('/history') && !month.value)
+// 끝 날짜 칸을 비우면 오늘까지로 본다
+const pastTo = computed(() => to.value || today.value)
+// 품질 화면의 조건 중 과거 이력 결과를 바꾸는 것만 넣는다(고른 배치가 바뀔 때마다 다시 받지 않게)
+const pastContext = computed(() => { const c = props.monitoringContext; return c ? JSON.stringify([c.identity, c.runId, c.resultId]) : '' })
+const pastKey = computed(() => (onHistory.value && code.value ? [code.value, span.value === 0 ? '' : from.value, pastTo.value, pastContext.value].join('|') : ''))
+let pastTurn = 0
+async function loadPast(force = false) {
+  const key = pastKey.value
+  // 과거 이력 탭이 아니면 받지 않는다. 같은 제품과 기간을 이미 받았으면(탭을 오갈 때) 다시 받지 않는다
+  if (!key || (!force && past.key === key && !past.error && !past.loading)) return
+  const mine = ++pastTurn
+  if (past.error) past.key = '' // 실패한 뒤 다시 받을 때는 스켈레톤부터 보인다
+  past.loading = true; past.error = null
+  try {
+    const got = await api.yieldHistory({ code: code.value, from: span.value === 0 ? undefined : from.value, to: pastTo.value, context: props.monitoringContext })
+    if (mine !== pastTurn) return
+    Object.assign(past, { runs: got.runs, count: got.count, below: got.below, key })
+    // 끝 날짜가 첫 기록보다 앞이면 칸을 비운다(시작이 끝보다 뒤로 찍히거나 남지 않게)
+    if (span.value === 0 && got.from) from.value = got.from <= pastTo.value ? got.from : ''
+  } catch (e) {
+    if (mine !== pastTurn) return
+    Object.assign(past, { runs: [], count: 0, below: 0, key, error: e })
+  }
+  past.loading = false
+}
+// 시작 날짜 칸을 비우면 전체로 본다. 이미 전체였으면 조건이 같아 다시 받지 않으므로, 칸을 채우려고 한 번 받는다
+function fromChanged() {
+  if (from.value) { span.value = null; return }
+  const was = span.value
+  span.value = 0
+  if (was === 0) loadPast(true)
+}
+// 실패 안내의 단추는 누르면 사라지므로 초점을 기간 단추로 옮긴다
+function retryPast() {
+  loadPast(true)
+  nextTick(() => (chartCard.value?.querySelector?.('.chart-head .tab.on') ?? chartCard.value?.querySelector?.('.chart-head .tab'))?.focus())
+}
+// 보고서에서 돌아온 배치의 연속 생산은 고른 기간 밖이어도 보여 준다(서버가 준 것에 없을 때만 덧붙인다)
+const pastExtra = computed(() => { const r = runs.value.find((x) => !isLive(x) && isReturnRun(x)); return r && !past.runs.some((x) => x.batches[0].no === r.batches[0].no) ? r : null })
+const pastRuns = computed(() => hotFirst(pastExtra.value ? [...past.runs, pastExtra.value] : past.runs))
+const pastStat = computed(() => { const b = pastExtra.value?.batches ?? []; return { n: past.count + b.length, low: past.below + b.filter((v) => v.yield < limit.value).length } })
+// 받은 것이 지금 고른 제품과 기간의 것인지. 아니면 아직 받는 중이다
+const pastReady = computed(() => !onHistory.value || (!past.loading && past.key === pastKey.value))
+// 배치 수 글은 받는 동안 앞 값을 그대로 둔다(돌아온 연속 생산을 뺀 중간 숫자가 읽히지 않게)
+const pastShown = ref({ n: 0, low: 0 })
 // 달 보기: 주소에 ?month=2021-01 이 있을 때. 그 달에 걸친 연속 생산만 카드 하나에 모아 한 화면에 보여 준다
 const month = ref('')
 const monthRuns = computed(() => runs.value.filter((r) => isReturnRun(r) || r.batches[0].start.slice(0, 10) <= to.value && (isLive(r) ? today.value : r.batches[r.batches.length - 1].end.slice(0, 10)) >= from.value)
@@ -79,7 +129,8 @@ function leaveMonth() {
   if (route.query.month) router.replace({ query: { ...route.query, month: undefined, code: undefined } })
 }
 const sections = computed(() => (month.value ? [{ kind: 'month', runs: monthRuns.value }] : route.path.endsWith('/history') ? [{ kind: 'past', runs: pastRuns.value }] : [{ kind: 'live', runs: liveRuns.value }]).map((q) => ({ ...q, has: q.runs.some((r) => r.batches.some((b) => b.no === pickNo.value)), opened: open.value == null ? null : q.runs.find((r) => r.batches.some((b) => b.no === open.value)) })))
-const batchesOf = (c) => (data.value?.products[c]?.runs ?? []).flatMap((r) => r.batches)
+// 과거 이력의 배치는 따로 받으므로(past) 지금 제품이면 그것도 같이 찾는다
+const batchesOf = (c) => [...(data.value?.products[c]?.runs ?? []), ...(c === code.value ? past.runs : [])].flatMap((r) => r.batches)
 // 분을 먼저 내림한 뒤 시간과 분으로 나눈다(따로 반올림하면 "6시간 60분"이 나온다)
 const hm = (m) => { const t = Math.max(1, Math.floor(m)); return t >= 60 ? `${Math.floor(t / 60)}시간 ${t % 60}분` : `${t}분` }
 // 공정 띠에 보일 배치: 지금 고른 배치
@@ -297,7 +348,7 @@ async function approve(no) {
     flow.confirmed = true
     toast.show('ok', approved.doneToast)
     if (approved.startAgent) agent.start(approved.startAgent)
-  } catch (error) { toast.show('fail', error.message) }
+  } catch (error) { toast.show('fail', toastFor(error, globalThis.navigator?.onLine !== false)) }
   finally { approvingIncident.value = false }
 }
 // 승인하기, RCA 분석 중, RCA 분석하기, RCA 분석 확인은 같은 자리에서 바뀌는 단추다. 초점이 그 단추에 있었으면 바뀐 단추로 옮겨 준다
@@ -320,10 +371,12 @@ const route = useRoute()
 const router = useRouter()
 // 배치 카드 머리의 유사 사례 고르기에 쓰는 값. 배치 카드(BatchCase)가 받은 것을 올려 준다(호출은 한 번)
 const batchCase = reactive({})
+watch(pastKey, () => loadPast(), { immediate: true })
+watch([pastStat, pastReady], () => { if (pastReady.value) pastShown.value = pastStat.value }, { immediate: true })
 const incidentApproved = computed(() => !!batchCase[detail.value?.no]?.rcaWorkflow?.status || incidentIsApproved(batchCase[detail.value?.no]?.incidentIdentity))
 const incidentReportTarget = computed(() => {
   const report = batchCase[detail.value?.no]?.incidentIdentity
-  return report ? processIncidentTarget(report, { path: route.path, query: { ...route.query, code: code.value, batch: String(detail.value.no), month: month.value || undefined, from: from.value, to: to.value, span: span.value == null ? undefined : String(span.value) } }) : { path: '/reports/' + detail.value?.no, query: { code: code.value } }
+  return report ? reportNavigationTarget(report, '/reports/' + report.batch, { path: route.path, query: { ...route.query, code: code.value, batch: String(detail.value.no), month: month.value || undefined, from: from.value, to: to.value, span: span.value == null ? undefined : String(span.value) } }, {}, 'incident') : { path: '/reports/' + detail.value?.no, query: { code: code.value } }
 })
 function blocksProcessScroll() {
   const selection = { code: code.value, batch: open.value }
@@ -331,11 +384,11 @@ function blocksProcessScroll() {
 }
 const processReportTarget = computed(() => {
   const report = batchCase[detail.value?.no]?.reportIdentity
-  return report ? processRcaReportTarget(report, { path: route.path, query: { ...route.query, code: code.value, batch: String(detail.value.no), month: month.value || undefined, from: from.value, to: to.value, span: span.value == null ? undefined : String(span.value) } }) : null
+  return report ? reportNavigationTarget(report, '/reports/' + report.batch + '/rca', { path: route.path, query: { ...route.query, code: code.value, batch: String(detail.value.no), month: month.value || undefined, from: from.value, to: to.value, span: span.value == null ? undefined : String(span.value) } }) : null
 })
 const processAnalysisTarget = computed(() => {
   const report = batchCase[detail.value?.no]?.reportIdentity
-  return report ? processRcaAnalysisTarget(report, processReportTarget.value?.state) : null
+  return report && processReportTarget.value ? { ...processReportTarget.value, path: '/rca/' + report.batch } : null
 })
 function clearProcessReturn() {
   if (props.readOnly) return
@@ -392,7 +445,7 @@ function openFromQuery() {
     } else if (month.value) leaveMonth()
     return
   }
-  const candidates = props.readOnly && route.query.code ? codes.value.filter((k) => k === String(route.query.code)) : codes.value
+  const candidates = route.query.code ? codes.value.filter((k) => k === String(route.query.code)) : codes.value
   const c = candidates.find((k) => data.value.products[k].runs.some((r) => r.batches.some((b) => b.no === no)))
   // 자료에 없는 배치 번호는 주소에서 지운다. 배치와 달이 같이 있으면 배치를 따르고 달은 지운다
   if (!c) return router.replace({ query: { ...route.query, batch: undefined } })
@@ -407,7 +460,9 @@ function openFromQuery() {
   const b = data.value.products[c].runs.flatMap((r) => r.batches).find((v) => v.no === no)
   const sameSelection = picked.value === no && open.value === no
   picked.value = no; open.value = b.state === 'done' ? no : null
-  if (![...liveRuns.value, ...pastRuns.value].some((r) => r.batches.some((b) => b.no === no))) setSpan(0)
+  // 끝난 연속 생산의 배치인데 지금 기간 밖이면 기간을 전체로 넓힌다
+  const own = data.value.products[c].runs.find((r) => r.batches.some((v) => v.no === no))
+  if (!isLive(own) && span.value !== 0 && !(own.batches[0].start.slice(0, 10) <= pastTo.value && own.batches[own.batches.length - 1].end.slice(0, 10) >= from.value)) setSpan(0)
   if (!sameSelection) focusRun()
 }
 // 탭을 옮기면 펼친 카드를 비운 뒤 주소를 다시 읽는다. 주소에 배치가 있으면 그 카드가 다시 열린다
@@ -417,7 +472,10 @@ watch([data, () => route.path, () => route.query.batch, () => route.query.month,
 })
 watch(open, (v) => { if (!props.readOnly && v == null && route.query.batch) router.replace({ query: { ...route.query, batch: undefined } }) })
 // 기간이나 달을 바꿔 고른 배치가 화면의 목록에서 빠지면 카드도 닫는다
-watch(sections, (ss) => {
+watch([sections, pastReady], ([ss]) => {
+  // 과거 이력을 받는 동안에는 목록이 비어 있으므로 닫지 않는다
+  // 받기에 실패했을 때도 닫지 않는다(다시 불러오면 그 카드가 그대로 있어야 한다)
+  if (!pastReady.value || (onHistory.value && past.error)) return
   if (picked.value != null && !ss.some((q) => q.runs.some((r) => r.batches.some((b) => b.no === picked.value)))) { open.value = null; picked.value = null }
 })
 // 처음에는 아무 배치도 펼치지 않는다. 배치를 누르거나 알림에서 배치 번호를 달고 들어왔을 때만 펼친다
@@ -475,15 +533,18 @@ watch(sections, (ss) => {
         <div class="tabs" aria-label="기간">
           <button v-for="m in [3, 6, 12, 0]" :key="m" type="button" class="tab" :class="{ on: span === m }" :aria-pressed="span === m" @click="clearProcessReturn(); setSpan(m)">{{ m ? (m === 12 ? '1년' : m + '달') : '전체' }}</button>
         </div>
-        <label class="dates num"><input v-model="from" type="date" :max="to" aria-label="조회 시작 날짜" @change="clearProcessReturn(); span = null" /><i>~</i><input v-model="to" type="date" :min="from" :max="today" aria-label="조회 끝 날짜" @change="clearProcessReturn(); span = null" /></label>
-        <span v-if="!error" class="pstat num"><b>{{ pastStat.n }}</b>배치<template v-if="pastStat.low">, 하한 아래 <b class="red">{{ pastStat.low }}</b></template></span>
+        <label class="dates num"><input v-model.lazy="from" type="date" :max="to" aria-label="조회 시작 날짜" @change="clearProcessReturn(); fromChanged()" /><i>~</i><input v-model.lazy="to" type="date" :min="from" :max="today" aria-label="조회 끝 날짜" @change="clearProcessReturn(); span = span === 0 ? 0 : null" /></label>
+        <!-- 겉 요소는 늘 두어야 처음 채워질 때도 화면 낭독기가 읽는다 -->
+        <span class="pstat num" :class="{ stale: !pastReady }" role="status"><template v-if="!error && !past.error && past.key"><b>{{ pastShown.n }}</b>배치<template v-if="pastShown.low">, 하한 아래 <b class="red">{{ pastShown.low }}</b></template></template></span>
       </header>
 
-      <div v-if="loading" class="runs"><ChartSk v-for="i in 2" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
-      <LoadFail v-else-if="error" @retry="reload" />
+      <div v-if="loading || (sec.kind === 'past' && !pastReady && (!past.key || !past.runs.length))" class="runs" aria-busy="true"><ChartSk v-for="i in 2" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
+      <LoadFail v-else-if="error" :error="error" @retry="reload" />
+      <LoadFail v-else-if="sec.kind === 'past' && past.error" :error="past.error" @retry="retryPast" />
       <p v-else-if="!sec.runs.length" class="norun">{{ sec.kind === 'live' ? '진행 중인 연속 생산이 없습니다' : sec.kind === 'month' ? '이 달에 연속 생산이 없습니다' : '이 기간에 끝난 연속 생산이 없습니다' }}</p>
 
-      <div v-else class="runs">
+      <!-- 다시 받는 동안에는 앞 목록을 흐리게 남겨 높이가 튀지 않게 하고, 누르지 못하게 한다 -->
+      <div v-else class="runs" :class="{ stale: sec.kind === 'past' && !pastReady }" :aria-busy="sec.kind === 'past' && !pastReady" :inert="sec.kind === 'past' && !pastReady">
         <article v-for="r in sec.runs" v-show="alone(sec, r)" :key="r.from" :data-run="r.from" class="run" :class="{ hot: summary(r).active, open: sec.opened === r }">
           <div class="row">
             <button type="button" class="info" :aria-label="'Batch ' + r.from + '부터 ' + r.to + ' 열기'" @click="openRun(r)">
@@ -805,6 +866,7 @@ article.run.open { box-shadow: 0 0 0 1.5px var(--cta); background: #f5f8fd; }
 .dates:focus-within { border-color: var(--primary); }
 .dates i { font-style: normal; color: var(--mid); }
 .pstat { margin-left: auto; font-size: 14px; color: var(--gray); }
+.pstat.stale, .runs.stale { opacity: 0.4; }
 .pstat b { font-size: 18px; font-weight: 600; color: var(--ink); margin-right: 2px; } .pstat b.red { color: var(--danger); margin-left: 4px; }
 .norun { margin: 0; padding: 26px 28px 34px; color: var(--mid); font-size: 15px; }
 .chartcard { scroll-margin-top: 16px; }

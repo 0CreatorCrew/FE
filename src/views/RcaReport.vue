@@ -1,6 +1,7 @@
 <script setup>
 import { computed, reactive, watch, onBeforeUnmount } from 'vue'
-import { processRcaBackLink, processRcaAnalysisTarget } from '../processRcaNavigation'
+import { processReportBackLink, processReportFromDashboard, processDashboardTarget, processReportTarget } from '../processReportNavigation'
+import { ROLE } from '../role'
 import { useRoute, useRouter } from 'vue-router'
 import { createRevisionActions } from '../rcaRevisionActions'
 import { RCA_REVISION_STATUS } from '../status'
@@ -26,23 +27,25 @@ watch(data, value => {
   if (!value?.revision) return
   Object.assign(state, { record: value.revision, form: JSON.parse(JSON.stringify(value.report)), locked: value.locked,
     touched: new Set(), running: false, runFailed: false, saving: false, submitting: false, error: value.revision.agent.error })
-  actions = createRevisionActions(state, api, (kind, message) => toast.show(kind, message), () => { void notify.load(); void router.push('/reports') })
+  actions = createRevisionActions(state, api, (kind, message) => toast.show(kind, message), () => { void notify.load(); void router.push(back.value.to) })
   if (!state.locked && [REVISION_AGENT.IDLE, REVISION_AGENT.RUNNING].includes(state.record.agent.status)) void actions.run()
 })
 onBeforeUnmount(() => actions?.dispose())
 const report = computed(() => data.value?.revision ? state.form : data.value?.report)
 const busy = computed(() => state.saving || state.submitting)
 const status = computed(() => state.locked ? RCA_REVISION_STATUS.SUBMITTED : state.running ? RCA_REVISION_STATUS.GENERATING : state.record ? revisionStatus(state.record) : '')
-const back = computed(() => report.value ? processRcaBackLink(report.value, route, window.history.state) : null)
-const crumbs = computed(() => back.value ? [back.value, { label: 'Batch ' + batch.value }, { label: 'RCA 보고서' }] : [{ label: 'RCA 보고서' }])
-const analysisTarget = computed(() => report.value ? processRcaAnalysisTarget(report.value, window.history.state) : '/rca/' + batch.value)
+const back = computed(() => processReportBackLink(report.value, window.history.state))
+const fromDashboard = computed(() => processReportFromDashboard(report.value, window.history.state))
+const dashboard = computed(() => processDashboardTarget(report.value, 'rca', route.query))
+const analysis = computed(() => processReportTarget(report.value, '/rca/' + batch.value, route, window.history.state))
 </script>
 
 <template>
-  <TopBar :crumbs="crumbs">
-    <RouterLink class="btn btn-lg" :to="analysisTarget">RCA 분석 보기</RouterLink>
+  <TopBar :crumbs="[back, { label: 'Batch ' + batch }, { label: 'RCA 보고서' }]">
+    <RouterLink v-if="data && !fromDashboard" class="btn btn-lg" :to="dashboard">수율 대시보드에서 보기</RouterLink>
+    <RouterLink class="btn btn-lg" :to="analysis">RCA 분석 보기</RouterLink>
   </TopBar>
-  <ReportEditor :report="report" :managed="!!data?.revision" :read-only="data?.revision ? state.locked : !!data?.locked" :busy="busy" :status-label="data?.revision ? status : data?.status" :failed="Boolean(error) || (!loading && !report)" @retry="reload" @edit-row="actions?.edit($event)" @save-row="actions?.save()">
+  <ReportEditor :report="report" :actor="ROLE.PROCESS" review-type="rca" :error="error" :managed="!!data?.revision" :read-only="data?.revision ? state.locked : !!data?.locked" :busy="busy" :status-label="data?.revision ? status : data?.status" :failed="Boolean(error) || (!loading && !report)" @retry="reload" @edit-row="actions?.edit($event)" @save-row="actions?.save()">
     <template v-if="data?.revision" #header-actions>
       <button v-if="!state.locked" class="btn" type="button" :disabled="busy" @click="actions?.save()">{{ state.saving ? '저장 중' : '임시저장' }}</button>
       <button class="btn primary" type="button" :disabled="state.locked || busy || state.running" @click="actions?.submit()">{{ state.submitting ? '보내는 중' : '품질 담당자에게 보내기' }}</button>

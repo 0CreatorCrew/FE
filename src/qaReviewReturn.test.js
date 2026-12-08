@@ -46,7 +46,7 @@ it('보고서 관리 검색·필터·정렬·펼침 문맥과 직접 진입의 �
   const query = { search: '851', filters: '{"status":["검토 중"]}', sort: 'batch', direction: 'desc', opened: '["case"]' }
   await f.controller.perform(QA_REVIEW.CHANGES, destination(reportEntryState(identity, { path: '/qa/reports', query })))
   expect(f.router.currentRoute.value.query).toEqual(query)
-  expect(destination()).toBe('/qa/reports')
+  expect(destination()).toEqual({ path: '/qa/reports', query: {}, state: { qaReportListFocus: { ...identity, code: '13', batch: '851' } } })
 })
 it('요청 실패는 의견과 현재 주소를 유지하고 이동하지 않는다', async () => {
   const f = fixture(async () => { throw new Error('저장 실패') }); await f.router.push(detail)

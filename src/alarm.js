@@ -4,7 +4,7 @@ import { notify } from './notify'
 import { flow } from './flow'
 import { INCIDENT_KIND } from './status'
 import { revisionTarget } from './rcaRevision'
-import { reportEntryState } from './qaReportNavigation'
+import { reportNotificationState } from './qaReportNavigation'
 
 const ALARM_DELAY = 2000
 const sameCase = (a, b) => String(a.code) === String(b.code) && String(a.batch) === String(b.batch)
@@ -12,11 +12,11 @@ export function selectProcessAlarm(items, confirmed, closed) {
   return items.find(n => n.revision && !n.frontClosed && !n.read) ?? (!confirmed
     ? items.find(n => n.kind === INCIDENT_KIND.DEVIATION && !closed.has(n.id) && !items.some(r => r.revision && sameCase(r, n))) : null) ?? null
 }
-export function alarmTarget(item, review, route, history) {
+export function alarmTarget(item, review) {
   if (item.revision) return revisionTarget(item.identity)
   if (review) {
     const target = typeof item.to === 'string' ? { path: item.to } : item.to
-    return { ...target, state: reportEntryState(item.identity, route, history) }
+    return { ...target, state: reportNotificationState(item.identity) }
   }
   return { path: '/monitoring', query: { batch: String(item.batch ?? item.title.match(/\d+/)?.[0] ?? '') } }
 }

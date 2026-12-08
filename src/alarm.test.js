@@ -83,10 +83,10 @@ it('팝업의 늦은 읽음 응답은 로그아웃 후 이동을 허용하지 �
   expect(await visiting).toBe(false)
   expect(alarm.item).toBeNull()
 })
-it('기존 QA 전면 알림의 출처와 수율 일탈 대시보드 경로는 유지한다', () => {
+it('QA 전면 알림은 develop의 목록 복귀를 쓰고 수율 일탈은 대시보드 경로를 유지한다', () => {
   const identity = { code: 13, batch: 851, docNo: 'RCA-851', submission: 'submitted-1' }
   const qa = alarmTarget({ identity, to: '/qa/reports/13/851/RCA-851/submitted-1' }, true, { path: '/qa/monitoring', query: { month: '2021-01' } }, {})
   expect(qa.state.qaReportOrigin.identity).toMatchObject({ ...identity, code: '13', batch: '851' })
-  expect(qa.state.qaReportOrigin.query.month).toBe('2021-01')
+  expect(qa.state.qaReportOrigin).toMatchObject({ path: '/qa/reports', query: {} })
   expect(alarmTarget(deviation, false, {}, {})).toEqual({ path: '/monitoring', query: { batch: '851' } })
 })

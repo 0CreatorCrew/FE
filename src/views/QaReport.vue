@@ -12,7 +12,7 @@ import { role, ROLE, sessionScope } from '../role'
 import { QA_REVIEW, createReviewActions } from '../reviews'
 import { toast } from '../toast'
 import { qaNotify } from '../qaNotify'
-import { reportBackLink, reportNavigationState, qaReportStatus } from '../qaReportNavigation'
+import { reportBackLink, reportNavigationState, qaReportStatus, reportFromDashboard, reportDashboardTarget } from '../qaReportNavigation'
 import { createReviewReturn } from '../qaReviewReturn'
 import { capaIdentity, QA_FOCUS_STAGE } from '../qaCapa'
 
@@ -32,6 +32,8 @@ const base = computed(() => data.value ? submissionPath(data.value) : '')
 const back = computed(() => reportBackLink(data.value ? capaIdentity(data.value) : route.params, incident.value ? QA_FOCUS_STAGE.INCIDENT : QA_FOCUS_STAGE.RCA, entryState,
   { label: '보고서 관리', to: '/qa/reports' }))
 const monitoring = computed(() => data.value ? monitoringTarget(data.value.report, { ...route.query, submission: data.value.id }) : '/qa/monitoring')
+const fromDashboard = computed(() => data.value && reportFromDashboard(capaIdentity(data.value), window.history.state))
+const dashboard = computed(() => data.value ? reportDashboardTarget(capaIdentity(data.value), incident.value ? QA_FOCUS_STAGE.INCIDENT : QA_FOCUS_STAGE.RCA, route.query) : monitoring.value)
 const review = reactive({ comment: '', status: QA_REVIEW.PENDING, saving: false, processing: false, error: '' })
 const returning = reactive({ saved: false, processing: false, returning: false, error: '' })
 let actions = null, reviewReturn = null
@@ -53,10 +55,10 @@ async function performReview(status) {
 
 <template>
   <TopBar :crumbs="[back, { label: 'Batch ' + route.params.batch }, { label }]">
-    <RouterLink v-if="data && incident" class="btn btn-lg" :to="monitoring">수율 대시보드에서 보기</RouterLink>
+    <RouterLink v-if="data && !fromDashboard" class="btn btn-lg" :to="dashboard">수율 대시보드에서 보기</RouterLink>
   </TopBar>
   <div v-if="error || (!loading && (!data || !report || evidence))" class="body">
-    <LoadFail v-if="error" @retry="reload" />
+    <LoadFail v-if="error" :error="error" @retry="reload" />
     <section v-else class="card qar-empty" role="status">
       <h2>{{ !data ? '보관된 제출본이 없습니다' : evidence ? '연결된 분석 실행과 근거 정보가 없습니다' : '연결된 발생보고서가 없습니다' }}</h2>
       <p v-if="!data">이 주소의 제품, 배치, 문서, 제출 건을 확인해 주세요. 전송 완료 표시만 있는 보고서는 제출 당시 내용을 확인할 수 없습니다.</p>
@@ -65,7 +67,7 @@ async function performReview(status) {
     </section>
   </div>
   <template v-else>
-    <ReportEditor :report="report" :review-type="incident ? 'incident' : 'rca'" :review-context="route.params.submission" :actor="ROLE.QUALITY" read-only :show-completeness="false" notice="" :status-label="qaReportStatus(data, review, incident)">
+    <ReportEditor :report="report" :review-type="incident ? 'incident' : 'rca'" :review-context="route.params.submission" :actor="ROLE.QUALITY" :preview-only="!incident" read-only :show-completeness="false" notice="" :status-label="qaReportStatus(data, review, incident)">
       <template v-if="returning.error" #feedback>
         <section class="card qar-return" role="alert"><p>{{ returning.error }}</p><button class="btn" type="button" :disabled="returning.returning" @click="reviewReturn?.retry()">{{ returning.returning ? '돌아가는 중' : '업무 화면으로 돌아가기' }}</button></section>
       </template>

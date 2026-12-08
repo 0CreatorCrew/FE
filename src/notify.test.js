@@ -39,3 +39,17 @@ it('전면 닫음은 읽음과 처리 상태를 바꾸지 않고 센터 카드�
   notify.dismiss(item.id)
   expect(notify.items).toHaveLength(1)
 })
+
+it('현재 알림 오류 코드는 안내에 남기고 로그아웃 전 조회의 늦은 실패는 버린다', async () => {
+  const old = deferred(), denied = Object.assign(new Error('권한 없음'), { status: 403 })
+  api.notifications.mockReturnValueOnce(old.promise).mockRejectedValueOnce(denied)
+  const pending = notify.load()
+  notify.deactivate()
+  await notify.load()
+  old.reject(Object.assign(new Error('옛 세션 만료'), { status: 401 })); await pending
+  expect(notify.error).toBe(denied)
+  expect(notify.failed).toBe(true)
+  expect(notify.loading).toBe(false)
+  notify.deactivate()
+  expect(notify.error).toBeNull()
+})

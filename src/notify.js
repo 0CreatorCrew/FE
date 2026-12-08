@@ -11,6 +11,7 @@ export const notify = reactive({
   loaded: false,
   failed: false,
   processing: false,
+  error: null,
   items: [],
   get unread() {
     return this.items.filter(item => item.unread !== false).length
@@ -18,19 +19,21 @@ export const notify = reactive({
   deactivate() {
     ++roleVersion
     ++loadVersion
-    Object.assign(this, { open: false, loading: false, loaded: false, failed: false, processing: false, items: [] })
+    Object.assign(this, { open: false, loading: false, loaded: false, failed: false, error: null, processing: false, items: [] })
   },
   async load() {
     const version = ++loadVersion
     this.loading = true
     this.failed = false
+    this.error = null
     try {
       const items = await api.notifications()
       if (version !== loadVersion) return this.items
       this.items = items.filter(item => item.revision || !dismissed.has(item.id))
       this.loaded = true
-    } catch {
+    } catch (error) {
       if (version !== loadVersion) return this.items
+      this.error = error
       // 실패하면 스켈레톤을 멈추고 알림 센터가 다시 불러오기를 보인다
       this.items = []
       this.failed = true

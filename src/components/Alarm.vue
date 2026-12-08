@@ -2,7 +2,7 @@
 // 가운데 뜨는 작은 알림 창. 아이콘, 제목, 한 줄 설명, 단추 둘.
 // 수율 일탈은 배치에, 보고서 알림은 해당 제출 건에 연결한다.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { alarm as processAlarm, alarmTarget } from '../alarm'
 import AlarmMail from './AlarmMail.vue'
 
@@ -10,7 +10,6 @@ const props = defineProps({ source: { type: Object, default: () => processAlarm 
 const item = computed(() => props.source.item)
 const documentNotice = computed(() => props.review || !!item.value?.revision)
 const router = useRouter()
-const route = useRoute()
 const go = ref(null)
 const batch = computed(() => String(item.value?.batch ?? item.value?.title.match(/\d+/)?.[0] ?? ''))
 const yieldNow = computed(() => item.value?.yield ?? null)
@@ -22,7 +21,7 @@ async function open() {
   if (!request) return
   if (isDocument && !(await props.source.visit(request))) return
   if (!isDocument) void props.source.close()
-  await router.push(alarmTarget(request, props.review, route, window.history.state))
+  await router.push(alarmTarget(request, props.review))
 }
 
 const box = ref(null)

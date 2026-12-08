@@ -11,6 +11,8 @@ import { qaNotify } from './qaNotify'
 import QaNotifications from './components/QaNotifications.vue'
 import RcaHistory from './components/RcaHistory.vue'
 import { toast } from './toast'
+import { crash } from './crash'
+import ViewCrash from './components/ViewCrash.vue'
 import { flow } from './flow'
 import { clock } from './clock'
 import { role, roleInfo, ROLE, LOGIN_PATH, workspaceVisible } from './role'
@@ -106,7 +108,8 @@ watch(() => logoutState.error, message => { if (message && role.value) toast.sho
 
     <div class="main">
       <section v-if="!role.value && logoutState.error && route.path !== LOGIN_PATH" class="app-entry-error card" role="alert"><p>{{ logoutState.error }}</p><button class="btn" type="button" :disabled="logoutState.processing" @click="logout">로그인 화면으로 이동</button></section>
-      <RouterView v-if="workspace || route.path === LOGIN_PATH" :key="viewKey" />
+      <ViewCrash v-if="crash.broken" />
+      <RouterView v-else-if="workspace || route.path === LOGIN_PATH" :key="viewKey" />
     </div>
 
     <NotificationCenter v-if="workspace && !qa" />

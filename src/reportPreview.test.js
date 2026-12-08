@@ -45,7 +45,7 @@ it('공통 표는 아이콘용 wrapper를 렌더링하지 않고 CAPA 내용 내
   expect(marks).toHaveLength(2)
   for (const { parents } of marks) expect(parents.some(node => condition(node) === 'showReview && displayStates[rowIndex]?.[index]')).toBe(true)
   const body = nodes('CapaReportBody')
-  expect(binding(body.find(({ node }) => node.tag === 'ReportReadOnlyTable').node, 'show-review')).toBe('false')
+  expect(binding(body.find(({ node }) => node.tag === 'ReportReadOnlyTable').node, 'show-review')).toBe('reviewVisible')
   expect(condition(body.find(({ node }) => node.tag === 'ReportReviewMark').node)).toBe('reviewVisible')
 })
 
@@ -53,4 +53,39 @@ it('미리보기 전용 문서의 일반 표·중첩 표도 저장된 상태 속
   const tables = nodes('QaCapaPreview').filter(({ node }) => node.tag === 'ReportReadOnlyTable')
   expect(tables).toHaveLength(2)
   for (const { node } of tables) expect(binding(node, 'show-review')).toBe('false')
+})
+
+it('작성 가능한 초안은 편집기로 시작하고 잠긴 일반·R1 행의 검토 표시를 편집 권한과 분리한다', () => {
+  expect(source('ReportEditor')).toContain("selectedMode.value = props.readOnly ? 'preview' : 'edit'")
+  expect(source('ReportEditor')).toContain('reportDisplayMode(selectedMode.value, props.previewOnly, editingLocked.value)')
+  const marks = nodes('ReportEditor').filter(({ node }) => node.tag === 'ReportReviewMark' && binding(node, 'label')?.startsWith('policyRowReview'))
+  expect(marks).toHaveLength(1)
+  expect(marks[0].parents.some(node => condition(node) === 'bodyReviewVisible')).toBe(true)
+  expect(marks[0].parents.some(node => condition(node)?.includes('canEditRow'))).toBe(false)
+  const capaMarks = nodes('CapaReportBody').filter(({ node }) => node.tag === 'ReportReviewMark')
+  expect(capaMarks.map(({ node }) => binding(node, 'label'))).toEqual(['item.state', 'entry.state', 'block.entry.state'])
+  for (const { node, parents } of capaMarks) {
+    expect(condition(node)).toBe('reviewVisible')
+    expect(parents.some(node => condition(node)?.includes('editable'))).toBe(false)
+  }
+  expect(source('CapaReportBody')).toContain('rowStates: capaTableRowStates(entry.table, cells)')
+})
+it('QA RCA는 공통 읽기 전용 본문을 직접 표시하고 안내·관련 slot·보기 탭을 되살리지 않는다', () => {
+  const qa = nodes('../views/QaReport'), editor = qa.find(({ node }) => node.tag === 'ReportEditor').node
+  expect(editor.props.some(prop => prop.name === 'read-only')).toBe(true)
+  expect(binding(editor, 'preview-only')).toBe('!incident')
+  expect(binding(editor, 'actor')).toBe('ROLE.QUALITY')
+  expect(binding(editor, 'review-type')).toBe("incident ? 'incident' : 'rca'")
+  expect(editor.props.find(prop => prop.name === 'notice').value.content).toBe('')
+  expect(qa.some(({ node }) => node.props.some(prop => prop.name === 'slot' && prop.arg?.content === 'related'))).toBe(false)
+  expect(source('../views/QaReport')).not.toContain('공정 엔지니어가 제출한 RCA 보고서입니다.')
+  expect(source('ReportEditor')).toContain('reportDisplayNotice(r, props.notice)')
+  const modes = nodes('ReportEditor').find(({ node }) => node.props.some(prop => prop.name === 'class' && prop.value?.content === 'redit-modes')).node
+  expect(modes.props.find(prop => prop.name === 'else-if').exp.content).toBe('!previewOnly && !editingLocked')
+  const process = nodes('../views/IncidentReport').find(({ node }) => node.tag === 'ReportEditor').node
+  expect(process.props.some(prop => prop.name === 'preview-only' || prop.arg?.content === 'preview-only')).toBe(false)
+  expect(binding(process, 'actor')).toBe('ROLE.PROCESS')
+  expect(qa.some(({ node }) => node.tag === 'QaReviewPanel')).toBe(true)
+  expect(source('../views/QaReport')).toContain('performReview(QA_REVIEW.APPROVED)')
+  expect(source('../views/QaReport')).toContain('performReview(QA_REVIEW.CHANGES)')
 })

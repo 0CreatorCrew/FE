@@ -10,10 +10,12 @@ import { completionReportPresentation, completionFieldSection, completionReportR
 import { capaReportLayout, capaItemReview, capaReportRaw } from '../capaReportLayout'
 import CapaReportBody from './CapaReportBody.vue'
 import { useReportToc } from '../useReportToc'
-import { reportRowPresentation, reportRowTables, reportDisplayTitle } from '../reportRowPresentation'
+import { reportRowPresentation, reportRowTables, reportDisplayTitle, reportDisplayMode, reportDisplayNotice } from '../reportRowPresentation'
+import ReportLockedValue from './ReportLockedValue.vue'
 import ReportReadOnlyTable from './ReportReadOnlyTable.vue'
 import LoadFail from './LoadFail.vue'
 import { toast } from '../toast'
+import { toastFor } from '../oops'
 import { statusTone } from '../status'
 import { flow } from '../flow'
 import { agent } from '../agent'
@@ -27,7 +29,7 @@ import { useTextareaFit } from '../useTextareaFit'
 const { vFit, fit } = useTextareaFit()
 
 // 발생 보고서와 조사 보고서가 같이 쓰는 편집기. 받는 동안에는 스켈레톤, 못 받으면 다시 불러오기.
-const props = defineProps({ report: Object, actor: String, reviewSource: Object, reviewType: String, reviewContext: String, rowLabels: Object, tableLabels: Object, validationError: Object, endActionsSection: Number, failed: Boolean, readOnly: Boolean, previewOnly: Boolean, managed: Boolean, busy: Boolean, initialSection: Number, showCompleteness: { type: Boolean, default: true }, notice: String, statusLabel: String })
+const props = defineProps({ report: Object, actor: String, reviewSource: Object, reviewType: String, reviewContext: String, rowLabels: Object, tableLabels: Object, validationError: Object, endActionsSection: Number, failed: Boolean, error: { type: null, default: null }, readOnly: Boolean, previewOnly: Boolean, managed: Boolean, busy: Boolean, initialSection: Number, showCompleteness: { type: Boolean, default: true }, notice: String, statusLabel: String })
 const emit = defineEmits(['retry', 'save-row', 'edit-row', 'edit-cell', 'select-section', 'open-document'])
 const router = useRouter()
 const reviewType = computed(() => props.reviewType ?? (props.report?.flow === 'confirmed' ? 'incident' : 'rca'))
@@ -57,7 +59,7 @@ const current = ref(1)
 const root = ref(null)
 const { toc, tocStyle } = useReportToc(root)
 const selectedMode = ref('edit')
-const mode = computed(() => props.previewOnly || editingLocked.value ? 'preview' : selectedMode.value)
+const mode = computed(() => reportDisplayMode(selectedMode.value, props.previewOnly, editingLocked.value))
 // 받은 보고서에 사람이 고쳐 둔 칸을 얹은 것. 화면은 이것을 고친다
 const doc = ref(null)
 const submitting = ref(false)
@@ -79,8 +81,8 @@ watch(
     }
     doc.value = r
     if (!sameManagedReport) current.value = props.initialSection ?? (props.readOnly ? 1 : r.startSection ?? 1)
-    // 발생 보고서 초안은 읽는 것이 먼저라 미리보기로 연다. 고치려면 편집기를 누른다
-    if (!sameManagedReport) selectedMode.value = props.readOnly || r.flow === 'confirmed' ? 'preview' : 'edit'
+    // 작성 가능한 초안은 편집기로 열고 완료·읽기 전용 본문은 표시 모드에서 잠근다.
+    if (!sameManagedReport) selectedMode.value = props.readOnly ? 'preview' : 'edit'
   },
   { immediate: true },
 )
@@ -161,9 +163,9 @@ const raw = computed(() => {
   const r = doc.value
   if (!r) return []
   if (completionSections.value) return completionReportRaw(completionSections.value, title.value)
-  if (reviewType.value === 'capa') return capaReportRaw(r, props.notice ?? r.notice)
+  if (reviewType.value === 'capa') return capaReportRaw(r, reportDisplayNotice(r, props.notice))
   const lines = [`# ${title.value}`, '']
-  const notice = props.notice ?? r.notice
+  const notice = reportDisplayNotice(r, props.notice)
   if (notice) lines.push(`> ${notice}`, '')
   for (const s of r.sections) {
     lines.push(`## ${s.no}. ${s.name}`, '')
@@ -209,7 +211,7 @@ function saveRow(row) {
     return toast.show('fail', `${row.k}: 비울 수 없어 처음 값으로 되돌렸습니다`)
   }
   if (row.v === row.first) drafts.remove(id, row.k)
-  else { void api.saveProcessReportField(doc.value.batch, current.value, row.k, row.v, reviewScope.value).then(() => toast.show('ok', '저장했습니다')).catch(error => toast.show('fail', error.message)); return }
+  else { void api.saveProcessReportField(doc.value.batch, current.value, row.k, row.v, reviewScope.value).then(() => toast.show('ok', '저장했습니다')).catch(error => toast.show('fail', toastFor(error, globalThis.navigator?.onLine !== false))); return }
   toast.show('ok', '저장했습니다')
 }
 
@@ -230,8 +232,8 @@ async function submit() {
 </script>
 
 <template>
-  <div ref="root" class="body">
-    <LoadFail v-if="failed" @retry="$emit('retry')" />
+  <div ref="root" class="body" :class="{ 'redit-preview-only': previewOnly }">
+    <LoadFail v-if="failed" :error="error" @retry="$emit('retry')" />
     <template v-else>
       <div class="redit-head">
         <template v-if="!doc">
@@ -254,7 +256,7 @@ async function submit() {
         </template>
       </div>
 
-      <LoadFail v-if="reviewError && reviewVisible" @retry="reloadReviews" />
+      <LoadFail v-if="reviewError && reviewVisible" plain :error="reviewError" @retry="reloadReviews" />
       <slot name="feedback" />
       <div class="card redit">
         <nav ref="toc" class="redit-toc" :style="tocStyle" aria-label="목차">
@@ -326,7 +328,7 @@ async function submit() {
                       <small v-if="validationError?.section === part.section && validationError?.key === part.key" class="redit-row-error" role="alert">{{ validationError.message }}</small>
                       <small v-if="part.row.v !== part.row.first" class="redit-by">고침</small>
                     </template>
-                    <span v-else>{{ part.row ? (entry.parts.length > 1 ? part.label + ': ' : '') + part.row.v : part.value }}</span>
+                    <ReportLockedValue v-else>{{ part.row ? (entry.parts.length > 1 ? part.label + ': ' : '') + part.row.v : part.value }}</ReportLockedValue>
                   </div></div></td>
                 </tr></tbody>
               </table>
@@ -341,9 +343,9 @@ async function submit() {
                     <tr v-for="item in table.entries" :key="item.key">
                       <th v-if="table.grouped && (item.groupLabel || !item.causeId)" class="redit-cause-cell" scope="rowgroup" :rowspan="item.rowSpan || 1">{{ item.groupLabel }}</th>
                       <th scope="row"><span class="redit-row-label">{{ item.label }}<span v-if="bodyReviewVisible" class="redit-row-review"><ReportReviewMark :label="policyRowReview(item.row, current, reviewPolicy, reviewScope)" /></span></span></th>
-                      <td :class="{ record: !canEditRow(item.row) }">
+                      <td>
                         <template v-if="!canEditRow(item.row)">
-                          <span>{{ item.row.v }}</span>
+                          <ReportLockedValue>{{ item.row.v }}</ReportLockedValue>
                           <span v-if="mode === 'edit' && !editingLocked" class="redit-hide">잠김</span>
                         </template>
                         <template v-else>
@@ -379,7 +381,6 @@ async function submit() {
 .redit-completion-table th, .redit-completion-table td { vertical-align: middle; }
 .redit-completion-parts { display: grid; gap: var(--space-8); white-space: pre-wrap; }
 .redit-completion-part { position: relative; }
-.redit-completion-part > span { padding: var(--space-8) var(--space-16); }
 .redit-source-figure { margin: var(--space-24) 0 0; }
 .redit-leading-figure { margin-top: 0; margin-bottom: var(--space-24); }
 .redit-leading-figure h4 { margin: 0 0 var(--space-12); font-size: var(--font-16); }
@@ -389,7 +390,7 @@ async function submit() {
 .redit-doc .redit-why { table-layout: fixed; min-width: calc(var(--space-20) * 24); }
 .redit-why-cause { width: calc(var(--space-20) * 4); }
 .redit-why-stage { width: calc(var(--space-20) * 8); }
-.redit-doc .redit-why tbody th { width: auto; padding-inline: var(--space-12); }
+.redit-doc .redit-why tbody th { width: auto; }
 .redit-doc .redit-why .redit-cause-cell { border-right: 1px solid var(--border-line); vertical-align: middle; text-align: center; font-weight: 700; }
 .redit-why .redit-row-label { min-width: 0; }
 .redit-why .redit-row-review { flex: none; }
@@ -444,18 +445,17 @@ async function submit() {
 .redit-thumb { position: absolute; left: 4px; top: 4px; width: 96px; height: 36px; border-radius: 10px; background: #fff; box-shadow: 0 1px 3px rgba(0, 27, 55, 0.14); transform: translateX(calc(var(--i) * 100%)); transition: transform 0.25s ease; }
 
 .redit-doc { padding: 20px 24px 36px; }
+.redit-preview-only .redit-bar { padding-top: var(--space-12); padding-bottom: var(--space-12); }
+.redit-preview-only .redit-doc { padding-top: var(--space-12); }
 .redit-key { display: flex; justify-content: flex-end; gap: 16px; margin: 0 0 12px; font-size: 14px; color: var(--text-secondary); }
 .redit-key span { display: inline-flex; align-items: center; gap: 6px; }
 .redit-key i { width: 12px; height: 12px; border-radius: 4px; border: 1px solid var(--text-secondary); background: #fff; }
 .redit-key .lock { border-color: var(--soft); background: var(--soft); box-shadow: 0 0 0 1px var(--line); }
 .redit-key .fixed { border: 1.5px solid var(--accent); }
 .redit-doc table { width: 100%; border-collapse: collapse; }
-.redit-doc thead th { padding: 6px 16px 10px; border-bottom: 1.5px solid var(--ink); font-size: 14px; font-weight: 500; color: var(--text-secondary); text-align: left; }
-.redit-doc thead th:last-child { padding-left: 14px; }
-.redit-doc tbody th { word-break: keep-all; width: 216px; padding: 14px 16px; border-bottom: 1px solid var(--line); font-weight: 500; text-align: left; vertical-align: middle; }
-.redit-doc tbody td { position: relative; padding: 5px 4px 5px 0; border-bottom: 1px solid var(--line); }
-.redit-doc td > span:first-child { display: block; padding: 8px 40px 8px 14px; border-radius: 10px; line-height: 1.55; }
-.redit-doc td.record > span:first-child { background: var(--soft); }
+.redit-doc thead th { padding: var(--space-12) var(--space-16); border-bottom: 1.5px solid var(--ink); font-size: 14px; font-weight: 500; color: var(--text-secondary); text-align: left; }
+.redit-doc tbody th { word-break: keep-all; width: 216px; padding: var(--space-12) var(--space-16); border-bottom: 1px solid var(--line); font-weight: 500; text-align: left; vertical-align: middle; }
+.redit-doc tbody td { position: relative; padding: var(--space-12) var(--space-16); border-bottom: 1px solid var(--line); vertical-align: middle; }
 .redit-doc textarea { display: block; width: 100%; padding: 8px 64px 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font: inherit; line-height: 1.55; color: inherit; min-height: 42px; overflow: hidden; resize: none; }
 .redit-doc textarea:hover { border-color: var(--text-secondary); }
 .redit-doc textarea:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 1px; border-color: var(--primary); }

@@ -54,7 +54,7 @@ watch([data, () => route.query.batch], ([requests, batch], [previousRequests]) =
 <template>
   <Monitoring ref="monitoring" read-only :monitoring-context="monitoringContext" :batch-layout="QaBatchTimeline" :batch-layout-props="{ request, capa: selectedCapa, loading, failed: !!error, focusRequest }">
     <template #selection-status>
-      <div v-if="error" class="qamon-state"><LoadFail @retry="reload" /></div>
+      <div v-if="error" class="qamon-state"><LoadFail plain :error="error" @retry="reload" /></div>
       <p v-else-if="!loading && !data?.length" class="qamon-state" role="status">품질 담당자 검토 요청이 없습니다.</p>
     </template>
     <template #batch-comparison><SimilarPick v-if="similar" :cases="similar.cases" :selected="selectedSimilar" @select="chooseSimilar" /></template>

@@ -5,7 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { notify as processNotify } from '../notify'
 import Sk from './Sk.vue'
 import { notificationRows, notificationLine } from '../notificationPresentation'
-import { reportEntryState } from '../qaReportNavigation'
+import { reportNotificationState } from '../qaReportNavigation'
 
 const props = defineProps({
   center: { type: Object, default: () => processNotify },
@@ -25,7 +25,7 @@ async function go(n) {
   props.center.dismiss?.(n.id)
   close()
   const target = typeof n.to === 'string' ? { path: n.to } : n.to
-  router.push(n.identity && !n.revision ? { ...target, state: reportEntryState(n.identity, route, window.history.state) } : target)
+  router.push(n.identity && !n.revision ? { ...target, state: reportNotificationState(n.identity) } : target)
 }
 function close() { props.center.close(); emit('close') }
 const closeButton = ref(null)
@@ -57,7 +57,7 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
       <div v-if="center.loading" class="nc-list">
         <div v-for="i in 2" :key="i" class="nc-card nc-sk-card"><Sk w="48px" h="48px" /><div><Sk w="60%" h="16px" /><Sk h="12px" /><Sk w="80%" h="12px" /></div></div>
       </div>
-      <LoadFail v-else-if="center.failed" @retry="center.load()" />
+      <LoadFail v-else-if="center.failed" plain :error="center.error" @retry="center.load()" />
       <div v-else-if="!center.items.length" class="nc-empty">
         <svg width="40" height="40" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8a5 5 0 0 1 10 0c0 4 1.5 5.5 1.5 5.5h-13S5 12 5 8zM8.2 16.5a2 2 0 0 0 3.6 0" /></svg>
         <p>새 알림이 없습니다</p>

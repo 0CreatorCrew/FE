@@ -19,6 +19,8 @@ import { createQaNoticeStore, qaNoticeItems, capaResultNoticeItems } from './qaN
 import { CAPA_STATE, createCapaStore, requestCapaAnalysis, reviewWithCapa } from './qaCapa'
 import { createCapaEvaluationStore, EVALUATION_STATE, EVALUATION_DECISION, capaEvaluations } from './qaCapaEvaluation'
 import { createCapaReportStore, CAPA_REPORT_STATE, canWriteCapaReport, capaReportSource, capaReportKey, capaReports } from './qaCapaReport'
+import { createReportStartStore, REPORT_START_KIND } from './reportStarts'
+import { reportListChanges } from './reportListChanges'
 import { qaReportGroups } from './qaReports'
 import { createCompletionReportStore, canWriteCompletionReport, completionReportKey, completionReports, COMPLETION_REPORT_STATE } from './qaCompletionReport'
 import { createReportDraftSourceStore, editorReportBody } from './reportDraftSource'
@@ -27,6 +29,7 @@ import { createIncidentReportStore, incidentBody, isIncidentRow, receiveIncident
 import { reportFieldPolicy, policyRowReview, canEditReportField, applyPolicyEdits } from './reportFieldPolicy'
 import { createReportFieldReviewStore, processReportReviewKey, reportReviewScope, confirmReportRow, editReportRow, reportEditsMatch } from './reportReview'
 import { monitoringWithCapaResult } from './qaMonitoring'
+import { pickHistory } from './yieldHistory'
 
 const localReportReviewVersions = new Map()
 const incidentStore = () => createIncidentReportStore(sessionStorage)
@@ -61,11 +64,23 @@ const capaStore = () => createCapaStore(sessionStorage)
 const evaluations = () => createCapaEvaluationStore(sessionStorage)
 const capaReportStore = () => createCapaReportStore(sessionStorage)
 const completionReportStore = () => createCompletionReportStore(sessionStorage)
+const reportStarts = () => createReportStartStore(sessionStorage)
+async function beginCurrentReport(kind, loadDraft, readSaved) {
+  if (readSaved()?.revision > 0) return null
+  const draft = await loadDraft()
+  if (readSaved()?.revision > 0) return null
+  return reportStarts().begin(kind, draft)
+}
 async function currentCompletionReportDraft(identity, runId, resultId, evaluationRevision, capaRevision, optional = false) {
   const source = capaReportStore().find(identity, runId, resultId, evaluationRevision)
   if (!canWriteCompletionReport(source) || String(source.revision) !== String(capaRevision)) {
     if (optional) return null
     throw new Error('같은 사건의 작성 완료된 CAPA 보고서와 버전을 확인해 주세요')
+  }
+  const active = await currentCapaReportDraft(identity, runId, resultId, evaluationRevision, true)
+  if (!active || JSON.stringify(active.source) !== JSON.stringify(source.source)) {
+    if (optional) return null
+    throw new Error('현재 실행에 연결된 CAPA 보고서를 확인해 주세요')
   }
   const { completionReportDraft } = await import('./data/qaCompletionReport')
   return { key: completionReportKey(source), source, report: completionReportDraft(source), status: COMPLETION_REPORT_STATE.DRAFT, revision: 0 }
@@ -175,6 +190,8 @@ const orNull = (promise) => promise.catch((e) => (e.status === 404 ? null : Prom
 // 서버 주소. 백엔드에 아직 없는 주소라 팀과 맞춰야 하는 제안이다. 정해지면 여기만 고친다.
 const real = {
   monitoring: () => http.get('/yield/overview'),
+  // 과거 이력: 제품과 기간으로 끝난 연속 생산을 받는다. from을 비우면 첫 기록부터다
+  yieldHistory: ({ code, from, to } = {}) => http.get('/yield/history', { product_code: code, from, to }),
   notifications: () => http.get('/notifications'),
   batchCase: (batch) => orNull(http.get(`/batches/${batch}`)),
   rca: (batch) => orNull(http.get(`/batches/${batch}/rca`)),
@@ -186,18 +203,22 @@ const real = {
   ask: (question) => http.post('/ask', { question }),
 }
 
+// 수율 대시보드와 과거 이력의 가짜 응답이 같이 쓰는 자료
+async function monitoringData(context = null) {
+  const [{ default: products }, m] = await load.monitoring()
+  const base = { activeDeviations: m.activeDeviations, products }
+  const request = context?.identity ? findSubmission(await qaRequests(), context.identity) : null
+  const record = request ? await readQaCapa(request) : null
+  return monitoringWithCapaResult(base, context, record)
+}
+
 const mock = {
   login: async (credentials) => {
     const { mockLogin } = await import('./data/login')
     return wait(mockLogin(credentials), 400)
   },
-  monitoring: async (context = null) => {
-    const [{ default: products }, m] = await load.monitoring()
-    const base = { activeDeviations: m.activeDeviations, products }
-    const request = context?.identity ? findSubmission(await qaRequests(), context.identity) : null
-    const record = request ? await readQaCapa(request) : null
-    return wait(monitoringWithCapaResult(base, context, record))
-  },
+  monitoring: async (context = null) => wait(await monitoringData(context)),
+  yieldHistory: async ({ code, from, to, context = null } = {}) => wait(pickHistory((await monitoringData(context)).products, { code, from, to }), 400),
   notifications: async () => wait([...(revisionMockEnabled ? await mock.rcaRevisionNotices() : []), ...(await load.notifications()).notifications], 500),
   batchCase: async (batch) => {
     const body = (await processRcaScenario(batch))?.batchCase ?? (await load.batchCase()).batchCase[batch]
@@ -338,8 +359,11 @@ const mock = {
   qaSubmissions: async () => wait(await qaRequests()),
   qaReports: async () => {
     const requests = await qaRequests(), records = await Promise.all(requests.map(readQaCapa))
-    return wait(qaReportGroups(requests, records, capaReportStore().list(), completionReportStore().list()))
+    return wait(qaReportGroups(requests, records, capaReportStore().list(), completionReportStore().list(), reportStarts().list()))
   },
+  beginQaCompletionReport: (identity, runId, resultId, evaluationRevision, capaRevision) => beginCurrentReport(REPORT_START_KIND.COMPLETION,
+    () => currentCompletionReportDraft(identity, runId, resultId, evaluationRevision, capaRevision),
+    () => completionReportStore().find(identity, runId, resultId, evaluationRevision, capaRevision)),
   qaCompletionReport: async (identity, runId, resultId, evaluationRevision, capaRevision) => {
     const saved = completionReportStore().find(identity, runId, resultId, evaluationRevision, capaRevision)
     const current = saved?.status === COMPLETION_REPORT_STATE.COMPLETED ? null : await currentCompletionReportDraft(identity, runId, resultId, evaluationRevision, capaRevision, true)
@@ -357,6 +381,9 @@ const mock = {
     const draft = await currentCompletionReportDraft(identity, runId, resultId, evaluationRevision, capaRevision)
     return completionReports.receive(completionReportStore().complete(draft, form))
   },
+  beginQaCapaReport: (identity, runId, resultId, evaluationRevision) => beginCurrentReport(REPORT_START_KIND.CAPA,
+    () => currentCapaReportDraft(identity, runId, resultId, evaluationRevision),
+    () => capaReportStore().find(identity, runId, resultId, evaluationRevision)),
   qaCapaReport: async (identity, runId, resultId, evaluationRevision) => {
     const saved = capaReportStore().find(identity, runId, resultId, evaluationRevision)
     const current = saved?.status === CAPA_REPORT_STATE.COMPLETED ? null : await currentCapaReportDraft(identity, runId, resultId, evaluationRevision, true)
@@ -403,6 +430,7 @@ const mock = {
   },
   resetQaSubmissions: () => {
     mock.resetRcaRevisions()
+    reportStarts().reset()
     completionReportStore().reset()
     completionReports.reset()
     capaReportStore().reset()
@@ -507,27 +535,47 @@ api.decideQaReview = (identity, comment, status) => reviewWithCapa(identity, com
   }
 })
 
+const reportMutations = ['beginQaCapaReport', 'beginQaCompletionReport', 'saveQaCapaReport', 'completeQaCapaReport',
+  'saveQaCompletionReport', 'completeQaCompletionReport', 'saveProcessReportField', 'saveIncidentReport', 'approveIncidentReport', 'submitRcaReport',
+  'runRcaRevision', 'saveRcaRevision', 'resubmitRcaRevision', 'saveQaReviewComment', 'decideQaReview', 'saveQaCapaEvaluation', 'completeQaCapaEvaluation', 'startQaCapa', 'reanalyzeQaCapa', 'approveQaCapa']
+for (const name of reportMutations) api[name] = reportListChanges.after(api[name])
+const resetReports = api.resetQaSubmissions
+api.resetQaSubmissions = (...args) => { const result = resetReports(...args); reportListChanges.invalidate(); return result }
+
 // 부르는 동안 loading이 true라서 화면이 스켈레톤을 보여 준다.
+const LASTING = new Set([401, 403])
+
 export function useLoad(fn) {
   const data = ref(null)
   const loading = ref(true)
   const error = ref(null) // 실패하면 스켈레톤을 멈추고 화면이 이 값을 본다
+  const stale = ref(null) // 자료를 보여 주는 채로 뒤에서 다시 받다가 실패한 오류. 보이던 자료는 그대로 둔다
   let turn = 0 // 다시 부르면 앞 요청의 늦은 응답은 버린다
-  const run = async () => {
+  // quiet: 이미 보여 주는 것(자료나 실패 안내)을 그대로 둔 채 뒤에서 다시 받는다
+  const run = async (quiet = false) => {
     const mine = ++turn
-    loading.value = true
-    error.value = null
+    const keep = quiet === true && !loading.value
+    if (!keep) {
+      loading.value = true
+      error.value = null
+    }
     try {
       const got = await fn()
       if (mine !== turn) return
       data.value = got
+      error.value = null
+      stale.value = null
     } catch (e) {
       if (mine !== turn) return
-      error.value = e
-      data.value = null
+      // 로그인이 풀렸거나 권한이 없어진 것은 다시 받아도 풀리지 않는다. 보던 자료를 두지 않고 안내로 바꾼다
+      if (keep && data.value !== null && !LASTING.has(e?.status)) stale.value = e
+      else {
+        error.value = e
+        data.value = null
+      }
     }
     loading.value = false
   }
   run()
-  return { data, loading, error, reload: run }
+  return { data, loading, error, stale, reload: () => run(), refresh: () => run(true) }
 }

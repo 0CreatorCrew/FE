@@ -2,9 +2,9 @@ import { expect, it } from 'vitest'
 import { qaSubmissions } from './data/qaSubmissions'
 import { RCA_FIELD } from './reportFields'
 import { ROLE } from './role'
-import { canEditReportField, FIELD_REVIEW, fieldReviewScope, reportFieldPolicy, policyRowReview } from './reportFieldPolicy'
+import { canEditReportField, FIELD_REVIEW, fieldReviewScope, reportFieldPolicy, policyRowReview, reportReviewVisible } from './reportFieldPolicy'
 import { confirmReportRow, editReportRow } from './reportReview'
-import { reportRowPresentation, reportRowTables, WHY_TABLE_COLUMNS, ROOT_TABLE_COLUMNS, REPORT_TABLE_COLUMNS, reportDisplayTitle } from './reportRowPresentation'
+import { reportRowPresentation, reportRowTables, WHY_TABLE_COLUMNS, ROOT_TABLE_COLUMNS, REPORT_TABLE_COLUMNS, reportDisplayTitle, reportDisplayMode, reportDisplayNotice, reportDisplayType } from './reportRowPresentation'
 
 it('기존 R1·R2 5Why 항목은 순서를 유지하며 원인 제목만 한 번 표시한다', () => {
   const section = { no: 5, rows: [{ k: 'R1, Why 1', v: '첫 근거' }, { k: 'R1, Why 2', v: '다음 근거' }, { k: 'R2, Why 1', v: '다른 원인 근거' }] }
@@ -157,4 +157,44 @@ it('CAPA 원인별 구분은 전용 내용 셀에 맡기고 공통 표의 RCA·�
   expect(rows.map(r => r.label)).toEqual(['cause[humidity] CA 이행 결과', 'cause[humidity] PA 이행 결과'])
   expect(reportRowPresentation(report, section, 'rca').every(r => !r.grouped)).toBe(true)
   expect(reportRowPresentation(report, section, 'incident').every(r => !r.grouped)).toBe(true)
+})
+
+it.each([
+  ['수율 이상 발생 보고서 초안', 'incident', '발생 보고서'],
+  ['근본원인 조사 보고서', 'rca', 'RCA 보고서'],
+  ['근본원인 조사 보고서 초안', 'rca', 'RCA 보고서'],
+])('구형 저장 제목 %s는 본문·문서번호·저장 키를 바꾸지 않고 공통 제목을 사용한다', (title, type, expected) => {
+  const report = { title, docNo: 'legacy-key', sections: [{ no: 1, rows: [{ k: '원본 키', v: '사용자가 저장한 본문' }] }] }, before = structuredClone(report)
+  for (const finished of [true, false]) expect(reportDisplayTitle(report, type, finished)).toBe(expected)
+  expect(report).toEqual(before)
+})
+it.each([[ROLE.PROCESS, 'incident'], [ROLE.PROCESS, 'rca'], [ROLE.QUALITY, 'capa'], [ROLE.QUALITY, 'completion']])('%s의 작성 중인 %s는 잠긴 행도 검토 표시를 유지하고 미리보기·완료 문서는 숨긴다', (actor, type) => {
+  const visible = reportReviewVisible(actor, type, false)
+  expect(visible).toBe(true)
+  expect(canEditReportField(actor, type, false, FIELD_REVIEW.FILLED)).toBe(false)
+  for (const selected of ['edit', 'raw', 'preview']) {
+    expect(reportDisplayMode(selected, false, false)).toBe(selected)
+    const mode = reportDisplayMode(selected, false, false)
+    expect(visible && mode !== 'preview').toBe(selected !== 'preview')
+    expect(reportDisplayMode(selected, true, false)).toBe('preview')
+    expect(reportDisplayMode(selected, false, true)).toBe('preview')
+  }
+  expect(reportReviewVisible(actor, type, true)).toBe(false)
+  expect(canEditReportField(actor, type, true, FIELD_REVIEW.NEEDED)).toBe(false)
+})
+it('QA에서 비운 안내는 구형 원문에서도 재노출하지 않고 다른 보고서의 안내는 보존한다', () => {
+  const report = { notice: '이전 원문 안내' }, before = structuredClone(report)
+  expect(reportDisplayNotice(report, '')).toBe('')
+  expect(reportDisplayNotice(report, undefined)).toBe(report.notice)
+  expect(reportDisplayNotice(report, '이 보고서의 안내')).toBe('이 보고서의 안내')
+  expect(report).toEqual(before)
+})
+
+it('연계 열람도 RCA 승인 여부 대신 발생보고서 자체의 종류로 제목을 표시한다', () => {
+  const incident = { title: '수율 이상 발생 보고서 초안', flow: 'confirmed', docNo: 'INC-legacy' }
+  const rca = { title: '근본원인 조사 보고서', flow: 'sent', docNo: 'RCA-legacy' }
+  const before = structuredClone({ incident, rca })
+  expect(reportDisplayTitle(incident, reportDisplayType(incident, 'rca'), true)).toBe('발생 보고서')
+  expect(reportDisplayTitle(rca, reportDisplayType(rca), true)).toBe('RCA 보고서')
+  expect({ incident, rca }).toEqual(before)
 })
