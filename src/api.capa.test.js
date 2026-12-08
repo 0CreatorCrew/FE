@@ -5,6 +5,7 @@ import { createSubmissionStore } from './submissions'
 import { monitoringAnalysis, linkedAnalysis } from './qaDashboard'
 import { capaApprovalButton } from './qaCapaView'
 import { qaSubmissions, legacyQaSubmissions } from './data/qaSubmissions'
+import { pdfRequest } from './data/reportPdf'
 import { planForRequest } from './data/qaCapa'
 
 let values, storage
@@ -32,8 +33,8 @@ it('기본 mock-rca-851 주소는 공정 생성과 같은 흡습 R1을 열고 �
   const identity = { code: 13, batch: 851, docNo: 'RCA-2021-0122-851', submission: 'mock-rca-851' }
   const initial = await api.qaSubmission(identity), draft = await api.rcaReport(851)
   const { analysis, ...body } = draft
-  expect(initial.report).toEqual(qaSubmissions[0].report)
-  expect(initial.analysis).toEqual(qaSubmissions[0].analysis)
+  expect(initial.report).toEqual(pdfRequest(qaSubmissions[0]).report)
+  expect(initial.analysis).toEqual(pdfRequest(qaSubmissions[0]).analysis)
   expect(planForRequest(initial).causes.map(cause => cause.reference)).toEqual(planForRequest({ report: body, analysis }).causes.map(cause => cause.reference))
   expect(monitoringAnalysis(initial).result.cards.map(cause => cause.name)).toEqual(['개방 대기 중 혼합분말 흡습'])
   expect((await api.qaSubmissions()).map(item => item.id)).toEqual(['mock-rca-851'])
@@ -136,11 +137,11 @@ it('기존 공정에서 실제 전송한 수정 RCA를 승인하면 같은 제�
   const { flow } = await import('./flow')
   const draft = await api.rcaReport(851)
   const process = await api.rca(851), batch = await api.batchCase(851)
-  expect(draft.sections.find(section => section.no === 4).rows.filter(row => row.cause).map(row => [row.cause.id, row.v])).toEqual([['R1', '개방 대기 중 혼합분말 흡습']])
+  expect(draft.sections.find(section => section.no === 4).rows.filter(row => row.cause).map(row => [row.cause.id, row.v])).toEqual([['R1', '상대습도 58%인 타정실에서 혼합분말이 25분간 개방 대기하며 흡습해 금형 배출 직후 치핑이 증가했고, 양품 수량이 감소했다.']])
   expect(process.causes.map(cause => [cause.id, cause.short])).toEqual([['R1', '개방 대기 중 혼합분말 흡습']])
   expect(batch.result.cards).toEqual(draft.analysis.result.cards)
   expect(process.causes).toEqual(draft.analysis.causes)
-  draft.sections[0].rows[0].v = '사용자가 실제 수정한 조사 본문'
+  draft.sections[1].rows[0].v = '사용자가 실제 수정한 조사 본문'
   flow.analysed = true
   const initial = await api.submitRcaReport(draft),
     identity = capaIdentity(initial)

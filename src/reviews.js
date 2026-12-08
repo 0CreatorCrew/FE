@@ -95,8 +95,8 @@ async function performReview(state, identity, decide, flush, status, notify) {
     notify?.(
       'ok',
       status === QA_REVIEW.APPROVED
-        ? `Batch ${identity.batch} RCA 조사 보고서를 승인했습니다`
-        : `Batch ${identity.batch} RCA 조사 보고서의 보완을 요청했습니다`,
+        ? `Batch ${identity.batch} RCA 보고서를 승인했습니다`
+        : `Batch ${identity.batch} RCA 보고서의 보완을 요청했습니다`,
     )
     if (result.capaStartError) notify?.('fail', `RCA 승인은 완료됐습니다. CAPA 시작 실패: ${result.capaStartError}. 대시보드에서 다시 시도해 주세요`)
     return true

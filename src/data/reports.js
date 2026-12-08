@@ -1,3 +1,4 @@
+// 과거 보고서·저장 사본의 호환 원본이다. 신규 RCA 양식은 reportPdf.js에서 구성한다.
 // 보고서 관리 화면의 데이터 (Batch 851 이야기).
 // 보고서의 항목은 팀 노션 "시나리오" 문서의 예시 형식에 있는 것만 쓴다. 양식에 없는 항목을 지어 넣지 않는다.
 //   일탈 발생 보고서: 발생과 발견 일시 / 보고 일시와 보고자 / 대상 제품과 배치 / 발생 공정과 설비 / 발생 유형 / 발생 내용 / 수율 산정 기준 / 수율 허용범위 판정 / 제품 품질 영향 / 발생 후 초기 조치
@@ -26,7 +27,7 @@ export const reportList = {
     {
       id: 'RCA-2021-0121-850',
       kind: 'RCA',
-      kindLabel: 'RCA보고서',
+      kindLabel: 'RCA 보고서',
       type: '이상 추세',
       code: 13,
       batch: 850,
@@ -259,7 +260,7 @@ export function liveReportRows(flow) {
       ...base,
       id: 'RCA-2021-0122-851',
       kind: 'RCA',
-      kindLabel: 'RCA보고서',
+      kindLabel: 'RCA 보고서',
       owner: flow.sent ? '품질 담당자' : '공정 엔지니어',
       changed: flow.sent ? '2021.01.22 04:14' : '2021.01.22 04:13',
       status: flow.analysed ? 'RCA 보고서 검토 중' : 'RCA 진행 중',
