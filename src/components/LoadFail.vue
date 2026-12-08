@@ -24,10 +24,10 @@ const tip = computed(() => {
   return found.act === ACT.HOME && route.path === start.value ? { ...found, act: ACT.RETRY } : found
 })
 const brief = computed(() => tip.value.where === WHERE.TOAST)
-// 토스트는 5초 뒤 사라지므로 본문의 한 줄과 단추는 그대로 둔다. 다시 실패하면(오류 객체가 바뀌면) 다시 알린다
-watch(() => props.error, () => { if (brief.value) toast.once('fail', tip.value.line) }, { immediate: true })
 // 토스트가 사라진 뒤에도 단추가 왜 "다시 로그인"인지 알 수 있게, 로그인이 풀린 경우만 까닭을 본문에도 남긴다
 const line = computed(() => (brief.value && tip.value.act !== ACT.LOGIN ? PLAIN : tip.value.line))
+// 본문 한 줄이 이미 같은 글이면(401, 표에 없는 400번대) 토스트로 한 번 더 말하지 않는다
+watch(() => props.error, () => { if (brief.value && tip.value.line !== line.value) toast.once('fail', tip.value.line) }, { immediate: true })
 function act() {
   if (tip.value.act === ACT.HOME) return router.push(start.value)
   if (tip.value.act !== ACT.LOGIN) return emit('retry')
