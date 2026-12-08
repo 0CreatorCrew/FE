@@ -1,5 +1,5 @@
 <script setup>
-// 같은 봉투 안에서 공정 수율 그래프 또는 품질 담당자의 보고서 요청 쪽지가 올라온다.
+// 같은 봉투 안에서 수율 일탈 그래프 또는 보고서 요청 쪽지가 올라온다.
 // 쪽지의 선이 왼쪽부터 그려지다가 하한선 아래로 뚝 떨어지고, 끝 점에 이번 수율이 숫자로 내려앉는다.
 // 한 번만 보여 준다. 마우스에 반응하지 않는다.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
@@ -35,7 +35,7 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 
 <template>
   <div class="amail-float" aria-hidden="true">
-    <div class="amail" :class="request?.kind ?? (request ? 'amail-unlinked' : '')">
+    <div class="amail" :class="[request?.kind ?? (request ? 'amail-unlinked' : ''), { 'amail-revision': request?.revision }]">
       <i class="amail-back"></i>
       <div class="amail-flap">
         <svg viewBox="0 0 168 92" width="168" height="92">
@@ -79,6 +79,7 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 .amail { position: relative; width: 168px; height: 124px; --a1: #ff8f98; --a2: #e42939; --ac: #f04452; --ag: rgba(240, 68, 82, 0.6); transform-origin: 50% 100%; animation: amail-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .amail.trend { --a1: var(--status-warn-surface); --a2: var(--status-warn); --ac: var(--status-warn); --ag: color-mix(in srgb, var(--status-warn) 60%, transparent); --amail-ink: var(--text-primary); }
 .amail.amail-unlinked { --a1: var(--surface-muted); --a2: var(--text-sub-strong); --ac: var(--text-secondary); --ag: transparent; }
+.amail.amail-revision { --a1: var(--action-primary); --a2: var(--action-primary-pressed); --ac: var(--action-primary-pressed); --ag: color-mix(in srgb, var(--action-primary) 40%, transparent); --amail-ink: var(--text-on-accent); }
 .amail-back { position: absolute; inset: 0; border-radius: 30px; background: linear-gradient(180deg, #a99cf2 0%, #cfc6fa 50%, #ece8ff 100%); box-shadow: inset 0 10px 18px rgba(80, 60, 190, 0.35), 0 18px 26px -14px rgba(80, 70, 160, 0.5); }
 .amail-flap { position: absolute; left: 0; top: 0; z-index: 4; width: 168px; height: 92px; transform-origin: 50% 0; filter: drop-shadow(0 5px 6px rgba(90, 80, 160, 0.22)); animation: amail-flap 0.8s cubic-bezier(0.45, 0, 0.25, 1) 0.75s both; }
 .amail-flap svg, .amail-note svg, .amail-ball svg { display: block; }

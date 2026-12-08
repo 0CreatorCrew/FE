@@ -5,11 +5,16 @@
 // 조사 보고서는 Agent가 초안을 쓰므로 "RCA 보고서 작성 중"은 두지 않는다. 보내기 전과 뒤는 담당자로 구분한다.
 export const INCIDENT_KIND = { DEVIATION: 'deviation', TREND: 'trend' }
 
+export const RCA_REVISION_STATUS = { NEEDED: '보완 필요', EDITING: '수정 중', REVIEW: '재검토 중', SUBMITTED: '재제출 완료', GENERATING: 'Agent 보완 중' }
+
 export const STATUSES = [
   '발생보고서 작성 중',
   '발생보고서 확인 중',
   'RCA 진행 중',
   'RCA 보고서 검토 중',
+  RCA_REVISION_STATUS.NEEDED,
+  RCA_REVISION_STATUS.EDITING,
+  RCA_REVISION_STATUS.REVIEW,
   'CAPA 진행 중',
   'CAPA 보고서 작성 중',
   '완료보고서 작성 중',

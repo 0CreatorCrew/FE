@@ -1,4 +1,5 @@
 import { reportListDate } from './reportListUi'
+import { INCIDENT_KIND } from './status'
 
 const REPORT_NAMES = new Map([['incident', '발생 보고서'], ['rca', 'RCA 보고서'], ['capa', 'CAPA 보고서'],
   ['effectiveness', '유효성 평가'], ['completion', '완료 보고서']])
@@ -26,3 +27,20 @@ export function notificationEntryMessage(item, batch = null) {
   // 현재 커밋된 라우터는 mock 문서만 연다. 다른 작업본의 진행 중 경로를 복제하지 않는다.
   return `${label}의 실제 ${batch ? '배치' : REPORT_NAMES.get(item.target.report)} 화면은 아직 연결되지 않았습니다`
 }
+
+const ZONE = 'Asia/Seoul'
+const DAY_MS = 24 * 60 * 60 * 1000
+const date = new Intl.DateTimeFormat('ko-KR', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
+const time = new Intl.DateTimeFormat('ko-KR', { timeZone: ZONE, hour: 'numeric', minute: '2-digit', hour12: true })
+export function notificationTime(at, now = Date.now()) {
+  if (!Number.isFinite(at)) return { day: '일시 기록 없음', time: '', createdAt: undefined }
+  const day = date.format(at)
+  return { day: day === date.format(now) ? '오늘' : day === date.format(now - DAY_MS) ? '어제' : day,
+    time: time.format(at), createdAt: new Date(at).toISOString() }
+}
+export function notificationRows(items) {
+  const days = [...new Set(items.map(n => n.day || '일시 기록 없음'))]
+  return days.flatMap(day => [{ key: 'day-' + day, day }, ...items.filter(n => (n.day || '일시 기록 없음') === day).map(n => ({ key: n.id, n }))])
+}
+export const notificationLine = (n, server = false) => !server && !n.revision && n.yield != null && n.limit != null
+  ? `타정 수율 ${n.yield.toFixed(3)}, 하한 ${n.limit.toFixed(3)} ${n.kind === INCIDENT_KIND.DEVIATION ? '아래' : '가까움'}` : n.text

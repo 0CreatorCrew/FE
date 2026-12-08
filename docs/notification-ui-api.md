@@ -2,7 +2,17 @@
 
 이번 범위는 공정·QA 센터, 서버 전체 건수 배지, 읽음, 안전한 진입 처리다. 실제 사건·문서 경로가 없어 클릭 성공 뒤 센터 안에 미연결 안내를 표시한다. 실제 문서나 수율 화면을 열었다고 표시하지 않는다. SSE·신규 polling·분석 실행·승인·업무 완료·수율 연동은 포함하지 않는다.
 
-## 작업본과 선행 의존성
+## PR #72 develop 통합 (2026-12-08)
+
+최신 develop `a509956870d1d3cd78451dbd8b85c8a35052cff2`을 일반 merge했다. 이 base에는 인증 #59·첫 API #70·보완 요청 #68과 부분 PR 참조 보존 예외가 포함돼 있다. 별도 인증 브랜치 통합·rebase·이력 재작성은 하지 않았다.
+
+실제 충돌은 `.env.example`, `AGENTS.md`, `README.md`, `src/App.vue`, `src/api.js`, `src/components/NotificationCenter.vue`, `src/notificationPresentation.js`, `src/notificationPresentation.test.js`다. App은 develop의 로그아웃·역할 전환 정리와 mock 보완 팝업의 activate(false)를 사용하며 real에서는 mock 알림·팝업을 비활성화한다. 센터는 develop의 공통 토큰 카드·키보드 처리·보완 문서 복귀 경로와 real의 읽음 표시·페이지·오류 안내를 함께 보존한다. 양쪽 표시 함수와 테스트를 합치고 real 요약을 mock 수율 문장으로 바꾸지 않는 회귀를 추가했다.
+
+이번 충돌 해결에서는 브라우저·Safari·촬영·실제 GET·읽음 POST·분석·승인·demo를 실행하지 않는다. 기존 사용자 화면 확인과 아래 HTTP 기록은 초기 구현본의 결과이며 이번 통합 화면의 확인 결과로 재사용하지 않는다. 실제 사건·문서 경로는 계속 미연결이며 SSE·새 polling은 추가하지 않는다. 다른 작업본·서버는 수정하지 않고 PR 병합·본문 수정·댓글·이슈 종료도 하지 않는다.
+
+이번 PR #72 통합본은 Node22.23.5에서 관련 회귀13파일·109개와 전체83파일·845개 테스트가 통과했다. lint 오류·경고0, 기본 build·real 설정 build·stage 후 diff 검사를 통과했다. api.js의 정적·동적 import 병용에 관한 기존 Vite 청크 안내는 남고 빌드는 성공한다. 브라우저·Safari·실제 읽음 POST와 통합 화면은 새로 검증하지 않았다.
+
+## 초기 구현 시 작업본과 선행 의존성 (과거 기록)
 
 - 작업본: `/private/tmp/fe-notification-ui-api`
 - 브랜치: `feat/SCRUM-92-notification-ui-api`
@@ -13,9 +23,9 @@
 - BE 원격: develop `147b903240bbc0d9de195cc1593aca5baae3abad`. 직전 기준251ce69에서 알림·배치 카드 라우터·스키마·서비스 변경 없음. 새 사건 상태 SSE는 이번에 연결하지 않았다.
 - BE 실행본: `BE-auth-local`, 로컬 develop `dae5673bfa1f7499e03dc4498eea5c2a3864e98a`, `127.0.0.1:8000`. 기존 서버·DB를 재시작·변경하지 않았다.
 
-#59와 첫 API는 develop에 미병합이고 첫 API head로 등록된 PR은 조회되지 않았다. 현재 develop 대비 diff에는 선행 인증·첫 API 변경도 포함된다. 독립적인 작은 UI diff라고 보고하지 않는다. PR 등록 전 두 선행 작업의 병합 상태와 base를 다시 확인해야 한다. 다른 worktree의 미커밋 보고서 경로·수율·보완 요청 코드는 가져오지 않았다.
+최초 조사 당시 #59와 첫 API는 develop에 미병합이었고 첫 API head로 등록된 PR은 조회되지 않았다. 당시 develop 대비 diff에는 선행 인증·첫 API 변경도 포함됐다. 이후 병합 상태는 위 PR #72 통합 기록을 따른다. 다른 worktree의 미커밋 보고서 경로·수율·보완 요청 코드는 가져오지 않았다.
 
-develop의 부분 PR 자동화에는 Refs 보존 예외가 없다. UI head에는 #59에서 가져온 예외가 있다. head 포함과 실제 base 포함은 다르다. 독립된 `Refs #39` 줄을 쓰고 종료 키워드를 넣지 않으며, PR 등록 전에 base의 예외 포함을 확인한다. PR·댓글·이슈를 등록하거나 닫지 않았다.
+최초 조사 당시 develop에는 Refs 보존 예외가 없고 UI head에만 #59의 예외가 있었다. 이후 base에도 병합됐으며 현재 상태는 위 PR #72 통합 기록을 따른다. 독립된 `Refs #39` 줄을 쓰고 종료 키워드를 넣지 않으며, PR 등록 전에 base의 예외 포함을 확인한다. PR·댓글·이슈를 등록하거나 닫지 않았다.
 
 ## 구현과 경계
 
@@ -31,9 +41,9 @@ App에서 #59의 사용자 확정·personId·인증 세대를 동기적으로 �
 
 real에서 기존 mock Alarm과 QA 알림 polling을 연결하지 않는다. 새 팝업 정책은 추가하지 않는다. 빈 값이나 `VITE_NOTIFICATION_API=mock`이면 기존 공정·QA 알림·팝업을 유지한다. 대시보드·그래프·보고서는 계속 mock이므로 알림과 같은 배치를 보일 것이라고 가정하지 않는다.
 
-## 실행 서버와 실제 GET
+## 초기 실행 서버와 실제 GET (과거 기록)
 
-이번 서버는 PID12173, cwd `/private/tmp/fe-notification-ui-api`, 바인딩 `127.0.0.1:5190`으로 확인했다. 기존5181은 인증 worktree이며 이 UI 브랜치가 아니다. 실행 설정은 다음과 같다.
+초기 서버는 당시 PID12173, cwd `/private/tmp/fe-notification-ui-api`, 바인딩 `127.0.0.1:5190`으로 확인했다. 이번 충돌 해결에서 이 서버를 재시작하거나 실행 중이라고 재확인하지 않았다. 기존5181은 인증 worktree이며 이 UI 브랜치가 아니다. 실행 설정은 다음과 같다.
 
 ```bash
 VITE_AUTH_MODE=real VITE_NOTIFICATION_API=real VITE_API_REAL= npm run dev -- --host 127.0.0.1 --port 5190 --strictPort
@@ -69,7 +79,7 @@ VITE_AUTH_MODE=real VITE_NOTIFICATION_API=real VITE_API_REAL= npm run dev -- --h
 
 미읽음 자료가 없어 읽음 처리 전후 전체 미읽음 건수 감소는 확인하지 못했으며 미검증으로 유지한다. 사용자가 별도로 확인했다고 밝히지 않은 콘솔·접근성·브라우저 종류·세부 오류 시나리오까지 검증 완료로 확대하지 않는다.
 
-## PR 등록 전 재확인 (2026-12-08)
+## 초기 PR 등록 전 재확인 (과거 기록, 2026-12-08)
 
 - 기록 변경 전 로컬·원격 HEAD는 `ae8a18e9a14fc62476c597d2242ed3fef872cb5a`로 일치했고 추가 변경은 없었다. 제품 코드는 변경하지 않았다.
 - 최신 `origin/develop`은 `17410e2f01d4c0589c66aa011ffd2a6b94bd013d`다. 인증 PR #59의 병합 완료와 develop 포함을 GitHub 상태·git 이력 양쪽에서 확인했다.
@@ -78,8 +88,8 @@ VITE_AUTH_MODE=real VITE_NOTIFICATION_API=real VITE_API_REAL= npm run dev -- --h
 - 첫 API 브랜치를 임시 base로 잡아도 인증·최신 develop 변경이 함께 표시되므로 깨끗한 UI 전용 비교가 되지 않는다. 순수 UI PR으로 등록하려면 선행 API 병합 및 이후 이력 통합 방식을 먼저 정해야 한다. 이번에는 merge·rebase·cherry-pick·PR 생성·이슈 종료를 수행하지 않는다.
 - 실제 develop의 `.github/workflows/link-pr-issue.yml`에는 독립된 `Refs #39`와 실제 종료 선언 부재를 확인해 제목·본문을 보존하는 예외가 있다. 그 YAML의 run 본문을 추출해 이번 PR 본문으로 opened/reopened/edited를 검사했고, 세 경우 모두 GitHub 수정 호출 없이 부분 PR 보존 분기로 끝났다. 워크플로는 수정하지 않았다. 실제 PR 이벤트·CI 실행은 PR 미생성으로 미검증이다.
 
-## 검증과 다음 범위
+## 초기 검증과 다음 범위
 
 Node22에서 전용 worktree에 npm ci를 수행했다. 관련 세션·알림·mock·useLoad 회귀와 전체76파일·792개 테스트가 통과했다. lint 오류·경고0, build·diff 검사를 수행했다. 읽음·중복·실패·A→B→A·취소 무시·응답 역전은 격리된 응답으로 검증했다. HTTP200·자동 테스트로 UI 배치·실제 클릭·Safari 검증을 완료했다고 말하지 않는다.
 
-다음은 #38의 실제 사건·문서 경로와 복귀 문맥을 재사용하는 정확한 진입 연결이다. SSE는 별도 PR이며 신규 주기 polling을 이 단계에 섞지 않는다. 인증은 병합됐으며, 첫 API 선행 병합과 이후 실제 diff를 다시 확인해야 한다. 이번 작업으로 #39 전체 완료를 선언하지 않는다.
+다음은 #38의 실제 사건·문서 경로와 복귀 문맥을 재사용하는 정확한 진입 연결이다. SSE는 별도 PR이며 신규 주기 polling을 이 단계에 섞지 않는다. 인증과 첫 API는 이번 base에 병합됐으며, 이후에는 실제 사건 경로와 SSE 연결을 별도 범위로 진행한다. 이번 작업으로 #39 전체 완료를 선언하지 않는다.

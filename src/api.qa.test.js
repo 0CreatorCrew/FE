@@ -15,7 +15,7 @@ it('검토 API는 실제 보관된 제출 건에만 쓰고 공정 전송 상태�
   await api.decideQaReview(identity, '근거 보완 필요', QA_REVIEW.CHANGES)
   const restored = await api.qaSubmission(identity)
   expect(restored.report).toEqual(request.report)
-  expect(restored.review).toEqual({ comment: '근거 보완 필요', status: QA_REVIEW.CHANGES, source: { report: request.report, analysis: request.analysis, incident: request.incident } })
+  expect(restored.review).toEqual({ decidedAt: expect.any(Number), comment: '근거 보완 필요', status: QA_REVIEW.CHANGES, source: { report: request.report, analysis: request.analysis, incident: request.incident } })
   expect(flow.sent).toBe(false)
   await expect(api.decideQaReview(identity, '', QA_REVIEW.APPROVED)).rejects.toThrow('이미 처리')
 })
