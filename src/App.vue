@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import NotificationCenter from './components/NotificationCenter.vue'
 import Toast from './components/Toast.vue'
@@ -13,14 +13,15 @@ import RcaHistory from './components/RcaHistory.vue'
 import { toast } from './toast'
 import { flow } from './flow'
 import { clock } from './clock'
-import { role, roleInfo, ROLE, LOGIN_PATH } from './role'
+import { role, roleInfo, ROLE, LOGIN_PATH, workspaceVisible } from './role'
 import { capaPath, CAPA_MENU_LABEL } from './qaCapa'
+import { createLogoutActions } from './logout'
 import { qaViewKey } from './qaReportNavigation'
 
 const route = useRoute()
 const selectedRole = computed(() => roleInfo(role.value))
 const qa = computed(() => selectedRole.value?.qa ?? false)
-const workspace = computed(() => Boolean(selectedRole.value) && route.path !== LOGIN_PATH)
+const workspace = computed(() => workspaceVisible(role, route))
 const menu = computed(() => route.meta.menu)
 const QA_NOTICE_POLL_MS = 1000
 function refreshQaNotices() {
@@ -39,9 +40,11 @@ onBeforeUnmount(() => {
 // 사이트를 열면 처음 들어온 수율 일탈을 화면 한가운데에 크게 알린다
 watch(() => role.value, (value) => {
   qaNotify.activate(value === ROLE.QUALITY)
+  notify.deactivate()
+  if (!value) toast.items = []
   if (value === ROLE.PROCESS) { alarm.arm(); void notify.load() }
   else alarm.close()
-}, { immediate: true })
+}, { immediate: true, flush: 'sync' })
 const index = computed(() => Math.max(0, ['monitoring', 'reports', qa.value ? 'capa' : 'rca'].indexOf(menu.value)))
 const capaMenu = computed(() => {
   if (route.meta.menu === 'capa') return route.fullPath
@@ -54,13 +57,13 @@ watch(index, () => { moving.value = false; requestAnimationFrame(() => { moving.
 const router = useRouter()
 // 수율 대시보드는 탭을 옮겨도 그대로 두고, 그 밖의 화면은 주소의 모양이나 배치 번호가 바뀌면 새로 만든다(탭만 바뀔 때는 그대로)
 const viewKey = computed(() => {
-  if (menu.value === 'monitoring') return (qa.value ? 'qa-' : '') + 'monitoring'
-  return qa.value ? qaViewKey(route) : (route.matched[0]?.path ?? route.path) + (route.params.batch ?? '')
+  if (route.path === LOGIN_PATH) return LOGIN_PATH
+  if (menu.value === 'monitoring') return role.version + '-' + (qa.value ? 'qa-' : '') + 'monitoring'
+  return role.version + '-' + (qa.value ? qaViewKey(route) : (route.matched[0]?.path ?? route.path) + (route.params.batch ?? ''))
 })
-function logout() {
-  try { role.clear() } catch { return toast.show('fail', '로그아웃하지 못했습니다') }
-  router.replace(LOGIN_PATH)
-}
+const logoutState = reactive({ processing: false, error: '' })
+const { logout } = createLogoutActions(logoutState, role, target => router.replace(target))
+watch(() => logoutState.error, message => { if (message && role.value) toast.show('fail', message) })
 </script>
 
 <template>
@@ -94,7 +97,7 @@ function logout() {
           <span class="avatar" aria-hidden="true">{{ selectedRole.name[0] }}</span>
           <div><b>{{ selectedRole.name }}</b><small>{{ selectedRole.label }}</small></div>
         </div>
-        <button type="button" @click="logout">
+        <button type="button" :disabled="logoutState.processing" @click="logout">
           <svg width="17" height="16" viewBox="0 0 17 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 1H1v14h5M5 8h11M12 4l4 4-4 4" /></svg>
           로그아웃
         </button>
@@ -102,6 +105,7 @@ function logout() {
     </aside>
 
     <div class="main">
+      <section v-if="!role.value && logoutState.error && route.path !== LOGIN_PATH" class="app-entry-error card" role="alert"><p>{{ logoutState.error }}</p><button class="btn" type="button" :disabled="logoutState.processing" @click="logout">로그인 화면으로 이동</button></section>
       <RouterView v-if="workspace || route.path === LOGIN_PATH" :key="viewKey" />
     </div>
 
@@ -115,5 +119,6 @@ function logout() {
 </template>
 
 <style scoped>
+.app-entry-error { margin: var(--space-24); padding: var(--space-24); display: grid; gap: var(--space-16); justify-items: start; color: var(--text-primary); }
 .app-entry { grid-template-columns: minmax(0, 1fr); }
 </style>
