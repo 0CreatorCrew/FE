@@ -12,14 +12,14 @@ import RcaHistory from './components/RcaHistory.vue'
 import { toast } from './toast'
 import { flow } from './flow'
 import { clock } from './clock'
-import { role, roleInfo, ROLE, ROLE_SELECTION } from './role'
+import { role, roleInfo, ROLE, LOGIN_PATH } from './role'
 import { capaPath, CAPA_MENU_LABEL } from './qaCapa'
 import { qaViewKey } from './qaReportNavigation'
 
 const route = useRoute()
 const selectedRole = computed(() => roleInfo(role.value))
 const qa = computed(() => selectedRole.value?.qa ?? false)
-const workspace = computed(() => Boolean(selectedRole.value) && route.path !== ROLE_SELECTION)
+const workspace = computed(() => Boolean(selectedRole.value) && route.path !== LOGIN_PATH)
 const menu = computed(() => route.meta.menu)
 const QA_NOTICE_POLL_MS = 1000
 function refreshQaNotices() {
@@ -57,8 +57,8 @@ const viewKey = computed(() => {
   return qa.value ? qaViewKey(route) : (route.matched[0]?.path ?? route.path) + (route.params.batch ?? '')
 })
 function logout() {
-  try { role.clear() } catch { return toast.show('fail', '역할 선택을 해제하지 못했습니다') }
-  router.replace(ROLE_SELECTION)
+  try { role.clear() } catch { return toast.show('fail', '로그아웃하지 못했습니다') }
+  router.replace(LOGIN_PATH)
 }
 </script>
 
@@ -101,7 +101,7 @@ function logout() {
     </aside>
 
     <div class="main">
-      <RouterView v-if="workspace || route.path === ROLE_SELECTION" :key="viewKey" />
+      <RouterView v-if="workspace || route.path === LOGIN_PATH" :key="viewKey" />
     </div>
 
     <NotificationCenter v-if="workspace && !qa" />

@@ -1,9 +1,10 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { flow } from './flow'
-import { role, ROLE_SELECTION, roleRedirect } from './role'
+import { role, LOGIN_PATH, ROLE_SELECTION, roleRedirect } from './role'
 
 const routes = [
-  { path: ROLE_SELECTION, component: () => import('./views/RoleSelection.vue') },
+  { path: LOGIN_PATH, component: () => import('./views/RoleSelection.vue') },
+  { path: ROLE_SELECTION, redirect: LOGIN_PATH },
   { path: '/', redirect: '/monitoring' },
   { path: '/monitoring', component: () => import('./views/Monitoring.vue'), meta: { menu: 'monitoring' } },
   { path: '/monitoring/history', component: () => import('./views/Monitoring.vue'), meta: { menu: 'monitoring' } },
