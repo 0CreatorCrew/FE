@@ -51,18 +51,18 @@ export function insideView(instance) {
   return false
 }
 
-// 묶음 파일을 못 받았을 때 무엇을 할지 고른다. reload: 새로 고친다, offline: 연결이 끊긴 것이라 그대로 둔다,
-// wait: 방금 새로 고침을 걸었으니 아무것도 하지 않는다, notice: 새로 고쳐도 안 됐으니 안내를 띄운다
+// 묶음 파일을 못 받았을 때 무엇을 할지 고른다. offline: 연결이 끊긴 것이라 그대로 둔다,
+// wait: 새로 고침을 걸었으니 아무것도 하지 않는다, notice: 방금 새로 고쳤는데도 안 됐으니 안내를 띄운다
 export function staleAction({ online = true, reloading = false, reloaded = false } = {}) {
   if (!online) return 'offline'
-  if (reloading) return 'wait'
-  return reloaded ? 'reload' : 'notice'
+  return reloading || reloaded ? 'wait' : 'notice'
 }
 
 export function installCrashGuard(app, router) {
   let reloading = false
   // to: 가려던 화면. 새로 고친 뒤 그 화면이 열리게 주소를 먼저 바꿔 둔다
-  const stale = (error, to) => {
+  // view: 본문이 쓸 파일인지. 어느 조각의 파일인지 모르면(false) 쓰던 화면을 내리지 않고 알림 띠로만 알린다
+  const stale = (error, to, view = false) => {
     if (!isStaleChunk(error)) return false
     const online = navigator.onLine !== false
     const reloaded = online && !reloading && reloadOnce(sessionStorage, Date.now(), () => {
@@ -72,13 +72,14 @@ export function installCrashGuard(app, router) {
     })
     const action = staleAction({ online, reloading, reloaded })
     if (action === 'offline') tell('연결이 끊겼습니다. 연결을 확인한 뒤 다시 시도해 주세요')
-    // 알림 띠는 5초 뒤 사라지므로, 사용자가 직접 새로 고쳐야 하는 안내는 본문 자리에 남긴다
-    if (action === 'notice') Object.assign(crash, { broken: true, stale: true })
+    // 알림 띠는 5초 뒤 사라지므로, 본문을 그리지 못한 경우의 안내는 본문 자리에 남긴다
+    if (action === 'notice' && view) Object.assign(crash, { broken: true, stale: true })
+    if (action === 'notice' && !view) tell('새 화면을 받지 못했습니다. 새로 고쳐 주세요')
     return true
   }
   app.config.errorHandler = (error, instance, info) => {
     console.error(error, info)
-    if (stale(error)) return
+    if (stale(error, null, insideView(instance))) return
     if (brokeWhileDrawing(info) && insideView(instance)) Object.assign(crash, { broken: true, stale: false })
     else tell('작업을 끝내지 못했습니다. 다시 시도해 주세요')
   }
@@ -87,7 +88,7 @@ export function installCrashGuard(app, router) {
     if (!failure) Object.assign(crash, { broken: false, stale: false })
   })
   router.onError((error, to) => {
-    if (!stale(error, to)) console.error(error)
+    if (!stale(error, to, true)) console.error(error)
   })
   window.addEventListener('vite:preloadError', (event) => {
     event.preventDefault()

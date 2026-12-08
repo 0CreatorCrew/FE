@@ -74,8 +74,8 @@ describe('staleAction', () => {
   it('방금 새로 고침을 걸었으면 기다린다', () => {
     expect(staleAction({ online: true, reloading: true, reloaded: false })).toBe('wait')
   })
-  it('새로 고쳤으면 reload, 1분 안에 또 실패했으면 안내', () => {
-    expect(staleAction({ online: true, reloaded: true })).toBe('reload')
+  it('새로 고침을 걸었으면 기다리고, 1분 안에 또 실패했으면 안내', () => {
+    expect(staleAction({ online: true, reloaded: true })).toBe('wait')
     expect(staleAction({ online: true, reloaded: false })).toBe('notice')
   })
 })
