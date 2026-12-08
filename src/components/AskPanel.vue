@@ -24,6 +24,15 @@ const full = ref(false) // 화면 가득
 const opened = ref([]) // 살펴본 과정을 펼친 답
 const copied = ref(null) // 방금 복사한 답 { m, ok }
 const notice = ref('') // 화면 읽기 프로그램에 알리는 한 줄
+// 글자가 바뀌어야 읽힌다. 같은 말을 잇달아 알릴 수 있게 먼저 비우고, 읽힌 뒤에는 지운다
+let noticeTimer = 0
+async function tell(line) {
+  clearTimeout(noticeTimer)
+  notice.value = ''
+  await nextTick()
+  notice.value = line
+  noticeTimer = setTimeout(() => (notice.value = ''), 2000)
+}
 // 화면마다 먼저 보여 주는 질문
 const STARTS = {
   monitoring: ['Batch 851이 왜 낮나요', 'Batch 850과 851 비교'],
@@ -83,7 +92,7 @@ function dragKey(e) {
   e.preventDefault()
   size.value = next
   keepSize()
-  notice.value = `창 크기 가로 ${next.w}, 세로 ${next.h}`
+  tell(`창 크기 가로 ${next.w}, 세로 ${next.h}`)
 }
 
 async function toBottom() {
@@ -170,7 +179,7 @@ async function copy(m) {
     ok = false // 복사를 못 하는 환경
   }
   copied.value = { m, ok }
-  notice.value = ok ? '답을 복사했습니다' : '복사하지 못했습니다'
+  tell(ok ? '답을 복사했습니다' : '복사하지 못했습니다')
   clearTimeout(copyTimer)
   copyTimer = setTimeout(() => (copied.value = null), 1600)
 }
@@ -194,6 +203,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   dragEnd()
   clearTimeout(copyTimer)
+  clearTimeout(noticeTimer)
 })
 </script>
 
@@ -289,9 +299,9 @@ onBeforeUnmount(() => {
 .askp-head { display: flex; align-items: center; gap: 2px; padding: 12px 12px 10px 26px; border-bottom: 1px solid var(--line); }
 .askp-panel.full .askp-head { padding-left: 14px; }
 .askp-tabs { display: flex; padding: 3px; border-radius: var(--radius-16); background: rgba(22, 38, 27, 0.08); }
-.askp-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 16px; border-radius: var(--radius-12); border: 0; background: none; color: var(--text-sub-strong); font-size: var(--font-15); }
+.askp-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 16px; border-radius: var(--radius-12); border: 0; background: none; color: var(--text-sub-strong); font-size: var(--font-15); }
 .askp-tabs button[aria-selected='true'] { background: var(--card); color: var(--ink); font-weight: 700; box-shadow: 0 4px 10px -4px rgba(20, 60, 44, 0.3); }
-.askp-count { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-8); background: rgba(22, 38, 27, 0.1); font-size: 13px; font-weight: 500; }
+.askp-count { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-8); background: rgba(22, 38, 27, 0.1); font-size: var(--font-13); font-weight: 500; }
 .askp-gap { flex: 1; }
 .askp-tool { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 0; background: none; color: var(--ink); }
 .askp-tool:hover { background: var(--primary-tint); }
@@ -300,11 +310,11 @@ onBeforeUnmount(() => {
 .askp-hist ul { display: grid; gap: 4px; width: 100%; max-width: 760px; margin: 0 auto; padding: 0; list-style: none; }
 .askp-hist li { display: flex; align-items: center; border-radius: var(--radius-14); }
 .askp-hist li:hover, .askp-hist li.on { background: var(--soft); }
-.askp-nohist { margin: 0; padding: 40px 0; text-align: center; color: var(--text-sub-strong); font-size: 14px; }
+.askp-nohist { margin: 0; padding: 40px 0; text-align: center; color: var(--text-sub-strong); font-size: var(--font-14); }
 .askp-hmain { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 10px 14px; border: 0; border-radius: var(--radius-14); background: none; color: var(--ink); text-align: left; }
-.askp-hmain b { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.askp-hmain b { font-size: var(--font-15); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .askp-hist li.on .askp-hmain b { font-weight: 700; }
-.askp-hmain small { font-size: 13px; color: var(--text-sub-strong); }
+.askp-hmain small { font-size: var(--font-13); color: var(--text-sub-strong); }
 .askp-hdel { display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin-right: 8px; border-radius: 50%; border: 0; background: none; color: var(--text-sub-strong); }
 .askp-hdel:hover { background: var(--card); color: var(--danger); }
 
@@ -315,41 +325,41 @@ onBeforeUnmount(() => {
 .askp-panel.full .askp-log { padding: 32px 40px 12px; }
 .askp-hello { display: grid; justify-items: center; gap: 16px; margin: auto 0; text-align: center; }
 .askp-log .askp-col:has(.askp-hello) { margin: auto; }
-.askp-hello p { margin: 0; font-size: 18px; font-weight: 500; }
+.askp-hello p { margin: 0; font-size: var(--font-18); font-weight: 500; }
 .askp-face { display: grid; place-items: center; width: 72px; height: 72px; }
-.askp-me, .askp-bot p { margin: 0; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.askp-me, .askp-bot p { margin: 0; font-size: var(--font-15); line-height: 1.6; overflow-wrap: anywhere; }
 .askp-me { position: relative; align-self: flex-end; max-width: 78%; padding: 10px 16px; border-radius: var(--radius-20) var(--radius-20) var(--radius-8) var(--radius-20); background: var(--sunken); color: var(--ink); white-space: pre-wrap; }
 /* 답은 말풍선에 가두지 않고 본문처럼 둔다 */
 .askp-bot { position: relative; display: grid; justify-items: start; gap: 8px; color: var(--ink); animation: askp-in 0.24s ease-out; }
 .askp-bot.none { color: var(--text-sub-strong); }
-.askp-work { display: inline-flex; align-items: center; gap: 8px; min-height: 24px; padding: 0; border: 0; background: none; color: var(--text-sub-strong); font-size: 14px; }
+.askp-work { display: inline-flex; align-items: center; gap: 8px; min-height: 24px; padding: 0; border: 0; background: none; color: var(--text-sub-strong); font-size: var(--font-14); }
 .askp-work:hover { color: var(--ink); }
 .askp-work svg { transition: transform 0.2s ease; }
 .askp-work svg.down { transform: rotate(90deg); }
-.askp-steps { display: grid; gap: 4px; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); list-style: none; color: var(--text-sub-strong); font-size: 14px; }
-.askp-srcs { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; color: var(--text-sub-strong); font-size: 13px; }
+.askp-steps { display: grid; gap: 4px; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); list-style: none; color: var(--text-sub-strong); font-size: var(--font-14); }
+.askp-srcs { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; color: var(--text-sub-strong); font-size: var(--font-13); }
 .askp-srcs li { display: inline-flex; align-items: center; gap: 6px; }
-.askp-srcs i { padding: 2px 7px; border-radius: var(--radius-8); font-style: normal; font-size: 12px; font-weight: 700; }
+.askp-srcs i { padding: 2px 7px; border-radius: var(--radius-8); font-style: normal; font-size: var(--font-12); font-weight: 700; }
 .askp-srcs .db { background: var(--action-primary-tint); color: var(--text-sub-strong); }
 .askp-srcs .doc { background: var(--status-warn-surface); color: var(--status-warn-text); }
 .askp-acts { display: flex; align-items: center; gap: 6px; }
-.askp-link { height: 34px; padding: 0 12px; border-radius: var(--radius-10); border: 1px solid var(--line); background: var(--card); color: #1b64da; font-size: 14px; font-weight: 600; }
+.askp-link { height: 34px; padding: 0 12px; border-radius: var(--radius-10); border: 1px solid var(--line); background: var(--card); color: #1b64da; font-size: var(--font-14); font-weight: 600; }
 .askp-link:hover { background: var(--primary-tint); }
-.askp-copy { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--radius-8); border: 0; background: none; color: var(--text-sub-strong); }
+.askp-copy { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--radius-10); border: 0; background: none; color: var(--text-sub-strong); }
 .askp-copy:hover { background: var(--soft); color: var(--ink); }
 .askp-copy.bad { color: var(--danger); }
-.askp-wait { margin: 0; color: var(--text-sub-strong); font-size: 14px; }
+.askp-wait { margin: 0; color: var(--text-sub-strong); font-size: var(--font-14); }
 
 .askp-foot { padding: 6px 20px 18px; }
 .askp-panel.full .askp-foot { padding: 6px 40px 28px; }
 .askp-foot .askp-col { gap: 10px; }
 .askp-starts { display: flex; flex-wrap: wrap; gap: 8px; }
-.askp-starts button { height: 34px; padding: 0 14px; border-radius: var(--radius-10); border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 14px; }
+.askp-starts button { height: 34px; padding: 0 14px; border-radius: var(--radius-10); border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: var(--font-14); }
 .askp-starts button:hover:not(:disabled) { background: var(--primary-tint); }
 .askp-starts button:disabled { color: var(--text-secondary); }
 .askp-form { display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 18px; border-radius: var(--radius-20); border: 1px solid var(--line); background: var(--card); box-shadow: var(--shadow); }
 .askp-form:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-tint); }
-.askp-form textarea { flex: 1; min-width: 0; max-height: 120px; padding: 6px 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; line-height: 1.6; resize: none; }
+.askp-form textarea { flex: 1; min-width: 0; max-height: 120px; padding: 6px 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; font-size: var(--font-15); line-height: 1.6; resize: none; }
 .askp-form textarea::placeholder { color: var(--text-secondary); }
 .askp-send { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: #1b64da; color: #fff; }
 .askp-send:disabled { background: var(--border-line); color: var(--text-secondary); }
