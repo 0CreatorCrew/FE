@@ -24,6 +24,7 @@ import { createIncidentReportStore, incidentBody, isIncidentRow, receiveIncident
 import { reportFieldPolicy, policyRowReview, canEditReportField, applyPolicyEdits } from './reportFieldPolicy'
 import { createReportFieldReviewStore, processReportReviewKey, reportReviewScope, confirmReportRow, editReportRow, reportEditsMatch } from './reportReview'
 import { monitoringWithCapaResult } from './qaMonitoring'
+import { pickHistory } from './yieldHistory'
 
 const localReportReviewVersions = new Map()
 const incidentStore = () => createIncidentReportStore(sessionStorage)
@@ -155,6 +156,8 @@ const orNull = (promise) => promise.catch((e) => (e.status === 404 ? null : Prom
 // 서버 주소. 백엔드에 아직 없는 주소라 팀과 맞춰야 하는 제안이다. 정해지면 여기만 고친다.
 const real = {
   monitoring: () => http.get('/yield/overview'),
+  // 과거 이력: 제품과 기간으로 끝난 연속 생산을 받는다. from을 비우면 첫 기록부터다
+  yieldHistory: ({ code, from, to } = {}) => http.get('/yield/history', { product_code: code, from, to }),
   notifications: () => http.get('/notifications'),
   batchCase: (batch) => orNull(http.get(`/batches/${batch}`)),
   rca: (batch) => orNull(http.get(`/batches/${batch}/rca`)),
@@ -166,18 +169,22 @@ const real = {
   ask: (question) => http.post('/ask', { question }),
 }
 
+// 수율 대시보드와 과거 이력의 가짜 응답이 같이 쓰는 자료
+async function monitoringData(context = null) {
+  const [{ default: products }, m] = await load.monitoring()
+  const base = { activeDeviations: m.activeDeviations, products }
+  const request = context?.identity ? findSubmission(await qaRequests(), context.identity) : null
+  const record = request ? await readQaCapa(request) : null
+  return monitoringWithCapaResult(base, context, record)
+}
+
 const mock = {
   login: async (credentials) => {
     const { mockLogin } = await import('./data/login')
     return wait(mockLogin(credentials), 400)
   },
-  monitoring: async (context = null) => {
-    const [{ default: products }, m] = await load.monitoring()
-    const base = { activeDeviations: m.activeDeviations, products }
-    const request = context?.identity ? findSubmission(await qaRequests(), context.identity) : null
-    const record = request ? await readQaCapa(request) : null
-    return wait(monitoringWithCapaResult(base, context, record))
-  },
+  monitoring: async (context = null) => wait(await monitoringData(context)),
+  yieldHistory: async ({ code, from, to, context = null } = {}) => wait(pickHistory((await monitoringData(context)).products, { code, from, to }), 400),
   notifications: async () => wait((await load.notifications()).notifications, 500),
   batchCase: async (batch) => {
     const body = (await processRcaScenario(batch))?.batchCase ?? (await load.batchCase()).batchCase[batch]
