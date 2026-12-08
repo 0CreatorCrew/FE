@@ -28,9 +28,15 @@ function scrollToRow(id) {
 }
 // 안내의 단추에 초점이 있을 때 뒤에서 받은 결과로 안내가 사라지거나 다른 모양으로 바뀌면, 초점을 새 단추나 목록 틀로 옮긴다
 watch(() => props.error, async () => {
-  if (!root.value?.querySelector('.loadfail')?.contains(document.activeElement)) return
+  const inNotice = root.value?.querySelector('.loadfail')?.contains(document.activeElement)
+  const onFrame = document.activeElement === root.value
+  if (!inNotice && !onFrame) return
   await nextTick()
-  if (root.value && !root.value.contains(document.activeElement)) (root.value.querySelector('.loadfail button') ?? root.value).focus()
+  if (!root.value) return
+  const button = root.value.querySelector('.loadfail button')
+  // 단추로 다시 불러와 또 실패하면 초점은 그동안 틀에 있다. 새로 생긴 단추로 돌려준다
+  if (onFrame) button?.focus()
+  else if (!root.value.contains(document.activeElement)) (button ?? root.value).focus()
 }, { flush: 'pre' })
 defineExpose({ scrollToRow })
 const emit = defineEmits(['retry', 'summary', 'filter', 'pending', 'search', 'sort', 'toggle', 'document-action'])
@@ -39,7 +45,7 @@ const ariaSort = key => props.sortKey === key ? (props.direction === 'asc' ? 'as
 </script>
 
 <template>
-  <div ref="root" class="body rlp-body" tabindex="-1" :aria-busy="loading">
+  <div ref="root" class="body rlp-body" role="region" aria-label="보고서 관리" tabindex="-1" :aria-busy="loading">
     <LoadFail v-if="error" :error="error" @retry="emit('retry')" />
     <template v-else>
       <div class="rlp-cards" :style="{ '--rlp-cards': cards.length }">
@@ -114,6 +120,8 @@ const ariaSort = key => props.sortKey === key ? (props.direction === 'asc' ? 'as
 </template>
 
 <style scoped>
+/* 틀이 화면 가장자리에 닿아 있어, 초점 테두리는 안쪽에 그린다 */
+.rlp-body:focus-visible { outline-offset: -2px; }
 .rlp-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .rlp-cards { display: grid; grid-template-columns: repeat(var(--rlp-cards), minmax(0, 1fr)); gap: var(--space-16); }
 .rlp-summary { display: flex; align-items: center; gap: var(--space-20); padding: var(--space-20) var(--space-24); border: 0; border-radius: var(--radius-24); font: inherit; color: var(--text-primary); text-align: left; }
