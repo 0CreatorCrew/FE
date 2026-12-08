@@ -6,6 +6,7 @@ import { api, useLoad } from '../api'
 import ChartSk from '../components/ChartSk.vue'
 import LoadFail from '../components/LoadFail.vue'
 import TopBar from '../components/TopBar.vue'
+import { processReportTarget as reportNavigationTarget } from '../processReportNavigation'
 import BatchCase from '../components/BatchCase.vue'
 import SimilarPick from '../components/SimilarPick.vue'
 import { agent } from '../agent'
@@ -17,8 +18,8 @@ import Sk from '../components/Sk.vue'
 import { nowMs } from '../clock'
 import { monitoringSelectionContext } from '../qaMonitoring'
 import { incidentIsApproved } from '../incidentReport'
-import { createProcessIncidentFocus, processIncidentSelection, processIncidentTarget } from '../processIncidentNavigation'
-import { createProcessRcaFocus, processRcaSelection, processRcaReportTarget, processRcaAnalysisTarget } from '../processRcaNavigation'
+import { createProcessIncidentFocus, processIncidentSelection } from '../processIncidentNavigation'
+import { createProcessRcaFocus, processRcaSelection } from '../processRcaNavigation'
 
 const props = defineProps({ readOnly: Boolean, monitoringContext: Object, batchLayout: [Object, Function], batchLayoutProps: Object })
 // 레이아웃을 지정하지 않은 공정 화면에서는 감싸는 DOM 없이 원래 콘텐츠 순서를 유지한다.
@@ -375,7 +376,7 @@ watch([pastStat, pastReady], () => { if (pastReady.value) pastShown.value = past
 const incidentApproved = computed(() => incidentIsApproved(batchCase[detail.value?.no]?.incidentIdentity))
 const incidentReportTarget = computed(() => {
   const report = batchCase[detail.value?.no]?.incidentIdentity
-  return report ? processIncidentTarget(report, { path: route.path, query: { ...route.query, code: code.value, batch: String(detail.value.no), month: month.value || undefined, from: from.value, to: to.value, span: span.value == null ? undefined : String(span.value) } }) : { path: '/reports/' + detail.value?.no, query: { code: code.value } }
+  return report ? reportNavigationTarget(report, '/reports/' + report.batch, { path: route.path, query: { ...route.query, code: code.value, batch: String(detail.value.no), month: month.value || undefined, from: from.value, to: to.value, span: span.value == null ? undefined : String(span.value) } }, {}, 'incident') : { path: '/reports/' + detail.value?.no, query: { code: code.value } }
 })
 function blocksProcessScroll() {
   const selection = { code: code.value, batch: open.value }
@@ -383,11 +384,11 @@ function blocksProcessScroll() {
 }
 const processReportTarget = computed(() => {
   const report = batchCase[detail.value?.no]?.reportIdentity
-  return report ? processRcaReportTarget(report, { path: route.path, query: { ...route.query, code: code.value, batch: String(detail.value.no), month: month.value || undefined, from: from.value, to: to.value, span: span.value == null ? undefined : String(span.value) } }) : null
+  return report ? reportNavigationTarget(report, '/reports/' + report.batch + '/rca', { path: route.path, query: { ...route.query, code: code.value, batch: String(detail.value.no), month: month.value || undefined, from: from.value, to: to.value, span: span.value == null ? undefined : String(span.value) } }) : null
 })
 const processAnalysisTarget = computed(() => {
   const report = batchCase[detail.value?.no]?.reportIdentity
-  return report ? processRcaAnalysisTarget(report, processReportTarget.value?.state) : null
+  return report && processReportTarget.value ? { ...processReportTarget.value, path: '/rca/' + report.batch } : null
 })
 function clearProcessReturn() {
   if (props.readOnly) return
@@ -444,7 +445,7 @@ function openFromQuery() {
     } else if (month.value) leaveMonth()
     return
   }
-  const candidates = props.readOnly && route.query.code ? codes.value.filter((k) => k === String(route.query.code)) : codes.value
+  const candidates = route.query.code ? codes.value.filter((k) => k === String(route.query.code)) : codes.value
   const c = candidates.find((k) => data.value.products[k].runs.some((r) => r.batches.some((b) => b.no === no)))
   // 자료에 없는 배치 번호는 주소에서 지운다. 배치와 달이 같이 있으면 배치를 따르고 달은 지운다
   if (!c) return router.replace({ query: { ...route.query, batch: undefined } })

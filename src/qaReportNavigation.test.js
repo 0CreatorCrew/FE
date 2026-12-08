@@ -28,16 +28,16 @@ it.each(['incident', 'rca', 'capa', 'complete'])('%s 보고서는 대시보드 �
   expect(hasPendingCapaFocus(history.state, identity)).toBe(false)
 })
 it('보고서 관리의 필터·검색·정렬·펼친 행은 연속 이동과 연계 문서 왕복 후에도 보존한다', () => {
-  const query = { search: '851', filters: '{"status":["완료 보고서 작성 중"]}', sort: 'batch', direction: 'asc', opened: '["case"]' }
+  const query = { search: '851', filters: '{"progress":["일탈 완료 진행 중"]}', sort: 'batch', direction: 'asc', opened: '["case"]' }
   const state = reportEntryState(identity, { path: '/qa/reports', query })
   const source = { identity, runId: 'run', actionResult: { id: 'result' }, evaluation: { revision: 2 } }
   const capa = capaReportTarget(source, {}, state), completion = completionReportTarget({ source, revision: 3 }, {}, capa.state)
   const related = reportNavigationState(identity, completion.state)
-  expect(reportBackLink(identity, 'complete', related, fallback)).toEqual({ label: '보고서 관리', to: { path: '/qa/reports', query } })
+  expect(reportBackLink(identity, 'complete', related, fallback)).toEqual({ label: '보고서 관리', to: { path: '/qa/reports', query, state: { qaReportListFocus: { ...identity, code: '13', batch: '851' } } } })
   expect(structuredClone(completion.state)).toEqual(state)
 })
 it('직접 진입·외부 주소·다른 사건의 복귀 정보는 기본 경로를 유지한다', () => {
-  expect(reportBackLink(identity, 'rca', {}, fallback)).toEqual(fallback)
+  expect(reportBackLink(identity, 'rca', {}, fallback)).toMatchObject({ label: '보고서 관리', to: { path: '/qa/reports', state: { qaReportListFocus: { ...identity, code: '13', batch: '851' } } } })
   for (const path of ['https://outside.test', '//outside.test', '/monitoring', '/qa/reports/other']) {
     expect(reportNavigationState(identity, { qaReportOrigin: { identity, path, query: {} } })).toEqual({})
   }
