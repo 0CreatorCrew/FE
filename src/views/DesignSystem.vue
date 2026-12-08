@@ -3,10 +3,14 @@
 import TopBar from '../components/TopBar.vue'
 import Sk from '../components/Sk.vue'
 import LoadFail from '../components/LoadFail.vue'
+import { ref } from 'vue'
 import { toast } from '../toast'
 
 const COLORS = ['--action-primary', '--text-primary', '--text-secondary', '--text-tertiary', '--bg-canvas', '--surface-card', '--surface-muted', '--border-line', '--status-danger', '--status-warn', '--status-ok']
 const RADII = ['--radius-8', '--radius-10', '--radius-12', '--radius-14', '--radius-16', '--radius-20', '--radius-24']
+// 실패 안내 견본에 넣어 볼 코드. null은 코드가 없는 보통 오류, 0은 서버에 닿지 못함
+const FAILS = [null, 0, 401, 403, 404, 429, 500, 503]
+const fail = ref(null)
 const FONTS = ['--font-12', '--font-14', '--font-16', '--font-18', '--font-20', '--font-24', '--font-28']
 </script>
 
@@ -64,7 +68,11 @@ const FONTS = ['--font-12', '--font-14', '--font-16', '--font-18', '--font-20', 
 
     <section class="card dsys-block">
       <h2>실패 화면과 토스트</h2>
-      <LoadFail @retry="toast.show('ok', '다시 불러왔습니다')" />
+      <div class="dsys-row" aria-label="실패 코드">
+        <button v-for="c in FAILS" :key="String(c)" type="button" class="btn small" :aria-pressed="fail === c" @click="fail = c">{{ c ?? '보통' }}</button>
+      </div>
+      <LoadFail :error="fail == null ? null : { status: fail, message: '서버에 닿지 못했습니다' }" @retry="toast.show('ok', '다시 불러왔습니다')" />
+      <LoadFail plain :error="fail == null ? null : { status: fail, message: '서버에 닿지 못했습니다' }" @retry="toast.show('ok', '다시 불러왔습니다')" />
       <div class="dsys-row">
         <button class="btn" type="button" @click="toast.show('ok', '저장했습니다')">토스트 띄우기</button>
       </div>
