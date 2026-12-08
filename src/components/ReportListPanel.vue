@@ -26,17 +26,17 @@ function scrollToRow(id) {
   scroller.scrollTo({ top: reportListScrollTop({ scrollTop: scroller.scrollTop, targetTop: row.getBoundingClientRect().top, containerTop, headerBottom }), behavior: 'auto' })
   return true
 }
-// 안내의 단추에 초점이 있을 때 뒤에서 받은 결과로 안내가 사라지거나 다른 모양으로 바뀌면, 초점을 새 단추나 목록 틀로 옮긴다
+// 뒤에서 받은 결과로 초점이 있던 요소(안내의 단추, 검색 칸, 표의 단추)가 사라지면, 초점을 새 안내의 단추나 목록 틀로 옮긴다.
+// 단추로 다시 불러와 또 실패한 경우에는 초점이 그동안 틀에 있으므로, 새로 생긴 단추로 돌려준다
 watch(() => props.error, async () => {
-  const inNotice = root.value?.querySelector('.loadfail')?.contains(document.activeElement)
+  if (!root.value?.contains(document.activeElement)) return
   const onFrame = document.activeElement === root.value
-  if (!inNotice && !onFrame) return
   await nextTick()
   if (!root.value) return
   const button = root.value.querySelector('.loadfail button')
-  // 단추로 다시 불러와 또 실패하면 초점은 그동안 틀에 있다. 새로 생긴 단추로 돌려준다
-  if (onFrame) button?.focus()
-  else if (!root.value.contains(document.activeElement)) (button ?? root.value).focus()
+  const lost = !root.value.contains(document.activeElement)
+  if (button && (lost || onFrame)) button.focus()
+  else if (lost) root.value.focus()
 }, { flush: 'pre' })
 defineExpose({ scrollToRow })
 const emit = defineEmits(['retry', 'summary', 'filter', 'pending', 'search', 'sort', 'toggle', 'document-action'])
