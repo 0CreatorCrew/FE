@@ -55,9 +55,15 @@ export function reportRowTables(rows) {
   return tables
 }
 
+export const reportDisplayType = (report, fallback) => report?.flow === 'confirmed' ? 'incident' : report?.flow === 'sent' ? 'rca' : fallback
+
 export function reportDisplayTitle(report, type, finished = false) {
   return type === 'incident' ? '발생 보고서' : type === 'rca' ? 'RCA 보고서' : finished ? report?.title?.replace(/ 초안$/, '') : report?.title
 }
+
+export const reportDisplayNotice = (report, notice) => notice ?? report?.notice ?? ''
+
+export const reportDisplayMode = (selectedMode = 'edit', previewOnly = false, editingLocked = false) => previewOnly || editingLocked ? 'preview' : selectedMode
 
 export function reportTableReviewMarks(rows, rowStates, cellStates, rowReviewOnly = false, showReview = true) {
   if (!showReview) return rows.map(row => row.map(() => undefined))

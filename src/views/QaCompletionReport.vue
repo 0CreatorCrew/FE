@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { beginReportVisit } from '../reportStarts'
 import { api, useLoad } from '../api'
 import { capaReportTarget, CAPA_REPORT_LABEL } from '../qaCapaReport'
 import { reviewLabel } from '../reviews'
@@ -16,7 +17,7 @@ import QaCapaPreview from '../components/QaCapaPreview.vue'
 import LoadFail from '../components/LoadFail.vue'
 import { completionReportLabels, COMPLETION_LINK_LABELS } from '../qaCompletionReportView'
 import { completionReportBackLink } from '../qaDashboard'
-import { qaViewKey, reportBackLink } from '../qaReportNavigation'
+import { qaViewKey, reportBackLink, reportFromDashboard, reportDashboardTarget } from '../qaReportNavigation'
 import { QA_FOCUS_STAGE } from '../qaCapa'
 
 const route = useRoute(), router = useRouter(), viewKey = qaViewKey(route)
@@ -38,6 +39,7 @@ watch(data, draft => {
   actions = createCompletionReportActions(state, (form, complete) => (complete ? api.completeQaCompletionReport : api.saveQaCompletionReport)(...scope, form),
     (kind, message) => toast.show(kind, message), isCurrent,
     saved => router.push(completionReportBackLink(saved, route.query, window.history.state).to), showError)
+  void beginReportVisit(draft, () => api.beginQaCompletionReport(...scope), isCurrent).catch(error => { if (isCurrent()) state.error = error.message })
 })
 onBeforeUnmount(() => { active = false; actions?.dispose() })
 const completed = computed(() => state.status === COMPLETION_REPORT_STATE.COMPLETED)
@@ -45,6 +47,8 @@ const rowLabels = computed(() => completionReportLabels(state.report, state.sour
 const readOnly = computed(() => !!data.value?.readOnly || completed.value)
 const list = computed(() => ({ path: '/qa/reports', query: { code: String(identity.code), batch: String(identity.batch), submission: identity.submission } }))
 const back = computed(() => state.source ? capaReportTarget(state.source.source, route.query, window.history.state) : list.value)
+const fromDashboard = computed(() => reportFromDashboard(identity, window.history.state))
+const dashboard = computed(() => reportDashboardTarget(identity, QA_FOCUS_STAGE.COMPLETE, route.query, { key: state.key, revision: state.revision }))
 const entryBack = computed(() => reportBackLink(identity, QA_FOCUS_STAGE.COMPLETE, window.history.state, { label: '보고서 관리', to: list.value }, { key: state.key, revision: state.revision }))
 const sourceKey = ref(''), sourceSection = ref(1), previewHistory = ref([])
 const documents = computed(() => capaResultDocuments(state.source?.source))
@@ -81,7 +85,7 @@ function editCell({ section, table, row, column, value }) {
 </script>
 
 <template>
-  <TopBar :crumbs="[entryBack, { label: 'Batch ' + identity.batch }, { label: '완료보고서' }]" />
+  <TopBar :crumbs="[entryBack, { label: 'Batch ' + identity.batch }, { label: '완료보고서' }]"><RouterLink v-if="data && !fromDashboard" class="btn btn-lg" :to="dashboard">수율 대시보드에서 보기</RouterLink></TopBar>
   <div v-if="error || (!loading && !data)" class="body">
     <LoadFail v-if="error" @retry="reload" />
     <section v-else class="card qcompletion-state" role="status"><h2>작성 완료된 CAPA 보고서가 없습니다</h2><RouterLink class="btn" :to="back">보고서 관리</RouterLink></section>

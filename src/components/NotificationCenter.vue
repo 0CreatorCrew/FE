@@ -4,7 +4,7 @@ import LoadFail from './LoadFail.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { notify as processNotify } from '../notify'
 import Sk from './Sk.vue'
-import { reportEntryState } from '../qaReportNavigation'
+import { reportNotificationState } from '../qaReportNavigation'
 
 const props = defineProps({
   center: { type: Object, default: () => processNotify },
@@ -34,7 +34,7 @@ async function go(n) {
   props.center.dismiss?.(n.id)
   close()
   const target = typeof n.to === 'string' ? { path: n.to } : n.to
-  router.push(n.identity ? { ...target, state: reportEntryState(n.identity, route, window.history.state) } : target)
+  router.push(n.identity ? { ...target, state: reportNotificationState(n.identity) } : target)
 }
 function close() { props.center.close(); emit('close') }
 const closeButton = ref(null)
