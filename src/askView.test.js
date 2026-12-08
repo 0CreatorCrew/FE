@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NONE, SIZE, fitSize, shown } from './askView'
+import { NONE, SIZE, asSources, dragged, fitSize, nudged, shown } from './askView'
 
 const known = (to) => to.startsWith('/monitoring') || to.startsWith('/reports')
 
@@ -15,6 +15,14 @@ describe('물어보기 답 그리기', () => {
   it('서버가 갈래를 주면 그것을 쓴다', () => {
     const a = shown({ text: '답', sources: [{ kind: '문서', label: '타정 SOP' }, { kind: '모름', label: '원료 시험 기록' }] })
     expect(a.sources.map((s) => s.kind)).toEqual(['문서', 'DB'])
+  })
+
+  it('쉼표로 이은 글자 하나로 온 출처도 딱지 하나씩으로 나눈다', () => {
+    expect(asSources('배치 기록, 보고서 목록')).toEqual([
+      { kind: 'DB', label: '배치 기록' },
+      { kind: '문서', label: '보고서 목록' },
+    ])
+    expect(asSources(undefined)).toEqual([])
   })
 
   it('출처가 없는 답은 글을 보이지 않는다', () => {
@@ -43,12 +51,30 @@ describe('물어보기 창 크기', () => {
     expect(fitSize(null, { w: 1440, h: 900 })).toEqual(SIZE)
   })
 
-  it('화면보다 커지지 않고 340×380보다 작아지지 않는다', () => {
-    expect(fitSize({ w: 5000, h: 5000 }, { w: 1440, h: 900 })).toEqual({ w: 1384, h: 844 })
+  it('옆 메뉴(272)와 위의 종(84)을 가리지 않는 데까지만 커지고 340×380보다 작아지지 않는다', () => {
+    expect(fitSize({ w: 5000, h: 5000 }, { w: 1440, h: 900 })).toEqual({ w: 1140, h: 788 })
+    expect(fitSize({ w: 5000, h: 5000 }, { w: 800, h: 700 })).toEqual({ w: 744, h: 588 }) // 폭 900 이하는 옆 메뉴가 없다
     expect(fitSize({ w: 10, h: 10 }, { w: 1440, h: 900 })).toEqual({ w: 340, h: 380 })
   })
 
   it('저장된 값이 틀렸으면 처음 크기로 돌아간다', () => {
     expect(fitSize({ w: '넓게', h: NaN }, { w: 1440, h: 900 })).toEqual(SIZE)
+  })
+
+  it('모서리를 왼쪽 위로 끌면 커지고 오른쪽 아래로 끌면 줄어든다', () => {
+    const start = { x: 1000, y: 300, w: 420, h: 600 }
+    const view = { w: 1440, h: 900 }
+    expect(dragged(start, { x: 900, y: 250 }, view)).toEqual({ w: 520, h: 650 })
+    expect(dragged(start, { x: 1050, y: 400 }, view)).toEqual({ w: 370, h: 500 })
+    expect(dragged(start, { x: 2000, y: 2000 }, view)).toEqual({ w: 340, h: 380 })
+  })
+
+  it('화살표 키는 24씩 바꾸고 다른 키는 받지 않는다', () => {
+    const view = { w: 1440, h: 900 }
+    expect(nudged(SIZE, 'ArrowLeft', view)).toEqual({ w: 444, h: 600 })
+    expect(nudged(SIZE, 'ArrowRight', view)).toEqual({ w: 396, h: 600 })
+    expect(nudged(SIZE, 'ArrowUp', view)).toEqual({ w: 420, h: 624 })
+    expect(nudged(SIZE, 'ArrowDown', view)).toEqual({ w: 420, h: 576 })
+    expect(nudged(SIZE, 'Enter', view)).toBe(null)
   })
 })
