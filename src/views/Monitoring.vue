@@ -11,6 +11,7 @@ import SimilarPick from '../components/SimilarPick.vue'
 import { agent } from '../agent'
 import { flow } from '../flow'
 import { toast } from '../toast'
+import { toastFor } from '../oops'
 import AgentThinking from '../components/AgentThinking.vue'
 import Sk from '../components/Sk.vue'
 import { nowMs } from '../clock'
@@ -346,7 +347,7 @@ async function approve(no) {
     flow.confirmed = true
     toast.show('ok', approved.doneToast)
     if (approved.startAgent) agent.start(approved.startAgent)
-  } catch (error) { toast.show('fail', error.message) }
+  } catch (error) { toast.show('fail', toastFor(error, globalThis.navigator?.onLine !== false)) }
   finally { approvingIncident.value = false }
 }
 // 승인하기, RCA 분석 중, RCA 분석하기, RCA 분석 확인은 같은 자리에서 바뀌는 단추다. 초점이 그 단추에 있었으면 바뀐 단추로 옮겨 준다

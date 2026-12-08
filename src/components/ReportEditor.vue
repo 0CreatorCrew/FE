@@ -13,6 +13,7 @@ import { reportRowPresentation, reportRowTables, reportDisplayTitle } from '../r
 import ReportReadOnlyTable from './ReportReadOnlyTable.vue'
 import LoadFail from './LoadFail.vue'
 import { toast } from '../toast'
+import { toastFor } from '../oops'
 import { statusTone } from '../status'
 import { flow } from '../flow'
 import { agent } from '../agent'
@@ -208,7 +209,7 @@ function saveRow(row) {
     return toast.show('fail', `${row.k}: 비울 수 없어 처음 값으로 되돌렸습니다`)
   }
   if (row.v === row.first) drafts.remove(id, row.k)
-  else { void api.saveProcessReportField(doc.value.batch, current.value, row.k, row.v, reviewScope.value).then(() => toast.show('ok', '저장했습니다')).catch(error => toast.show('fail', error.message)); return }
+  else { void api.saveProcessReportField(doc.value.batch, current.value, row.k, row.v, reviewScope.value).then(() => toast.show('ok', '저장했습니다')).catch(error => toast.show('fail', toastFor(error, globalThis.navigator?.onLine !== false))); return }
   toast.show('ok', '저장했습니다')
 }
 
