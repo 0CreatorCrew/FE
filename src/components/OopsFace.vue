@@ -3,7 +3,10 @@
 // 얼굴 그림 파일은 이 안내가 뜰 때만 받는다(첫 묶음에 넣지 않는다)
 import { defineAsyncComponent } from 'vue'
 
-const AgentBot = defineAsyncComponent(() => import('./AgentBot.vue'))
+// 얼굴은 꾸밈이다. 그림 파일을 받지 못해도 안내 글과 단추는 남아야 한다.
+// 실패를 그대로 두면 전역 처리기가 배포 뒤 옛 파일로 보고 새로 고쳐서, 서버에 닿지 못할 때 안내가 사라진다
+const NoFace = { render: () => null }
+const AgentBot = defineAsyncComponent(() => import('./AgentBot.vue').catch(() => NoFace))
 defineProps({
   code: { type: [String, Number], default: '' }, // 404처럼 화면에 적을 코드. 없으면 적지 않는다
   line: { type: String, required: true }, // 한 줄 안내
