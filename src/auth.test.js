@@ -388,3 +388,13 @@ it('창 복귀에서 계정 변경 뒤 문서 이동이 실패해도 재로딩 �
   expect(roles.value).toBeNull()
   expect(state.error).toContain('화면을 다시 열지 못했습니다')
 })
+
+it('실제 역할 세션의 동일 사용자 재확인은 보완 요청·화면 key의 세대를 바꾸지 않는다', async () => {
+  const values = new Map(), roles = createRoleSession({ getItem: key => values.get(key), setItem: (key, value) => values.set(key, value), removeItem: key => values.delete(key) })
+  const state = createAuthSession({ roles, real: true, owner: () => '7', selectOwner: vi.fn(), reload: vi.fn(),
+    transport: { authStatus: async () => ({ authenticated: true }), currentUser: async () => readUser(profile()) } })
+  await state.ensure(); const version = roles.version
+  await state.ensure(true)
+  expect(roles.version).toBe(version)
+  expect(state).toMatchObject({ user: { personId: 7 }, status: AUTH_STATE.READY })
+})

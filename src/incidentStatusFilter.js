@@ -7,7 +7,10 @@ const SERVER_STATUSES = {
   [S.RCA_REVIEW]: [S.RCA_WRITING, S.RCA_REVIEW], [S.CAPA_RUNNING]: [S.CAPA_RUNNING],
   [S.CAPA_WRITING]: [S.CAPA_WRITING], [S.COMPLETION]: [S.COMPLETION], [S.CLOSED]: [S.CLOSED],
 }
-export const incidentStatusFilter = () => reportListFilterOptions([]).find(option => option.key === 'status')
+export function incidentStatusFilter() {
+  const filter = reportListFilterOptions([]).find(option => option.key === 'status')
+  return { ...filter, values: filter.values.filter(option => Object.hasOwn(SERVER_STATUSES, option.value)) }
+}
 export function incidentFilterChange({ key, values }) {
   if (key !== 'status') return { [key]: [...values] }
   const statuses = values.map(reportListStatusValue).flatMap(value => Object.hasOwn(SERVER_STATUSES, value) ? SERVER_STATUSES[value] : [])

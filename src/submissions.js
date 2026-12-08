@@ -46,7 +46,7 @@ export function createSubmissionStore(storage) {
       if (!validReport(report)) throw new Error('제출할 보고서 정보가 없습니다')
       const items = readItems(storage),
         key = submissionKey(report)
-      if (items[key]) return copy(items[key]) // 재제출은 이번 범위 밖이며 같은 문서의 중복 전송은 기존 제출 건을 돌려준다
+      if (items[key]) return copy(items[key]) // 최초 전송의 중복 클릭은 기존 제출 건을 돌려준다
       const sameCase = incident && String(incident.code) === String(report.code) && String(incident.batch) === String(report.batch)
       const { analysis, ...body } = report
       if (analysis && (String(analysis.code) !== String(report.code) || String(analysis.batch) !== String(report.batch))) throw new Error('제출본과 분석의 제품·배치가 일치하지 않습니다')
@@ -55,9 +55,24 @@ export function createSubmissionStore(storage) {
       storage.setItem(KEY, JSON.stringify(items)) // 실패하면 메모리나 전송 완료 상태도 바꾸지 않는다
       return copy(saved)
     },
+    resubmit(source, report, id) {
+      if (!validReport(report) || submissionKey(source.report) !== submissionKey(report)) throw new Error('보완 대상과 제출본이 일치하지 않습니다')
+      const items = readItems(storage), key = submissionKey(report), previous = items[key] ?? source
+      if (previous.parentSubmission === source.id) return copy(previous)
+      if (previous.id !== source.id) throw new Error('최신 제출본이 변경됐습니다. 다시 불러와 주세요')
+      const { history = [], ...snapshot } = previous
+      const { analysis, ...body } = report
+      const saved = { id, source: 'local-submission', report: copy(body), incident: copy(source.incident ?? null),
+        analysis: copy(source.analysis ?? analysis ?? null), evidence: copy(source.evidence ?? null),
+        parentSubmission: source.id, version: (source.version ?? 1) + 1, history: [...history, copy(snapshot)] }
+      items[key] = saved
+      storage.setItem(KEY, JSON.stringify(items))
+      return copy(saved)
+    },
+    history: () => copy(Object.values(readItems(storage)).flatMap(s => s.history ?? [])),
     get(identity) {
       const saved = readItems(storage)[submissionKey(identity)]
-      return saved && saved.id === identity.submission ? copy(saved) : null
+      return copy([saved, ...(saved?.history ?? [])].find(s => s?.id === identity.submission) ?? null)
     },
     list() {
       return copy(Object.values(readItems(storage)))

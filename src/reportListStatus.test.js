@@ -4,8 +4,8 @@ import { normalizeReportListStatuses, reportListStatusLabel, reportListStatusVal
 
 it('선택지에서 작성 중 하나만 제외하고 나머지 내부 값·순서와 새 표시명을 유지한다', () => {
   const before = [...STATUSES], options = reportListStatusOptions(STATUSES)
-  expect(options.map(item => item.label)).toEqual(['발생 보고서 검토 중', 'RCA 진행 중', 'RCA 보고서 검토 중', 'CAPA 진행 중', 'CAPA 보고서 검토 중', '완료 보고서 검토 중', '완료'])
-  expect(options.map(item => item.value)).toEqual(['발생보고서 확인 중', 'RCA 진행 중', 'RCA 보고서 검토 중', 'CAPA 진행 중', 'CAPA 보고서 작성 중', '완료보고서 작성 중', '완료'])
+  expect(options.map(item => item.label)).toEqual(['발생 보고서 검토 중', 'RCA 진행 중', 'RCA 보고서 검토 중', '보완 필요', '수정 중', '재검토 중', 'CAPA 진행 중', 'CAPA 보고서 검토 중', '완료 보고서 검토 중', '완료'])
+  expect(options.map(item => item.value)).toEqual(['발생보고서 확인 중', 'RCA 진행 중', 'RCA 보고서 검토 중', '보완 필요', '수정 중', '재검토 중', 'CAPA 진행 중', 'CAPA 보고서 작성 중', '완료보고서 작성 중', '완료'])
   expect(STATUSES).toEqual(before)
 })
 it.each([

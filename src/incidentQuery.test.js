@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { withQuery } from './http'
 import { readIncidentQuery, incidentRequestQuery, changeIncidentQuery, incidentRouteQuery, incidentOpened, incidentQueryError, incidentPageOffset, sameIncidentStatuses } from './incidentQuery'
 import { incidentStatusFilter, incidentFilterChange, incidentFilterValues } from './incidentStatusFilter'
+import { reportListStatusOptions } from './reportListStatus'
 import { reportFilterDraft, reportFilterSelection } from './reportListUi'
 import { reportQueryReference, reportQueryBack } from './reportQueryNavigation'
 
@@ -80,4 +81,11 @@ it('카드의 정확한 서버 상태와 필터·펼침 복귀는 UI 표시 변�
   const rca = readIncidentQuery({ status: ['RCA 보고서 작성 중'] })
   expect(incidentFilterValues(rca).status).toEqual(['RCA 보고서 검토 중'])
   expect(incidentRequestQuery(rca).status).toEqual(['RCA 보고서 작성 중'])
+})
+
+it('develop 보완 상태는 mock 선택지에 보존하고 실제 서버 필터 7개에는 섞지 않는다', () => {
+  const extra = ['보완 필요', '수정 중', '재검토 중']
+  expect(extra.every(value => reportListStatusOptions().some(option => option.value === value))).toBe(true)
+  expect(incidentStatusFilter().values.some(option => extra.includes(option.value))).toBe(false)
+  expect(incidentFilterChange({ key: 'status', values: extra }).status).toEqual([])
 })

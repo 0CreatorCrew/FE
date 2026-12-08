@@ -147,3 +147,15 @@ VITE_AUTH_MODE=real VITE_REPORT_QUERY_MODE=real VITE_API_REAL= npm run dev -- --
 BE :8000 및 기존 FE :5182에서 pro·qa의 목록/요약/제품 200, 반복 조건 200, sort 6종 × 두 방향 200, 빈 검색·offset=1 빈 페이지, 잘못된 상태 422를 확인했다. health 200/database=ok, 사건은 incident_id=1/Batch 717/완료 1건이고 제품은 2개, pending 카드 값은 모두 0이다. 진행 사건·populated 다중 페이지·실제 브라우저의 DOM/초점 검증은 남아 있다. 브라우저·Safari·촬영은 수행하지 않았고 기존 FE/BE/DB 서버를 재시작하거나 업무 자료를 변경하지 않았다.
 
 최종 develop 대비 diff는 조회 단계 파일과 auth.js·인증/재조회 회귀 등 필요한 호환성 변경만 포함한다. 최신 develop의 오류 안내·토스트·공통 재조회 코드는 그대로 보존했다. #59/#69를 revert하거나 인증 브랜치/develop에 직접 push하지 않는다. PR 생성·병합과 외부 이슈/Jira/Notion 수정은 수행하지 않는다.
+
+### 작업 중 갱신된 develop #68 추가 통합
+
+첫 통합 `37017b954245dda11e459ac2ef8d9eb0a39d7358`을 일반 push한 직후 develop이 `d11393b86c80e6f9d42083f1bcea30b6c672c54a`(#68 RCA 보완·재제출)로 갱신된 것을 확인했다. develop 대상 PR을 바로 통합할 수 있도록 이 추가 SHA를 고정하여 한 번 더 merge했다. 첫 통합본은 `refs/backup/SCRUM-91-report-query-before-d11393b`에도 보존했다.
+
+실제 추가 충돌 파일은 AGENTS.md·README.md·src/App.vue·src/api.js다. 문서에는 실제 조회와 기존 보완 mock 범위를 함께 남겼고 App은 workspaceVisible·로그아웃 복귀 재시도·role.version 화면 key와 목록 높이를 결합했다. API는 실제 조회 import/호출과 기존 보완 mock/실제 미지원 guard를 각각 유지했다. develop의 routeGuard/finalRoleGuard와 sessionScope, 사용자별 보완 저장소·알림은 그대로 보존했고 보완 API를 새로 연결하지 않았다.
+
+#68이 공통 mock 상태 선택지에 보완 필요·수정 중·재검토 중을 추가했으므로 실제 조회의 incidentStatusFilter만 명시적 서버 매핑 허용 목록으로 제한했다. mock 10개 선택지는 그대로 두고 실제 7개/3열을 유지한다. 실제 서버에 없는 보완 상태를 요청하거나 실제 행에 mock 보완 상태를 합치지 않는다. 동일 사용자 세션 재확인이 role.version을 올리지 않아 기존 보완 요청의 세대 검사와 화면 key도 보존됨을 회귀 검증했다.
+
+앞선 75개 파일·811개 검사는 첫 통합본의 기록이다. 이 추가 통합 뒤 전체 검사와 실서버 결과는 별도로 새로 확인하며 이전 결과를 재사용하지 않는다.
+
+추가 통합 최종 검증: 전체 83개 파일·865개 테스트 통과, 린트 오류·경고 0, 빌드·diff 검사 통과. 이전 811개 결과를 재사용하지 않았다. 기존 #68 보완/로그아웃 회귀와 실제 7개 선택지 분리·동일 사용자 역할 세대 유지 회귀를 포함한다. BE 직접·5182 프록시에서 두 계정의 목록/요약/제품과 실제 7개 필터 조건이 모두 200이며 완료 1건, 나머지 상태·851 검색·offset=1은 0건이다. 보완 필요 status는 BE가 422로 거부함을 확인했다. 현재 FE App·목록·공통 패널 모듈 GET도 200이다. 실제 브라우저의 배치/초점 확인과 진행 사건·채워진 다중 페이지 검증은 수행하지 않았다.
