@@ -83,7 +83,7 @@ async function loadPast(force = false) {
 // 실패 안내의 단추는 누르면 사라지므로 초점을 기간 단추로 옮긴다
 function retryPast() {
   loadPast(true)
-  nextTick(() => chartCard.value?.querySelector?.('.chart-head .tab.on, .chart-head .tab')?.focus())
+  nextTick(() => (chartCard.value?.querySelector?.('.chart-head .tab.on') ?? chartCard.value?.querySelector?.('.chart-head .tab'))?.focus())
 }
 const pastRuns = computed(() => hotFirst(past.runs))
 // 받은 것이 지금 고른 제품과 기간의 것인지. 아니면 아직 받는 중이다
@@ -430,7 +430,8 @@ watch([sections, pastReady], ([ss]) => {
           <button v-for="m in [3, 6, 12, 0]" :key="m" type="button" class="tab" :class="{ on: span === m }" :aria-pressed="span === m" @click="setSpan(m)">{{ m ? (m === 12 ? '1년' : m + '달') : '전체' }}</button>
         </div>
         <label class="dates num"><input v-model.lazy="from" type="date" :max="to" aria-label="조회 시작 날짜" @change="span = from ? null : 0" /><i>~</i><input v-model.lazy="to" type="date" :min="from" :max="today" aria-label="조회 끝 날짜" @change="span = span === 0 ? 0 : null" /></label>
-        <span v-if="!error && !past.error && past.key" class="pstat num" :class="{ stale: !pastReady }" role="status"><b>{{ past.count }}</b>배치<template v-if="past.below">, 하한 아래 <b class="red">{{ past.below }}</b></template></span>
+        <!-- 겉 요소는 늘 두어야 처음 채워질 때도 화면 낭독기가 읽는다 -->
+        <span class="pstat num" :class="{ stale: !pastReady }" role="status"><template v-if="!error && !past.error && past.key"><b>{{ past.count }}</b>배치<template v-if="past.below">, 하한 아래 <b class="red">{{ past.below }}</b></template></template></span>
       </header>
 
       <div v-if="loading || (sec.kind === 'past' && !pastReady && (!past.key || !past.runs.length))" class="runs" aria-busy="true"><ChartSk v-for="i in 2" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
