@@ -116,12 +116,12 @@ it('재분류는 저장하지 않고 기존 임시저장·완료·완료본 보�
   const forged = structuredClone(draft.report); forged.sections[0].rows.find(row => row.k === 'CAPA 번호').v = '무단 변경'
   expect(() => applyCapaReportEdits(draft.report, forged, false, draft.source)).toThrow('잠긴')
 })
-it('실제 렌더링 경로는 CAPA 전용 2열 표와 최상위 아이콘 하나만 사용한다', () => {
+it('CAPA 전용 2열 표는 편집기의 항목·원인 행 검토 표시와 세로 병합을 유지한다', () => {
   const editor = readFileSync(new URL('./components/ReportEditor.vue', import.meta.url), 'utf8'), body = readFileSync(new URL('./components/CapaReportBody.vue', import.meta.url), 'utf8')
   expect(editor).toContain('<CapaReportBody v-if="reviewType === \'capa\'"')
   expect(editor).toContain('@edit-row="editCapaRow"')
   expect(editor).toContain('if (reviewType.value === \'capa\') return capaReportRaw(')
-  expect(body.match(/<ReportReviewMark\b/g)).toHaveLength(1)
+  expect(body.match(/<ReportReviewMark\b/g)).toHaveLength(3)
   expect(editor).toContain(':items="capaSection?.items ?? []"')
   expect(body).toContain('rowReviewOnly: true')
   expect(body).toContain(':rowspan="entry.rowSpan"')

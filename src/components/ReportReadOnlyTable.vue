@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { WHY_TABLE_COLUMNS, ROOT_TABLE_COLUMNS, reportTableReviewMarks } from '../reportRowPresentation'
 import { useTextareaFit } from '../useTextareaFit'
 const { vFit, fit } = useTextareaFit()
+import ReportLockedValue from './ReportLockedValue.vue'
 import ReportReviewMark from './ReportReviewMark.vue'
 const props = defineProps({ columns: { type: Array, required: true }, rows: { type: Array, required: true }, cellLabels: Object, showReview: { type: Boolean, default: true }, evidenceTable: Boolean, rowStates: Array, rowGroups: Array, whyTable: Boolean, rootTable: Boolean, causeTable: Boolean, rowReviewOnly: Boolean, cellStates: Array, cellEditable: Array, reviewBusy: Boolean, highlightColumn: { type: Number, default: -1 }, actionColumn: { type: Number, default: -1 }, endActions: Boolean, emptyText: String })
 defineEmits(['open-document', 'edit-cell'])
@@ -25,6 +26,7 @@ const displayStates = computed(() => reportTableReviewMarks(props.rows, props.ro
             <th v-if="index === 0" scope="row">
               <span class="rreadonly-label">
                 <textarea v-if="cellEditable?.[rowIndex]?.[index]" v-fit :value="cell" rows="1" :disabled="reviewBusy" :aria-label="columns[index] + ' ' + (rowIndex + 1)" @input="fit($event.target); $emit('edit-cell', { row: rowIndex, column: index, value: $event.target.value })"></textarea>
+                <ReportLockedValue v-else-if="cellEditable">{{ cellLabels?.[cell] ?? cell?.text ?? cell }}</ReportLockedValue>
                 <span v-else>{{ cellLabels?.[cell] ?? cell?.text ?? cell }}</span>
                 <span v-if="showReview && displayStates[rowIndex]?.[index]" class="rreadonly-review">
                   <ReportReviewMark :label="displayStates[rowIndex][index]" />
@@ -34,6 +36,7 @@ const displayStates = computed(() => reportTableReviewMarks(props.rows, props.ro
             <td v-else :class="{ 'rreadonly-emphasis': index === highlightColumn, 'rreadonly-action-cell': index === actionColumn }">
               <button v-if="index === actionColumn && cell?.documentId" class="btn small rreadonly-link" type="button" @click="$emit('open-document', { id: cell.documentId, section: cell.section })">기록 보기</button>
               <textarea v-else-if="cellEditable?.[rowIndex]?.[index]" v-fit :value="cell" rows="1" :disabled="reviewBusy" :aria-label="columns[index] + ' ' + row[0]" @input="fit($event.target); $emit('edit-cell', { row: rowIndex, column: index, value: $event.target.value })"></textarea>
+              <ReportLockedValue v-else-if="cellEditable">{{ cell?.text ?? cell }}</ReportLockedValue>
               <span v-else>{{ cell?.text ?? cell }}</span>
               <span v-if="showReview && displayStates[rowIndex]?.[index]" class="rreadonly-review">
                 <ReportReviewMark :label="displayStates[rowIndex][index]" />
@@ -52,7 +55,7 @@ const displayStates = computed(() => reportTableReviewMarks(props.rows, props.ro
 .rreadonly-table.rreadonly-why { table-layout: fixed; min-width: calc(var(--space-20) * 24); }
 .rreadonly-why-cause { width: calc(var(--space-20) * 4); }
 .rreadonly-why-stage { width: calc(var(--space-20) * 8); }
-.rreadonly-table.rreadonly-why tbody th { width: auto; min-width: 0; padding-inline: var(--space-12); }
+.rreadonly-table.rreadonly-why tbody th { width: auto; min-width: 0; }
 .rreadonly-why .rreadonly-cause-cell { border-right: 1px solid var(--border-line); vertical-align: middle; text-align: center; font-weight: 700; }
 .rreadonly-why .rreadonly-label { min-width: 0; }
 .rreadonly-why .rreadonly-review { flex: none; }
@@ -63,7 +66,7 @@ const displayStates = computed(() => reportTableReviewMarks(props.rows, props.ro
 .rreadonly-scroll { min-width: 0; overflow-x: auto; }
 .rreadonly-table { width: 100%; border-collapse: collapse; font-size: var(--font-14); line-height: 1.6; text-align: left; }
 .rreadonly-table th, .rreadonly-table td { padding: var(--space-12) var(--space-16); border-bottom: 1px solid var(--border-line); vertical-align: middle; white-space: pre-wrap; overflow-wrap: anywhere; }
-.rreadonly-table thead th { padding-top: var(--space-8); padding-bottom: var(--space-12); border-bottom-color: var(--text-sub-strong); color: var(--text-secondary); font-weight: 500; background: var(--surface-card); }
+.rreadonly-table thead th { border-bottom-color: var(--text-sub-strong); color: var(--text-secondary); font-weight: 500; background: var(--surface-card); }
 .rreadonly-table tbody th { font-weight: 400; color: var(--text-secondary); min-width: 100px; }
 .rreadonly-pair tbody th { width: 216px; }
 .rreadonly-table .rreadonly-emphasis { background: var(--action-primary-tint); color: var(--action-primary-pressed); }
