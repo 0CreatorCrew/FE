@@ -5,7 +5,7 @@ import Monitoring from './Monitoring.vue'
 import QaBatchTimeline from '../components/QaBatchTimeline.vue'
 import SimilarPick from '../components/SimilarPick.vue'
 import LoadFail from '../components/LoadFail.vue'
-import { api, useLoad } from '../api'
+import { api, useLoad, REAL_MONITORING } from '../api'
 import { requestForBatch, monitoringAnalysis, monitoringTarget, sameCapaCase } from '../qaDashboard'
 import { qaReportProgress } from '../qaCompletionReport'
 import { monitoringResultContext, monitoringCaseRequest } from '../qaMonitoring'
@@ -16,7 +16,8 @@ import { hasStartedCapa } from '../qaCapaView'
 import { reportEntryState } from '../qaReportNavigation'
 
 const route = useRoute(), router = useRouter()
-const { data, loading, error, reload } = useLoad(api.qaSubmissions)
+const { data, loading, error, reload } = useLoad(() => REAL_MONITORING && !route.path.endsWith('/history') && !route.query.month ? Promise.resolve([]) : api.qaSubmissions())
+watch([() => route.path, () => route.query.month], () => { if (REAL_MONITORING) reload() })
 const request = computed(() => requestForBatch(data.value ?? [], route.query.code, route.query.batch, route.query.submission))
 const monitoringRequest = computed(() => request.value ?? monitoringCaseRequest(data.value ?? [], route.query))
 const capa = useQaCapa(monitoringRequest)

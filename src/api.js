@@ -27,6 +27,9 @@ import { reportFieldPolicy, policyRowReview, canEditReportField, applyPolicyEdit
 import { createReportFieldReviewStore, processReportReviewKey, reportReviewScope, confirmReportRow, editReportRow, reportEditsMatch } from './reportReview'
 import { monitoringWithCapaResult } from './qaMonitoring'
 import { pickHistory } from './yieldHistory'
+import { createYieldApi } from './yieldApi'
+export { REAL_MONITORING } from './yieldApi'
+const yieldApi = createYieldApi()
 
 const localReportReviewVersions = new Map()
 const incidentStore = () => createIncidentReportStore(sessionStorage)
@@ -167,9 +170,9 @@ const load = {
 // 없는 것(404)은 실패가 아니라 "자료 없음"이다. 화면은 null을 받는다.
 const orNull = (promise) => promise.catch((e) => (e.status === 404 ? null : Promise.reject(e)))
 
-// 서버 주소. 백엔드에 아직 없는 주소라 팀과 맞춰야 하는 제안이다. 정해지면 여기만 고친다.
+// monitoring은 확인한 서버 계약이다. 나머지 미연동 주소는 팀과 맞춰야 하는 제안이다.
 const real = {
-  monitoring: () => http.get('/yield/overview'),
+  monitoring: yieldApi.monitoring,
   // 과거 이력: 제품과 기간으로 끝난 연속 생산을 받는다. from을 비우면 첫 기록부터다
   yieldHistory: ({ code, from, to } = {}) => http.get('/yield/history', { product_code: code, from, to }),
   notifications: () => http.get('/notifications'),
@@ -463,6 +466,9 @@ const unavailable = async () => {
 export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REAL.has('all') || REAL.has(name) ? (real[name] ?? unavailable) : mock[name]]))
 // #38에서 서버 인증 계약을 맞춘 뒤 real.login과 세션 확인으로 교체한다. 지금은 REAL 설정과 무관하게 로컬 판별만 한다.
 api.login = mock.login
+// 운영 그래프만 연결한 단계이므로 과거 이력의 기존 mock 조회를 보존한다.
+const readMonitoring = api.monitoring
+api.monitoring = context => context?.history ? mock.monitoring(context.context) : readMonitoring(context)
 const readIncident = api.incidentReport
 api.incidentReport = async batch => receiveIncidentStatus(await readIncident(batch))
 const approveIncident = api.approveIncidentReport
