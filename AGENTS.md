@@ -56,7 +56,7 @@ src/
   agent.js runs.js capa.js   RCA Agent 실행 상태, 분석 기록, CAPA 요청 상태
   chat.js chatData.js   물어보기에서 나눈 말, 가짜 응답이 레크 자료에서 배치를 찾는 곳(api.js만 읽는다)
   http.js sse.js    서버를 부르는 한 곳, Agent 진행 스트림 읽기
-  yieldApi.js yieldActiveRequest.js   제품·운영 수율 응답 변환, 이전 조회 취소
+  yieldApi.js yieldActiveRequest.js yieldGraph.js   제품·운영 수율 변환, 이전 조회 취소, 기존 그래프 축·요약 계산
   clock.js toast.js 화면 시계, 알림 띠
   views/            주소 하나에 화면 하나
   components/       화면 조각
