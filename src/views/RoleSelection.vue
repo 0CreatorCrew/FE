@@ -1,4 +1,5 @@
 <script setup>
+import BubbleButton from '../components/BubbleButton.vue'
 import { onBeforeUnmount, ref } from 'vue'
 import { isNavigationFailure, useRouter } from 'vue-router'
 import { auth, AUTH_STATE } from '../auth'
@@ -53,7 +54,7 @@ async function submit() {
           <input id="rselect-password" v-model="password" name="password" type="password" autocomplete="current-password" required :disabled="submitting || auth.pending || auth.reloading" :aria-describedby="error || auth.error ? 'rselect-error' : undefined">
         </div>
         <p v-if="error || auth.error" id="rselect-error" class="rselect-error" role="alert">{{ error || auth.error }}</p>
-        <button class="btn primary btn-lg" type="submit" :disabled="submitting || auth.pending || auth.reloading">{{ submitting ? '로그인 중' : '로그인' }}</button>
+        <BubbleButton type="submit" :disabled="submitting || auth.pending || auth.reloading">{{ submitting ? '로그인 중' : '로그인' }}</BubbleButton>
       </form>
     </section>
   </main>
