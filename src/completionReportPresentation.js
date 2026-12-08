@@ -1,7 +1,7 @@
 import { RCA_FIELD } from './reportFields'
 
 const empty = '기록 없음'
-export const COMPLETION_PDF_TITLE = '수율 이상 완료 보고서'
+export const COMPLETION_PDF_TITLE = '완료 보고서'
 export const COMPLETION_PDF_SECTIONS = ['발생 및 보고 정보', '발생 및 수율 상세 내용', '근본원인 조사 결과 (RCA)', '조치 및 효과 확인', 'QA 검토 및 종결 상태']
 const information = ['발생 일시', '최초 발견 일시', '보고 일시', '보고자', '대상 제품', '배치 번호', '발생 공정', '설비명 (번호)', '발생 유형', '관할 부서']
 const detail = ['대상 수율', '비교 배치 / 평균 수율', '수율 차이', '현장 점검 결과', '발생 내용 상세']

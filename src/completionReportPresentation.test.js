@@ -49,7 +49,7 @@ it('현재 저장한 본문·참조·QA 의견을 그대로 사용하고 PDF 예
   expect(sections[3].rows[0].v).toContain(capa.report.docNo)
   expect(sections[3].rows[1].v).toBe('기록 없음')
   expect(sections[4].rows[0].v).toBe('기존 QA 종결 관련 의견, 아직 처분 대기')
-  expect(COMPLETION_PDF_TITLE).toBe('수율 이상 완료 보고서')
+  expect(COMPLETION_PDF_TITLE).toBe('완료 보고서')
 })
 it('본문 부분은 원래 절·저장 키·권한을 가리키고 같은 원본 행으로 편집한다', () => {
   const { capa, report } = fixture(), sections = completionReportPresentation(report, capa)
