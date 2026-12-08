@@ -69,8 +69,11 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
         </button>
       </header>
 
-      <div v-if="center.loading" class="nc-list">
-        <div v-for="i in 2" :key="i" class="nc-card nc-sk-card"><Sk w="48px" h="48px" /><div><Sk w="60%" h="16px" /><Sk h="12px" /><Sk w="80%" h="12px" /></div></div>
+      <div v-if="center.loading" class="nc-list" role="status" aria-label="알림 불러오는 중">
+        <template v-for="i in 2" :key="i">
+          <p class="nc-day" aria-hidden="true"><Sk w="56px" h="14px" /></p>
+          <div class="nc-card nc-sk-card" aria-hidden="true"><Sk w="48px" h="48px" /><div><Sk w="60%" h="20px" /><Sk h="14px" /><Sk w="80%" h="14px" /><Sk w="72px" h="14px" /></div></div>
+        </template>
       </div>
       <LoadFail v-else-if="center.failed" plain :error="center.error" @retry="center.load()" />
       <div v-else-if="!center.items.length" class="nc-empty">
