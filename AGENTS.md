@@ -7,7 +7,7 @@
 
 고형제(정제) 수율 분석 화면이다. 수율 일탈이 나면 공정 엔지니어가 알림을 받고, 발생 보고서를 승인하고, RCA Agent가 원인을 분석하고, 조사 보고서 초안을 검토해 품질 담당자에게 보낸다.
 
-- 인증은 `src/api.js`의 네 API로 서버 세션에 연결한다. 업무 화면은 아직 가짜 응답으로 돈다. 인증 모드와 업무 API 모드는 별개다.
+- 인증은 `src/api.js`의 네 API로 서버 세션에 연결한다. 수율 조회는 VITE_API_REAL=monitoring,yieldHistory에서 실제 응답을 쓰고, 나머지 업무 화면은 가짜 응답으로 돈다. 인증 모드와 업무 API 모드는 별개다.
 - 백엔드는 따로 있는 서비스들(MSA)이고 이 저장소는 게이트웨이 하나만 부른다.
 - 화면 속 "지금"은 2021-01-22 04:12이다. 그때 끝난 배치는 Batch 851까지다.
 
@@ -53,6 +53,8 @@ src/
   auth.js authConfig.js   실제 세션 확인과 사용자 상태, 인증 모드
   businessStorage.js   실제 인증에서 사용자별 mock 저장 영역
   api.js            화면이 자료를 받는 유일한 곳
+  yieldDashboardApi.js yieldConfig.js useYieldDashboard.js   수율 응답 변환·모드·조회 상태
+  yieldRequest.js yieldSelection.js yieldPresentation.js   수율 요청 취소·조건 복원·그래프 계산
   data/             가짜 응답으로 쓰는 자료. api.js만 읽는다
   flow.js notify.js alarm.js similar.js   화면끼리 같이 보는 상태
   agent.js runs.js capa.js   RCA Agent 실행 상태, 분석 기록, CAPA 요청 상태
@@ -279,7 +281,7 @@ README.md           시작하는 법과 화면 주소
 지금 저장소에 있는 코드 기준이다. 화면이 올라올 때마다 이 장을 고친다.
 
 **자료와 값**
-- 인증·사용자 정보는 실제 서버에 연결하며 업무 화면 값은 가짜 응답이다. `api.js`의 업무 주소(`/yield/overview`, `/batches/{n}`, `/notifications`)는 아직 BE 계약과 맞추지 않은 제안이다. 주소와 응답 모양, Agent 사건 모양(8.2)을 팀과 정해야 한다.
+- 인증·사용자 정보와 선택한 실제 수율 조회는 서버에 연결한다. 수율은 `/products`, `/campaigns/active`, `/campaigns/history`를 쓰며 배치별 기준·미측정 null·서버 상태를 보존한다. 과거 이력에는 시작 시각·배치 기준·사건 상태가 없어 만들지 않는다. real 수율에서는 mock 상세·분석·보고서로 진입하지 않는다. 나머지 `api.js`의 업무 주소(`/batches/{n}`, `/notifications`)는 아직 BE 계약과 맞추지 않은 제안이다. 주소와 응답 모양, Agent 사건 모양(8.2)을 팀과 정해야 한다.
 - 로그인·로그아웃 쓰기는 `api.js`에 있다. 업무 쓰기는 아직 서버에 연결하지 않았다. 발생 보고서는 사건별 저장·승인 사본과 검토 상태를 탭에 보관하며, 실제 인증에서는 `businessStorage`의 사용자별 영역을 사용한다. 보고서 원문·항목 검토 버전·초안 직접 저장·CAPA 및 완료보고서 작성 시작 기록도 같은 영역이다. 작성 시작만으로 본문을 저장하지 않는다. 공정 분석 흐름은 기존 `flow.js`의 탭 상태를 유지한다.
 - RCA 분석은 가짜 실행이다(`agent.js`). 진행 기록은 메모리에만 있어서 새로 고치면 사라지고, 분석 중에 새로 고치면 "RCA 분석하기" 단추로 다시 돌린다(RCA 분석 화면에도 같은 단추가 나온다). CAPA 요청(`capa.js`)도 화면 안에서만 바뀐다.
 - 분석 자료가 있는 배치는 851 하나다(`src/data/rca.js`). 다른 배치는 승인 단추가 나오지 않는다. Batch 850은 분석 기록만 있다(`src/data/rcaRuns.js`).

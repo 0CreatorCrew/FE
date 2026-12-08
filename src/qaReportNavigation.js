@@ -6,7 +6,7 @@ export function qaViewKey(route) {
 
 const DASHBOARDS = ['/qa/monitoring', '/qa/monitoring/history']
 const LIST = '/qa/reports'
-const QUERY_KEYS = ['code', 'batch', 'submission', 'cause', 'analysis', 'month', 'capaRcaDoc', 'capaCause', 'capaRoot', 'capaDoc', 'capaPreview', 'capaDocSection', 'capaSimilar', 'capaSimilarShut', 'search', 'summary', 'filters', 'sort', 'direction', 'opened']
+const QUERY_KEYS = ['code', 'batch', 'submission', 'cause', 'analysis', 'month', 'from', 'to', 'span', 'capaRcaDoc', 'capaCause', 'capaRoot', 'capaDoc', 'capaPreview', 'capaDocSection', 'capaSimilar', 'capaSimilarShut', 'search', 'summary', 'filters', 'sort', 'direction', 'opened']
 const cleanQuery = query => Object.fromEntries(QUERY_KEYS.filter(key => typeof query?.[key] === 'string').map(key => [key, query[key]]))
 const plainIdentity = value => ({ code: String(value.code), batch: String(value.batch), docNo: String(value.docNo), submission: String(value.submission) })
 function validOrigin(origin, identity) {

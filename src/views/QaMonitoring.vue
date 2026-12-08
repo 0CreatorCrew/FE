@@ -5,6 +5,7 @@ import Monitoring from './Monitoring.vue'
 import QaBatchTimeline from '../components/QaBatchTimeline.vue'
 import SimilarPick from '../components/SimilarPick.vue'
 import LoadFail from '../components/LoadFail.vue'
+import { REAL_YIELD } from '../yieldConfig'
 import { api, useLoad } from '../api'
 import { requestForBatch, monitoringAnalysis, monitoringTarget, sameCapaCase } from '../qaDashboard'
 import { qaReportProgress } from '../qaCompletionReport'
@@ -16,7 +17,7 @@ import { hasStartedCapa } from '../qaCapaView'
 import { reportEntryState } from '../qaReportNavigation'
 
 const route = useRoute(), router = useRouter()
-const { data, loading, error, reload } = useLoad(api.qaSubmissions)
+const { data, loading, error, reload } = useLoad(() => REAL_YIELD ? Promise.resolve([]) : api.qaSubmissions())
 const request = computed(() => requestForBatch(data.value ?? [], route.query.code, route.query.batch, route.query.submission))
 const monitoringRequest = computed(() => request.value ?? monitoringCaseRequest(data.value ?? [], route.query))
 const capa = useQaCapa(monitoringRequest)
@@ -45,7 +46,7 @@ async function showAnalysis() {
   title?.focus({ preventScroll: true })
 }
 watch([data, () => route.query.batch], ([requests, batch], [previousRequests]) => {
-  if (!requests || route.query.submission || (!batch && (requests === previousRequests || route.path.endsWith('/history')))) return
+  if (REAL_YIELD || !requests || route.query.submission || (!batch && (requests === previousRequests || route.path.endsWith('/history')))) return
   const initial = requests.find((s) => (!route.query.code || String(s.report.code) === route.query.code) && (!route.query.batch || String(s.report.batch) === route.query.batch))
   if (initial) router.replace(monitoringTarget(initial.report, { ...route.query, submission: initial.id }))
 })

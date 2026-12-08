@@ -2,7 +2,7 @@
 import { hasPendingCapaFocus, withoutCapaContext } from '../qaCapa'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, useLoad } from '../api'
+import { api } from '../api'
 import ChartSk from '../components/ChartSk.vue'
 import LoadFail from '../components/LoadFail.vue'
 import TopBar from '../components/TopBar.vue'
@@ -16,6 +16,13 @@ import AgentThinking from '../components/AgentThinking.vue'
 import Sk from '../components/Sk.vue'
 import { nowMs } from '../clock'
 import { monitoringSelectionContext } from '../qaMonitoring'
+import { summarizeYieldCampaign, yieldPlotSegments } from '../yieldPresentation'
+import { readYieldSelection, yieldSelectionQuery } from '../yieldSelection'
+import { createYieldRequest } from '../yieldRequest'
+import { REAL_YIELD } from '../yieldConfig'
+import { useYieldDashboard, useYieldSession } from '../useYieldDashboard'
+import { batchLowerLimit, belowYieldLimit, YIELD_STATE } from '../yieldDashboardApi'
+import YieldBatchSummary from '../components/YieldBatchSummary.vue'
 import { incidentIsApproved } from '../incidentReport'
 import { createProcessIncidentFocus, processIncidentSelection } from '../processIncidentNavigation'
 import { createProcessRcaFocus, processRcaSelection } from '../processRcaNavigation'
@@ -23,10 +30,12 @@ import { createProcessRcaFocus, processRcaSelection } from '../processRcaNavigat
 const props = defineProps({ readOnly: Boolean, monitoringContext: Object, batchLayout: [Object, Function], batchLayoutProps: Object })
 // 레이아웃을 지정하지 않은 공정 화면에서는 감싸는 DOM 없이 원래 콘텐츠 순서를 유지한다.
 const PlainBatchContent = (_, { slots }) => slots.default?.()
-const { data, loading, error, reload } = useLoad(() => api.monitoring(props.monitoringContext))
-watch(() => JSON.stringify(props.monitoringContext), () => reload())
-// 처음 보이는 제품은 자료의 첫 제품이다. 주소에 배치나 제품이 있으면 그쪽을 따른다
-const code = ref('')
+const code = ref(String(useRoute().query.code ?? ''))
+const session = useYieldSession()
+const dashboard = useYieldDashboard(code, () => props.monitoringContext)
+const { data, loading, error, reload } = dashboard
+const catalogLoading = dashboard.catalogLoading ?? loading
+watch(() => JSON.stringify(props.monitoringContext), () => { if (!REAL_YIELD) reload() })
 watch(data, (d) => { if (d && !d.products[code.value]) code.value = Object.keys(d.products)[0] })
 const processFocus = createProcessRcaFocus()
 const incidentFocus = createProcessIncidentFocus()
@@ -44,66 +53,82 @@ const limit = computed(() => product.value?.limit ?? null)
 // 조치가 필요한 배치가 든 연속 생산을 맨 위로 올린다. 실시간과 과거 이력이 같이 쓴다
 const hotFirst = (list) => {
   if (!product.value || !data.value) return list // 전체 자료를 다시 받다 실패하면 제품 정보가 없다
-  const hot = (r) => r.batches.some((b) => b.yield != null && b.yield < product.value.limit && data.value.activeDeviations.includes(b.no))
+  const hot = (r) => r.batches.some(active)
   return [...list].sort((a, b) => hot(b) - hot(a))
 }
 const runs = computed(() => hotFirst(product.value?.runs ?? []))
 const codes = computed(() => Object.keys(data.value?.products ?? {}))
 // 화면은 둘로 나뉜다. 실시간: 아직 끝나지 않은 연속 생산. 과거 이력: 다 끝난 연속 생산을 날짜로 찾아본다.
-const isLive = (r) => r.batches.some((b) => b.state !== 'done')
+const isLive = (r) => REAL_YIELD ? r.live : r.batches.some((b) => b.state !== 'done')
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const today = computed(() => iso(new Date(nowMs.value)))
-const span = ref(3) // 3, 6, 12달. 0은 전체, null은 날짜를 직접 고른 것
-const from = ref(''), to = ref('')
+const initialSelection = readYieldSelection(REAL_YIELD ? useRoute().query : {})
+const span = ref(initialSelection.span) // 3, 6, 12달. 0은 전체, null은 날짜를 직접 고른 것
+const from = ref(initialSelection.from), to = ref(initialSelection.to)
 function setSpan(m) {
-  span.value = m; to.value = today.value
+  span.value = m
+  if (REAL_YIELD) { from.value = ''; to.value = ''; return }
+  to.value = today.value
   if (m) { const d = new Date(nowMs.value); d.setMonth(d.getMonth() - m); from.value = iso(d) }
   // 전체(0): 시작 날짜는 보내지 않는다. 칸의 값은 서버가 첫 기록의 날짜로 바꿔 줄 때까지 그대로 둔다
 }
-setSpan(3)
+if (!REAL_YIELD || !initialSelection.from && !initialSelection.to) setSpan(span.value)
 const liveRuns = computed(() => runs.value.filter(isLive))
 // 과거 이력은 제품과 기간을 서버에 보내 받는다. 단추나 날짜를 바꿀 때마다 다시 받고, 늦게 온 앞 응답은 버린다
 const past = reactive({ runs: [], count: 0, below: 0, loading: false, error: null, key: '' })
-const onHistory = computed(() => route.path.endsWith('/history') && !month.value)
+const onHistory = computed(() => (route.path.endsWith('/history') && !month.value) || (REAL_YIELD && !!month.value))
 // 끝 날짜 칸을 비우면 오늘까지로 본다
-const pastTo = computed(() => to.value || today.value)
+const pastTo = computed(() => to.value || (REAL_YIELD ? '' : today.value))
 // 품질 화면의 조건 중 과거 이력 결과를 바꾸는 것만 넣는다(고른 배치가 바뀔 때마다 다시 받지 않게)
 const pastContext = computed(() => { const c = props.monitoringContext; return c ? JSON.stringify([c.identity, c.runId, c.resultId]) : '' })
-const pastKey = computed(() => (onHistory.value && code.value ? [code.value, span.value === 0 ? '' : from.value, pastTo.value, pastContext.value].join('|') : ''))
+const pastKey = computed(() => (onHistory.value && code.value && (!REAL_YIELD || session.value && data.value?.products[code.value]) ? JSON.stringify(REAL_YIELD
+  ? [code.value, span.value, span.value == null ? from.value : '', span.value == null ? to.value : '', session.value]
+  : [code.value, span.value === 0 ? '' : from.value, pastTo.value, pastContext.value]) : ''))
 let pastTurn = 0
+const pastRequest = createYieldRequest()
+onBeforeUnmount(() => { pastTurn++; pastRequest.cancel() })
 async function loadPast(force = false) {
   const key = pastKey.value
-  // 과거 이력 탭이 아니면 받지 않는다. 같은 제품과 기간을 이미 받았으면(탭을 오갈 때) 다시 받지 않는다
-  if (!key || (!force && past.key === key && !past.error && !past.loading)) return
   const mine = ++pastTurn
+  pastRequest.cancel()
+  if (!key) { Object.assign(past, { loading: false, runs: [], count: 0, below: 0, key: '' }); return }
+  // 과거 이력 탭이 아니면 받지 않는다. 같은 제품과 기간을 이미 받았으면(탭을 오갈 때) 다시 받지 않는다
+  if (!force && !REAL_YIELD && past.key === key && !past.error && !past.loading) return
+  if (REAL_YIELD) Object.assign(past, { runs: [], count: 0, below: 0 })
   if (past.error) past.key = '' // 실패한 뒤 다시 받을 때는 스켈레톤부터 보인다
   past.loading = true; past.error = null
   try {
-    const got = await api.yieldHistory({ code: code.value, from: span.value === 0 ? undefined : from.value, to: pastTo.value, context: props.monitoringContext })
-    if (mine !== pastTurn) return
+    const got = await pastRequest.read(signal => api.yieldHistory({ code: code.value, span: span.value, from: span.value === 0 ? undefined : from.value, to: pastTo.value, context: props.monitoringContext, signal }), () => mine === pastTurn && key === pastKey.value)
+    if (mine !== pastTurn || key !== pastKey.value) return
     Object.assign(past, { runs: got.runs, count: got.count, below: got.below, key })
     // 끝 날짜가 첫 기록보다 앞이면 칸을 비운다(시작이 끝보다 뒤로 찍히거나 남지 않게)
-    if (span.value === 0 && got.from) from.value = got.from <= pastTo.value ? got.from : ''
+    if (REAL_YIELD && span.value != null) { from.value = got.from; to.value = got.to }
+    if (!REAL_YIELD && span.value === 0 && got.from) from.value = got.from <= pastTo.value ? got.from : ''
   } catch (e) {
-    if (mine !== pastTurn) return
+    if (mine !== pastTurn || key !== pastKey.value) return
     Object.assign(past, { runs: [], count: 0, below: 0, key, error: e })
   }
   past.loading = false
 }
 // 시작 날짜 칸을 비우면 전체로 본다. 이미 전체였으면 조건이 같아 다시 받지 않으므로, 칸을 채우려고 한 번 받는다
 function fromChanged() {
+  if (REAL_YIELD) { span.value = null; return }
   if (from.value) { span.value = null; return }
   const was = span.value
   span.value = 0
   if (was === 0) loadPast(true)
 }
 // 실패 안내의 단추는 누르면 사라지므로 초점을 기간 단추로 옮긴다
+function reloadYield() {
+  if (onHistory.value && codes.value.length) loadPast(true)
+  else reload()
+}
 function retryPast() {
   loadPast(true)
   nextTick(() => (chartCard.value?.querySelector?.('.chart-head .tab.on') ?? chartCard.value?.querySelector?.('.chart-head .tab'))?.focus())
 }
 // 보고서에서 돌아온 배치의 연속 생산은 고른 기간 밖이어도 보여 준다(서버가 준 것에 없을 때만 덧붙인다)
-const pastExtra = computed(() => { const r = runs.value.find((x) => !isLive(x) && isReturnRun(x)); return r && !past.runs.some((x) => x.batches[0].no === r.batches[0].no) ? r : null })
+const pastExtra = computed(() => { if (REAL_YIELD) return null; const r = runs.value.find((x) => !isLive(x) && isReturnRun(x)); return r && !past.runs.some((x) => x.batches[0].no === r.batches[0].no) ? r : null })
 const pastRuns = computed(() => hotFirst(pastExtra.value ? [...past.runs, pastExtra.value] : past.runs))
 const pastStat = computed(() => { const b = pastExtra.value?.batches ?? []; return { n: past.count + b.length, low: past.below + b.filter((v) => v.yield < limit.value).length } })
 // 받은 것이 지금 고른 제품과 기간의 것인지. 아니면 아직 받는 중이다
@@ -112,20 +137,20 @@ const pastReady = computed(() => !onHistory.value || (!past.loading && past.key 
 const pastShown = ref({ n: 0, low: 0 })
 // 달 보기: 주소에 ?month=2021-01 이 있을 때. 그 달에 걸친 연속 생산만 카드 하나에 모아 한 화면에 보여 준다
 const month = ref('')
-const monthRuns = computed(() => runs.value.filter((r) => isReturnRun(r) || r.batches[0].start.slice(0, 10) <= to.value && (isLive(r) ? today.value : r.batches[r.batches.length - 1].end.slice(0, 10)) >= from.value)
+const monthRuns = computed(() => REAL_YIELD ? past.runs : runs.value.filter((r) => isReturnRun(r) || r.batches[0].start.slice(0, 10) <= to.value && (isLive(r) ? today.value : r.batches[r.batches.length - 1].end.slice(0, 10)) >= from.value)
   .sort((a, b) => a.batches[0].start.localeCompare(b.batches[0].start)))
 // 숫자는 그 달에 타정을 마친 배치만 센다
 const inMonth = (b) => b.state !== 'done' || !!b.end?.startsWith(month.value)
-const monthStat = computed(() => { const b = monthRuns.value.flatMap((r) => r.batches).filter((v) => v.state === 'done' && inMonth(v)); return { n: b.length, low: b.filter((v) => v.yield < limit.value).length } })
+const monthStat = computed(() => { if (REAL_YIELD) return { n: past.count, low: past.below }; const b = monthRuns.value.flatMap((r) => r.batches).filter((v) => v.state === 'done' && inMonth(v)); return { n: b.length, low: b.filter((v) => v.yield < limit.value).length } })
 function setMonth(m) {
   month.value = m; span.value = null; open.value = null; picked.value = null
   const [y, mo] = m.split('-').map(Number), last = iso(new Date(y, mo, 0))
-  from.value = m + '-01'; to.value = last < today.value ? last : today.value
+  from.value = m + '-01'; to.value = REAL_YIELD ? last : last < today.value ? last : today.value
 }
 // 달 보기에서 나온다. 주소의 달도 같이 지워서 새로 고쳐도 돌아가지 않게 한다
 function leaveMonth() {
   month.value = ''; setSpan(3)
-  if (route.query.month) router.replace({ query: { ...route.query, month: undefined, code: undefined } })
+  if (route.query.month) router.replace({ query: { ...route.query, month: undefined, code: REAL_YIELD ? code.value : undefined, ...(REAL_YIELD ? yieldSelectionQuery({ span: 3, from: '', to: '' }) : {}) } })
 }
 const sections = computed(() => (month.value ? [{ kind: 'month', runs: monthRuns.value }] : route.path.endsWith('/history') ? [{ kind: 'past', runs: pastRuns.value }] : [{ kind: 'live', runs: liveRuns.value }]).map((q) => ({ ...q, has: q.runs.some((r) => r.batches.some((b) => b.no === pickNo.value)), opened: open.value == null ? null : q.runs.find((r) => r.batches.some((b) => b.no === open.value)) })))
 // 과거 이력의 배치는 따로 받으므로(past) 지금 제품이면 그것도 같이 찾는다
@@ -135,11 +160,14 @@ const hm = (m) => { const t = Math.max(1, Math.floor(m)); return t >= 60 ? `${Ma
 // 공정 띠에 보일 배치: 지금 고른 배치
 const bandBatch = computed(() => {
   if (!data.value || !pickedNo.value) return null
-  const b = batchesOf(code.value).find((v) => v.no === pickedNo.value)
+  if (REAL_YIELD && onHistory.value && (past.loading || past.key !== pastKey.value || past.error)) return null
+  const source = REAL_YIELD && onHistory.value ? past.runs.flatMap(r => r.batches) : batchesOf(code.value)
+  const b = source.find((v) => v.no === pickedNo.value)
   return b ? { ...b, code: code.value } : null
 })
 // 타정만 값이 있다. 앞 공정은 지났다는 것만, 뒤 공정은 아직이라는 것만 적는다(레크에 타정 기록만 있다).
 const bandSteps = computed(() => {
+  if (REAL_YIELD) return []
   const b = bandBatch.value
   if (!b) return []
   const lim = data.value.products[b.code].limit
@@ -167,6 +195,7 @@ const bandSteps = computed(() => {
 })
 // 타정 중이거나 예정인 배치를 골랐을 때 아래에 보일 짧은 안내
 const pendingInfo = computed(() => {
+  if (REAL_YIELD) return null
   // 직접 고른 배치일 때만 보인다. 처음에 기본으로 잡힌 배치로는 안내를 띄우지 않는다
   const b = picked.value ? bandBatch.value : null
   if (!b || b.state === 'done') return null
@@ -186,13 +215,14 @@ const CELL = 104, TOP = 22, PLOT = 84, H = 184, GUTTER = 102
 const recentRuns = computed(() => {
   const d = new Date(today.value + 'T00:00'); d.setMonth(d.getMonth() - 3)
   const since = iso(d)
-  return runs.value.filter((r) => !isLive(r) && r.batches[r.batches.length - 1].end.slice(0, 10) >= since)
+  return runs.value.filter((r) => !isLive(r) && (r.batches.at(-1)?.end ?? '').slice(0, 10) >= since)
 })
 const domain = computed(() => {
   const kind = sections.value[0].kind
   const shown = kind === 'month' ? monthRuns.value : [...liveRuns.value, ...(kind === 'live' ? recentRuns.value : pastRuns.value)]
   const ys = shown.flatMap((r) => r.batches.map((b) => b.yield)).filter((v) => v != null)
-  ys.push(limit.value)
+  ys.push(...shown.flatMap(r => REAL_YIELD ? [r.limit, r.upper, ...r.batches.map(batchLowerLimit)] : [limit.value]).filter(v => v != null))
+  if (!ys.length) return { lo: 0, hi: 100 }
   return { lo: Math.min(...ys) - 0.35, hi: Math.max(...ys) + 0.25 }
 })
 const y = (v) => TOP + ((domain.value.hi - v) / (domain.value.hi - domain.value.lo)) * PLOT
@@ -200,21 +230,30 @@ const y = (v) => TOP + ((domain.value.hi - v) / (domain.value.hi - domain.value.
 const plotW = ref(0)
 const cw = (r) => (plotW.value ? Math.max(76, Math.min(240, Math.floor(plotW.value / r.batches.length))) : CELL)
 const x = (i, r) => (i + 0.5) * cw(r)
-const below = (b) => b.yield != null && b.yield < limit.value
-const active = (b) => below(b) && data.value.activeDeviations.includes(b.no)
+const lowerOf = b => REAL_YIELD ? batchLowerLimit(b) : limit.value
+const runLimit = r => REAL_YIELD ? r.limit : limit.value
+const below = b => belowYieldLimit(b, limit.value)
+const active = b => REAL_YIELD ? b.serverState === YIELD_STATE.ACTION : below(b) && data.value.activeDeviations.includes(b.no)
 const sumOf = (r) => {
-  const done = r.batches.filter((b) => b.state === 'done')
-  return { low: done.filter(below).length, done: done.length, active: done.some(active) }
+  if (REAL_YIELD) return summarizeYieldCampaign(r)
+  const done = r.batches.filter((b) => REAL_YIELD ? b.yield != null : b.state === 'done')
+  const low = done.filter(below).length
+  return { low, done: done.length, active: done.some(active), label: low ? `하한 아래 ${low} / ${done.length}` : !done.length ? '진행 중' : '정상' }
 }
 // 한 줄을 그리는 동안 요약을 여러 번 읽으므로, 화면에 있는 줄마다 한 번만 세어 둔다
 const sums = computed(() => new Map(sections.value.flatMap((q) => q.runs.map((r) => [r, sumOf(r)]))))
 const summary = (r) => sums.value.get(r)
-const points = (r) => r.batches.map((b, i) => (b.yield == null ? null : `${x(i, r)},${y(b.yield)}`)).filter(Boolean).join(' ')
-const tipState = (b) => (b.state === 'running' ? '현재 공정' : b.state === 'planned' ? '예정' : active(b) ? '조치 필요' : below(b) ? '종결' : '정상')
+const plotSegments = r => yieldPlotSegments(r.batches, (b, i) => `${x(i, r)},${y(b.yield)}`)
+const tipState = (b) => REAL_YIELD ? b.serverState ?? '상태 기록 없음' : (b.state === 'running' ? '현재 공정' : b.state === 'planned' ? '예정' : active(b) ? '조치 필요' : below(b) ? '종결' : '정상')
 const tipTone = (b) => (b.state === 'running' ? 'run' : b.state === 'planned' ? 'plan' : below(b) ? 'bad' : 'good')
-const gap = (b) => Math.abs(b.yield - limit.value).toFixed(3)
+const gap = (b) => lowerOf(b) == null ? null : Math.abs(b.yield - lowerOf(b)).toFixed(3)
 // 묶음이 언제부터 언제까지였는지. 아직 돌고 있으면 끝을 "진행 중"으로 적는다.
 function period(r) {
+  if (REAL_YIELD) {
+    const start = r.startedAt?.slice(0, 10).replaceAll('-', '.')
+    const end = r.batches.map(b => b.end).filter(Boolean).sort().at(-1)?.slice(0, 10).replaceAll('-', '.')
+    return r.history ? (end ? `타정 완료 ${end}` : '기록 없음') : [start ?? '시작 기록 없음', r.status].filter(Boolean).join(' ~ ')
+  }
   const fmt = (t) => t.slice(0, 10).replace(/-/g, '.')
   const started = r.batches.filter((b) => b.state !== 'planned')
   const done = r.batches.filter((b) => b.state === 'done')
@@ -251,7 +290,7 @@ async function fitPage() {
 }
 watch([month, code, data], fitPage, { flush: 'post' })
 // 지금 아래 카드에 나와 있는 배치. 끝난 배치의 카드를 열면 위에는 그 묶음 줄만 남겨서(alone) 두 카드가 한 화면에 보이게 한다
-const pickNo = computed(() => (detail.value ? detail.value.no : pendingInfo.value ? picked.value : null))
+const pickNo = computed(() => REAL_YIELD ? picked.value : (detail.value ? detail.value.no : pendingInfo.value ? picked.value : null))
 // 처음 고르는 배치: 맨 위 연속 생산에서 조치할 배치, 없으면 타정 중인 배치, 없으면 마지막으로 끝난 배치
 const pickedNo = computed(() => {
   if (picked.value) return picked.value
@@ -293,6 +332,7 @@ function closeSelection() {
 }
 function toggle(b) {
   clearProcessReturn()
+  if (REAL_YIELD) { picked.value = b.no; router.replace({ query: { ...route.query, code: code.value, batch: b.no } }); return }
   picked.value = b.no
   if (b.state === 'done') open.value = open.value === b.no ? null : b.no
   else open.value = null
@@ -304,12 +344,14 @@ function toggle(b) {
 function pick(c) {
   clearProcessReturn()
   code.value = c; open.value = null; picked.value = null
+  if (REAL_YIELD) { router.replace({ query: { ...route.query, code: c, batch: undefined } }); return }
   // 달 보기는 주소가 제품을 정하므로 주소도 같이 바꾼다
   if (props.readOnly) router.replace({ query: { ...withoutCapaContext(route.query), code: c, batch: undefined, submission: undefined, cause: undefined, analysis: undefined } })
   else if (route.query.month) router.replace({ query: { ...route.query, code: c } })
 }
 // 묶음을 누르면 그 묶음에서 먼저 봐야 할 배치를 연다: 조치할 일탈, 없으면 하한 아래, 없으면 마지막으로 끝난 배치
 function openRun(r) {
+  if (REAL_YIELD) { const b = r.batches.find(active) ?? r.batches.at(-1); if (b) toggle(b); return }
   clearProcessReturn()
   const done = r.batches.filter((b) => b.state === 'done')
   const target = done.find(active) ?? done.find(below) ?? done[done.length - 1]
@@ -323,6 +365,7 @@ function openRun(r) {
 
 // 펼친 배치의 내용. 모든 값이 자료에서 나온다.
 const detail = computed(() => {
+  if (REAL_YIELD) return null
   if (!open.value || !product.value) return null
   const b = runs.value.flatMap((r) => r.batches).find((v) => v.no === open.value)
   if (!b) return null
@@ -370,6 +413,15 @@ const route = useRoute()
 const router = useRouter()
 // 배치 카드 머리의 유사 사례 고르기에 쓰는 값. 배치 카드(BatchCase)가 받은 것을 올려 준다(호출은 한 번)
 const batchCase = reactive({})
+watch(() => [route.query.span, route.query.from, route.query.to], () => {
+  if (!REAL_YIELD) return
+  const selection = readYieldSelection(route.query)
+  span.value = selection.span; from.value = selection.from; to.value = selection.to
+})
+watch([span, from, to], () => {
+  if (!REAL_YIELD || !onHistory.value) return
+  router.replace({ query: { ...route.query, code: code.value, ...yieldSelectionQuery({ span: span.value, from: from.value, to: to.value }) } })
+}, { flush: 'post' })
 watch(pastKey, () => loadPast(), { immediate: true })
 watch([pastStat, pastReady], () => { if (pastReady.value) pastShown.value = pastStat.value }, { immediate: true })
 const incidentApproved = computed(() => incidentIsApproved(batchCase[detail.value?.no]?.incidentIdentity))
@@ -431,6 +483,13 @@ function openProcessRcaReturn() {
   return true
 }
 function openFromQuery() {
+  if (REAL_YIELD) {
+    if (data.value?.products[route.query.code]) code.value = String(route.query.code)
+    picked.value = route.query.batch ? String(route.query.batch) : null
+    const m = /^\d{4}-\d{2}$/.test(route.query.month ?? '') ? route.query.month : ''
+    if (m && month.value !== m) setMonth(m)
+    return
+  }
   if (!data.value) return
   if (openProcessRcaReturn()) return
   if (props.readOnly && data.value.products[route.query.code]) code.value = String(route.query.code)
@@ -465,16 +524,18 @@ function openFromQuery() {
   if (!sameSelection) focusRun()
 }
 // 탭을 옮기면 펼친 카드를 비운 뒤 주소를 다시 읽는다. 주소에 배치가 있으면 그 카드가 다시 열린다
+watch(() => route.query, () => { if (REAL_YIELD) openFromQuery() }, { immediate: true })
 watch([data, () => route.path, () => route.query.batch, () => route.query.month, () => route.query.code], (now, old) => {
+  if (REAL_YIELD) return
   if (old && now[1] !== old[1]) { open.value = null; picked.value = null }
   openFromQuery()
 })
-watch(open, (v) => { if (!props.readOnly && v == null && route.query.batch) router.replace({ query: { ...route.query, batch: undefined } }) })
+watch(open, (v) => { if (!REAL_YIELD && !props.readOnly && v == null && route.query.batch) router.replace({ query: { ...route.query, batch: undefined } }) })
 // 기간이나 달을 바꿔 고른 배치가 화면의 목록에서 빠지면 카드도 닫는다
 watch([sections, pastReady], ([ss]) => {
   // 과거 이력을 받는 동안에는 목록이 비어 있으므로 닫지 않는다
   // 받기에 실패했을 때도 닫지 않는다(다시 불러오면 그 카드가 그대로 있어야 한다)
-  if (!pastReady.value || (onHistory.value && past.error)) return
+  if (REAL_YIELD || !pastReady.value || (onHistory.value && past.error)) return
   if (picked.value != null && !ss.some((q) => q.runs.some((r) => r.batches.some((b) => b.no === picked.value)))) { open.value = null; picked.value = null }
 })
 // 처음에는 아무 배치도 펼치지 않는다. 배치를 누르거나 알림에서 배치 번호를 달고 들어왔을 때만 펼친다
@@ -484,8 +545,8 @@ watch([sections, pastReady], ([ss]) => {
   <TopBar>
     <template #middle>
       <nav class="pagetabs" aria-label="수율 대시보드 화면">
-        <RouterLink :to="readOnly ? '/qa/monitoring' : '/monitoring'" :class="{ on: !route.path.endsWith('/history') }">수율 대시보드</RouterLink>
-        <RouterLink :to="readOnly ? '/qa/monitoring/history' : '/monitoring/history'" :class="{ on: route.path.endsWith('/history') }">과거 이력 조회</RouterLink>
+        <RouterLink :to="{ path: readOnly ? '/qa/monitoring' : '/monitoring', query: REAL_YIELD ? route.query : undefined }" :class="{ on: !route.path.endsWith('/history') }">수율 대시보드</RouterLink>
+        <RouterLink :to="{ path: readOnly ? '/qa/monitoring/history' : '/monitoring/history', query: REAL_YIELD ? route.query : undefined }" :class="{ on: route.path.endsWith('/history') }">과거 이력 조회</RouterLink>
       </nav>
     </template>
   </TopBar>
@@ -494,7 +555,7 @@ watch([sections, pastReady], ([ss]) => {
     <template v-for="sec in sections" :key="sec.kind">
     <section class="card chartcard" :class="sec.kind" :data-sec="sec.kind" :style="{ order: sec.kind === 'past' ? 3 : 1 }">
       <!-- 제품 목록과 하한선도 서버에서 온다. 받기 전에는 머리 줄 전체가 스켈레톤이다 -->
-      <header v-if="loading" class="chart-head" aria-hidden="true">
+      <header v-if="catalogLoading" class="chart-head" aria-hidden="true">
         <Sk w="64px" h="24px" />
         <span class="sk-tabs"><Sk v-for="i in 3" :key="i" w="76px" h="28px" /></span>
         <span class="legend"><Sk v-for="i in (sec.kind === 'live' ? 5 : 2)" :key="i" w="64px" h="14px" /></span>
@@ -509,8 +570,9 @@ watch([sections, pastReady], ([ss]) => {
           <span><i class="lg act"></i>조치 필요</span>
           <span><i class="lg closed"></i>종결</span>
           <span><i class="lg ok"></i>정상</span>
-          <span v-if="limit"><i class="lg dash"></i>하한선</span>
+          <span v-if="REAL_YIELD || limit != null"><i class="lg dash"></i>하한선</span>
         </span>
+        <button v-if="REAL_YIELD" type="button" class="tab monitoring-reload" :disabled="loading || past.loading" @click="reloadYield">다시 불러오기</button>
         <button type="button" class="tab leave" @click="leaveMonth">전체 보기</button>
       </header>
       <header v-else-if="sec.kind === 'live'" class="chart-head">
@@ -523,44 +585,46 @@ watch([sections, pastReady], ([ss]) => {
           <span><i class="lg closed"></i>종결</span>
           <span><i class="lg ok"></i>정상</span>
           <span><i class="lg going"></i>현재 공정</span>
-          <span v-if="limit"><i class="lg dash"></i>하한선</span>
+          <span v-if="REAL_YIELD || limit != null"><i class="lg dash"></i>하한선</span>
         </span>
+        <button v-if="REAL_YIELD" type="button" class="tab monitoring-reload" :disabled="loading" @click="reloadYield">다시 불러오기</button>
       </header>
       <header v-else class="chart-head">
         <h2>과거 이력</h2>
-        <span v-if="code" class="pcode num">Code {{ code }}</span>
+        <div v-if="REAL_YIELD" class="tabs" aria-label="제품"><button v-for="c in codes" :key="c" type="button" class="tab" :class="{ on: code === c }" @click="pick(c)">Code {{ c }}</button></div>
+        <span v-else-if="code" class="pcode num">Code {{ code }}</span>
         <div class="tabs" aria-label="기간">
           <button v-for="m in [3, 6, 12, 0]" :key="m" type="button" class="tab" :class="{ on: span === m }" :aria-pressed="span === m" @click="clearProcessReturn(); setSpan(m)">{{ m ? (m === 12 ? '1년' : m + '달') : '전체' }}</button>
         </div>
-        <label class="dates num"><input v-model.lazy="from" type="date" :max="to" aria-label="조회 시작 날짜" @change="clearProcessReturn(); fromChanged()" /><i>~</i><input v-model.lazy="to" type="date" :min="from" :max="today" aria-label="조회 끝 날짜" @change="clearProcessReturn(); span = span === 0 ? 0 : null" /></label>
+        <label class="dates num"><input v-model.lazy="from" type="date" :max="to" aria-label="조회 시작 날짜" @change="clearProcessReturn(); fromChanged()" /><i>~</i><input v-model.lazy="to" type="date" :min="from" :max="REAL_YIELD ? undefined : today" aria-label="조회 끝 날짜" @change="clearProcessReturn(); span = REAL_YIELD ? null : span === 0 ? 0 : null" /></label>
         <!-- 겉 요소는 늘 두어야 처음 채워질 때도 화면 낭독기가 읽는다 -->
         <span class="pstat num" :class="{ stale: !pastReady }" role="status"><template v-if="!error && !past.error && past.key"><b>{{ pastShown.n }}</b>배치<template v-if="pastShown.low">, 하한 아래 <b class="red">{{ pastShown.low }}</b></template></template></span>
+        <button v-if="REAL_YIELD" type="button" class="tab monitoring-reload" :disabled="loading || past.loading" @click="reloadYield">다시 불러오기</button>
       </header>
 
-      <div v-if="loading || (sec.kind === 'past' && !pastReady && (!past.key || !past.runs.length))" class="runs" aria-busy="true"><ChartSk v-for="i in 2" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
+      <div v-if="loading || (onHistory && !pastReady && (!past.key || !past.runs.length))" class="runs" aria-busy="true"><ChartSk v-for="i in 2" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
       <LoadFail v-else-if="error" @retry="reload" />
-      <LoadFail v-else-if="sec.kind === 'past' && past.error" @retry="retryPast" />
-      <p v-else-if="!sec.runs.length" class="norun">{{ sec.kind === 'live' ? '진행 중인 연속 생산이 없습니다' : sec.kind === 'month' ? '이 달에 연속 생산이 없습니다' : '이 기간에 끝난 연속 생산이 없습니다' }}</p>
+      <LoadFail v-else-if="onHistory && past.error" @retry="retryPast" />
+      <p v-else-if="!sec.runs.length" class="norun">{{ sec.kind === 'live' ? '진행 중인 연속 생산이 없습니다' : sec.kind === 'month' ? '이 달에 연속 생산이 없습니다' : '이 기간에 타정을 마친 배치가 없습니다' }}</p>
 
       <!-- 다시 받는 동안에는 앞 목록을 흐리게 남겨 높이가 튀지 않게 하고, 누르지 못하게 한다 -->
-      <div v-else class="runs" :class="{ stale: sec.kind === 'past' && !pastReady }" :aria-busy="sec.kind === 'past' && !pastReady" :inert="sec.kind === 'past' && !pastReady">
-        <article v-for="r in sec.runs" v-show="alone(sec, r)" :key="r.from" :data-run="r.from" class="run" :class="{ hot: summary(r).active, open: sec.opened === r }">
+      <div v-else class="runs" :class="{ stale: onHistory && !pastReady }" :aria-busy="onHistory && !pastReady" :inert="onHistory && !pastReady">
+        <article v-for="r in sec.runs" v-show="alone(sec, r)" :key="r.id ?? r.from" :data-run="r.from" class="run" :class="{ hot: summary(r).active, open: sec.opened === r }">
           <div class="row">
             <button type="button" class="info" :aria-label="'Batch ' + r.from + '부터 ' + r.to + ' 열기'" @click="openRun(r)">
               <p><b>Batch {{ r.from === r.to ? r.from : r.from + '~' + r.to }}</b><span v-if="summary(r).active" class="bang" aria-label="조치 필요">!</span></p>
               <time class="when num">{{ period(r) }}</time>
-              <span v-if="summary(r).active" class="chip danger">하한 아래 {{ summary(r).low }} / {{ summary(r).done }}</span>
-              <span v-else-if="!summary(r).done" class="chip">진행 중</span>
-              <span v-else-if="summary(r).low" class="chip">하한 아래 {{ summary(r).low }} / {{ summary(r).done }}</span>
-              <span v-else class="chip ok">정상</span>
+              <span class="chip" :class="{ danger: summary(r).active, ok: !summary(r).active && !summary(r).low && summary(r).done }">{{ summary(r).label }}</span>
             </button>
             <div class="plot">
-              <span class="limit-tag num" :class="{ hot: summary(r).active }" :style="{ top: y(limit) - 12 + 'px' }">하한선 {{ fx(limit) }}</span>
+              <span v-if="runLimit(r) != null" class="limit-tag num" :class="{ hot: summary(r).active }" :style="{ top: y(runLimit(r)) - 12 + 'px' }">하한선 {{ fx(runLimit(r)) }}</span>
+              <span v-if="REAL_YIELD && r.upper != null" class="limit-tag num" :style="{ top: y(r.upper) - 12 + 'px' }">상한선 {{ fx(r.upper) }}</span>
               <div class="canvas" :style="{ width: r.batches.length * cw(r) + 'px' }">
                 <svg :width="r.batches.length * cw(r)" :height="H" role="group" :aria-label="'Batch ' + r.from + '부터 ' + r.to + '까지 타정 수율'">
-                  <rect v-if="summary(r).active" x="0" :y="y(limit)" :width="r.batches.length * cw(r)" :height="TOP + PLOT - y(limit) + 4" fill="var(--danger-soft)" rx="6" />
-                  <line x1="0" :x2="r.batches.length * cw(r)" :y1="y(limit)" :y2="y(limit)" :stroke="summary(r).active ? 'var(--danger)' : '#c9a09b'" :stroke-width="summary(r).active ? 1.5 : 1.2" stroke-dasharray="5 4" />
-                  <polyline :points="points(r)" fill="none" stroke="var(--data)" stroke-width="2" stroke-linejoin="round" />
+                  <rect v-if="summary(r).active && runLimit(r) != null" x="0" :y="y(runLimit(r))" :width="r.batches.length * cw(r)" :height="TOP + PLOT - y(runLimit(r)) + 4" fill="var(--danger-soft)" rx="6" />
+                  <line v-if="REAL_YIELD && r.upper != null" x1="0" :x2="r.batches.length * cw(r)" :y1="y(r.upper)" :y2="y(r.upper)" stroke="var(--text-secondary)" stroke-dasharray="5 4"><title>상한선 {{ fx(r.upper) }}</title></line>
+                  <line v-if="runLimit(r) != null" x1="0" :x2="r.batches.length * cw(r)" :y1="y(runLimit(r))" :y2="y(runLimit(r))" :stroke="summary(r).active ? 'var(--danger)' : '#c9a09b'" :stroke-width="summary(r).active ? 1.5 : 1.2" stroke-dasharray="5 4" />
+                  <polyline v-for="(segment, segmentIndex) in plotSegments(r)" :key="segmentIndex" :points="segment" fill="none" stroke="var(--data)" stroke-width="2" stroke-linejoin="round" />
                   <g
 v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month && !inMonth(b), sel: b.no === open, pick: b.no === pickedNo, act: active(b), low: below(b) && !active(b) }]"
                     :tabindex="0" role="button" :aria-label="'Batch ' + b.no + (b.yield != null ? ', 수율 ' + fx(b.yield) : '')"
@@ -574,7 +638,7 @@ v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month
                       </template>
                       <circle class="pt" :cx="x(i, r)" :cy="y(b.yield)" :r="active(b) ? 8 : 6" />
                       <circle v-if="active(b)" :cx="x(i, r)" :cy="y(b.yield)" r="2" fill="#fff" />
-                      <text :x="x(i, r)" :y="TOP + PLOT + 28" text-anchor="middle" class="val num" :class="{ lowv: b.yield < limit }">{{ b.yield.toFixed(2) }}</text>
+                      <text :x="x(i, r)" :y="TOP + PLOT + 28" text-anchor="middle" class="val num" :class="{ lowv: below(b) }">{{ b.yield.toFixed(2) }}</text>
                     </template>
                     <template v-if="b.state !== 'done'">
                       <line v-if="b.state === 'planned'" :x1="x(i, r)" :x2="x(i, r)" :y1="TOP + 26" :y2="H - 40" class="stem" />
@@ -591,10 +655,11 @@ class="tip btip" :class="{ flip: i > r.batches.length - 3 && i > 2 }"
                     <p class="btip-hd"><b class="num">Batch {{ b.no }}</b><em :class="tipTone(b)">{{ tipState(b) }}</em></p>
                     <template v-if="b.yield != null">
                       <p><span>타정 수율</span><b class="num" :class="{ bad: below(b) }">{{ fx(b.yield) }}</b></p>
-                      <p><span>하한</span><b class="num">{{ fx(limit) }}</b></p>
-                      <p><span>차이</span><b class="num" :class="below(b) ? 'bad' : 'good'">{{ below(b) ? '-' : '+' }}{{ gap(b) }}</b></p>
+                      <p><span>{{ REAL_YIELD && b.history ? '연속 생산 하한' : '하한' }}</span><b class="num">{{ lowerOf(b) == null ? '기록 없음' : fx(lowerOf(b)) }}</b></p>
+                      <p v-if="REAL_YIELD && b.upper != null"><span>상한</span><b class="num">{{ fx(b.upper) }}</b></p>
+                      <p v-if="lowerOf(b) != null"><span>차이</span><b class="num" :class="below(b) ? 'bad' : 'good'">{{ below(b) ? '-' : '+' }}{{ gap(b) }}</b></p>
                     </template>
-                    <p v-else><span>타정 수율</span><b class="none">{{ b.state === 'running' ? '타정이 끝나면 나옴' : '아직 시작 전' }}</b></p>
+                    <p v-else><span>타정 수율</span><b class="none">{{ b.state === 'running' ? '타정이 끝나면 나옴' : b.state === 'planned' ? '아직 시작 전' : '기록 없음' }}</b></p>
                   </div>
                 </template>
               </div>
@@ -607,7 +672,8 @@ class="tip btip" :class="{ flip: i > r.batches.length - 3 && i > 2 }"
     </template>
 
     <!-- 고른 배치: 위의 줄과 떨어진 따로 된 카드 -->
-    <slot name="selection-status" />
+    <slot v-if="!REAL_YIELD" name="selection-status" />
+    <YieldBatchSummary v-if="REAL_YIELD && picked && bandBatch" :batch="bandBatch" :code="code" />
     <section v-if="(detail || pendingInfo) && !(month && !picked)" class="card pickedcard" :style="{ order: route.path.endsWith('/history') && !month ? 4 : 2 }">
           <!-- 타정 중이거나 예정인 배치를 골랐을 때: 값이 아직 없다는 것을 알린다 -->
           <div v-if="pendingInfo" class="pending">
@@ -734,6 +800,7 @@ class="tip btip" :class="{ flip: i > r.batches.length - 3 && i > 2 }"
 .chart-head h2 { font-size: 20px; margin-right: 12px; }
 .tabs { display: flex; gap: 8px; }
 .tab { height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); font-size: 14px; color: var(--gray); transition: background 0.15s ease; }
+.monitoring-reload { height: 34px; border-radius: var(--radius-10); }
 .tab:hover { background: var(--soft); }
 .tab.on { background: var(--primary-tint); border-color: var(--primary); color: var(--primary); font-weight: 700; }
 .legend { margin-left: auto; display: flex; gap: 20px; color: var(--gray); font-size: 14px; align-items: center; flex-wrap: wrap; }
