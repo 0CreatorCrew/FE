@@ -1,3 +1,5 @@
+import { readIncidentPage, readIncidentSummary, readProductsPage, reportProductCatalog } from './incidentReports'
+import { incidentRequestQuery } from './incidentQuery'
 import { businessStorage } from './businessStorage'
 import { extendCapaReportDraft } from './qaCapaReportForm'
 // 화면이 자료를 받는 유일한 곳. 화면은 이 파일의 함수만 부르고, 자료 파일(src/data)이나 fetch를 직접 쓰지 않는다.
@@ -485,6 +487,14 @@ api.login = REAL_AUTH ? real.login : mock.login
 api.authStatus = real.authStatus
 api.currentUser = real.currentUser
 api.logout = real.logout
+// 실제 보고서 목록은 기존 mock 보고서 함수와 분리해 본문·업무 상태를 섞지 않는다.
+api.incidents = (query, options) => http.get('/incidents', incidentRequestQuery(query), { ...options, expectedStatus: 200 }).then(readIncidentPage)
+api.incidentSummary = (options) => http.get('/incidents/summary', undefined, { ...options, expectedStatus: 200 }).then(readIncidentSummary)
+api.products = (query, options) => http.get('/products', query, { ...options, expectedStatus: 200 }).then(readProductsPage)
+api.reportQuery = async (query, options) => {
+  const [page, summary, products] = await Promise.all([api.incidents(query, options), api.incidentSummary(options), reportProductCatalog(api.products, options)])
+  return { ...page, summary, products }
+}
 const readIncident = api.incidentReport
 api.incidentReport = async batch => receiveIncidentStatus(await readIncident(batch))
 const approveIncident = api.approveIncidentReport
