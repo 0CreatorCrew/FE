@@ -20,8 +20,9 @@ const hist = ref(null)
 const tabs = ref(null)
 const tab = ref('chat') // chat 대화, history 기록
 const full = ref(false) // 화면 가득
+// 답은 순번이 아니라 말 자체로 기억한다. 오래된 문답이 잘려 순번이 당겨져도 다른 답으로 옮겨 가지 않는다
 const opened = ref([]) // 살펴본 과정을 펼친 답
-const copied = ref(null) // 방금 복사한 답 { i, ok }
+const copied = ref(null) // 방금 복사한 답 { m, ok }
 const notice = ref('') // 화면 읽기 프로그램에 알리는 한 줄
 // 화면마다 먼저 보여 주는 질문
 const STARTS = {
@@ -159,22 +160,22 @@ function follow(to) {
   full.value = false // 화면 가득이면 옮겨 간 화면이 가려진다
   router.push(to)
 }
-const toggle = (i) => (opened.value = opened.value.includes(i) ? opened.value.filter((v) => v !== i) : [...opened.value, i])
+const toggle = (m) => (opened.value = opened.value.includes(m) ? opened.value.filter((v) => v !== m) : [...opened.value, m])
 let copyTimer = 0
-async function copy(i, t) {
+async function copy(m) {
   let ok = true
   try {
-    await navigator.clipboard.writeText(t)
+    await navigator.clipboard.writeText(m.text)
   } catch {
     ok = false // 복사를 못 하는 환경
   }
-  copied.value = { i, ok }
+  copied.value = { m, ok }
   notice.value = ok ? '답을 복사했습니다' : '복사하지 못했습니다'
   clearTimeout(copyTimer)
   copyTimer = setTimeout(() => (copied.value = null), 1600)
 }
 // 단추의 이름은 바꾸지 않는다. 결과는 상태 줄이 한 번만 읽어 준다
-const copyTitle = (i) => (copied.value?.i !== i ? '답 복사' : copied.value.ok ? '복사했습니다' : '복사하지 못했습니다')
+const copyTitle = (m) => (copied.value?.m !== m ? '답 복사' : copied.value.ok ? '복사했습니다' : '복사하지 못했습니다')
 
 // 다른 대화를 열면 펼쳐 둔 것과 복사 표시는 그 대화의 것이 아니다
 watch(() => chat.current, () => {
@@ -239,8 +240,8 @@ onBeforeUnmount(() => {
             <p v-if="m.me" class="askp-me"><span class="askp-who">내 질문</span>{{ m.text }}</p>
             <div v-else class="askp-bot" :class="{ none: m.none }">
               <template v-if="m.steps?.length">
-                <button type="button" class="askp-work" :aria-expanded="opened.includes(i)" @click="toggle(i)"><span class="num">{{ m.sec }}초 동안 살펴봄</span><svg :class="{ down: opened.includes(i) }" width="7" height="11" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1l6 6-6 6" /></svg></button>
-                <ul v-if="opened.includes(i)" class="askp-steps"><li v-for="s in m.steps" :key="s">{{ s }}</li></ul>
+                <button type="button" class="askp-work" :aria-expanded="opened.includes(m)" @click="toggle(m)"><span class="num">{{ m.sec }}초 동안 살펴봄</span><svg :class="{ down: opened.includes(m) }" width="7" height="11" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1l6 6-6 6" /></svg></button>
+                <ul v-if="opened.includes(m)" class="askp-steps"><li v-for="s in m.steps" :key="s">{{ s }}</li></ul>
               </template>
               <p><span class="askp-who">답</span>{{ m.text }}</p>
               <ul v-if="m.sources?.length" class="askp-srcs" aria-label="출처">
@@ -248,8 +249,8 @@ onBeforeUnmount(() => {
               </ul>
               <div v-if="!m.none" class="askp-acts">
                 <button v-if="m.link" type="button" class="askp-link" @click="follow(m.link[1])">{{ m.link[0] }}</button>
-                <button type="button" class="askp-copy" :class="{ bad: copied?.i === i && !copied.ok }"  aria-label="답 복사" :title="copyTitle(i)" @click="copy(i, m.text)">
-                  <svg v-if="copied?.i === i && copied.ok" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.3 3.3L13 4.8" /></svg>
+                <button type="button" class="askp-copy" :class="{ bad: copied?.m === m && !copied.ok }" aria-label="답 복사" :title="copyTitle(m)" @click="copy(m)">
+                  <svg v-if="copied?.m === m && copied.ok" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.3 3.3L13 4.8" /></svg>
                   <svg v-else width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="2" /><path d="M10.5 5.5v-1a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h1" /></svg>
                 </button>
               </div>
