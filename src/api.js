@@ -27,6 +27,7 @@ import { reportFieldPolicy, policyRowReview, canEditReportField, applyPolicyEdit
 import { createReportFieldReviewStore, processReportReviewKey, reportReviewScope, confirmReportRow, editReportRow, reportEditsMatch } from './reportReview'
 import { monitoringWithCapaResult } from './qaMonitoring'
 import { pickHistory } from './yieldHistory'
+import { readNotificationPage, readNotificationCount, readNotificationReceipt, requireNotificationId } from './notificationData'
 
 const localReportReviewVersions = new Map()
 const incidentStore = () => createIncidentReportStore(sessionStorage)
@@ -461,6 +462,13 @@ const unavailable = async () => {
   throw new Error('이 기능의 실제 서버 연결은 준비되지 않았습니다')
 }
 export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REAL.has('all') || REAL.has(name) ? (real[name] ?? unavailable) : mock[name]]))
+// 배열을 쓰는 기존 화면과 분리한다. all이나 화면의 로그인 역할로 실제 알림을 켜지 않는다.
+const notificationRequest = (request) => import.meta.env.VITE_NOTIFICATION_API === 'real' ? request() : unavailable()
+api.notificationPage = (query = {}, options) => notificationRequest(async () => readNotificationPage(
+  await http.get('/notifications', { limit: query.limit, before_id: query.beforeId }, options),
+))
+api.notificationUnreadCount = (options) => notificationRequest(async () => readNotificationCount(await http.get('/notifications/unread-count', undefined, options)))
+api.readNotification = (id, options) => notificationRequest(async () => readNotificationReceipt(await http.post(`/notifications/${requireNotificationId(id)}/read`, undefined, options)))
 // #38에서 서버 인증 계약을 맞춘 뒤 real.login과 세션 확인으로 교체한다. 지금은 REAL 설정과 무관하게 로컬 판별만 한다.
 api.login = mock.login
 const readIncident = api.incidentReport

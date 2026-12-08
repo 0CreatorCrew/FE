@@ -12,6 +12,7 @@ describe('http', () => {
     await http.get('/products', { limit: 20, offset: 0, q: '' })
     const [url, init] = fetch.mock.calls[0]
     expect(url).toBe('/api/v1/products?limit=20&offset=0')
+    expect(init.credentials).toBe('include')
     expect(init.headers['X-Request-ID']).toMatch(/^[A-Za-z0-9._-]{1,128}$/)
   })
   it('실패하면 상태 번호, 서버가 준 글, 서버의 요청 번호를 담아 던진다', async () => {

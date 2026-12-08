@@ -48,6 +48,7 @@ export async function open(path, { method = 'GET', body, query, signal, timeout 
   try {
     res = await fetch(BASE + withQuery(path, query), {
       method,
+      credentials: 'include',
       signal: signals,
       headers: { Accept: accept, 'X-Request-ID': requestId, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),

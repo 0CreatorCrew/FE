@@ -209,7 +209,51 @@ CAPA 결과 수신 후 현재 사건·실행의 후속 배치 수율은 `api.mon
 - 화면과 백엔드는 같은 주소를 쓴다. `/`는 화면, `/api`는 백엔드다. 그래서 주소는 `/api/v1/...`처럼 상대 경로로만 적는다.
 - 개발할 때는 백엔드를 `127.0.0.1:8000`에 띄워 두면 개발 서버가 `/api`를 그리로 넘긴다.
 - 모든 요청에 `X-Request-ID`를 붙인다. 실패하면 `ApiError`에 상태 번호, 서버가 준 글, 요청 번호가 담긴다. 백엔드 로그는 이 번호로 찾는다.
+- 요청은 `credentials: 'include'`로 세션 쿠키를 전달한다. 화면의 mock 로그인은 실제 서버 세션을 만들지 않는다.
 - VS Code로 열면 추천 확장(Vue, ESLint, Prettier)을 설치하라고 뜬다.
+
+### 알림 HTTP API 첫 단계
+
+#39 첫 부분은 HTTP·변환·요청 상태이며 **화면·앱 로그인/로그아웃·SSE에는 연결하지 않았다**. 기존 `api.notifications`와 `api.qaNotifications`, 센터·배지·Alarm은 그대로 mock이다. 새 세 함수는 `VITE_NOTIFICATION_API=real`에서만 활성화하며, 비어 있거나 다른 값이면 미연동 오류를 반환한다. `VITE_API_REAL=all`이나 함수 이름을 그 설정에 넣는 것으로는 활성화하지 않는다. 실패를 mock으로 바꾸지 않는다. 기존 미연동 업무 API도 함께 켜는 `all`은 실제 검증에 사용하지 않는다.
+
+| 함수 | 실제 method/path (`/api/v1` 포함) | 인수와 반환 |
+|---|---|---|
+| `api.notificationPage(query, options)` | GET `/api/v1/notifications` | `query={limit, beforeId}`를 `limit, before_id`로 전달. `{items, unreadCount, nextBeforeId}` 반환 |
+| `api.notificationUnreadCount(options)` | GET `/api/v1/notifications/unread-count` | 서버 전체 건수인 숫자 반환. 현재 페이지에서 다시 세지 않음 |
+| `api.readNotification(id, options)` | POST `/api/v1/notifications/{id}/read` | 본문 없음. `{notification, unreadCount}` 반환. 실제 기록을 바꾸므로 조회 검증에서 호출하지 않음 |
+
+`options.signal`로 취소한다. `http.js`의 쿠키·요청 번호·ApiError를 사용하므로 #59 인증 기반과 통합할 수 있다. 이번 기준 develop에는 #59가 미병합이며 인증·401 세션 처리·사용자 저장소를 복사하거나 재구현하지 않았다.
+
+`notificationData.js`는 ID를 `id/recipientId`, 시각을 `createdAt/readAt`, 배치를 문자열 `batch/target.batchNo`, target을 `orderId/stepNo/incidentId/processName/report`로 변환한다. `type_label`은 `typeLabel`, `summary`는 기존 FE의 `text`이며 제목과 `popupTitle`은 서버 문자열을 그대로 보존한다. 수율 일탈/이상은 기존 deviation/trend, 다른 유형은 kind=null이다. 알 수 없는 유형·report 값도 보존하지만 `to`·문서번호·사건번호를 만들지 않는다. 받은 글은 일반 텍스트로만 그려야 한다. 날짜 그룹·상대 시각·버튼·이동은 후속 화면 범위다.
+
+감지 당시 `yield_detail`은 `yieldDetail`로 Decimal 문자열을 숫자로 바꾸되 null과 단위를 보존한다. 현재 배치 값이나 mock 그래프·최근 배치로 채우지 않는다. 기존 센터는 수율이 있으면 하한 미달 문장을 다시 만들므로 향후 화면 연결에서는 상한 초과·shortfall=null과 서버 summary도 구분해야 한다.
+
+요청 상태는 영구 저장 없이 아래처럼 만든다. `personId`는 서버 숫자 ID이며 역할명이 아니다. 아래 코드는 후속 앱 연결을 위한 호출 계약이고 앱에서 자동 실행하지 않는다.
+
+```js
+const notifications = createNotificationState(api) // src/notificationState.js
+notifications.setUser(personId, sessionVersion)
+await notifications.load({ limit: 50 })
+await notifications.loadMore()
+await notifications.refreshUnread()
+// 사람이 선택한 항목을 읽을 때만 await notifications.markRead(id)
+notifications.setUser(null) // 로그아웃/인증 확인/만료 시작 시 즉시 정리
+notifications.dispose() // 명시적 폐기
+```
+
+#59 연결 시 사용자 확정 뒤 personId와 `auth.version()`을 넣고, 사용자가 미확정이거나 pending/reloading이면 즉시 null로 바꾼다. 같은 ID의 세션 세대 변경도 초기화하며 내부 세대가 A→B→A의 첫 A 응답을 차단한다. AbortSignal을 무시한 응답도 버린다. 이전 사용자 조회·읽음 오류와 대상은 새 상태에 남기지 않는다.
+
+`load`는 첫 쪽을 대체하고 `loadMore`는 ID 중복을 제거해 붙인다. 같은 조회와 같은 항목의 진행 중 읽음은 Promise를 공유한다. 다른 조회 조건은 앞 조회를 취소한다. 서로 다른 읽음은 순서대로 보내고 그동안 요청한 조회는 쓰기 뒤에 실행한다. 읽음 전에 시작한 조회는 취소·폐기하고, 병렬 목록/건수는 나중에 시작한 요청의 건수를 우선한다. 서버 응답에 전역 버전이 없어 다른 탭의 변경까지 실시간으로 보장하지는 않는다.
+
+`unreadCount=null`은 아직 확인하지 않은 상태다. 실패는 `error/unreadError/readErrors[id]`에 남고 함수는 null을 반환하므로 같은 메서드로 재시도할 수 있다. 취소는 오류로 표시하지 않는다. 읽음 성공은 항목을 지우지 않고 최신 notification과 target을 반환하며, 미읽음 수를 -1 하지 않는다. 현재 사용자의 목록에 없는 ID는 읽지 않는다. 읽음은 업무 승인·완료를 처리하지 않는다.
+
+기준은 FE develop `a3093dcb09105c35eb598a6dba4621774455efef`, BE develop `251ce699500c31a19cf2367d0e7ce88affe3e94f`의 notifications 라우터·스키마다. 저장된 OpenAPI와 실행 중 OpenAPI가 다른 경로가 있어 실제 라우터와 실행 응답을 우선 대조했다. 관련 함수·취소·경합은 단위/API 테스트로 검증하며 실제 읽음 POST는 호출하지 않는다. 화면 미연결이므로 새 UI 캡처는 필요 없다. 브라우저·Safari·앱 계정 전환은 미검증이다.
+
+2026-12-08의 이번 구현 검증은 Node22에서 `npm ci`, 전체 테스트64파일·627개 통과, lint 오류·경고0, build 성공이다. 로컬 BE8000과 기존 인증 FE5181에서 임시 pro/qa 세션으로 목록·전체 건수·실제 다음 쪽 GET을 확인하고 로그아웃했다. 이 GET 원응답을 새 변환 모듈에 넣어 처리한 결과도 확인했다. HTTP 함수 자체의 요청·오류·취소는 격리한 fetch 응답으로 검증했으며 새 앱에서 로그인·화면 흐름을 검증한 것은 아니다. 운영 `https://p8-3.skala-ai.com`은 health200·database=ok, 미인증 알림 목록/건수401이었다. 운영 openapi.json은200이지만 HTML이므로 명세 확인에 쓰지 않았고 운영 로그인·개인 알림 응답·읽음은 미검증이다.
+
+직접 확인할 때는 준비된 실제 세션으로 같은 origin의 `/api/v1/notifications?limit=1`, `/api/v1/notifications/unread-count`를 GET으로 연다. 반환된 notification_id·recipient_id·target·read·전체 unread_count·next_before_id를 확인하고, 다음 쪽은 실제 next_before_id를 사용한다. 실제 값이나 건수를 고정하지 않는다. #39용 개발 서버는 자동 실행하지 않으며, 기존5181은 인증 worktree의 주소다. 새 작업본을 실행하려면 Node22에서 `npm ci` 후 사용 가능한 포트를 확인해 `npm run dev -- --host 127.0.0.1 --port <확인한 포트> --strictPort`를 사용한다. 이 설정만으로 화면 알림이 실제 자료로 바뀌지는 않는다.
+
+부분 PR 본문은 독립된 `Refs #39` 줄을 쓴다. 현재 develop의 `link-pr-issue.yml`에는 이를 보존하는 예외가 없으므로 **PR 등록 전 #59의 예외가 base에 포함돼야 한다**. 이번에는 자동화 수정·PR 등록·#39 종료를 하지 않는다. 다음 PR은 인증·실제 사건 경로를 재사용하는 센터·배지·읽음·진입 연결이며, SSE는 별도 후속 범위다.
 
 ## 같이 일하는 법
 
@@ -229,4 +273,4 @@ CAPA 결과 수신 후 현재 사건·실행의 후속 배치 수율은 `api.mon
 
 물어보기의 답은 서버가 아니라 화면 안의 가짜 응답이다(배치 번호와 제품은 레크 자료, 그 밖은 Batch 851에 대해 적어 둔 답). 보고서에서 고친 칸은 서버가 아니라 이 탭의 저장소(`src/drafts.js`)에 남는다.
 
-자료는 전부 `src/api.js`로 받는다. 지금은 모든 함수가 가짜 응답(`src/data`)을 주고, 승인과 분석 진행은 브라우저 안에서만 돈다. 백엔드에 화면용 주소가 생기면 `.env`의 `VITE_API_REAL`에 함수 이름을 더해 하나씩 서버로 바꾼다. `AGENTS.md`에는 RCA Agent 연결까지 포함한 규칙이 미리 적혀 있다.
+자료는 전부 `src/api.js`로 받는다. 화면에 연결된 값과 승인·분석 진행은 아직 mock이다. 새 알림 HTTP 함수 세 개는 위의 별도 설정으로 호출할 수 있으며 화면 연결은 후속 범위다. 나머지 함수는 `.env`의 `VITE_API_REAL`로 단계별로 전환한다. `AGENTS.md`에는 RCA Agent 연결까지 포함한 규칙이 미리 적혀 있다.
