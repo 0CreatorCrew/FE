@@ -91,7 +91,7 @@ export function monitoringTarget(report, context = {}) {
 }
 
 const CAPA_RETURN_PATHS = ['/qa/monitoring', '/qa/monitoring/history']
-const CAPA_RETURN_KEYS = ['code', 'batch', 'submission', 'cause', 'analysis', 'month', ...CAPA_CONTEXT_KEYS]
+const CAPA_RETURN_KEYS = ['code', 'batch', 'submission', 'cause', 'analysis', 'month', 'from', 'to', 'span', ...CAPA_CONTEXT_KEYS]
 const returnQuery = (query = {}) => Object.fromEntries(CAPA_RETURN_KEYS.filter((key) => typeof query?.[key] === 'string').map((key) => [key, query[key]]))
 
 export function capaDetailTarget(request, route, state = {}) {
