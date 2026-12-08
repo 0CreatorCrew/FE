@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { brokeWhileDrawing, isStaleChunk, reloadOnce } from './crash'
+import { brokeWhileDrawing, insideView, isStaleChunk, reloadOnce, staleAction } from './crash'
 
 const store = (init = {}) => ({
   data: { ...init },
@@ -53,5 +53,29 @@ describe('reloadOnce', () => {
     }
     expect(reloadOnce(s, 100000, reload)).toBe(false)
     expect(reload).not.toHaveBeenCalled()
+  })
+})
+
+describe('insideView', () => {
+  const view = { $options: { name: 'RouterView' }, $parent: { $options: { name: 'App' }, $parent: null } }
+  it('본문 아래의 조각이면 true', () => {
+    expect(insideView({ $options: { name: 'RcaList' }, $parent: { $options: {}, $parent: view } })).toBe(true)
+  })
+  it('본문 밖의 조각이면 false', () => {
+    expect(insideView({ $options: { name: 'Ask' }, $parent: { $options: { name: 'App' }, $parent: null } })).toBe(false)
+    expect(insideView(null)).toBe(false)
+  })
+})
+
+describe('staleAction', () => {
+  it('연결이 끊겼으면 새로 고치지 않는다', () => {
+    expect(staleAction({ online: false, reloaded: false })).toBe('offline')
+  })
+  it('방금 새로 고침을 걸었으면 기다린다', () => {
+    expect(staleAction({ online: true, reloading: true, reloaded: false })).toBe('wait')
+  })
+  it('새로 고쳤으면 reload, 1분 안에 또 실패했으면 안내', () => {
+    expect(staleAction({ online: true, reloaded: true })).toBe('reload')
+    expect(staleAction({ online: true, reloaded: false })).toBe('notice')
   })
 })

@@ -1,10 +1,16 @@
 <script setup>
-// 화면을 그리다 터졌을 때 그 화면 자리에 보이는 안내. 메뉴는 그대로 살아 있다.
+// 화면을 그리다 터졌거나 새 화면 파일을 받지 못했을 때 그 화면 자리에 보이는 안내. 메뉴는 그대로 살아 있다.
+import { onMounted, ref } from 'vue'
+import { crash } from '../crash'
+
+const again = ref(null)
 const reload = () => location.reload()
+// 본문이 통째로 바뀌어 초점이 사라지므로 단추로 옮겨 준다
+onMounted(() => again.value?.focus())
 </script>
 
 <template>
-  <p class="viewcrash" role="alert">화면을 표시하지 못했습니다<button type="button" class="btn small" @click="reload">다시 불러오기</button></p>
+  <p class="viewcrash" role="alert">{{ crash.stale ? '새 화면을 받지 못했습니다' : '화면을 표시하지 못했습니다' }}<button ref="again" type="button" class="btn small" @click="reload">다시 불러오기</button></p>
 </template>
 
 <style scoped>
