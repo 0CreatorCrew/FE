@@ -1,11 +1,14 @@
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import NotificationCenter from './components/NotificationCenter.vue'
 import Toast from './components/Toast.vue'
+import Sk from './components/Sk.vue'
 import Alarm from './components/Alarm.vue'
 import Ask from './components/Ask.vue'
+import { notify } from './notify'
 import { alarm } from './alarm'
+import { auth, AUTH_STATE, authRouteRedirect } from './auth'
 import { qaNotify } from './qaNotify'
 import QaNotifications from './components/QaNotifications.vue'
 import RcaHistory from './components/RcaHistory.vue'
@@ -14,16 +17,20 @@ import { crash } from './crash'
 import ViewCrash from './components/ViewCrash.vue'
 import { flow } from './flow'
 import { clock } from './clock'
-import { role, roleInfo, ROLE, LOGIN_PATH } from './role'
+import { role, roleInfo, ROLE, LOGIN_PATH, workspaceVisible } from './role'
 import { capaPath, CAPA_MENU_LABEL } from './qaCapa'
+import { createAuthenticatedLogout } from './logout'
 import { qaViewKey } from './qaReportNavigation'
 
 const route = useRoute()
+const logoutState = reactive({ processing: false, authenticating: false, error: '' })
 const selectedRole = computed(() => roleInfo(role.value))
 const qa = computed(() => selectedRole.value?.qa ?? false)
-const workspace = computed(() => Boolean(selectedRole.value) && route.path !== LOGIN_PATH)
+const workspace = computed(() => workspaceVisible(role, route) && !auth.pending && !auth.reloading)
+const userName = computed(() => auth.user?.name || (auth.user ? '이름 없음' : selectedRole.value?.name))
 const menu = computed(() => route.meta.menu)
 const QA_NOTICE_POLL_MS = 1000
+function refreshSession() { if (role.value && !document.hidden) void auth.ensure(true) }
 function refreshQaNotices() {
   // 열린 알림을 재조회해 키보드 포커스를 확인 단추로 되돌리지 않는다.
   if (qaNotify.active && !qaNotify.item && !qaNotify.loading && !qaNotify.processing && !document.hidden) void qaNotify.load()
@@ -31,18 +38,23 @@ function refreshQaNotices() {
 let noticeTimer
 onMounted(() => {
   window.addEventListener('focus', refreshQaNotices)
+  window.addEventListener('focus', refreshSession)
   noticeTimer = setInterval(refreshQaNotices, QA_NOTICE_POLL_MS)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('focus', refreshQaNotices)
+  window.removeEventListener('focus', refreshSession)
   clearInterval(noticeTimer)
 })
 // 사이트를 열면 처음 들어온 수율 일탈을 화면 한가운데에 크게 알린다
 watch(() => role.value, (value) => {
+  if (value) logoutState.error = ''
   qaNotify.activate(value === ROLE.QUALITY)
-  if (value === ROLE.PROCESS) alarm.arm()
-  else alarm.close()
-}, { immediate: true })
+  notify.deactivate()
+  if (!value) toast.items = []
+  alarm.activate(value === ROLE.PROCESS)
+}, { immediate: true, flush: 'sync' })
+watch(() => notify.items, items => { if (role.value === ROLE.PROCESS) alarm.receive(items) })
 const index = computed(() => Math.max(0, ['monitoring', 'reports', qa.value ? 'capa' : 'rca'].indexOf(menu.value)))
 const capaMenu = computed(() => {
   if (route.meta.menu === 'capa') return route.fullPath
@@ -55,13 +67,13 @@ watch(index, () => { moving.value = false; requestAnimationFrame(() => { moving.
 const router = useRouter()
 // 수율 대시보드는 탭을 옮겨도 그대로 두고, 그 밖의 화면은 주소의 모양이나 배치 번호가 바뀌면 새로 만든다(탭만 바뀔 때는 그대로)
 const viewKey = computed(() => {
-  if (menu.value === 'monitoring') return (qa.value ? 'qa-' : '') + 'monitoring'
-  return qa.value ? qaViewKey(route) : (route.matched[0]?.path ?? route.path) + (route.params.batch ?? '')
+  if (route.path === LOGIN_PATH) return LOGIN_PATH
+  if (menu.value === 'monitoring') return role.version + '-' + (qa.value ? 'qa-' : '') + 'monitoring'
+  return role.version + '-' + (qa.value ? qaViewKey(route) : (route.matched[0]?.path ?? route.path) + (route.params.batch ?? ''))
 })
-function logout() {
-  try { role.clear() } catch { return toast.show('fail', '로그아웃하지 못했습니다') }
-  router.replace(LOGIN_PATH)
-}
+const { logout } = createAuthenticatedLogout(logoutState, role, auth, target => router.replace(target))
+watch(() => logoutState.error, message => { if (message && role.value) toast.show('fail', message) })
+watch(() => logoutState.authenticating || logoutState.processing || logoutState.error ? null : authRouteRedirect(auth, role.value, route), redirect => { if (redirect) void router.replace(redirect) })
 </script>
 
 <template>
@@ -92,10 +104,10 @@ function logout() {
       <RcaHistory v-if="!qa" :batch="menu === 'rca' && route.params.batch ? Number(route.params.batch) : null" />
       <div class="me">
         <div class="who">
-          <span class="avatar" aria-hidden="true">{{ selectedRole.name[0] }}</span>
-          <div><b>{{ selectedRole.name }}</b><small>{{ selectedRole.label }}</small></div>
+          <span class="avatar" aria-hidden="true">{{ userName?.[0] }}</span>
+          <div><b>{{ userName }}</b><small>{{ selectedRole.label }}</small><small v-if="auth.user">{{ auth.user.department || '부서 없음' }}</small></div>
         </div>
-        <button type="button" @click="logout">
+        <button type="button" :disabled="logoutState.processing || auth.pending" @click="logout">
           <svg width="17" height="16" viewBox="0 0 17 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 1H1v14h5M5 8h11M12 4l4 4-4 4" /></svg>
           로그아웃
         </button>
@@ -103,7 +115,14 @@ function logout() {
     </aside>
 
     <div class="main">
-      <ViewCrash v-if="crash.broken" />
+      <section v-if="!role.value && logoutState.error && route.path !== LOGIN_PATH" class="app-entry-error card" role="alert"><p>{{ logoutState.error }}</p><button class="btn" type="button" :disabled="logoutState.processing" @click="logout">로그인 화면으로 이동</button></section>
+      <main v-if="auth.status === AUTH_STATE.CHECKING || auth.reloading || (auth.pending && route.path !== LOGIN_PATH)" class="app-auth-gate" role="status">
+        <section class="card app-auth-card" aria-label="로그인 상태 확인 중">
+          <p>로그인 상태 확인 중</p>
+          <Sk h="var(--btn-h-lg)" /><Sk h="var(--btn-h-lg)" /><Sk h="var(--btn-h-lg)" />
+        </section>
+      </main>
+      <ViewCrash v-else-if="crash.broken" />
       <RouterView v-else-if="workspace || route.path === LOGIN_PATH" :key="viewKey" />
     </div>
 
@@ -117,5 +136,8 @@ function logout() {
 </template>
 
 <style scoped>
+.app-entry-error { margin: var(--space-24); padding: var(--space-24); display: grid; gap: var(--space-16); justify-items: start; color: var(--text-primary); }
+.app-auth-gate { flex: 1; display: grid; place-items: center; padding: var(--space-24); color: var(--text-primary); font-size: var(--font-16); }
+.app-auth-card { width: 100%; max-width: 480px; display: grid; gap: var(--space-24); padding: var(--space-24); border-radius: var(--radius-24); }
 .app-entry { grid-template-columns: minmax(0, 1fr); }
 </style>

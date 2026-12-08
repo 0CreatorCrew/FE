@@ -1,3 +1,4 @@
+import { businessStorage } from './businessStorage'
 // 물어보기에서 나눈 말. 대화 여러 개를 이 탭에 보관하고 명시적 업무 초기화에서만 비운다. 로그아웃은 보존한다.
 import { reactive, watch } from 'vue'
 import { asSources } from './askView'
@@ -140,12 +141,5 @@ export function keptChat(storage) {
   )
   return chat
 }
-// 저장소가 없거나(시험) 접근이 막힌 브라우저에서는 보관하지 않고 빈 채로 시작한다. 막힌 곳에서는 이름을 읽기만 해도 던진다
-function tabStorage() {
-  try {
-    return globalThis.sessionStorage ?? null
-  } catch {
-    return null
-  }
-}
-export const chat = keptChat(tabStorage())
+// 접근이 막힌 저장소는 keptChat에서 빈 대화로 시작한다.
+export const chat = keptChat(businessStorage)

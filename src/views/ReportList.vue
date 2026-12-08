@@ -17,8 +17,10 @@ import { processReportGroups, processReportCards, processReportFilterOptions, fi
 
 const route = useRoute(), router = useRouter()
 const restored = readProcessReportListQuery(route.query)
-const { data, loading, error, reload } = useLoad(api.reportList)
-useReportListRefresh(reload, [() => flow.confirmed, () => flow.analysed, () => flow.sent])
+const { data, loading, error, stale, reload, refresh } = useLoad(api.reportList)
+useReportListRefresh(refresh, [() => flow.confirmed, () => flow.analysed, () => flow.sent])
+// 보던 목록은 그대로 두고, 최신으로 바꾸지 못했다는 것만 한 번 알린다
+watch(stale, (now, was) => { if (now && !was) toast.once('fail', '최신 목록을 받지 못했습니다') })
 const groups = computed(() => processReportGroups(data.value?.rows ?? []))
 const todo = ref(restored.pending), picked = ref(restored.summary), query = ref(restored.search)
 const applied = reactive(restored.filters)

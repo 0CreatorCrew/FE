@@ -373,7 +373,7 @@ const router = useRouter()
 const batchCase = reactive({})
 watch(pastKey, () => loadPast(), { immediate: true })
 watch([pastStat, pastReady], () => { if (pastReady.value) pastShown.value = pastStat.value }, { immediate: true })
-const incidentApproved = computed(() => incidentIsApproved(batchCase[detail.value?.no]?.incidentIdentity))
+const incidentApproved = computed(() => !!batchCase[detail.value?.no]?.rcaWorkflow?.status || incidentIsApproved(batchCase[detail.value?.no]?.incidentIdentity))
 const incidentReportTarget = computed(() => {
   const report = batchCase[detail.value?.no]?.incidentIdentity
   return report ? reportNavigationTarget(report, '/reports/' + report.batch, { path: route.path, query: { ...route.query, code: code.value, batch: String(detail.value.no), month: month.value || undefined, from: from.value, to: to.value, span: span.value == null ? undefined : String(span.value) } }, {}, 'incident') : { path: '/reports/' + detail.value?.no, query: { code: code.value } }
@@ -639,10 +639,12 @@ class="tip btip" :class="{ flip: i > r.batches.length - 3 && i > 2 }"
                 <slot name="batch-actions" :detail="detail" :code="code">
                 <template v-if="!readOnly && detail.kind === 'active'">
                   <RouterLink class="btn btn-lg" :to="incidentReportTarget">발생 보고서 보기</RouterLink>
+                  <template v-if="!batchCase[detail.no]?.rcaWorkflow?.status">
                   <button v-if="!incidentApproved" ref="rcaBtn" class="btn primary btn-lg" type="button" :disabled="approvingIncident || !batchCase[detail.no]?.incidentIdentity" @click="approve(detail.no)">승인하기</button>
                   <button v-else-if="rcaRunning" ref="rcaBtn" class="btn btn-lg tonal think-btn" type="button" aria-disabled="true"><AgentThinking label="RCA 분석 중" /></button>
                   <button v-else-if="!flow.analysed" ref="rcaBtn" class="btn btn-lg tonal" type="button" @click="agent.start(detail.no)"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0l1.8 5.2a1.6 1.6 0 0 0 1 1L16 8l-5.2 1.8a1.6 1.6 0 0 0-1 1L8 16l-1.8-5.2a1.6 1.6 0 0 0-1-1L0 8l5.2-1.8a1.6 1.6 0 0 0 1-1z" /></svg>RCA 분석하기</button>
                   <button v-else ref="rcaBtn" class="btn primary btn-lg" type="button" @click="toRca">RCA 분석 확인</button>
+                  </template>
                 </template>
                 </slot>
                 <button class="fold" type="button" aria-label="접기" title="접기" @click="closeSelection"><svg width="22" height="13" viewBox="0 0 18 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5l7-7 7 7" /></svg></button>

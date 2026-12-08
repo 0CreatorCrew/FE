@@ -1,3 +1,7 @@
+import { RCA_REVISION_STATUS } from './status'
+import { createRcaRevisionApi } from './rcaRevisionApi'
+import { createRevisionStore, revisionIdentity, revisionTarget, revisionStatus } from './rcaRevision'
+import { businessStorage } from './businessStorage'
 import { extendCapaReportDraft } from './qaCapaReportForm'
 // 화면이 자료를 받는 유일한 곳. 화면은 이 파일의 함수만 부르고, 자료 파일(src/data)이나 fetch를 직접 쓰지 않는다.
 // 함수마다 서버 호출(real)과 가짜 응답(mock)이 짝으로 있다. 백엔드에 주소가 생기면 .env의 VITE_API_REAL에 그 이름을 더한다.
@@ -6,6 +10,7 @@ import { extendCapaReportDraft } from './qaCapaReportForm'
 // 가짜 응답도 서버처럼 늦게 오고, 서버가 줄 모양 그대로 준다. 화면은 둘을 구분하지 못한다.
 import { ref } from 'vue'
 import { http } from './http'
+import { REAL_AUTH } from './authConfig'
 import { flow } from './flow'
 import { agent } from './agent'
 import { createSubmissionStore, saveAndMarkSent, submissionPath, mergeSubmissions, findSubmission } from './submissions'
@@ -29,15 +34,32 @@ import { monitoringWithCapaResult } from './qaMonitoring'
 import { pickHistory } from './yieldHistory'
 import { readNotificationPage, readNotificationCount, readNotificationReceipt, requireNotificationId } from './notificationData'
 
+const SERVER_ROLES = { '공정 엔지니어': ROLE.PROCESS, '품질 담당자': ROLE.QUALITY }
+const nullableText = (value) => value === null || value === undefined || typeof value === 'string'
+export function readUser(profile) {
+  const mapped = Object.hasOwn(SERVER_ROLES, profile?.role) ? SERVER_ROLES[profile.role] : null
+  if (!mapped) throw new Error('지원하지 않는 사용자 역할입니다. 관리자에게 문의해 주세요.')
+  if (!Number.isInteger(profile.person_id) || typeof profile.login_id !== 'string' || !profile.login_id ||
+      !nullableText(profile.person_name) || !nullableText(profile.department)) {
+    throw new Error('내 정보 응답을 확인하지 못했습니다. 다시 시도해 주세요.')
+  }
+  return { personId: profile.person_id, loginId: profile.login_id, name: profile.person_name ?? null,
+    role: mapped, department: profile.department ?? null }
+}
+
+const submissions = () => createSubmissionStore(businessStorage)
+const reviews = () => createReviewStore(businessStorage)
 const localReportReviewVersions = new Map()
-const incidentStore = () => createIncidentReportStore(sessionStorage)
-const reportSources = () => createReportDraftSourceStore(sessionStorage)
-const submissions = () => createSubmissionStore(sessionStorage)
-const reviews = () => createReviewStore(sessionStorage)
-const qaRequests = async () => {
+const incidentStore = () => createIncidentReportStore(businessStorage)
+const reportSources = () => createReportDraftSourceStore(businessStorage)
+const qaRequests = async (includeHistory = false) => {
   const [{ qaSubmissions, legacyQaSubmissions }, { planForRequest }] = await Promise.all([import('./data/qaSubmissions'), import('./data/qaCapa')])
   const savedSubmissions = submissions().list()
-  const initial = mergeSubmissions(qaSubmissions, savedSubmissions)
+  let initial = mergeSubmissions(qaSubmissions, savedSubmissions)
+  if (includeHistory) {
+    const history = submissions().history()
+    for (const item of history) if (!findSubmission(initial, { ...item.report, submission: item.id })) initial.push(item)
+  }
   // 현재 mock 표시 자료와 전송 당시 본문·분석을 분리한다. 기존 저장소에는 쓰지 않는다.
   return initial.map((s) => {
     const identity = { ...s.report, submission: s.id }, saved = reviews().get(identity, null)
@@ -50,15 +72,15 @@ const qaRequests = async () => {
 }
 const initialReviewSource = (request) => request.source === 'initial-mock' ? { report: request.report, analysis: request.analysis ?? null, ...(request.report.pdfProfile ? { incident: request.incident } : {}) } : undefined
 async function requireSubmission(identity) {
-  const request = findSubmission(await qaRequests(), identity)
+  const request = findSubmission(await qaRequests(true), identity)
   if (!request) throw new Error('보관된 제출본이 없습니다')
   return request
 }
-const capaStore = () => createCapaStore(sessionStorage)
-const evaluations = () => createCapaEvaluationStore(sessionStorage)
-const capaReportStore = () => createCapaReportStore(sessionStorage)
-const completionReportStore = () => createCompletionReportStore(sessionStorage)
-const reportStarts = () => createReportStartStore(sessionStorage)
+const capaStore = () => createCapaStore(businessStorage)
+const evaluations = () => createCapaEvaluationStore(businessStorage)
+const capaReportStore = () => createCapaReportStore(businessStorage)
+const completionReportStore = () => createCompletionReportStore(businessStorage)
+const reportStarts = () => createReportStartStore(businessStorage)
 async function beginCurrentReport(kind, loadDraft, readSaved) {
   if (readSaved()?.revision > 0) return null
   const draft = await loadDraft()
@@ -146,12 +168,25 @@ function optionalSubmissions() {
   }
 }
 
+async function processRcaWorkflow(batch) {
+  let request
+  try { request = (await qaRequests()).find(item => String(item.report.batch) === String(batch)) }
+  catch { return null }
+  if (!request) return null
+  const needsRevision = request.review.status === QA_REVIEW.CHANGES
+  const record = needsRevision ? createRevisionStore(businessStorage).get(revisionIdentity(request)) : null
+  return { request, status: needsRevision ? record ? revisionStatus(record) : RCA_REVISION_STATUS.NEEDED
+    : request.parentSubmission && request.review.status === QA_REVIEW.PENDING ? RCA_REVISION_STATUS.REVIEW : null,
+    to: needsRevision ? revisionTarget(revisionIdentity(request)) : { path: `/reports/${batch}/rca` } }
+}
+
 const REAL = new Set(
   (import.meta.env.VITE_API_REAL ?? '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean),
 )
+const revisionMockEnabled = !['all', 'rcaReport', 'submitRcaReport', 'qaSubmission', 'qaSubmissions', 'decideQaReview'].some(name => REAL.has(name))
 const wait = (value, ms = 700) => new Promise((resolve) => setTimeout(() => resolve(structuredClone(value)), ms))
 
 const load = {
@@ -168,8 +203,12 @@ const load = {
 // 없는 것(404)은 실패가 아니라 "자료 없음"이다. 화면은 null을 받는다.
 const orNull = (promise) => promise.catch((e) => (e.status === 404 ? null : Promise.reject(e)))
 
-// 서버 주소. 백엔드에 아직 없는 주소라 팀과 맞춰야 하는 제안이다. 정해지면 여기만 고친다.
+// 인증 네 주소는 BE 계약이다. 아래 업무 주소는 아직 연결하지 않은 제안이다.
 const real = {
+  login: ({ username, password }) => http.post('/auth/login', { login_id: username, password }, { authentication: false, expectedStatus: 204 }),
+  authStatus: (options) => http.get('/auth/status', undefined, { ...options, authentication: false, expectedStatus: 200 }),
+  currentUser: (options) => http.get('/users/me', undefined, { ...options, expectedStatus: 200 }).then(readUser),
+  logout: () => http.post('/auth/logout', undefined, { authentication: false, expectedStatus: 204 }),
   monitoring: () => http.get('/yield/overview'),
   // 과거 이력: 제품과 기간으로 끝난 연속 생산을 받는다. from을 비우면 첫 기록부터다
   yieldHistory: ({ code, from, to } = {}) => http.get('/yield/history', { product_code: code, from, to }),
@@ -200,13 +239,14 @@ const mock = {
   },
   monitoring: async (context = null) => wait(await monitoringData(context)),
   yieldHistory: async ({ code, from, to, context = null } = {}) => wait(pickHistory((await monitoringData(context)).products, { code, from, to }), 400),
-  notifications: async () => wait((await load.notifications()).notifications, 500),
+  notifications: async () => wait([...(revisionMockEnabled ? await mock.rcaRevisionNotices() : []), ...(await load.notifications()).notifications], 500),
   batchCase: async (batch) => {
     const body = (await processRcaScenario(batch))?.batchCase ?? (await load.batchCase()).batchCase[batch]
     const report = (await load.reports()).incidentReport[batch]
     const saved = report ? incidentStore().get(report) : null
     if (report) receiveIncidentStatus({ ...report, incidentRevision: saved?.revision ?? 0, incidentApproved: saved?.approved ?? flow.confirmed })
-    return wait(body ? { ...body, incidentIdentity: report ? { code: report.code, batch: report.batch, docNo: report.docNo } : null } : null, 450)
+    const workflow = await processRcaWorkflow(batch)
+    return wait(body ? { ...body, rcaWorkflow: workflow ? { status: workflow.status, to: workflow.to, analysis: workflow.request.analysis ?? null } : null, incidentIdentity: report ? { code: report.code, batch: report.batch, docNo: report.docNo } : null } : null, 450)
   },
   rca: async (batch) => wait((await processRcaScenario(batch))?.analysis ?? (await load.rca()).rca[batch] ?? null),
   rcaSources: async (batch) => wait((await load.sources()).sources[batch] ?? null),
@@ -219,6 +259,16 @@ const mock = {
       const saved = sent.find((s) => s.report.docNo === r.id && s.report.code === r.code && s.report.batch === r.batch)
       return saved ? { ...r, qaTo: submissionPath(saved) } : r
     })
+    const batches = [...new Set(rows.map(row => row.batch))]
+    const workflows = await Promise.all(batches.map(processRcaWorkflow))
+    for (const workflow of workflows.filter(item => item?.status)) {
+      const request = workflow.request, existing = rows.find(r => r.id === request.report.docNo)
+      const row = { ...existing, id: request.report.docNo, type: request.report.type, code: request.report.code, batch: request.report.batch,
+        active: true, kind: 'RCA', kindLabel: 'RCA 보고서', owner: request.review.status === QA_REVIEW.CHANGES ? '공정 엔지니어' : '품질 담당자',
+        status: workflow.status, to: workflow.to }
+      if (existing) Object.assign(existing, row)
+      else rows.push(row)
+    }
     return wait({ ...m.reportList, rows })
   },
   beginReportFieldReview: async batch => {
@@ -226,11 +276,11 @@ const mock = {
     if (!report) return
     const key = processReportReviewKey(report), version = newRequestId()
     localReportReviewVersions.set(key, version)
-    return createReportFieldReviewStore(sessionStorage).beginVersion(key, version)
+    return createReportFieldReviewStore(businessStorage).beginVersion(key, version)
   },
-  reportFieldReviews: async scope => createReportFieldReviewStore(sessionStorage).get(scope),
-  invalidateReportField: async (scope, key) => createReportFieldReviewStore(sessionStorage).invalidate(scope, key),
-  confirmReportField: async (scope, key, value) => createReportFieldReviewStore(sessionStorage).confirm(scope, key, value),
+  reportFieldReviews: async scope => createReportFieldReviewStore(businessStorage).get(scope),
+  invalidateReportField: async (scope, key) => createReportFieldReviewStore(businessStorage).invalidate(scope, key),
+  confirmReportField: async (scope, key, value) => createReportFieldReviewStore(businessStorage).confirm(scope, key, value),
   rememberReportSource: async report => {
     const reports = await load.reports()
     if (Object.values(reports.incidentReport).some(item => item.docNo === report.docNo)) throw new Error('발생 보고서는 전용 저장 기능을 사용해 주세요')
@@ -245,7 +295,7 @@ const mock = {
     if (!row) throw new Error('보고서 항목을 확인해 주세요')
     const saved = drafts.get(base.docNo, key)
     if (saved !== undefined) editReportRow(row, saved, true)
-    const proof = createReportFieldReviewStore(sessionStorage).get(scope)[JSON.stringify([section, key])]
+    const proof = createReportFieldReviewStore(businessStorage).get(scope)[JSON.stringify([section, key])]
     if (proof?.value === row.v) confirmReportRow(row, scope)
     if (!canEditReportField(ROLE.PROCESS, 'rca', flow.sent, policyRowReview(row, section, policy, scope))) throw new Error('잠긴 보고서 항목은 변경할 수 없습니다')
     reportSources().remember(base)
@@ -282,7 +332,7 @@ const mock = {
     if (scenario) {
       const key = processReportReviewKey(scenario.report)
       const original = reportSources().get(scenario.report) ?? (Object.keys(drafts.values).some(name => name.startsWith(scenario.report.docNo + '|')) ? scenario.legacyReport : scenario.report)
-      return wait({ ...original, fieldReviewVersion: localReportReviewVersions.get(key) ?? createReportFieldReviewStore(sessionStorage).version(key) })
+      return wait({ ...original, fieldReviewVersion: localReportReviewVersions.get(key) ?? createReportFieldReviewStore(businessStorage).version(key) })
     }
     const [reports, analyses, cases] = await Promise.all([load.reports(), load.rca(), load.batchCase()])
     const report = reports.rcaReport[batch], analysis = analyses.rca[batch], result = cases.batchCase[batch]?.result
@@ -297,7 +347,7 @@ const mock = {
     const original = m.rcaReport[report.batch]
     if (!original || original.docNo !== report.docNo || original.code !== report.code) throw new Error('보고서 정보가 일치하지 않습니다')
     const base = editorReportBody(await mock.rcaReport(report.batch)), scope = reportReviewScope(base, 'rca', ROLE.PROCESS)
-    const current = editorReportBody(base), proofs = createReportFieldReviewStore(sessionStorage).get(scope)
+    const current = editorReportBody(base), proofs = createReportFieldReviewStore(businessStorage).get(scope)
     for (const s of current.sections) for (const row of s.rows) {
       const saved = drafts.get(current.docNo, row.k)
       if (saved !== undefined) editReportRow(row, saved, true)
@@ -315,7 +365,7 @@ const mock = {
   qaNotifications: async () => {
     const [requests, events] = await Promise.all([qaRequests(), load.notifications()])
     const records = await Promise.all(requests.map(readQaCapa))
-    const receipts = createQaNoticeStore(sessionStorage).list()
+    const receipts = createQaNoticeStore(businessStorage).list()
     return wait([...capaResultNoticeItems(records, receipts, events.notifications), ...qaNoticeItems(requests, receipts, events.notifications)], records.some(record => record?.actionResult) ? 0 : 700)
   },
   saveQaNotice: async (identity, action) => {
@@ -324,7 +374,7 @@ const mock = {
       const record = await readQaCapa(request)
       if (!record?.actionResult || record.runId !== identity.runId || record.actionResult.id !== identity.resultId) throw new Error('해당 실행의 조치 결과가 없습니다')
     }
-    return createQaNoticeStore(sessionStorage).mark(identity, action)
+    return createQaNoticeStore(businessStorage).mark(identity, action)
   },
   qaSubmissions: async () => wait(await qaRequests()),
   qaReports: async () => {
@@ -378,7 +428,7 @@ const mock = {
     const draft = await currentCapaReportDraft(identity, runId, resultId, evaluationRevision)
     return capaReports.receive(capaReportStore().complete(draft, form))
   },
-  qaSubmission: async (identity) => wait(findSubmission(await qaRequests(), identity)),
+  qaSubmission: async (identity) => wait(findSubmission(await qaRequests(true), identity)),
   saveQaReviewComment: async (identity, comment) => {
     const request = await requireSubmission(identity)
     if (request.review.status !== QA_REVIEW.PENDING) throw new Error('이미 처리된 제출 건입니다. 새로고침해 결과를 확인해 주세요')
@@ -387,8 +437,10 @@ const mock = {
   decideQaReview: async (identity, comment, status) => {
     const request = await requireSubmission(identity)
     if (request.review.status !== QA_REVIEW.PENDING) throw new Error('이미 처리된 제출 건입니다. 새로고침해 결과를 확인해 주세요')
+    const latest = findSubmission(await qaRequests(), identity)
+    if (!latest) throw new Error('최신 제출 건을 확인해 주세요')
     await wait(null, 300)
-    return reviews().decide(identity, comment, status, initialReviewSource(request))
+    return reviews().decide(identity, comment, status, initialReviewSource(request), Date.now())
   },
   qaBatchCase: async (code, batch) => {
     const [cases, reports] = await Promise.all([load.batchCase(), load.reports()])
@@ -397,6 +449,7 @@ const mock = {
     return wait(source ? { glance: source.glance } : null)
   },
   resetQaSubmissions: () => {
+    mock.resetRcaRevisions()
     reportStarts().reset()
     completionReportStore().reset()
     completionReports.reset()
@@ -405,7 +458,7 @@ const mock = {
     evaluations().reset()
     capaEvaluations.reset()
     capaStore().reset()
-    createQaNoticeStore(sessionStorage).reset()
+    createQaNoticeStore(businessStorage).reset()
     reviews().reset()
     submissions().reset()
   },
@@ -458,6 +511,13 @@ const mock = {
   },
 }
 
+Object.assign(mock, createRcaRevisionApi({ storage: () => businessStorage, requests: qaRequests,
+  readReport: batch => mock.rcaReport(batch), submissions, generate: async (request, report) => {
+    const { mockRcaRevision } = await import('./data/rcaRevision')
+    await wait(null, 700)
+    return mockRcaRevision(request, report)
+  } }))
+
 const unavailable = async () => {
   throw new Error('이 기능의 실제 서버 연결은 준비되지 않았습니다')
 }
@@ -469,8 +529,18 @@ api.notificationPage = (query = {}, options) => notificationRequest(async () => 
 ))
 api.notificationUnreadCount = (options) => notificationRequest(async () => readNotificationCount(await http.get('/notifications/unread-count', undefined, options)))
 api.readNotification = (id, options) => notificationRequest(async () => readNotificationReceipt(await http.post(`/notifications/${requireNotificationId(id)}/read`, undefined, options)))
-// #38에서 서버 인증 계약을 맞춘 뒤 real.login과 세션 확인으로 교체한다. 지금은 REAL 설정과 무관하게 로컬 판별만 한다.
-api.login = mock.login
+// 네 인증 API는 업무 API 선택과 독립적이다. 실제 실패를 mock으로 바꾸지 않는다.
+api.login = REAL_AUTH ? real.login : mock.login
+api.authStatus = real.authStatus
+api.currentUser = real.currentUser
+api.logout = real.logout
+if (!revisionMockEnabled) {
+  for (const name of ['processRcaAccess', 'runRcaRevision', 'saveRcaRevision', 'resubmitRcaRevision', 'readRcaRevisionNotice', 'closeRcaRevisionNotice', 'rcaRevisionNotices']) api[name] = unavailable
+  api.processRcaReport = async (batch, query = {}) => {
+    if (query.revision) return unavailable()
+    return { report: await api.rcaReport(batch), revision: null, locked: false }
+  }
+}
 const readIncident = api.incidentReport
 api.incidentReport = async batch => receiveIncidentStatus(await readIncident(batch))
 const approveIncident = api.approveIncidentReport
@@ -497,32 +567,45 @@ api.decideQaReview = (identity, comment, status) => reviewWithCapa(identity, com
 
 const reportMutations = ['beginQaCapaReport', 'beginQaCompletionReport', 'saveQaCapaReport', 'completeQaCapaReport',
   'saveQaCompletionReport', 'completeQaCompletionReport', 'saveProcessReportField', 'saveIncidentReport', 'approveIncidentReport', 'submitRcaReport',
-  'saveQaReviewComment', 'decideQaReview', 'saveQaCapaEvaluation', 'completeQaCapaEvaluation', 'startQaCapa', 'reanalyzeQaCapa', 'approveQaCapa']
+  'runRcaRevision', 'saveRcaRevision', 'resubmitRcaRevision', 'saveQaReviewComment', 'decideQaReview', 'saveQaCapaEvaluation', 'completeQaCapaEvaluation', 'startQaCapa', 'reanalyzeQaCapa', 'approveQaCapa']
 for (const name of reportMutations) api[name] = reportListChanges.after(api[name])
 const resetReports = api.resetQaSubmissions
 api.resetQaSubmissions = (...args) => { const result = resetReports(...args); reportListChanges.invalidate(); return result }
 
 // 부르는 동안 loading이 true라서 화면이 스켈레톤을 보여 준다.
+const LASTING = new Set([401, 403])
+
 export function useLoad(fn) {
   const data = ref(null)
   const loading = ref(true)
   const error = ref(null) // 실패하면 스켈레톤을 멈추고 화면이 이 값을 본다
+  const stale = ref(null) // 자료를 보여 주는 채로 뒤에서 다시 받다가 실패한 오류. 보이던 자료는 그대로 둔다
   let turn = 0 // 다시 부르면 앞 요청의 늦은 응답은 버린다
-  const run = async () => {
+  // quiet: 이미 보여 주는 것(자료나 실패 안내)을 그대로 둔 채 뒤에서 다시 받는다
+  const run = async (quiet = false) => {
     const mine = ++turn
-    loading.value = true
-    error.value = null
+    const keep = quiet === true && !loading.value
+    if (!keep) {
+      loading.value = true
+      error.value = null
+    }
     try {
       const got = await fn()
       if (mine !== turn) return
       data.value = got
+      error.value = null
+      stale.value = null
     } catch (e) {
       if (mine !== turn) return
-      error.value = e
-      data.value = null
+      // 로그인이 풀렸거나 권한이 없어진 것은 다시 받아도 풀리지 않는다. 보던 자료를 두지 않고 안내로 바꾼다
+      if (keep && data.value !== null && !LASTING.has(e?.status)) stale.value = e
+      else {
+        error.value = e
+        data.value = null
+      }
     }
     loading.value = false
   }
   run()
-  return { data, loading, error, reload: run }
+  return { data, loading, error, stale, reload: () => run(), refresh: () => run(true) }
 }

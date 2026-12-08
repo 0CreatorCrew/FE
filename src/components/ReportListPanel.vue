@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { reportListScrollTop } from '../reportListScroll'
 import Sk from './Sk.vue'
 import LoadFail from './LoadFail.vue'
@@ -26,6 +26,18 @@ function scrollToRow(id) {
   scroller.scrollTo({ top: reportListScrollTop({ scrollTop: scroller.scrollTop, targetTop: row.getBoundingClientRect().top, containerTop, headerBottom }), behavior: 'auto' })
   return true
 }
+// 뒤에서 받은 결과로 초점이 있던 요소(안내의 단추, 검색 칸, 표의 단추)가 사라지면, 초점을 새 안내의 단추나 목록 틀로 옮긴다.
+// 단추로 다시 불러와 또 실패한 경우에는 초점이 그동안 틀에 있으므로, 새로 생긴 단추로 돌려준다
+watch(() => props.error, async () => {
+  if (!root.value?.contains(document.activeElement)) return
+  const onFrame = document.activeElement === root.value
+  await nextTick()
+  if (!root.value) return
+  const button = root.value.querySelector('.loadfail button')
+  const lost = !root.value.contains(document.activeElement)
+  if (button && (lost || onFrame)) button.focus()
+  else if (lost) root.value.focus()
+}, { flush: 'pre' })
 defineExpose({ scrollToRow })
 const emit = defineEmits(['retry', 'summary', 'filter', 'pending', 'search', 'sort', 'toggle', 'document-action'])
 const expandedLabel = row => `${row.label} ${props.opened.has(row.id) ? '접기' : '펼치기'}`
@@ -33,7 +45,7 @@ const ariaSort = key => props.sortKey === key ? (props.direction === 'asc' ? 'as
 </script>
 
 <template>
-  <div ref="root" class="body rlp-body" :aria-busy="loading">
+  <div ref="root" class="body rlp-body" role="region" aria-label="보고서 관리" tabindex="-1" :aria-busy="loading">
     <LoadFail v-if="error" :error="error" @retry="emit('retry')" />
     <template v-else>
       <div class="rlp-cards" :style="{ '--rlp-cards': cards.length }">
@@ -108,6 +120,8 @@ const ariaSort = key => props.sortKey === key ? (props.direction === 'asc' ? 'as
 </template>
 
 <style scoped>
+/* 틀이 화면 가장자리에 닿아 있어, 초점 테두리는 안쪽에 그린다 */
+.rlp-body:focus-visible { outline-offset: -2px; }
 .rlp-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .rlp-cards { display: grid; grid-template-columns: repeat(var(--rlp-cards), minmax(0, 1fr)); gap: var(--space-16); }
 .rlp-summary { display: flex; align-items: center; gap: var(--space-20); padding: var(--space-20) var(--space-24); border: 0; border-radius: var(--radius-24); font: inherit; color: var(--text-primary); text-align: left; }
