@@ -5,3 +5,5 @@ export const RCA_FIELD = {
   PROBLEM: 'rca.problem', YIELD: 'rca.yield', COMPARISON: 'rca.comparison', BALANCE: 'rca.balance',
   LEGEND: 'rca.legend', OTHER: 'rca.other', RECORDS: 'rca.records', ROOT: 'rca.root', REASON: 'rca.rootReason', WHY: 'rca.why', LIMITS: 'rca.limits',
 }
+
+export const CAPA_PDF_FORM_VERSION = 'capa-pdf-full-v1'

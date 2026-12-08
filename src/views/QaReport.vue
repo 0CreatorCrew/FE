@@ -44,7 +44,7 @@ async function performReview(status) {
 
 <template>
   <TopBar :crumbs="[back, { label: 'Batch ' + route.params.batch }, { label }]">
-    <RouterLink v-if="data" class="btn btn-lg" :to="monitoring">수율 대시보드에서 보기</RouterLink>
+    <RouterLink v-if="data && incident" class="btn btn-lg" :to="monitoring">수율 대시보드에서 보기</RouterLink>
   </TopBar>
   <div v-if="error || (!loading && (!data || !report || evidence))" class="body">
     <LoadFail v-if="error" @retry="reload" />

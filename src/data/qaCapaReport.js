@@ -1,6 +1,7 @@
+import { fullCapaPdfReport } from './qaCapaReportPdf'
 import { PDF_PROFILE, pdfCapaReport } from './reportPdf'
 import { capaReportKey } from '../qaCapaReport'
-import { capaResultGroups, capaResultDocuments, comparisonTable } from '../qaCapaResult'
+import { capaResultGroups, capaResultDocuments, comparisonTable, hasCapaResult } from '../qaCapaResult'
 import { EVALUATION_DECISION } from '../qaCapaEvaluation'
 import { REPORT_ORIGIN, hasReportValue } from '../reportReview'
 
@@ -55,7 +56,7 @@ function executionTables(sections, groups) {
   }))
 }
 // 초안은 연결 자료의 사본이다. 문서 번호·수치·판정은 여기서 새로 만들지 않는다.
-export function capaReportDraft(source) {
+export function legacyCapaReportDraft(source) {
   const groups = capaResultGroups(source), documents = capaResultDocuments(source)
   const execution = documents.find(document => document.id === 'records')?.sections.filter(section => section.no !== 1) ?? []
   const comparison = documents.find(document => document.id === 'comparison')?.sections[0]?.body[0]?.rows ?? []
@@ -77,4 +78,11 @@ export function capaReportDraft(source) {
     ],
   }
   return source.source.report.pdfProfile === PDF_PROFILE ? pdfCapaReport(report) : report
+}
+
+export function capaReportDraft(source) {
+  const legacy = legacyCapaReportDraft(source)
+  const pdfCase = source.source.report.pdfProfile === PDF_PROFILE && String(source.identity.code) === '13' && String(source.identity.batch) === '851' &&
+    source.plan.documentRefs?.capa === 'CAPA-001' && source.plan.documentRefs?.rca === 'RCA-SIM-02'
+  return pdfCase && hasCapaResult(source) ? fullCapaPdfReport(source, legacy) : legacy
 }

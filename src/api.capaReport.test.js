@@ -98,3 +98,29 @@ it('보고서 저장 실패·중복 완료·다른 사건과 결과·평가 버�
   values.set(CAPA_STORAGE_KEY, JSON.stringify(records))
   expect(await api.qaCapaReport(...reportScope)).toMatchObject({ readOnly: true, report: saved.report })
 }, 15000)
+
+it('PDF 구 초안은 조회 중 저장하지 않고 사용자 수정을 보존한 전체 양식으로 저장·재열람한다', async () => {
+  const { api, scope, evaluation } = await evaluated()
+  await api.completeQaCapaEvaluation(...scope, { ...evaluation, decision: 'insufficient', opinion: '현재 평가 의견', opinionEdited: true })
+  const reportScope = [...scope, 1], fresh = await api.qaCapaReport(...reportScope)
+  const { legacyCapaReportDraft } = await import('./data/qaCapaReport')
+  const { createCapaReportStore } = await import('./qaCapaReport')
+  const old = { ...fresh, report: legacyCapaReportDraft(fresh.source) }
+  const edited = form(old)
+  opinion(edited.report).v = '이전 초안의 사용자 최종 근거'
+  edited.report.sections[0].rows.find(row => row.k === 'R1 CA 조치 계획').v = '이전 초안의 사용자 CA 본문'
+  const saved = createCapaReportStore(storage, () => at).save(old, edited), before = new Map(values)
+  const opened = await api.qaCapaReport(...reportScope)
+  expect(opened.report.capaFormVersion).toBe('capa-pdf-full-v1')
+  expect(opened.report.sections[0].rows.slice(0, 4).map(row => row.k)).toEqual(['CAPA 번호', '계획 버전', '제품', '사건 배치'])
+  expect(opinion(opened.report).v).toBe('이전 초안의 사용자 최종 근거')
+  expect(opened.report.sections[0].rows.find(row => row.k === 'R1 CA 조치 계획').v).toBe('이전 초안의 사용자 CA 본문')
+  expect(opened.revision).toBe(saved.revision)
+  expect(values).toEqual(before)
+  const persisted = await api.saveQaCapaReport(...reportScope, form(opened))
+  expect((await api.qaCapaReport(...reportScope)).report).toEqual(persisted.report)
+  const completed = await api.completeQaCapaReport(...reportScope, form(persisted)), completeBytes = values.get(CAPA_REPORT_STORAGE_KEY)
+  expect(await api.qaCapaReport(...reportScope)).toMatchObject({ readOnly: true, report: completed.report, status: CAPA_REPORT_STATE.COMPLETED })
+  expect(values.get(CAPA_REPORT_STORAGE_KEY)).toBe(completeBytes)
+  for (const [key, value] of before) if (key !== CAPA_REPORT_STORAGE_KEY) expect(values.get(key)).toBe(value)
+}, 15000)

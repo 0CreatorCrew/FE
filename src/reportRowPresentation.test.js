@@ -134,7 +134,7 @@ it('보관된 재분해 행이나 다른 보고서의 R1을 근본원인 두 항
   expect(reportRowTables(reportRowPresentation({ sections: [other] }, other, 'capa'))[0].columns).toBe(REPORT_TABLE_COLUMNS)
 })
 
-it('CAPA는 실제 causeId가 있는 행만 원인별 실제 행 수로 병합하고 공통 정보는 유지한다', () => {
+it('CAPA 최상위 항목은 공통 표에서 원인별 독립 항목으로 병합하지 않고 저장 행을 보존한다', () => {
   const section = { no: 1, rows: [
     { k: '공통 정보', v: '공통 값' },
     ...['근본원인', 'CA 조치 계획', 'CA 적용 범위', 'PA 조치 계획', 'PA 적용 범위'].map(k => ({ k: `R7 ${k}`, causeId: 'R7', v: `${k} 전체 본문` })),
@@ -142,19 +142,19 @@ it('CAPA는 실제 causeId가 있는 행만 원인별 실제 행 수로 병합�
     { k: 'R9 추정 문구', v: '원인 식별자가 없는 공통 정보' },
   ] }, report = { sections: [section] }, before = structuredClone(report)
   const rows = reportRowPresentation(report, section, 'capa'), tables = reportRowTables(rows)
-  expect(rows.map(r => r.rowSpan)).toEqual([0, 5, 0, 0, 0, 0, 1, 0])
-  expect(rows.map(r => r.groupLabel)).toEqual([null, 'R7', null, null, null, null, 'R12', null])
-  expect(rows[1].label).toBe('근본원인'); expect(rows[2].label).toBe('CA 조치 계획')
+  expect(rows.map(r => r.rowSpan)).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
+  expect(rows.map(r => r.groupLabel)).toEqual([null, null, null, null, null, null, null, null])
+  expect(rows[1].label).toBe('R7 근본원인'); expect(rows[2].label).toBe('R7 CA 조치 계획')
   expect(rows.at(-1).label).toBe('R9 추정 문구')
-  expect(tables.map(t => t.columns)).toEqual([REPORT_TABLE_COLUMNS, ROOT_TABLE_COLUMNS, REPORT_TABLE_COLUMNS])
+  expect(tables.map(t => t.columns)).toEqual([REPORT_TABLE_COLUMNS])
   expect(rows.map(r => r.key)).toEqual(section.rows.map(r => r.k))
   expect(report).toEqual(before)
 })
-it('CAPA 실행 결과도 임의 원인 식별자와 실제 행 수를 사용하며 RCA·다른 보고서는 그대로 둔다', () => {
+it('CAPA 원인별 구분은 전용 내용 셀에 맡기고 공통 표의 RCA·다른 보고서는 그대로 둔다', () => {
   const section = { no: 2, rows: [{ k: 'cause[humidity] CA 이행 결과', causeId: 'cause[humidity]', v: 'CA 이행 본문' }, { k: 'cause[humidity] PA 이행 결과', causeId: 'cause[humidity]', v: 'PA 이행 본문' }] }
   const report = { sections: [section] }, rows = reportRowPresentation(report, section, 'capa')
-  expect(rows.map(r => r.rowSpan)).toEqual([2, 0])
-  expect(rows.map(r => r.label)).toEqual(['CA 이행 결과', 'PA 이행 결과'])
+  expect(rows.map(r => r.rowSpan)).toEqual([0, 0])
+  expect(rows.map(r => r.label)).toEqual(['cause[humidity] CA 이행 결과', 'cause[humidity] PA 이행 결과'])
   expect(reportRowPresentation(report, section, 'rca').every(r => !r.grouped)).toBe(true)
   expect(reportRowPresentation(report, section, 'incident').every(r => !r.grouped)).toBe(true)
 })

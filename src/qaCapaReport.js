@@ -8,6 +8,8 @@ import { reportNavigationState } from './qaReportNavigation'
 import { reportEditsMatch } from './reportReview'
 import { applyPolicyEdits } from './reportFieldPolicy'
 import { ROLE } from './role'
+import { CAPA_PDF_FORM_VERSION } from './reportFields'
+import { extendCapaReportDraft } from './qaCapaReportForm'
 
 export const CAPA_REPORT_STATE = { DRAFT: 'draft', COMPLETED: 'completed' }
 export const CAPA_REPORT_STORAGE_KEY = 'yield-qa-capa-reports'
@@ -75,7 +77,10 @@ export function createCapaReportStore(storage, now = Date.now) {
     if (current?.status === CAPA_REPORT_STATE.COMPLETED) throw new Error('이미 작성 완료된 CAPA 보고서입니다')
     if (current && JSON.stringify(current.source) !== JSON.stringify(draft.source)) throw new Error('보고서 연결 자료가 변경됐습니다. 최신 내용을 확인해 주세요')
     if ((current?.revision ?? 0) !== form.revision) throw new Error('저장된 보고서가 변경됐습니다. 최신 내용을 확인해 주세요')
-    const report = applyCapaReportEdits(current?.report ?? draft.report, form.report, complete, draft.source)
+    const original = current?.report ?? (form.report?.capaFormVersion ? draft.report : draft.previousReport ?? draft.report)
+    if (original.capaFormVersion === CAPA_PDF_FORM_VERSION && form.report?.capaFormVersion !== CAPA_PDF_FORM_VERSION) throw new Error('보고서 양식이 변경됐습니다. 최신 내용을 확인해 주세요')
+    const baseline = form.report?.capaFormVersion === CAPA_PDF_FORM_VERSION ? extendCapaReportDraft(original, draft.report, draft.previousReport) : original
+    const report = applyCapaReportEdits(baseline, form.report, complete, draft.source)
     const saved = { key, source: copy(current?.source ?? draft.source), report, revision: form.revision + 1,
       status: complete ? CAPA_REPORT_STATE.COMPLETED : CAPA_REPORT_STATE.DRAFT, updatedAt: now() }
     storage.setItem(CAPA_REPORT_STORAGE_KEY, JSON.stringify({ ...items, [key]: saved }))

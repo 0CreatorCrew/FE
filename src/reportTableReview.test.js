@@ -26,10 +26,13 @@ it('실행 증빙의 자료·관련 조치·배치·기록·문서 연결을 함
 it('CAPA 행 표시 옵션은 항목명에 한 번만 적용하고 미리보기는 모든 본문 배지를 계속 숨긴다', () => {
   const read = file => readFileSync(new URL(file, import.meta.url), 'utf8')
   const editor = read('./components/ReportEditor.vue'), table = read('./components/ReportReadOnlyTable.vue')
-  expect(editor).toContain("const showTableReview = computed(() => mode.value !== 'preview')")
-  expect(editor).toContain(':row-review-only="reviewType === \'capa\'"')
-  expect(table).toContain('showReview && !rowReviewOnly && cellStates')
-  expect(table).toContain('rowReviewOnly ? rowStates?.[rowIndex]')
+  const body = read('./components/CapaReportBody.vue')
+  expect(editor).toContain("const bodyReviewVisible = computed(() => reviewVisible.value && mode.value !== 'preview')")
+  expect(editor).toContain(':review-visible="bodyReviewVisible"')
+  expect(body).toContain('rowReviewOnly: true')
+  expect(body).toContain(':show-review="false"')
+  expect(body.match(/<ReportReviewMark\b/g)).toHaveLength(1)
+  expect(table).toContain('showReview && displayStates[rowIndex]?.[index]')
   expect(table).toContain('vertical-align: middle;')
   for (const name of ['QaCapaReport', 'QaCompletionReport']) {
     const source = read(`./views/${name}.vue`)

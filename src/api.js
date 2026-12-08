@@ -1,3 +1,4 @@
+import { extendCapaReportDraft } from './qaCapaReportForm'
 // 화면이 자료를 받는 유일한 곳. 화면은 이 파일의 함수만 부르고, 자료 파일(src/data)이나 fetch를 직접 쓰지 않는다.
 // 함수마다 서버 호출(real)과 가짜 응답(mock)이 짝으로 있다. 백엔드에 주소가 생기면 .env의 VITE_API_REAL에 그 이름을 더한다.
 //   VITE_API_REAL=monitoring,batchCase   그 둘만 서버에서 받는다
@@ -69,8 +70,8 @@ async function currentCapaReportDraft(identity, runId, resultId, evaluationRevis
     throw new Error('보고서에 연결된 완료 평가와 실행 결과를 확인해 주세요')
   }
   const source = capaReportSource(record, request.incident)
-  const { capaReportDraft } = await import('./data/qaCapaReport')
-  return { key: capaReportKey(source), source, report: capaReportDraft(source), status: CAPA_REPORT_STATE.DRAFT, revision: 0 }
+  const { capaReportDraft, legacyCapaReportDraft } = await import('./data/qaCapaReport')
+  return { key: capaReportKey(source), source, report: capaReportDraft(source), previousReport: legacyCapaReportDraft(source), status: CAPA_REPORT_STATE.DRAFT, revision: 0 }
 }
 async function requireEvaluationResult(identity, runId, resultId) {
   const record = await readQaCapa(await requireSubmission(identity))
@@ -326,7 +327,14 @@ const mock = {
     const current = saved?.status === CAPA_REPORT_STATE.COMPLETED ? null : await currentCapaReportDraft(identity, runId, resultId, evaluationRevision, true)
     const draft = saved ?? current
     const readOnly = saved?.status === CAPA_REPORT_STATE.COMPLETED || !current || !!saved && JSON.stringify(saved.source) !== JSON.stringify(current.source)
-    return wait(draft ? { ...capaReports.receive(draft), readOnly } : null, 250)
+    if (!draft) return wait(null, 250)
+    const received = capaReports.receive(draft)
+    const result = { ...received }; delete result.previousReport
+    if (!readOnly && received.status === CAPA_REPORT_STATE.DRAFT) {
+      const { capaReportDraft, legacyCapaReportDraft } = await import('./data/qaCapaReport')
+      result.report = extendCapaReportDraft(received.report, capaReportDraft(received.source), legacyCapaReportDraft(received.source))
+    }
+    return wait({ ...result, readOnly }, 250)
   },
   saveQaCapaReport: async (identity, runId, resultId, evaluationRevision, form) => {
     await wait(null, 250)

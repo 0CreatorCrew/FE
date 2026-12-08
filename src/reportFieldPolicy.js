@@ -38,6 +38,9 @@ function capaFields(report, source) {
   for (const item of causeFields(source)) {
     if (item.field !== FIELD.ACTION || !item.key.endsWith(' 이행 결과')) put(1, item.key, item.field)
   }
+  for (const section of report.sections) for (const row of section.rows) {
+    if (Object.values(FIELD).includes(row.fieldId) && row.fieldId.startsWith('capa.')) put(section.no, row.k, row.fieldId)
+  }
   for (const [key, field] of Object.entries({
     '연계 원인 / 위험': FIELD.LINKED_CAUSE, '조치 내용': FIELD.ACTION, '적용 범위': FIELD.SCOPE,
     '비고': FIELD.NOTE, '평가 지표 / 방법': FIELD.METHOD, '관찰 범위 / 데이터': FIELD.OBSERVATION,

@@ -44,7 +44,7 @@ it('역할·종류별 전체 읽기 전용과 알려지지 않은 actor의 권�
 })
 it('품질 CAPA의 지정 항목과 나머지를 출처·값 유무와 독립적으로 분류한다', () => {
   const { capa, source } = fixture(), report = capa.report, policy = reportFieldPolicy(report, ROLE.QUALITY, 'capa', source)
-  const expected = ['R1 근본원인', 'R1 CA 조치 계획', 'R1 CA 적용 범위', 'R1 PA 조치 계획', 'R1 PA 적용 범위', '정상 비교 배치', '정상 비교 수율', '수율 하한', '평가 근거 요약', '종합 판정']
+  const expected = ['R1 근본원인', 'R1 즉시조치', 'R1 CA 조치 계획', 'R1 CA 적용 범위', 'R1 PA 조치 계획', 'R1 PA 적용 범위', '비고', '평가 지표 / 방법', '관찰 범위 / 데이터', '관찰기간 / 주기', '수율 하한', '유효성 판정', '평가 근거 요약', '정상 비교 배치', '정상 비교 수율', '종합 판정']
   expect(report.sections.flatMap(s => s.rows.filter(r => policyRowReview(r, s.no, policy) === FIELD_REVIEW.NEEDED).map(r => r.k))).toEqual(expected)
   expect(report.sections.flatMap(s => s.rows).find(r => r.k === '평가 근거 요약').kind).toBe('record')
   expect(stateOf(report, ROLE.QUALITY, 'capa', source, 3, '평가 의견')).toBe(FIELD_REVIEW.FILLED)
@@ -57,8 +57,12 @@ it('모든 실제 원인·조치 식별자를 분류하고 빈 원인을 새로 
   cause.id = 'R7'; cause.actions = cause.actions.map(a => ({ ...a, actionId: 'R7-' + a.actionId }))
   source.plan.causes.push(cause)
   source.actionResult.causes.push({ causeId: 'R7', actions: cause.actions.map(a => ({ actionId: a.actionId, status: 'completed', summary: '기존 결과' })) })
+  source.actionResult.planSignature = JSON.stringify(source.plan)
+  source.evaluation.planSignature = JSON.stringify(source.plan)
   const report = capaReportDraft(source), policy = reportFieldPolicy(report, ROLE.QUALITY, 'capa', source)
-  for (const row of report.sections[0].rows.filter(r => r.causeId === 'R7')) expect(policyRowReview(row, 1, policy)).toBe(FIELD_REVIEW.NEEDED)
+  const rows = report.sections[0].rows.filter(r => r.causeId === 'R7')
+  expect(rows.filter(r => policyRowReview(r, 1, policy) === FIELD_REVIEW.NEEDED).map(r => r.k)).toEqual(['R7 근본원인', 'R7 즉시조치', 'R7 CA 조치 계획', 'R7 CA 적용 범위', 'R7 PA 조치 계획', 'R7 PA 적용 범위'])
+  expect(rows.filter(r => policyRowReview(r, 1, policy) === FIELD_REVIEW.FILLED).map(r => r.k)).toEqual(['R7 CA 조치 ID', 'R7 CA 조치 유형', 'R7 PA 조치 ID', 'R7 PA 조치 유형'])
   expect(report.sections[0].rows.some(r => r.causeId === 'R2')).toBe(false)
 })
 it('완료보고서는 현장·발생 상세·원인/증빙·조치·QA 최종 의견만 지정하고 모호한 필드를 임의 대체하지 않는다', () => {
