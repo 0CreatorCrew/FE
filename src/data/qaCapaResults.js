@@ -1,4 +1,5 @@
 // 사례 1의 사용자 제공 문서 합성 비교 자료다. 원본 배치 자료와 승인 계획은 바꾸지 않는다.
+import { PDF_PROFILE } from './reportPdf'
 import { capaPlan } from './qaCapa'
 import { CAPA_RESULT_STATUS, matchesCapaResult } from '../qaCapaResult'
 import { CAPA_STATE } from '../qaCapa'
@@ -43,6 +44,7 @@ export function prepareCapaResult(record) {
   })
   if (!same) return null
   const linkedComparison = structuredClone(comparison)
+  if (record.source?.report?.pdfProfile === PDF_PROFILE) { linkedComparison.yield.normal = 98.4; linkedComparison.source.pdfProfile = PDF_PROFILE; linkedComparison.source.normalValueOrigin = 'pdf' }
   linkedComparison.metrics = linkedComparison.metrics.map(metric => ({ ...metric, causeId: causes.find(cause => cause.reference.id === metric.causeId)?.id }))
   return {
     delayMs: CAPA_RESULT_DELAY_MS,
@@ -69,8 +71,8 @@ export function receivedCapaResult(record, now = Date.now()) {
   if (String(record.identity.code) !== String(delivery.result.comparison.code) || String(record.identity.batch) !== String(delivery.result.comparison.incidentBatch)) return null
   const result = structuredClone(delivery.result)
   // 이번 평가 표시값만 변경한다. 기존 결과 사본과 승인 계획의 저장 바이트는 보존한다.
-  result.comparison.yield.normal = comparison.yield.normal
-  result.comparison.source.normalValueOrigin = 'user-specified-mock'
+  if (result.comparison.source.pdfProfile !== PDF_PROFILE) result.comparison.yield.normal = comparison.yield.normal
+  if (result.comparison.source.pdfProfile !== PDF_PROFILE) result.comparison.source.normalValueOrigin = 'user-specified-mock'
   result.causes = result.causes.map(cause => {
     const plan = record.plan.causes.find(item => item.id === cause.causeId)
     return { ...cause, actions: cause.actions.map(action => ({ ...action, highlights: correctiveHighlights(plan, plan.actions.find(item => item.actionId === action.actionId)) })) }

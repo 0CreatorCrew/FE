@@ -1,0 +1,224 @@
+{
+  "source": "/Users/kyj/Downloads/보고서_양식_발생보고서_RCA보고서_완료보고서_CAPA보고서 (3).pdf",
+  "sha256": "100ee0117d98373df4206775018e66966b78ab166638cc2d36ef46b5e266ed10",
+  "pages": 4,
+  "authoritativePages": [
+    1,
+    2,
+    3
+  ],
+  "schema": "src/completionReportPresentation.js",
+  "policy": "표시 스키마만 정리, 기존 데이터·API 필드·키·승인 및 종결 규칙 유지",
+  "rows": [
+    {
+      "page": "1",
+      "pdfItem": "발생 일시",
+      "current": "1. 발생 일시",
+      "action": "기존 값 유지",
+      "storage": "원본 키 유지"
+    },
+    {
+      "page": "1",
+      "pdfItem": "최초 발견 일시",
+      "current": "1. 최초 발견 일시",
+      "action": "기존 값 유지",
+      "storage": "원본 키 유지"
+    },
+    {
+      "page": "1",
+      "pdfItem": "보고 일시",
+      "current": "1. 보고 일시",
+      "action": "기존 값 유지",
+      "storage": "원본 키 유지"
+    },
+    {
+      "page": "1",
+      "pdfItem": "보고자",
+      "current": "1. 보고자",
+      "action": "기존 값 유지",
+      "storage": "원본 키 유지"
+    },
+    {
+      "page": "1",
+      "pdfItem": "대상 제품",
+      "current": "1. 제품 / 배치",
+      "action": "별도 표시 복원, 기존 사건·발생 원문 연결",
+      "storage": "원본 키 유지"
+    },
+    {
+      "page": "1",
+      "pdfItem": "배치 번호",
+      "current": "1. 제품 / 배치",
+      "action": "별도 표시 복원, 기존 사건·발생 원문 연결",
+      "storage": "원본 키 유지"
+    },
+    {
+      "page": "1",
+      "pdfItem": "발생 공정",
+      "current": "1. 발생 공정",
+      "action": "기존 값 유지",
+      "storage": "원본 키 유지"
+    },
+    {
+      "page": "1",
+      "pdfItem": "설비명 (번호)",
+      "current": "1. 설비명 (번호)",
+      "action": "기존 값 유지",
+      "storage": "원본 키 유지"
+    },
+    {
+      "page": "1",
+      "pdfItem": "발생 유형",
+      "current": "1. 발생 유형",
+      "action": "기존 값 유지",
+      "storage": "원본 키 유지"
+    },
+    {
+      "page": "1",
+      "pdfItem": "관할 부서",
+      "current": "1. 관할 부서",
+      "action": "기존 값 유지",
+      "storage": "원본 키 유지"
+    },
+    {
+      "page": "1~2",
+      "pdfItem": "대상 수율",
+      "current": "2. 발생 및 수율 상세 / 원본 절명 / 대상 수율",
+      "action": "항목명과 목차 제목 정리, 기존 값 유지",
+      "storage": "원본 절·키 유지"
+    },
+    {
+      "page": "1~2",
+      "pdfItem": "비교 배치 / 평균 수율",
+      "current": "2. 발생 및 수율 상세 / 원본 절명 / 비교 배치 / 평균 수율",
+      "action": "항목명과 목차 제목 정리, 기존 값 유지",
+      "storage": "원본 절·키 유지"
+    },
+    {
+      "page": "1~2",
+      "pdfItem": "수율 차이",
+      "current": "2. 발생 및 수율 상세 / 원본 절명 / 수율 차이",
+      "action": "항목명과 목차 제목 정리, 기존 값 유지",
+      "storage": "원본 절·키 유지"
+    },
+    {
+      "page": "1~2",
+      "pdfItem": "현장 점검 결과",
+      "current": "2. 발생 및 수율 상세 / 원본 절명 / 현장 점검 결과",
+      "action": "항목명과 목차 제목 정리, 기존 값 유지",
+      "storage": "원본 절·키 유지"
+    },
+    {
+      "page": "1~2",
+      "pdfItem": "발생 내용 상세",
+      "current": "2. 발생 및 수율 상세 / 원본 절명 / 발생 내용 상세",
+      "action": "항목명과 목차 제목 정리, 기존 값 유지",
+      "storage": "원본 절·키 유지"
+    },
+    {
+      "page": "2",
+      "pdfItem": "근본 원인 추적",
+      "current": "3. 승인 RCA 전체 행 중 원인·5 Why",
+      "action": "한 PDF 항목의 본문 부분으로 표시, 원래 행별 편집·키 유지"
+    },
+    {
+      "page": "2",
+      "pdfItem": "데이터/기록 근거",
+      "current": "3. 상세 조사 기록 및 검증 근거와 재현·관측 기록",
+      "action": "기존 전체 본문과 문서 참조 유지"
+    },
+    {
+      "page": "2~3",
+      "pdfItem": "시정 및 예방조치 (CAPA)",
+      "current": "4. 완료 CAPA 조치 계획·이행 행",
+      "action": "하나의 PDF 항목으로 표시, 기존 본문·문서 참조·각 저장 행 유지"
+    },
+    {
+      "page": "3",
+      "pdfItem": "조치 확인일",
+      "current": "대응하는 확인일 값 없음. 실제 완료일과 동일하다는 근거 없음",
+      "action": "기록 없음으로 복원. 예시 날짜·저장 시각·완료일을 대신하지 않음"
+    },
+    {
+      "page": "3",
+      "pdfItem": "최종 처분 상태",
+      "current": "2. 초기 조치 및 담당자, 실시 현황 / 제품 처분 상태",
+      "action": "4번 표시로 연결. 원래 2번 절과 저장 키 유지"
+    },
+    {
+      "page": "3",
+      "pdfItem": "QA 검토 의견 및 종결 승인",
+      "current": "5. QA 최종 검토 의견",
+      "action": "이름만 PDF에 맞추고 하나의 기존 의견 필드를 유지"
+    },
+    {
+      "page": "1",
+      "pdfItem": "수율 이상 완료 보고서 / 문서번호",
+      "current": "서비스 헤더와 본문의 문서번호 중복",
+      "action": "표시 제목 수정. 헤더 문서번호 유지, 본문 중복 행 숨김"
+    },
+    {
+      "page": "없음",
+      "pdfItem": "해당 없음",
+      "current": "완료 CAPA 보고서 버전 / 연계 보고서 행과 표 / 완료 평가 버전 / 별도 평가·RCA 의견 행 / RCA 조사 결론 / 기타 복사된 독립 항목·표·그림",
+      "action": "완료보고서 표시에서 제외. 원본 행·표·연결은 저장본에 보존하고 숨긴 항목의 작성 필수 검증만 제외"
+    },
+    {
+      "page": "1",
+      "pdfItem": "첫 영역은 번호·제목 없음",
+      "current": "발생 및 보고 정보",
+      "action": "서비스 탐색용 첫 목차로 유지. PDF 원래 제목으로 취급하지 않음"
+    },
+    {
+      "page": "4",
+      "pdfItem": "빈 페이지",
+      "current": "해당 없음",
+      "action": "목차·행으로 생성하지 않음"
+    },
+    {
+      "page": "대조",
+      "pdfItem": "합본의 5·6번 및 조치 완료일",
+      "current": "단독본과 차이",
+      "action": "단독본의 4·5번 및 조치 확인일을 우선. 합본 예시 상태를 업무 상태로 적용하지 않음"
+    }
+  ],
+  "referenceFiles": [
+    {
+      "path": "/Users/kyj/Downloads/보고서_양식_발생보고서_RCA보고서_완료보고서_CAPA보고서 (2).pdf",
+      "sha256": "0104f2a34d9bebd479d1843b37f1b2be8d6bbdab0d5df30d249a05ccce042ebe",
+      "pagesRead": [
+        1,
+        2,
+        3
+      ],
+      "purpose": "RCA 연계 구조만 참고, 수정 제외"
+    },
+    {
+      "path": "/Users/kyj/Downloads/보고서_양식_발생보고서_RCA보고서_완료보고서_CAPA보고서 (4).pdf",
+      "sha256": "8ed244d5437b1bb28366fd89364fc8161f24dbb0b176a73286f6292cee3165b6",
+      "pagesRead": [
+        1,
+        2,
+        3
+      ],
+      "purpose": "CAPA 원인과 조치 연결 참고, 상태·값 덮어쓰기 제외"
+    },
+    {
+      "path": "/Users/kyj/Downloads/보고서_양식_발생보고서_RCA보고서_완료보고서_CAPA보고서 (5).pdf",
+      "sha256": "17c085daf3deeed85c520fdf0d129be4753e6eda3725dbbc2bdeea88f2882553",
+      "pagesRead": [
+        22,
+        23,
+        26,
+        27,
+        28,
+        33,
+        34,
+        41,
+        42,
+        43
+      ],
+      "purpose": "완료 및 CAPA 보조 대조, 단독본 우선"
+    }
+  ]
+}

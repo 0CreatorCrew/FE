@@ -11,6 +11,7 @@ import RcaPanel from '../components/RcaPanel.vue'
 import RcaSk from '../components/RcaSk.vue'
 import RcaThread from '../components/RcaThread.vue'
 import LoadFail from '../components/LoadFail.vue'
+import { processReportTarget } from '../processReportNavigation'
 import { runs } from '../runs'
 
 // 구슬은 그릴 때 받는다(엔진이 따로 떨어진 묶음이다). 받는 동안에도 자리는 잡아 둔다
@@ -23,6 +24,7 @@ const { data: bc, loading: bcLoading, error: bcError, reload: reloadBc } = useLo
 const { data, loading, error, reload } = useLoad(() => api.rca(batch))
 runs.load()
 const run = computed(() => runs.of(batch)[0])
+const reportTarget = computed(() => processReportTarget(bc.value?.reportIdentity, '/reports/' + batch + '/rca', route, window.history.state))
 const busy = computed(() => loading.value || bcLoading.value || runs.loading)
 const failed = computed(() => error.value || bcError.value)
 // 결과 화면은 없고 기록만 남은 배치. 기록도 없으면 목록으로 돌려보낸다
@@ -48,7 +50,7 @@ const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes
   <TopBar :crumbs="[{ label: 'RCA 분석', to: '/rca' }, { label: 'Batch ' + batch }]">
     <template v-if="data && bc && flow.analysed && !analysing">
       <button v-if="!flow.sent" class="btn btn-lg" type="button" @click="startRun">다시 분석</button>
-      <RouterLink class="btn btn-lg primary" :to="`/reports/${batch}/rca`">조사 보고서 열기</RouterLink>
+      <RouterLink class="btn btn-lg primary" :to="reportTarget">RCA 보고서 열기</RouterLink>
     </template>
   </TopBar>
 
@@ -72,7 +74,7 @@ const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes
       <RcaSk />
     </template>
 
-    <LoadFail v-else-if="failed" @retry="reload(); reloadBc()" />
+    <LoadFail v-else-if="failed" :error="failed" @retry="reload(); reloadBc()" />
     <RcaSk v-else-if="busy" />
 
     <!-- 결과 화면이 없는 배치: 분석 기록만 -->

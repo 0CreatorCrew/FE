@@ -2,7 +2,7 @@
 // RCA가 끝나면 배치 카드 아래에 붙는 결과. 피그마 12 페이지 "rca 분석 영역"(1473:2)을 옮긴 것.
 // 숫자는 레크 배치별 지표의 Code 13 값이다. 그래프는 앞의 다섯 배치와 이번 배치를 잇고, 이번 배치로 가는 선과 점만 빨갛다(값이 유난하다는 뜻이 아니라 이번 배치라는 뜻).
 // detail이면 RCA 분석 화면용: 유사 사례, 6M, 5 Whys를 더 보여 준다.
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { toast } from '../toast'
 import { capa } from '../capa'
 import SimilarPick from './SimilarPick.vue'
@@ -12,8 +12,10 @@ import QaCapaPlot from './QaCapaPlot.vue'
 import RcaCauseBadge from './RcaCauseBadge.vue'
 import '../styles/rcaAnalysis.css'
 
-const props = defineProps({ no: { type: Number, required: true }, data: { type: Object, required: true }, actions: { type: Array, default: () => [] }, whys: { type: Array, default: () => [] }, six: { type: Array, default: () => [] }, detail: Boolean, selectable: Boolean, selected: String, showWhys: Boolean, comparison: Object })
+const props = defineProps({ no: { type: Number, required: true }, data: { type: Object, required: true }, reportTo: [String, Object], analysisTo: [String, Object], actions: { type: Array, default: () => [] }, whys: { type: Array, default: () => [] }, six: { type: Array, default: () => [] }, detail: Boolean, selectable: Boolean, selected: String, showWhys: Boolean, comparison: Object })
 const emit = defineEmits(['select'])
+const titleElement = ref(null)
+defineExpose({ titleElement })
 
 const X0 = 44, STEP = 52, TOP = 62, BOTTOM = 124
 const fmt = (v) => (typeof v === 'number' && v >= 1000 ? v.toLocaleString('ko-KR') : v)
@@ -35,8 +37,8 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
 <template>
   <div class="rp rca-analysis-panel">
     <header class="rp-top">
-      <h3 class="rca-analysis-title" tabindex="-1">RCA 분석</h3>
-      <slot name="actions"><p v-if="!detail" class="rp-acts"><RouterLink class="btn rp-btn" :to="`/reports/${no}/rca`">조사 보고서 열기</RouterLink><RouterLink class="btn primary rp-btn" :to="`/rca/${no}`">자세히 보기</RouterLink></p></slot>
+      <h3 ref="titleElement" class="rca-analysis-title" tabindex="-1">RCA 분석</h3>
+      <slot name="actions"><p v-if="!detail" class="rp-acts"><RouterLink class="btn rp-btn" :to="reportTo ?? `/reports/${no}/rca`">RCA 보고서 열기</RouterLink><RouterLink class="btn primary rp-btn" :to="analysisTo ?? `/rca/${no}`">자세히 보기</RouterLink></p></slot>
     </header>
 
     <h4>{{ data.causeHeading ?? '원인 후보' }}</h4>

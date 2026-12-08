@@ -1,7 +1,7 @@
 <script setup>
 // 수율 대시보드의 배치 카드 안쪽. 위: 알람 직후에 보는 것(타정 수율과 하한의 차이, 모자란 양품 수, 설비와 타정 시각, 원료 번호)과 유사 사례 표. 셋업 값은 유사 사례 표에 나온다.
 // 아래: 발생 보고서를 승인하면 같은 카드에 이어지는 RCA Agent 분석(진행 줄, 6M 여섯 칸, 원인 후보).
-import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { api, useLoad } from '../api'
 import Sk from './Sk.vue'
 import LoadFail from './LoadFail.vue'
@@ -13,9 +13,9 @@ import { similar } from '../similar'
 
 // 구슬을 그리는 엔진(13 kB)은 분석이 시작될 때 받는다. 승인하지 않는 사람은 받지 않는다
 const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
-const props = defineProps({ readOnly: Boolean, code: String, no: { type: Number, required: true } })
+const props = defineProps({ readOnly: Boolean, code: String, reportTo: [String, Object], analysisTo: [String, Object], no: { type: Number, required: true } })
 // 배치 카드의 값은 api로 받는다. 받는 동안에는 같은 자리에 같은 모양의 스켈레톤을 보여 준다
-const emit = defineEmits(['loaded'])
+const emit = defineEmits(['loaded', 'rca-ready', 'incident-ready'])
 const { data: got, loading, error, reload } = useLoad(() => props.readOnly ? api.qaBatchCase(props.code, props.no) : api.batchCase(props.no))
 watch(() => [props.no, props.code], reload)
 // 받은 값을 화면(Monitoring)에도 올린다. 받는 동안과 실패했을 때는 null을 올려 유사 사례 고르기를 숨긴다
@@ -23,6 +23,22 @@ watch([got, loading], () => emit('loaded', loading.value ? null : got.value), { 
 const c = computed(() => (loading.value ? null : got.value))
 const running = computed(() => agent.running && Number(agent.batch) === props.no)
 const done = computed(() => flow.analysed && !running.value)
+const incidentTitle = ref(null)
+watch([c, incidentTitle], async () => {
+  const source = c.value
+  await nextTick()
+  const element = incidentTitle.value, identity = source?.incidentIdentity
+  if (props.readOnly || source !== c.value || !element?.isConnected || String(identity?.code) !== props.code || String(identity?.batch) !== String(props.no)) return
+  emit('incident-ready', { identity, element })
+}, { flush: 'post' })
+const rcaPanel = ref(null)
+watch([c, done, rcaPanel], async () => {
+  const source = c.value
+  await nextTick()
+  const element = rcaPanel.value?.titleElement, identity = source?.reportIdentity
+  if (props.readOnly || !done.value || source !== c.value || !element?.isConnected || String(identity?.code) !== props.code || String(identity?.batch) !== String(props.no)) return
+  emit('rca-ready', { identity, element })
+}, { flush: 'post' })
 const openLog = ref(false)
 const lines = computed(() => (Number(agent.batch) === props.no ? [...agent.log].reverse() : []))
 // 도는 동안에는 방금 한 일 네 줄만, 끝난 뒤 펼치면 전부
@@ -54,10 +70,11 @@ const cells = computed(() => c.value.six.map((h, i) => ({ ...h, ...cell(h, i) })
     <div class="bcase-now"><Sk w="72px" h="18px" /><Sk w="210px" h="52px" /><Sk h="12px" /><Sk w="56%" h="14px" /></div>
     <div class="side2"><p v-for="i in 6" :key="i"><Sk w="84px" h="16px" /><Sk w="120px" h="20px" /></p></div>
   </div>
-  <LoadFail v-else-if="error" class="bcase-fail" @retry="reload" />
+  <LoadFail v-else-if="error" class="bcase-fail" :error="error" @retry="reload" />
   <p v-else-if="readOnly && !c" class="bcase-empty" role="status">연결된 수율 상세 기록이 없습니다.</p>
   <template v-else-if="c">
     <!-- 알람 직후: 얼마나 낮은가, 얼마나 잃었나, 어느 설비에서 언제 어떤 원료로 찍었나 -->
+    <h3 v-if="!readOnly" ref="incidentTitle" class="bcase-incident-title" tabindex="-1">일탈 발생</h3>
     <div class="glance">
       <div class="bcase-now">
         <p class="q">타정 수율</p>
@@ -107,12 +124,13 @@ const cells = computed(() => c.value.six.map((h, i) => ({ ...h, ...cell(h, i) })
         </div>
       </div>
 
-      <RcaPanel v-if="done" :no="no" :data="c.result" />
+      <RcaPanel v-if="done" ref="rcaPanel" :no="no" :data="c.result" :report-to="reportTo" :analysis-to="analysisTo" />
     </section>
   </template>
 </template>
 
 <style scoped>
+.bcase-incident-title { grid-column: 1 / -1; margin: 0; font-size: var(--font-18); color: var(--text-primary); scroll-margin-top: var(--space-24); }
 .bcase-empty { grid-column: 1 / -1; color: var(--text-sub-strong); font-size: var(--font-14); }
 .glance { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0; align-items: start; }
 .bcase-now { padding: 0 56px 0 0; }

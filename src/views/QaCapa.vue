@@ -45,7 +45,7 @@ function approve() {
     <QaCapaReportLink v-if="completed" :record="state.record" />
   </TopBar>
   <div class="body">
-    <LoadFail v-if="error" @retry="reload" />
+    <LoadFail v-if="error" :error="error" @retry="reload" />
     <Sk v-else-if="loading" h="420px" />
     <section v-else-if="!request" class="card ccapav-empty"><h2>연결된 RCA 제출 건을 선택해 주세요</h2><p>수율 대시보드에서 같은 사건의 승인된 RCA와 CAPA를 확인할 수 있습니다.</p><RouterLink class="btn" to="/qa/monitoring">수율 대시보드</RouterLink></section>
     <section v-else class="ccapav-panel rca-analysis-panel"><header class="ccapav-title"><h2 class="rca-analysis-title">CAPA 분석</h2></header><div class="ccapav-content"><QaCapaState v-if="showState" :state="state" :approved="approved" :selected="route.query.capaCause" @select="choose" @retry="perform(CAPA_ACTION.RETRY)" @reload="load()" /><QaCapaDetail v-if="visible" :record="state.record" /></div></section>

@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { qaSubmissions } from './data/qaSubmissions'
+// 과거 사본의 저장·복원과 원래 비교값 보호는 당시 자료로 검증한다.
+import { legacyR1QaSubmissions } from './data/qaSubmissions'
 import { planForRequest } from './data/qaCapa'
 import { prepareCapaResult, capaEvaluationDraft } from './data/qaCapaResults'
 import { capaReportDraft } from './data/qaCapaReport'
@@ -11,14 +12,17 @@ import { capaReportKey, capaReportSource, CAPA_REPORT_STATE, createCapaReportSta
 import { canWriteCompletionReport, completionSource, completionReportKey, completionReportTarget, COMPLETION_REPORT_STATE,
   COMPLETION_REPORT_STORAGE_KEY, createCompletionReportStore, createCompletionReportState, createCompletionReportActions,
   qaReportProgress, completionReportButton, completionReportLabel } from './qaCompletionReport'
+import { QA_CASE_LABEL } from './qaReportListState'
 import { qaReportGroups, qaReportSummary, filterQaReports, QA_REPORT_KIND } from './qaReports'
 import { dashboardStages, QA_STAGE, completionReportBackLink, dashboardFocusTarget, rcaReportPrimary, capaEvaluationBackLink } from './qaDashboard'
 import { completionReportLabels, completionRowLabel } from './qaCompletionReportView'
 import { computed, reactive } from 'vue'
-import { REPORT_ORIGIN, REPORT_REVIEW, reportRowReview, reportSectionFilled, applyReportRowReview } from './reportReview'
+import { ROLE } from './role'
+import { fieldReviewScope, reportFieldPolicy, policyRowReview, FIELD_REVIEW } from './reportFieldPolicy'
+import { REPORT_ORIGIN, REPORT_REVIEW, reportRowReview, reportSectionFilled, confirmReportRow, editReportRow } from './reportReview'
 
 function fixture(decision = 'insufficient') {
-  const request = structuredClone(qaSubmissions[0]); request.review = { status: QA_REVIEW.APPROVED, comment: '승인 시 기록한 검토 의견' }
+  const request = structuredClone(legacyR1QaSubmissions[0]); request.review = { status: QA_REVIEW.APPROVED, comment: '승인 시 기록한 검토 의견' }
   const record = { identity: capaIdentity(request), runId: 'run-851', attempt: 1, status: CAPA_STATE.ACTIVE,
     plan: structuredClone(planForRequest(request)), decision: { status: QA_REVIEW.APPROVED },
     source: { report: request.report, analysis: request.analysis, review: request.review } }
@@ -38,7 +42,8 @@ function setup() {
 const form = draft => ({ report: structuredClone(draft.report), revision: draft.revision })
 function fill(draft) {
   const input = form(draft)
-  for (const section of input.report.sections) for (const row of section.rows) if (row.kind !== 'record') row.v = `${section.name} 검토 결과를 기록함.`
+  const policy = reportFieldPolicy(draft.report, ROLE.QUALITY, 'completion', draft.source)
+  for (const section of input.report.sections) for (const row of section.rows) if (policyRowReview(row, section.no, policy, fieldReviewScope(draft.report, ROLE.QUALITY, 'completion')) === FIELD_REVIEW.NEEDED) editReportRow(row, `${section.name} 검토 결과를 기록함.`, true)
   return input
 }
 
@@ -83,17 +88,17 @@ it('조회·초안 생성은 저장하지 않으며 임시저장은 빈 검토 �
   const { draft } = fixture(), { store, storage, values } = setup(), before = new Map(values)
   expect(store.get(draft.source)).toBeNull(); expect(store.list()).toEqual([])
   expect(values).toEqual(before)
-  const input = form(draft); input.report.sections[3].rows.at(-1).v = '임시 작성한 조사 결론'
+  const input = form(draft); input.report.sections[4].rows.at(-1).v = '임시 작성한 QA 최종 의견'
   const saved = store.save(draft, input)
   expect(saved.status).toBe(COMPLETION_REPORT_STATE.DRAFT)
   expect(createCompletionReportStore(storage).get(draft.source)).toEqual(saved)
   for (const [key, value] of before) expect(values.get(key)).toBe(value)
-  saved.report.sections[3].rows.at(-1).v = '반환 사본 변경'
-  expect(store.get(draft.source).report.sections[3].rows.at(-1).v).toBe('임시 작성한 조사 결론')
+  saved.report.sections[4].rows.at(-1).v = '반환 사본 변경'
+  expect(store.get(draft.source).report.sections[4].rows.at(-1).v).toBe('임시 작성한 QA 최종 의견')
 })
 it('필수 내용·저장 실패·중복 완료·잠금 변경·오래된 버전을 거부하고 완료 당시 본문과 자료를 보호한다', () => {
   const { draft } = fixture(), { store, storage, values } = setup(), before = new Map(values)
-  const missing = form(draft); missing.report.sections[3].rows.at(-1).v = ''
+  const missing = form(draft); missing.report.sections[4].rows.at(-1).v = ''
   expect(() => store.complete(draft, missing)).toThrow('필수')
   const input = fill(draft), write = storage.setItem
   storage.setItem = () => { throw new Error('저장 실패') }
@@ -103,7 +108,7 @@ it('필수 내용·저장 실패·중복 완료·잠금 변경·오래된 버전
   const saved = store.save(draft, input), bytes = values.get(COMPLETION_REPORT_STORAGE_KEY)
   expect(() => store.save(draft, input)).toThrow('변경됐습니다')
   const altered = form(saved); altered.report.sections[4].rows.find(row => row.k === '유효성 평가 판정').v = '효과적'
-  expect(() => store.save(draft, altered)).toThrow('연결 자료')
+  expect(() => store.save(draft, altered)).toThrow('잠긴')
   const changed = structuredClone(draft); changed.source.report.sections[0].rows[0].v = '소급 변경'
   expect(() => store.save(changed, form(saved))).toThrow('연결 자료')
   expect(values.get(COMPLETION_REPORT_STORAGE_KEY)).toBe(bytes)
@@ -157,18 +162,20 @@ it('공통 상태는 늦은 초안으로 완료 상태를 되돌리지 않는다
   const other = structuredClone(draft.source); other.revision++
   expect(shared.get(other)).toBeNull()
 })
-it('목록·보고서 유형·상태·건수는 같은 완료보고서 주소를 사용하고 완료 저장본으로 일탈 완료 단계를 표시한다', () => {
+it('목록·진행 상태·문서 상태·건수는 같은 완료보고서 주소를 사용하고 완료 저장본으로 일탈 완료 단계를 표시한다', () => {
   const { request, record, capa, draft } = fixture(), { store } = setup()
   const pending = qaReportGroups([request], [record], [capa])
   expect(pending[0].completionPending).toBe(true)
+  expect(pending[0].status).toBe(QA_CASE_LABEL.COMPLETION)
   expect(qaReportSummary(pending).map(card => card.count)).toEqual([0, 0, 1])
-  expect(filterQaReports(pending, { pending: false, type: [], kind: [QA_REPORT_KIND.COMPLETION], code: [], status: ['CAPA 보고서 작성 완료'] })).toHaveLength(0)
+  expect(filterQaReports(pending, { pending: false, type: [], code: [], progress: [QA_CASE_LABEL.DONE] })).toHaveLength(0)
   const saved = store.complete(draft, fill(draft)), groups = qaReportGroups([request], [record], [capa], [saved])
+  expect(groups[0].status).toBe(QA_CASE_LABEL.DONE)
   const doc = groups[0].documents.find(doc => doc.kind === QA_REPORT_KIND.COMPLETION)
   expect(doc).toMatchObject({ completed: true, current: true, to: completionReportTarget(capa) })
-  const filters = { pending: false, type: [], kind: [QA_REPORT_KIND.COMPLETION], code: [], status: [doc.status] }
+  const filters = { pending: false, type: [], code: [], progress: [QA_CASE_LABEL.DONE] }
   expect(filterQaReports(groups, filters)).toHaveLength(1)
-  expect(filterQaReports(groups, filters, '', 'completionCompleted')).toHaveLength(1)
+  expect(filterQaReports(groups, filters, '', 'completionPending')).toHaveLength(0)
   expect(qaReportSummary(groups).map(card => card.count)).toEqual([0, 0, 0])
   record.capaReport = capa; record.completionReport = saved
   expect(dashboardStages(request, record).at(-1).state).toBe(QA_STAGE.DONE)
@@ -177,6 +184,7 @@ it('목록·보고서 유형·상태·건수는 같은 완료보고서 주소를
   old.source.key = capaReportKey(old.source.source); old.key = completionReportKey(old.source)
   const archived = qaReportGroups([request], [record], [capa], [old])
   expect(archived[0].completionPending).toBe(true)
+  expect(archived[0].status).toBe(QA_CASE_LABEL.COMPLETION)
   expect(archived[0].documents.filter(doc => doc.kind === QA_REPORT_KIND.COMPLETION)).toHaveLength(2)
   expect(qaReportSummary(archived).at(-1).count).toBe(1)
 })
@@ -204,7 +212,8 @@ it('목차 1~5의 반복된 원본 목차명만 표시에서 숨기고 의미 �
 
 it('기존 초안과 완료본의 저장 키·수정 본문·수치·단위·원본 바이트를 바꾸지 않고 같은 표시 이름을 사용한다', () => {
   const { draft } = fixture(), { store, storage, values } = setup(), input = fill(draft)
-  input.report.sections[3].rows.at(-1).v = '기존 사용자가 작성한 조사 결론'
+  draft.report.sections[3].rows.at(-1).v = '기존 사용자가 작성한 조사 결론'
+  input.report.sections[3].rows.at(-1).v = draft.report.sections[3].rows.at(-1).v
   const saved = store.save(draft, input), bytes = values.get(COMPLETION_REPORT_STORAGE_KEY)
   const reopened = createCompletionReportStore(storage).get(draft.source)
   const labels = completionReportLabels(reopened.report, reopened.source)
@@ -212,7 +221,8 @@ it('기존 초안과 완료본의 저장 키·수정 본문·수치·단위·원
   expect(reopened.report).toEqual(saved.report)
   const row = reopened.report.sections[3].rows.at(-1)
   expect(row).toMatchObject({ k: 'RCA 조사 결론', v: '기존 사용자가 작성한 조사 결론' })
-  row.v = '표시 이름이 아닌 기존 키로 고친 조사 결론'
+  const forbidden = form(reopened); forbidden.report.sections[3].rows.at(-1).v = '잠긴 결론 변경'
+  expect(() => store.save(draft, forbidden)).toThrow('잠긴')
   const completed = store.complete(draft, form(reopened)), completedBytes = values.get(COMPLETION_REPORT_STORAGE_KEY)
   expect(completed.report.sections[3].rows.at(-1).v).toBe(row.v)
   expect(completionReportLabels(store.get(draft.source).report, draft.source)).toEqual(labels)
@@ -307,7 +317,7 @@ it('완료 저장 성공 후 같은 사건 대시보드의 일탈 완료 포커�
 it('검증·저장 실패와 임시저장은 대시보드 이동이나 일탈 완료를 실행하지 않는다', async () => {
   const { record, capa, draft } = fixture(), { store } = setup(), navigate = vi.fn()
   const state = { ...draft, report: structuredClone(draft.report), processing: false, error: '', section: 5, mode: 'raw' }
-  state.report.sections[3].rows.at(-1).v = ''
+  state.report.sections[4].rows.find(row => row.k === 'QA 최종 검토 의견').v = ''
   const persist = vi.fn((input, complete) => complete ? Promise.reject(new Error('저장 실패')) : store.save(draft, input))
   const actions = createCompletionReportActions(state, persist, undefined, undefined, navigate)
   expect(await actions.complete()).toBe(false)
@@ -362,11 +372,12 @@ it.each(['dispose', 'switch'])('%s 후 늦은 완료 응답은 일탈 완료 단
 
 it('필수 입력 오류는 첫 누락 목차와 저장 키를 전달하고 정상 입력 전에는 저장·이동하지 않는다', async () => {
   const { draft } = fixture(), state = { ...draft, processing: false, error: '' }, persist = vi.fn(), navigate = vi.fn(), invalid = vi.fn()
-  state.report.sections[3].rows.at(-1).v = ''; state.report.sections[4].rows.at(-1).v = ''
+  const action = state.report.sections[3].rows.find(row => row.actionId && row.k.endsWith(' 조치 계획'))
+  editReportRow(action, '', true); editReportRow(state.report.sections[4].rows.at(-1), '', true)
   const actions = createCompletionReportActions(state, persist, undefined, undefined, navigate, invalid)
   expect(await actions.complete()).toBe(false)
-  expect(invalid.mock.calls.at(-1)[0]).toMatchObject({ section: 4, key: 'RCA 조사 결론' })
-  state.report.sections[3].rows.at(-1).v = '사용자가 입력한 조사 결론'
+  expect(invalid.mock.calls.at(-1)[0]).toMatchObject({ section: 4, key: action.k })
+  editReportRow(action, '사용자가 입력한 조치 내용', true)
   expect(await actions.complete()).toBe(false)
   expect(invalid.mock.calls.at(-1)[0]).toMatchObject({ section: 5, key: 'QA 최종 검토 의견' })
   expect(persist).not.toHaveBeenCalled()
@@ -384,7 +395,7 @@ it('완료 보고서 버튼은 현재 완료 CAPA가 있을 때만 연결되고 
   expect(qaReportProgress(draft).showEvaluation).toBe(true)
 })
 
-it('모든 작성 칸은 초안을 제공하되 새 조사 결론만 확인 필요이며 완료 CAPA 의견은 원문을 우선한다', () => {
+it('모든 작성 칸에 초안을 제공하며 인용 의견과 다른 목적의 QA 최종 의견은 별도 확인이 필요하다', () => {
   const { draft, capa } = fixture(), report = draft.report
   expect(report.sections.flatMap(section => section.rows).filter(row => row.kind !== 'record').every(row => row.v.trim())).toBe(true)
   const conclusion = report.sections[3].rows.at(-1), opinion = report.sections[4].rows.at(-1)
@@ -392,8 +403,8 @@ it('모든 작성 칸은 초안을 제공하되 새 조사 결론만 확인 필�
   expect(reportRowReview(conclusion, 'completion')).toBe(REPORT_REVIEW.NEEDED)
   expect(reportSectionFilled(report.sections[3], 'completion')).toBe(false)
   expect(opinion.v).toBe(capa.report.sections[2].rows.find(row => row.k === '보고서 검토 의견').v)
-  expect(reportRowReview(opinion, 'completion')).toBe(REPORT_REVIEW.FILLED)
-  expect(reportSectionFilled(report.sections[4], 'completion')).toBe(true)
+  expect(reportRowReview(opinion, 'completion')).toBe(REPORT_REVIEW.NEEDED)
+  expect(reportSectionFilled(report.sections[4], 'completion')).toBe(false)
   expect(reportRowReview(report.sections[0].rows[0], 'completion')).toBe(REPORT_REVIEW.NEEDED)
 })
 it('같은 조사 결론도 승인 원문 인용이면 채움이고 조회·자동 생성만으로 새 해석을 검토 완료하지 않는다', () => {
@@ -407,17 +418,32 @@ it('같은 조사 결론도 승인 원문 인용이면 채움이고 조회·자�
 })
 it('사람이 검토한 초안과 옛 빈 저장본·완료본은 재생성하지 않고 그대로 복원한다', () => {
   const { draft } = fixture(), { store, storage } = setup(), input = form(draft)
-  const row = input.report.sections[3].rows.at(-1)
-  row.v = '직접 고친 결론'; applyReportRowReview(row, { reviewed: true }, 'completion')
+  const row = input.report.sections[4].rows.at(-1)
+  editReportRow(row, '직접 고친 결론'); confirmReportRow(row, fieldReviewScope(draft.report, ROLE.QUALITY, 'completion'))
   const saved = store.save(draft, input)
-  expect(reportRowReview(saved.report.sections[3].rows.at(-1), 'completion')).toBe(REPORT_REVIEW.FILLED)
-  const old = structuredClone(saved); delete old.report.sections[3].rows.at(-1).reviewOrigin; delete old.report.sections[3].rows.at(-1).reviewed
-  old.report.sections[3].rows.at(-1).v = ''
+  expect(policyRowReview(saved.report.sections[4].rows.at(-1), 5, reportFieldPolicy(draft.report, ROLE.QUALITY, 'completion', draft.source), fieldReviewScope(draft.report, ROLE.QUALITY, 'completion'))).toBe(REPORT_REVIEW.FILLED)
+  const old = structuredClone(saved); delete old.report.sections[4].rows.at(-1).reviewOrigin; delete old.report.sections[4].rows.at(-1).reviewed
+  old.report.sections[4].rows.at(-1).v = ''
   storage.setItem(COMPLETION_REPORT_STORAGE_KEY, JSON.stringify({ [old.key]: old }))
   expect(store.get(draft.source).report).toEqual(old.report)
-  const oldInput = form(old); oldInput.report.sections[3].rows.at(-1).v = '이전 초안에서 직접 고친 결론'
-  applyReportRowReview(oldInput.report.sections[3].rows.at(-1), { reviewed: true }, 'completion')
+  const oldInput = form(old); editReportRow(oldInput.report.sections[4].rows.at(-1), '이전 초안에서 직접 고친 결론')
+  confirmReportRow(oldInput.report.sections[4].rows.at(-1), fieldReviewScope(old.report, ROLE.QUALITY, 'completion'))
   const completed = store.complete(draft, oldInput), bytes = storage.getItem(COMPLETION_REPORT_STORAGE_KEY)
   expect(store.get(draft.source)).toEqual(completed)
   expect(storage.getItem(COMPLETION_REPORT_STORAGE_KEY)).toBe(bytes)
+})
+
+it('완료 CAPA에서 수정·확인된 본문을 인용해도 출처 이력을 보존하고 새 QA 판단의 확인은 복사하지 않는다', () => {
+  const { capa } = fixture(), sourceRow = capa.report.sections[0].rows.find(row => row.kind !== 'record')
+  editReportRow(sourceRow, '승인 계획을 검토해 완료한 조치 본문'); confirmReportRow(sourceRow, capa.report.id)
+  const before = JSON.stringify(capa), report = completionReportDraft(capa)
+  const quote = report.sections[3].rows.find(row => row.actionId === sourceRow.actionId && row.k.endsWith(sourceRow.k))
+  expect(quote.v).toBe(sourceRow.v)
+  expect(quote.sourceRef.origin).toBe(sourceRow.reviewOrigin)
+  expect(reportRowReview(quote, 'completion', report.id)).toBe(REPORT_REVIEW.FILLED)
+  expect(reportRowReview(report.sections[4].rows.at(-1), 'completion', report.id)).toBe(REPORT_REVIEW.NEEDED)
+  expect(JSON.stringify(capa)).toBe(before)
+  const section5 = report.sections[4]
+  expect(section5.rows.find(row => row.k.endsWith('/ 보고서 검토 의견')).v).toBe(capa.report.sections[2].rows.find(row => row.k === '보고서 검토 의견').v)
+  expect(section5.tables).toEqual(capa.report.sections[2].tables)
 })

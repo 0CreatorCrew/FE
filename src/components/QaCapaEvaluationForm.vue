@@ -2,8 +2,8 @@
 import { computed } from 'vue'
 import { EVALUATION_DECISION, EVALUATION_STATE } from '../qaCapaEvaluation'
 import { useTextareaFit } from '../useTextareaFit'
-const props = defineProps({ state: { type: Object, required: true } })
-defineEmits(['edit-opinion', 'edit-decision', 'regenerate'])
+const props = defineProps({ state: { type: Object, required: true }, saveDisabled: Boolean, showSave: Boolean })
+defineEmits(['edit-opinion', 'edit-decision', 'regenerate', 'save'])
 const { vFit, fit } = useTextareaFit()
 const completed = computed(() => props.state.status === EVALUATION_STATE.COMPLETED)
 const disabled = computed(() => completed.value || props.state.processing)
@@ -11,7 +11,10 @@ const disabled = computed(() => completed.value || props.state.processing)
 
 <template>
   <section class="card qceform" aria-labelledby="qceform-title">
-    <header class="qceform-header"><div class="qceform-heading"><h2 id="qceform-title">QA 담당자 유효성 평가</h2><span v-if="completed" class="qceform-completed" role="status">평가 완료</span><span v-else class="status draft">AI 초안</span></div><button class="btn small qceform-regenerate" type="button" :disabled="disabled || state.generating" @click="$emit('regenerate')">{{ state.generating ? '초안 생성 중' : 'AI 초안 다시 생성' }}</button></header>
+    <header class="qceform-header"><div class="qceform-heading"><h2 id="qceform-title">QA 담당자 유효성 평가</h2><span v-if="completed" class="qceform-completed" role="status">평가 완료</span><span v-else class="status draft">AI 초안</span></div><div class="qceform-actions">
+        <button class="btn qceform-regenerate" type="button" aria-label="AI 초안 다시 생성" title="AI 초안 다시 생성" :aria-busy="state.generating" :disabled="disabled || state.generating" @click="$emit('regenerate')"><span v-if="state.generating" class="spin" aria-hidden="true"></span><svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.4-6.4L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.4 6.4L3 16M3 21v-5h5" /></svg></button>
+        <button v-if="showSave" class="btn" type="button" :disabled="saveDisabled" @click="$emit('save')">{{ state.processing ? '저장 중' : '임시저장' }}</button>
+      </div></header>
     <div class="qceform-body">
       <div class="qceform-inputs">
         <div class="qceform-row"><h3 id="qceform-summary-label">평가 근거 요약</h3><p class="qceform-summary" aria-labelledby="qceform-summary-label">{{ state.summary }}</p></div>
@@ -25,10 +28,12 @@ const disabled = computed(() => completed.value || props.state.processing)
 
 <style scoped>
 .qceform { padding: var(--space-20) var(--space-20) var(--space-16); border-radius: var(--radius-14); display: grid; gap: var(--space-20); }
-.qceform > .qceform-header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); padding: 0; }
-.qceform-heading { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
+.qceform > .qceform-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-12); padding: 0; }
+.qceform-heading { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); overflow-wrap: anywhere; }
 .qceform > .qceform-header h2 { margin: 0; font-size: var(--font-17); line-height: 1.25; font-weight: 700; }
-.qceform-header .qceform-regenerate { flex: none; min-width: 154px; margin-left: auto; border-color: transparent; background: var(--action-neutral); color: var(--action-primary-pressed); font-size: var(--font-12); font-weight: 500; }
+.qceform-actions { display: flex; flex: none; align-items: center; gap: var(--space-8); margin-left: auto; }
+.qceform-actions .btn { height: var(--btn-h-md); }
+.qceform-actions .qceform-regenerate { flex: none; width: var(--btn-h-md); padding: 0; border-color: transparent; background: var(--action-neutral); color: var(--action-primary-pressed); }
 .qceform-header .qceform-regenerate:hover:not(:disabled) { background: var(--action-primary-tint); }
 .qceform-header .qceform-regenerate:disabled { color: var(--text-secondary); }
 .qceform-completed { color: var(--action-primary-pressed); font-size: var(--font-12); line-height: 1.5; }
@@ -45,5 +50,5 @@ const disabled = computed(() => completed.value || props.state.processing)
 .qceform-options input { margin: 0; accent-color: var(--action-primary); }
 .qceform-error { margin: 0; color: var(--status-danger-strong); font-size: var(--font-13); line-height: 1.6; }
 @media (max-width: 1100px) { .qceform-row { grid-template-columns: 84px minmax(0, 1fr); gap: var(--space-12); } }
-@media (max-width: 760px) { .qceform-row { grid-template-columns: 1fr; gap: var(--space-8); } .qceform-heading { gap: var(--space-4); } .qceform-header .qceform-regenerate { min-width: 0; padding-inline: var(--space-12); } }
+@media (max-width: 760px) { .qceform-row { grid-template-columns: 1fr; gap: var(--space-8); } .qceform-heading { gap: var(--space-4); } }
 </style>
