@@ -35,6 +35,8 @@ import { pickHistory } from './yieldHistory'
 import { yieldBatchCardApi } from './yieldBatchCard'
 import { yieldDashboardApi } from './yieldDashboardApi'
 import { REAL_YIELD } from './yieldConfig'
+import { REAL_INCIDENT_REPORT, INCIDENT_APPROVAL_UNAVAILABLE } from './incidentReportConfig'
+import { createIncidentReportApi } from './incidentReportApi'
 import { readNotificationPage, readNotificationCount, readNotificationReceipt, requireNotificationId, readNotificationBatch } from './notificationData'
 import { REAL_NOTIFICATIONS } from './notificationConfig'
 
@@ -554,6 +556,12 @@ api.approveIncidentReport = async report => {
   const approved = await approveIncident(report)
   flow.confirmed = true
   return receiveIncidentStatus(approved)
+}
+if (REAL_INCIDENT_REPORT) {
+  const incident = createIncidentReportApi(http, () => role.value)
+  api.incidentReport = incident.read
+  api.saveIncidentReport = incident.save
+  api.approveIncidentReport = async () => { throw new Error(INCIDENT_APPROVAL_UNAVAILABLE) }
 }
 const saveRca = api.submitRcaReport
 api.submitRcaReport = (report) => saveAndMarkSent(report, saveRca, flow)
