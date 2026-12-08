@@ -1,12 +1,15 @@
 import { reactive } from 'vue'
 import { createNotificationState } from './notificationState'
 import { notificationRow, notificationEntryMessage, supportedNotificationReport } from './notificationPresentation'
+import { createNotificationSubscription } from './notificationSubscription'
 
 const SESSION_REQUIRED = new Error('실제 서버 로그인을 먼저 확인해 주세요')
 
-export function createNotificationCenter(transport) {
+export function createNotificationCenter(transport, { live = false } = {}) {
   const requests = createNotificationState(transport)
-  const context = { requests, transport, version: null, epoch: 0, entry: null,
+  const subscription = live ? createNotificationSubscription(transport, requests) : null
+  const load = () => { const pending = requests.load(); subscription?.start(); return pending }
+  const context = { requests, transport, subscription, load, version: null, epoch: 0, entry: null,
     ui: reactive({ open: false, active: false, processing: false, messages: {} }) }
   return reactive({
     server: true,
@@ -15,13 +18,14 @@ export function createNotificationCenter(transport) {
     get unread() { return requests.unreadCount },
     get loading() { return requests.loading && !requests.loaded },
     get updating() { return requests.loading },
-    get error() { return context.ui.active ? requests.error || requests.unreadError : SESSION_REQUIRED },
+    get countError() { return requests.error || requests.unreadError },
+    get error() { return context.ui.active ? requests.error || requests.unreadError || subscription?.error : SESSION_REQUIRED },
     get failed() { return Boolean(this.error) && !requests.items.length },
     get processing() { return context.ui.processing },
     get hasMore() { return requests.nextBeforeId !== null },
     setUser: (id, version) => bindUser(context, id, version),
-    load: () => requests.load(), loadMore: () => requests.loadMore(),
-    toggle: () => { context.ui.open = !context.ui.open; if (context.ui.open) void requests.load() },
+    load, loadMore: () => requests.loadMore(),
+    toggle: () => { context.ui.open = !context.ui.open; if (context.ui.open) void load() },
     close: () => { context.ui.open = false },
     visit: (item) => visit(context, item),
     message: (id) => requests.readErrors[id]?.message || context.ui.messages[id],
@@ -31,6 +35,7 @@ export function createNotificationCenter(transport) {
 
 function resetUi(context) {
   ++context.epoch
+  context.subscription?.reset()
   context.entry?.controller.abort()
   context.entry = null
   Object.assign(context.ui, { open: false, active: false, processing: false, messages: {} })
@@ -42,7 +47,7 @@ function bindUser(context, id, version) {
   context.version = version
   context.requests.setUser(id, version)
   context.ui.active = id !== null
-  if (context.ui.active) void context.requests.load()
+  if (context.ui.active) void context.load()
 }
 
 function visit(context, item) {

@@ -7,7 +7,7 @@
 
 고형제(정제) 수율 분석 화면이다. 수율 일탈이 나면 공정 엔지니어가 알림을 받고, 발생 보고서를 승인하고, RCA Agent가 원인을 분석하고, 조사 보고서 초안을 검토해 품질 담당자에게 보낸다.
 
-- 인증은 `src/api.js`의 네 API로 서버 세션에 연결한다. `VITE_NOTIFICATION_API=real`에서 공정·QA 알림 센터·종 배지·읽음을 서버에 연결한다. 실제 문서 경로·SSE와 나머지 업무 화면은 후속 범위다.
+- 인증은 `src/api.js`의 네 API로 서버 세션에 연결한다. `VITE_NOTIFICATION_API=real`에서 공정·QA 알림 센터·종 배지·읽음과 알림 SSE를 서버에 연결한다. 실제 문서 경로·RCA/CAPA 진행 SSE와 나머지 업무 화면은 후속 범위다.
 - 백엔드는 따로 있는 서비스들(MSA)이고 이 저장소는 게이트웨이 하나만 부른다.
 - 화면 속 "지금"은 2021-01-22 04:12이다. 그때 끝난 배치는 Batch 851까지다.
 
@@ -57,7 +57,8 @@ src/
   flow.js notify.js alarm.js similar.js   화면끼리 같이 보는 상태
   agent.js runs.js capa.js   RCA Agent 실행 상태, 분석 기록, CAPA 요청 상태
   chat.js chatData.js   물어보기에서 나눈 말, 가짜 응답이 레크 자료에서 배치를 찾는 곳(api.js만 읽는다)
-  http.js sse.js    서버를 부르는 한 곳, Agent 진행 스트림 읽기
+  http.js sse.js    서버를 부르는 한 곳, POST Agent·GET 알림 스트림 읽기
+  notificationFrames.js notificationSubscription.js   알림 SSE 프레임과 사용자별 연결 수명
   notificationData.js notificationState.js   실제 알림 응답 변환과 사용자별 요청 상태
   notificationCenter.js notificationUi.js notificationPresentation.js notificationConfig.js   공통 알림 UI와 인증 연결
   clock.js toast.js 화면 시계, 알림 띠
@@ -197,7 +198,7 @@ README.md           시작하는 법과 화면 주소
 
 ## 8. RCA Agent와 맞닿는 곳
 
-지금 Agent는 `src/agent.js`가 여섯 단계를 타이머로 흉내 낸다(서버 호출 없음). 인증 네 API 외의 실제 연결은 후속 범위다. 계약·식별자·후속 SSE 기준은 README의 “#38 인증 API 대응과 후속 연결 경계”를 따른다. Notion 원문은 접근하지 못했으며 사용자 전달 확인 내용, 이전 BE `b07e106` 대조와 최신 로컬 BE `dae5673bfa1f7499e03dc4498eea5c2a3864e98a` 실행 검증을 구분해 기록했다. 아래 근거·출처 관련 화면 원칙을 이유로 서버에 없는 필드를 만들어 보내지 않는다.
+지금 Agent는 `src/agent.js`가 여섯 단계를 타이머로 흉내 낸다(서버 호출 없음). 인증과 알림 HTTP·SSE 외의 실제 연결은 후속 범위다. 계약·식별자·후속 SSE 기준은 README의 “#38 인증 API 대응과 후속 연결 경계”를 따른다. Notion 원문은 접근하지 못했으며 사용자 전달 확인 내용, 이전 BE `b07e106` 대조와 최신 로컬 BE `dae5673bfa1f7499e03dc4498eea5c2a3864e98a` 실행 검증을 구분해 기록했다. 아래 근거·출처 관련 화면 원칙을 이유로 서버에 없는 필드를 만들어 보내지 않는다.
 
 ### 8.1 시작과 중복 실행
 
@@ -211,9 +212,9 @@ README.md           시작하는 법과 화면 주소
 - 현재 BE run.status는 `running`, `done`, `failed`, `cancelled`다. 예전에 적었던 queued/succeeded/partial이나 `/runs/{run_id}/events`, seq 사건 모양을 현재 계약으로 사용하지 않는다.
 - RCA는 GET `/api/v1/rca/{incident_id}/events`에서 전체 진행 스냅샷을 받고 마지막에 `[DONE]`을 받는다. `[DONE]`과 연결 종료는 성공 판정이 아니다. 마지막 run.status로 완료·실패·취소를 구분한다. 스냅샷의 run_id·run_no와 incident_id도 구분한다.
 - 알림은 GET `/api/v1/notifications/events`를 인증 사용자 기준으로 앱에서 하나 유지한다. cursor가 없으면 연결 후 생성분부터 받고, 최초·재접속에는 알림 목록과 미읽음 수를 다시 읽는다. Last-Event-ID/after_id는 notification_id이며 incident_id가 아니다. 알림 SSE와 RCA 진행 SSE는 목적이 달라 서로 대체하지 않는다.
-- `auth.user`, status/pending/reloading과 `auth.version()`이 후속 정리의 기준이다. 인증 확인 전·로그아웃·계정 변경·만료 시 이전 연결·요청·타이머·cursor를 정리하고 이전 세대 응답을 버린다. 현 인증 구현의 AbortController는 사용자 조회만 취소한다. 실제 후속 구독 코드는 아직 없다.
+- `auth.user`, status/pending/reloading과 `auth.version()`이 후속 정리의 기준이다. 인증 확인 전·로그아웃·계정 변경·만료 시 이전 연결·요청·타이머·cursor를 정리하고 이전 세대 응답을 버린다. 알림 구독도 같은 경계를 관찰해 연결과 재연결 예약·cursor를 정리한다. 최초 목록의 가장 큰 ID(빈 목록은0)로 after_id를 시작하고, 이후에는 처리한 유효 이벤트 ID만 사용한다. 끊기면 1~30초 범위로 재연결하며 401·권한·프로토콜 오류는 자동 반복하지 않는다.
 - CAPA 진행 SSE는 실제 확인한 계약을 따라 후속 작업에서 판단한다. 이전 BE의 평가 GET 전용·CA/PA 조치 미지원 판단은 최신 `dae5673`의 라우터·실행 OpenAPI와 다르다. 현재 실행 계약에는 평가 PATCH·승인 POST와 시연 조치 POST가 있고, 저장된 openapi.json은 갱신되지 않았다. 사용자 전달의 Notion 삭제 내용과 차이가 있어 후속 확인이 필요하다. 이번 인증 단계에서는 연결하지 않는다. 서버 조회·알림·상태로 완료를 판단하며 고정 타이머로 완료 처리하지 않는다.
-- `src/sse.js`는 아직 화면에서 부르지 않는 일반 Agent POST 스트림 도우미다. 실제 GET RCA·알림 계약을 지원한다고 간주하지 않는다. 사용자 요청 전에는 새 SSE 프레임워크를 미리 추가하지 않는다.
+- `src/sse.js`는 기존 Agent POST 도우미와 알림 전용 GET 도우미를 분리한다. 알림은 api.notificationEvents를 통해서만 사용하며 기존 POST·[DONE] 계약을 바꾸지 않는다. GET RCA 진행은 아직 연결하지 않았다. 알림 이벤트의 건수 사본은 읽음과 경합할 수 있어 배지에 직접 덮어쓰지 않고 중복을 합친 전체 건수 GET으로 확인한다. 새 polling은 추가하지 않는다.
 
 ### 8.3 근거와 출처
 
@@ -281,7 +282,7 @@ README.md           시작하는 법과 화면 주소
 지금 저장소에 있는 코드 기준이다. 화면이 올라올 때마다 이 장을 고친다.
 
 **자료와 값**
-- 인증·사용자 정보와 real 알림 센터·배지·읽음은 서버에 연결한다. real에서 mock 팝업과 QA polling을 사용하지 않는다. 서버의 사건·문서 경로가 미통합이므로 읽음 후 mock 문서로 보내지 않고 미연결 안내를 표시한다. null 사건은 실제 배치 조회로 식별자를 대조한다. 그 밖의 업무 API 대조·SSE는 후속 범위다.
+- 인증·사용자 정보와 real 알림 센터·배지·읽음은 서버에 연결한다. real에서 mock 팝업과 QA polling을 사용하지 않는다. 서버의 사건·문서 경로가 미통합이므로 읽음 후 mock 문서로 보내지 않고 미연결 안내를 표시한다. null 사건은 실제 배치 조회로 식별자를 대조한다. 알림 SSE는 같은 사용자 상태에 병합하며 그 밖의 업무 API·진행 SSE는 후속 범위다.
 - 발생 보고서와 RCA 제출·QA 검토·보완 초안 저장은 `api.js`의 mock 쓰기로 처리한다. 이 업무의 실제 서버 연결은 아직 없다. 최초 분석 완료 표시는 `flow.js`에 남고 배치 구분이 없다.
 - 로그인·로그아웃 쓰기는 `api.js`에 있다. 업무 쓰기는 아직 서버에 연결하지 않았다. 발생 보고서는 사건별 저장·승인 사본과 검토 상태를 탭에 보관하며, 실제 인증에서는 `businessStorage`의 사용자별 영역을 사용한다. 보고서 원문·항목 검토 버전·초안 직접 저장·CAPA 및 완료보고서 작성 시작 기록도 같은 영역이다. 작성 시작만으로 본문을 저장하지 않는다. 공정 분석 흐름은 기존 `flow.js`의 탭 상태를 유지한다.
 - RCA 분석은 가짜 실행이다(`agent.js`). 진행 기록은 메모리에만 있어서 새로 고치면 사라지고, 분석 중에 새로 고치면 "RCA 분석하기" 단추로 다시 돌린다(RCA 분석 화면에도 같은 단추가 나온다). CAPA 요청(`capa.js`)도 화면 안에서만 바뀐다.
@@ -295,7 +296,7 @@ README.md           시작하는 법과 화면 주소
 - 배치 카드 값은 `BatchCase.vue`가 한 번 받아 화면(`Monitoring.vue`)에 올려 준다. 값이 있는 배치가 늘면 받는 곳을 화면 쪽으로 옮기는 편이 낫다.
 - 화면 한가운데의 알림 창은 수율 일탈과 RCA 보완 요청에 뜬다. 이상 추세는 알림 센터에만 나온다. 보완 요청의 팝업 닫음·읽음·보고서 처리는 별도이며 요청별 닫음은 탭 저장소에 보관한다.
 - `Alarm.vue`는 알림에 배치 번호가 없으면 제목 글자에서 숫자를 뜯어 쓴다.
-- `sse.js`를 부르는 화면은 아직 없다. 테스트로만 확인했다.
+- 알림은 api.js를 거쳐 sse.js의 전용 GET 스트림을 사용한다. Agent POST 스트림은 아직 화면에서 부르지 않는다. 알림의 로컬 인증 스트림 헤더·retry·heartbeat는 터미널로 확인했고 실제 신규 이벤트·브라우저는 미검증이며 자세한 범위는 docs/notification-sse-api.md를 따른다.
 - #38 인증 1단계는 기본 `VITE_AUTH_MODE=real`에서 로그인·세션 상태·내 정보·로그아웃 네 API를 사용한다. 초기 서버 확인 전에는 보호 화면을 열지 않는다. 서버 이름·역할·부서를 쓰며 미지원 역할과 내 정보 실패는 진입을 막는다. `VITE_AUTH_MODE=mock`에서만 기존 임시 계정과 `yield-login-role` 복원을 사용한다. 비밀번호는 저장하지 않는다. 실제 모드의 업무 mock은 사용자별 저장 영역에 두고 인증 경계에서 앱을 다시 불러 메모리 상태를 격리한다. 기존 mock 저장본은 옮기거나 업로드하거나 지우지 않는다. 보고서 등 업무 API 연동은 별도다. 추가 허가로 새 전용 DB의 seed 1만 실행했으며 실제 인증 네 API를 BE 직접·FE 프록시와 BE 재시작 뒤 쿠키 복원까지 터미널로 검증했다. 사용자는 후속 수정 뒤 무한 대기 해소를 확인했다. 에이전트는 브라우저를 실행하지 않았으며 모든 화면 시나리오를 검증한 것은 아니다. 기존 DB·볼륨과 seed 2·3은 건드리지 않는다. Notion 세 페이지는 접근 오류로 최신 내용을 재확인하지 못했다.
 
 **모양과 구조**
