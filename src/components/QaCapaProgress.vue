@@ -22,7 +22,7 @@ const shown = computed(() => progress.value.running ? progress.value.logs.slice(
         <li v-if="progress.running" key="now" class="ccprogress-now num">{{ progress.current }}</li>
       </TransitionGroup>
     </div>
-    <div v-if="progress.running && progress.causes.length" class="ccprogress-causes" :class="{ 'ccprogress-one-cause': embedded && progress.causes.length === 1 }">
+    <div v-if="progress.running && progress.causes.length" class="ccprogress-causes">
       <button v-for="cause in progress.causes" :key="cause.id" class="ccprogress-cause" :class="[cause.tone, { 'wave-once': cause.tone === 'done' }]" type="button" :aria-pressed="selected === cause.id" @click="$emit('select', cause.id)">
         <span class="ccprogress-id">{{ cause.id }}</span><b>{{ cause.title }}</b><small>{{ cause.text }}</small><span class="ccprogress-status"><i v-if="cause.tone === 'busy'" class="spin" aria-hidden="true"></i>{{ cause.status }}</span>
       </button>
@@ -31,7 +31,7 @@ const shown = computed(() => progress.value.running ? progress.value.logs.slice(
 </template>
 
 <style scoped>
-.ccprogress { display: grid; gap: var(--space-12); }
+.ccprogress { display: grid; gap: var(--space-12); min-width: 0; container-type: inline-size; }
 .ccprogress-running:not(.ccprogress-embedded) { padding: var(--space-16); border-radius: var(--radius-24); background: linear-gradient(180deg, var(--surface-sub), var(--surface-card) 60%); animation: ccprogress-in 0.4s var(--ease-out) both; }
 .ccprogress-embedded { scroll-margin-top: calc(var(--btn-h-lg) + var(--space-24)); }
 .ccprogress-think { display: grid; gap: 10px; padding: var(--space-4) 0 2px; }
@@ -44,8 +44,8 @@ const shown = computed(() => progress.value.running ? progress.value.logs.slice(
 .ccprogress-lines li::before { content: ''; position: absolute; left: -22.5px; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--border-control); box-shadow: 0 0 0 3px var(--surface-card); }
 .ccprogress-lines li.ccprogress-now { font-weight: 500; color: var(--action-primary-pressed); }
 .ccprogress-lines li.ccprogress-now::before { background: var(--action-primary); }
-.ccprogress-causes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.ccprogress-one-cause { grid-template-columns: minmax(0, 1fr); }
+.ccprogress-causes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-12); }
+.ccprogress-cause { min-width: 0; }
 .ccprogress-cause { word-break: keep-all; overflow-wrap: anywhere; position: relative; padding: 14px 14px var(--space-12); border-radius: var(--radius-16); border: 1px solid var(--border-line); background: var(--surface-muted); display: grid; gap: 3px; align-content: start; text-align: left; color: var(--text-primary); font: inherit; cursor: pointer; transition: background 0.3s, box-shadow 0.3s, opacity 0.3s; }
 .ccprogress-id { margin-bottom: var(--space-4); font-size: var(--font-13); font-weight: 600; color: var(--text-sub-strong); }
 .ccprogress-cause > b { font-size: var(--font-16); font-weight: 600; line-height: 22px; }
@@ -61,7 +61,8 @@ const shown = computed(() => progress.value.running ? progress.value.logs.slice(
 .ccprogress-line-enter-active, .ccprogress-line-leave-active, .ccprogress-line-move { transition: opacity 0.3s, transform 0.3s; }
 .ccprogress-line-leave-active { position: absolute; }
 @keyframes ccprogress-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@media (max-width: 760px) { .ccprogress-causes { grid-template-columns: 1fr; } }
+@container (max-width: 680px) { .ccprogress-causes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 440px) { .ccprogress-causes { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) {
   .ccprogress-running { animation: none; }
   .ccprogress-cause, .ccprogress-line-enter-active, .ccprogress-line-leave-active, .ccprogress-line-move { transition: none; }

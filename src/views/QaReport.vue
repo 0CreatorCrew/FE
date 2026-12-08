@@ -11,6 +11,8 @@ import QaReviewPanel from '../components/QaReviewPanel.vue'
 import { QA_REVIEW, reviewLabel, createReviewActions } from '../reviews'
 import { toast } from '../toast'
 import { qaNotify } from '../qaNotify'
+import { reportBackLink, reportNavigationState } from '../qaReportNavigation'
+import { capaIdentity, QA_FOCUS_STAGE } from '../qaCapa'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,6 +22,9 @@ const evidence = computed(() => route.meta.evidence)
 const report = computed(() => incident.value ? data.value?.incident : data.value?.report)
 const label = computed(() => evidence.value ? '연결된 근거' : incident.value ? '발생보고서' : 'RCA 보고서')
 const base = computed(() => data.value ? submissionPath(data.value) : '')
+const back = computed(() => reportBackLink(data.value ? capaIdentity(data.value) : route.params, incident.value ? QA_FOCUS_STAGE.INCIDENT : QA_FOCUS_STAGE.RCA, window.history.state,
+  { label: '보고서 관리', to: '/qa/reports' }))
+const relatedState = computed(() => reportNavigationState(data.value ? capaIdentity(data.value) : route.params, window.history.state))
 const monitoring = computed(() => data.value ? monitoringTarget(data.value.report, { ...route.query, submission: data.value.id }) : '/qa/monitoring')
 const notice = computed(() => incident.value ? '공정 엔지니어가 제출한 같은 제품과 배치의 발생보고서입니다. 읽기 전용입니다.' : '공정 엔지니어가 제출한 RCA 보고서입니다. 원인 근거와 미확인 사항을 검토해 주세요.')
 const review = reactive({ comment: '', status: QA_REVIEW.PENDING, saving: false, processing: false, error: '' })
@@ -40,7 +45,7 @@ async function performReview(status) {
 </script>
 
 <template>
-  <TopBar :crumbs="[{ label: '보고서 관리', to: '/qa/reports' }, { label: 'Batch ' + route.params.batch }, { label }]">
+  <TopBar :crumbs="[back, { label: 'Batch ' + route.params.batch }, { label }]">
     <RouterLink v-if="data" class="btn btn-lg" :to="monitoring">수율 대시보드에서 보기</RouterLink>
   </TopBar>
   <div v-if="error || (!loading && (!data || !report || evidence))" class="body">
@@ -61,9 +66,9 @@ async function performReview(status) {
         <QaReviewPanel :state="review" @edit="actions?.edit($event)" @request-changes="performReview(QA_REVIEW.CHANGES)" />
       </template>
       <template v-if="data" #related>
-        <RouterLink v-if="incident" class="qar-related" :to="{ path: base, query: route.query }">RCA 제출본</RouterLink>
-        <RouterLink v-else class="qar-related" :to="{ path: base + '/incident', query: route.query }">발생보고서</RouterLink>
-        <RouterLink class="qar-related" :to="{ path: base + '/evidence', query: route.query }">연결된 근거</RouterLink>
+        <RouterLink v-if="incident" class="qar-related" :to="{ path: base, query: route.query, state: relatedState }">RCA 제출본</RouterLink>
+        <RouterLink v-else class="qar-related" :to="{ path: base + '/incident', query: route.query, state: relatedState }">발생보고서</RouterLink>
+        <RouterLink class="qar-related" :to="{ path: base + '/evidence', query: route.query, state: relatedState }">연결된 근거</RouterLink>
       </template>
     </ReportEditor>
   </template>

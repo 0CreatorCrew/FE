@@ -9,6 +9,8 @@ import { QA_REVIEW } from './reviews'
 import { EVALUATION_STATE } from './qaCapaEvaluation'
 import { canWriteCapaReport, capaReportSource, capaReportKey, capaReportTarget, CAPA_REPORT_STATE, CAPA_REPORT_STORAGE_KEY, createCapaReportStore, createCapaReportActions, createCapaReportState, applyCapaReportEdits, restoreCapaReport } from './qaCapaReport'
 import { capaEvaluationBackLink } from './qaDashboard'
+import { completionReportTarget } from './qaCompletionReport'
+import { REPORT_REVIEW, reportRowReview, reportSectionFilled } from './reportReview'
 
 function fixture(decision = 'insufficient') {
   const request = structuredClone(qaSubmissions[0])
@@ -27,6 +29,18 @@ function setup() {
 }
 const form = draft => ({ report: structuredClone(draft.report), revision: draft.revision })
 const opinion = report => report.sections[2].rows.find(row => row.kind !== 'record')
+it('승인 계획과 완료 평가 원문은 편집 가능 여부와 별개로 채움이고 근거 없는 칸·단위 불일치는 확인 필요다', () => {
+  const { draft, record } = fixture()
+  expect(draft.report.sections.every(section => reportSectionFilled(section, 'capa'))).toBe(true)
+  expect(reportRowReview(opinion(draft.report), 'capa')).toBe(REPORT_REVIEW.FILLED)
+  const before = JSON.stringify(draft.report)
+  reportSectionFilled(draft.report.sections[0], 'capa')
+  expect(JSON.stringify(draft.report)).toBe(before)
+  record.actionResult.comparison.yield.unit = '%p'
+  const badUnit = capaReportDraft(capaReportSource(record))
+  expect(reportSectionFilled(badUnit.sections[2], 'capa')).toBe(false)
+  expect(reportRowReview({ k: '작성 칸', v: '관련 기록 확인이 필요합니다.', kind: 'human', reviewOrigin: 'generated' }, 'capa')).toBe(REPORT_REVIEW.NEEDED)
+})
 
 it('같은 실행의 결과·완료 평가·승인 RCA와 계획이 모두 있어야 보고서를 제공한다', () => {
   const { record } = fixture()
@@ -192,4 +206,61 @@ it('다른 화면으로 이동한 뒤의 늦은 저장 오류도 현재 입력�
   expect(await saving).toBe(false)
   expect(state.error).toBe('')
   expect(state.report).toEqual(draft.report)
+})
+
+it('CAPA 완료 저장에 성공한 한 번만 저장된 버전의 완료보고서로 이동하며 임시저장과 완료본 재열람은 이동하지 않는다', async () => {
+  const { draft } = fixture(), state = { ...structuredClone(draft), processing: false, error: '' }
+  const navigate = vi.fn(), saved = { ...draft, status: CAPA_REPORT_STATE.COMPLETED, revision: 4, updatedAt: 2000 }
+  let resolve
+  const persist = vi.fn(() => new Promise(yes => { resolve = yes }))
+  const actions = createCapaReportActions(state, persist, undefined, { onCompleted: result => navigate(completionReportTarget(result)) })
+  expect(navigate).not.toHaveBeenCalled()
+  const completing = actions.complete()
+  expect(await actions.complete()).toBe(false)
+  expect(await actions.save()).toBe(false)
+  expect(navigate).not.toHaveBeenCalled()
+  resolve(saved)
+  expect(await completing).toBe(true)
+  expect(persist).toHaveBeenCalledTimes(1)
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(completionReportTarget(saved))
+  expect(navigate.mock.calls[0][0].path).toMatch(/\/completion\/4$/)
+  const reopened = createCapaReportActions({ ...saved }, persist, undefined, { onCompleted: navigate })
+  expect(await reopened.complete()).toBe(false)
+  expect(navigate).toHaveBeenCalledTimes(1)
+  const saving = createCapaReportActions({ ...draft }, async () => ({ ...draft, revision: 1 }), undefined, { onCompleted: navigate })
+  expect(await saving.save()).toBe(true)
+  expect(navigate).toHaveBeenCalledTimes(1)
+})
+
+it('검증과 저장 실패는 입력·목차·보기 모드를 보존하고 완료 후 이동을 실행하지 않는다', async () => {
+  const { draft } = fixture(), state = { ...structuredClone(draft), processing: false, error: '', section: 3, mode: 'raw' }
+  opinion(state.report).v = ' '
+  const navigate = vi.fn(), persist = vi.fn().mockRejectedValue(new Error('완료 저장 실패'))
+  const actions = createCapaReportActions(state, persist, undefined, { onCompleted: navigate })
+  expect(await actions.complete()).toBe(false)
+  expect(persist).not.toHaveBeenCalled()
+  opinion(state.report).v = '사용자 작성 내용'
+  const before = structuredClone(state.report)
+  expect(await actions.complete()).toBe(false)
+  expect(state).toMatchObject({ report: before, section: 3, mode: 'raw', error: '완료 저장 실패', status: CAPA_REPORT_STATE.DRAFT })
+  expect(navigate).not.toHaveBeenCalled()
+})
+
+it.each(['dispose', 'switch'])('%s 후 CAPA 완료의 늦은 성공과 실패는 현재 화면과 이동에 반영하지 않는다', async change => {
+  for (const fails of [false, true]) {
+    const { draft } = fixture(), state = { ...structuredClone(draft), processing: false, error: '' }
+    const before = structuredClone(state), navigate = vi.fn()
+    let resolve, reject, current = true
+    const pending = new Promise((yes, no) => { resolve = yes; reject = no })
+    const actions = createCapaReportActions(state, () => pending, undefined, { isCurrent: () => current, onCompleted: navigate })
+    const completing = actions.complete()
+    if (change === 'dispose') actions.dispose(); else current = false
+    if (fails) reject(new Error('이전 사건 오류'))
+    else resolve({ ...draft, status: CAPA_REPORT_STATE.COMPLETED, revision: 1 })
+    expect(await completing).toBe(false)
+    expect(state.report).toEqual(before.report)
+    expect(state.status).toBe(before.status)
+    expect(state.error).toBe('')
+    expect(navigate).not.toHaveBeenCalled()
+  }
 })

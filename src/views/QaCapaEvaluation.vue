@@ -15,6 +15,7 @@ import QaCapaPreview from '../components/QaCapaPreview.vue'
 import QaCapaYieldComparison from '../components/QaCapaYieldComparison.vue'
 import QaCapaMetricComparison from '../components/QaCapaMetricComparison.vue'
 import QaCapaEvaluationForm from '../components/QaCapaEvaluationForm.vue'
+import { qaViewKey } from '../qaReportNavigation'
 
 const route = useRoute(), router = useRouter()
 const { data, loading, error, reload } = useLoad(async () => {
@@ -26,9 +27,9 @@ let actions = null
 watch(data, record => {
   if (!record || actions) return
   Object.assign(evaluation, record.evaluation)
-  const scope = [record.identity, record.runId, record.actionResult.id], path = route.path
+  const scope = [record.identity, record.runId, record.actionResult.id], viewKey = qaViewKey(route)
   actions = createEvaluationActions(evaluation, form => api.saveQaCapaEvaluation(...scope, form), form => api.completeQaCapaEvaluation(...scope, form), () => api.generateQaCapaEvaluation(...scope), (kind, message) => toast.show(kind, message), {
-    isCurrent: () => route.path === path && data.value === record,
+    isCurrent: () => qaViewKey(route) === viewKey && data.value === record,
     onCompleted: saved => {
       const source = { ...record, evaluation: saved }
       if (!canWriteCapaReport(source)) throw new Error('보고서에 연결된 완료 평가와 실행 결과를 확인해 주세요')

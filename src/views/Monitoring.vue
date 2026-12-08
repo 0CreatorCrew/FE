@@ -1,5 +1,5 @@
 <script setup>
-import { capaFocusMatches, withoutCapaContext } from '../qaCapa'
+import { hasPendingCapaFocus, withoutCapaContext } from '../qaCapa'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, useLoad } from '../api'
@@ -14,11 +14,13 @@ import { toast } from '../toast'
 import AgentThinking from '../components/AgentThinking.vue'
 import Sk from '../components/Sk.vue'
 import { nowMs } from '../clock'
+import { monitoringSelectionContext } from '../qaMonitoring'
 
-const props = defineProps({ readOnly: Boolean, batchLayout: [Object, Function], batchLayoutProps: Object })
+const props = defineProps({ readOnly: Boolean, monitoringContext: Object, batchLayout: [Object, Function], batchLayoutProps: Object })
 // 레이아웃을 지정하지 않은 공정 화면에서는 감싸는 DOM 없이 원래 콘텐츠 순서를 유지한다.
 const PlainBatchContent = (_, { slots }) => slots.default?.()
-const { data, loading, error, reload } = useLoad(api.monitoring)
+const { data, loading, error, reload } = useLoad(() => api.monitoring(props.monitoringContext))
+watch(() => JSON.stringify(props.monitoringContext), () => reload())
 // 처음 보이는 제품은 자료의 첫 제품이다. 주소에 배치나 제품이 있으면 그쪽을 따른다
 const code = ref('')
 watch(data, (d) => { if (d && !d.products[code.value]) code.value = Object.keys(d.products)[0] })
@@ -57,7 +59,7 @@ const month = ref('')
 const monthRuns = computed(() => runs.value.filter((r) => r.batches[0].start.slice(0, 10) <= to.value && (isLive(r) ? today.value : r.batches[r.batches.length - 1].end.slice(0, 10)) >= from.value)
   .sort((a, b) => a.batches[0].start.localeCompare(b.batches[0].start)))
 // 숫자는 그 달에 타정을 마친 배치만 센다
-const inMonth = (b) => b.state !== 'done' || b.end.startsWith(month.value)
+const inMonth = (b) => b.state !== 'done' || !!b.end?.startsWith(month.value)
 const monthStat = computed(() => { const b = monthRuns.value.flatMap((r) => r.batches).filter((v) => v.state === 'done' && inMonth(v)); return { n: b.length, low: b.filter((v) => v.yield < limit.value).length } })
 function setMonth(m) {
   month.value = m; span.value = null; open.value = null; picked.value = null
@@ -96,7 +98,7 @@ const bandSteps = computed(() => {
   const hot = data.value.activeDeviations.includes(b.no) && b.yield < lim
   const low = b.yield < lim
   // 레크에는 타정 기록과 최종 배치 수율만 있다. 코팅과 포장이 언제 끝났는지는 없어서, 타정이 끝난 지 사흘이 넘으면 끝난 것으로 본다(가정)
-  const finished = nowMin.value - new Date(b.end.replace(' ', 'T')).getTime() > 3 * 86400000
+  const finished = !!b.end && nowMin.value - new Date(b.end.replace(' ', 'T')).getTime() > 3 * 86400000
   return [
     { name: '칭량', tone: 'done' },
     { name: '혼합', tone: 'done' },
@@ -202,8 +204,10 @@ const pickedNo = computed(() => {
 })
 // 배치를 고르면 그 배치가 든 구역이 보이게 부드럽게 옮긴다
 async function focusRun() {
+  // 다음 DOM 갱신에서 단계 포커스가 소비되어도 일반 배치 스크롤이 덮어쓰지 않는다.
+  const stageFocus = props.readOnly && hasPendingCapaFocus(window.history.state, { ...route.query, docNo: route.query.capaRcaDoc })
   await nextTick()
-  if (props.readOnly && capaFocusMatches(window.history.state, { ...route.query, docNo: route.query.capaRcaDoc })) return
+  if (stageFocus) return
   const sec = sections.value.find((q) => q.has)
   if (!sec || sec.kind !== 'past') window.scrollTo({ top: 0, behavior: 'smooth' })
   else document.querySelector('[data-sec="past"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -220,7 +224,8 @@ async function revealBatch(no) {
 defineExpose({ revealBatch })
 function selectionQuery(no) {
   const same = String(route.query.batch) === String(no) && route.query.code === code.value
-  return { ...(same ? route.query : withoutCapaContext(route.query)), code: code.value, batch: no, submission: same ? route.query.submission : undefined, cause: same ? route.query.cause : undefined, analysis: same ? route.query.analysis : undefined }
+  return { ...(same ? route.query : withoutCapaContext(route.query)), code: code.value, batch: no, submission: same ? route.query.submission : undefined, cause: same ? route.query.cause : undefined, analysis: same ? route.query.analysis : undefined,
+    monitoringRun: undefined, monitoringResult: undefined, ...monitoringSelectionContext(data.value, props.monitoringContext, code.value, no) }
 }
 function closeSelection() {
   open.value = null
@@ -313,9 +318,10 @@ function openFromQuery() {
   if (route.path !== want) return router.replace({ path: want, query: route.query })
   // 끝난 배치만 카드를 연다. 타정 중이거나 시작 전인 배치는 값이 없으므로 고르기만 한다
   const b = data.value.products[c].runs.flatMap((r) => r.batches).find((v) => v.no === no)
+  const sameSelection = picked.value === no && open.value === no
   picked.value = no; open.value = b.state === 'done' ? no : null
   if (![...liveRuns.value, ...pastRuns.value].some((r) => r.batches.some((b) => b.no === no))) setSpan(0)
-  focusRun()
+  if (!sameSelection) focusRun()
 }
 // 탭을 옮기면 펼친 카드를 비운 뒤 주소를 다시 읽는다. 주소에 배치가 있으면 그 카드가 다시 열린다
 watch([data, () => route.path, () => route.query.batch, () => route.query.month, () => route.query.code], (now, old) => {
@@ -477,7 +483,7 @@ class="tip btip" :class="{ flip: i > r.batches.length - 3 && i > 2 }"
 
           <!-- 배치를 눌렀을 때 -->
           <Transition name="unfold">
-            <div v-if="detail" class="detail" :class="detail.kind">
+            <div v-if="detail" class="detail" :class="[detail.kind, { 'monitoring-qa-detail': readOnly && batchLayout }]">
               <!-- 펼친 칸의 맨 윗줄: 왼쪽에 배치와 판정, 오른쪽에 단추. 내리지 않아도 단추가 보인다 -->
               <div class="dhead">
                 <p class="who"><b>Batch {{ detail.no }}</b><span class="chip" :class="{ danger: detail.kind === 'active', ok: detail.kind === 'ok' }">{{ detail.verdict }}</span><slot name="batch-comparison" :detail="detail" :code="code"><SimilarPick v-if="!readOnly && detail.kind === 'active' && batchCase[detail.no]?.result?.similar" :cases="batchCase[detail.no].result.similar.cases" /></slot></p>
@@ -513,8 +519,8 @@ class="tip btip" :class="{ flip: i > r.batches.length - 3 && i > 2 }"
                 <p class="line kw"><span>하한 {{ fx(limit, 3) }}</span><b :class="{ bad: below(detail) }"><svg width="9" height="8" viewBox="0 0 10 8" :class="{ dn: below(detail) }"><path d="M5 0l5 8H0z" fill="currentColor" /></svg>{{ gap(detail) }}%p</b></p>
                 <dl>
                   <dt>평소 수율</dt><dd class="num">{{ fx(product.median, 2) }}% <small>{{ Math.abs(product.median - detail.yield).toFixed(2) }} {{ product.median > detail.yield ? '낮음' : '높음' }}</small></dd>
-                  <dt>원료 번호</dt><dd class="num">{{ detail.lot }}</dd>
-                  <dt>생산 기간</dt><dd class="num">{{ detail.start.slice(5, 10).replace('-', '.') }} ~ {{ detail.end.slice(5, 10).replace('-', '.') }}</dd>
+                  <dt>원료 번호</dt><dd class="num">{{ detail.lot ?? '기록 없음' }}</dd>
+                  <dt>생산 기간</dt><dd class="num">{{ detail.start.slice(5, 10).replace('-', '.') }} ~ {{ detail.end ? detail.end.slice(5, 10).replace('-', '.') : '기록 없음' }}</dd>
                 </dl>
               </div>
               <BatchCase v-if="detail.kind === 'active'" :read-only="readOnly" :code="code" :no="detail.no" @loaded="(d) => (batchCase[detail.no] = d)" />
@@ -699,6 +705,8 @@ g.running .tag { transform-box: fill-box; transform-origin: center; }
 .chartcard { margin-bottom: 0 !important; }
 .pickedcard { padding: 26px 28px 28px; scroll-margin-top: 20px; }
 .pickedcard .detail { border: 0 !important; background: none; box-shadow: none; padding: 0; margin: 0; border-radius: 0; }
+.monitoring-qa-detail { row-gap: var(--space-12); }
+.monitoring-qa-detail > .dhead { margin-bottom: 0; }
 .pickedcard .pending { padding: 0; margin: 0; background: none; border: 0; }
 article.run.open { box-shadow: 0 0 0 1.5px var(--cta); background: #f5f8fd; }
 /* 실시간과 과거 이력 */

@@ -1,9 +1,15 @@
 import { capaReportKey } from '../qaCapaReport'
 import { capaResultGroups, capaResultDocuments, comparisonTable } from '../qaCapaResult'
 import { EVALUATION_DECISION } from '../qaCapaEvaluation'
+import { REPORT_ORIGIN, hasReportValue } from '../reportReview'
 
 const text = value => value == null || value === '' ? '기록 없음' : String(value)
-const row = (k, v, extra = {}) => ({ k, v: text(v), kind: 'record', ...extra })
+const row = (k, v, extra = {}) => ({ k, v: text(v), kind: 'record', reviewOrigin: REPORT_ORIGIN.RECORD, ...extra })
+function editableRow(k, value, extra = {}) {
+  const supplied = hasReportValue(value)
+  return row(k, supplied ? value : `${k}에 연결된 기록이 없습니다. 관련 원문 확인이 필요합니다.`,
+    { kind: 'human', reviewOrigin: supplied ? REPORT_ORIGIN.CONFIRMED : REPORT_ORIGIN.GENERATED, ...extra })
+}
 
 function planRows(source, groups) {
   const refs = source.plan.documentRefs
@@ -12,10 +18,10 @@ function planRows(source, groups) {
     row('제품 / 사건 배치', `Code ${source.identity.code}, Batch ${source.identity.batch}`),
     row('발생보고서', source.source.incident?.docNo), row('승인 RCA', source.source.report?.docNo),
     ...groups.flatMap(cause => [
-      row(`${cause.causeId} 근본원인`, cause.title, { causeId: cause.causeId }),
+      row(`${cause.causeId} 근본원인`, cause.title, { causeId: cause.causeId, reviewOrigin: REPORT_ORIGIN.CONFIRMED }),
       ...cause.actions.flatMap(action => [
-        row(`${cause.causeId} ${action.label} 조치 계획`, action.plan.content ?? action.plan.summary, { kind: 'agent', causeId: cause.causeId, actionId: action.actionId }),
-        row(`${cause.causeId} ${action.label} 적용 범위`, action.plan.scope, { causeId: cause.causeId, actionId: action.actionId }),
+        editableRow(`${cause.causeId} ${action.label} 조치 계획`, action.plan.content ?? action.plan.summary, { kind: 'agent', causeId: cause.causeId, actionId: action.actionId }),
+        row(`${cause.causeId} ${action.label} 적용 범위`, action.plan.scope, { causeId: cause.causeId, actionId: action.actionId, reviewOrigin: REPORT_ORIGIN.CONFIRMED }),
       ]),
     ]),
   ]
@@ -32,7 +38,8 @@ function evaluationTables(source) {
   const comparison = source.actionResult.comparison
   if (!comparison) return []
   return [
-    { title: '타정 수율 비교', ...comparisonTable(comparison, [{ ...comparison.yield, label: '타정 수율' }], true) },
+    { title: '타정 수율 비교', reviewOrigin: comparison.yield.unit === '%' && Number.isFinite(comparison.yield.before) && Number.isFinite(comparison.yield.after) ? REPORT_ORIGIN.CALCULATED : REPORT_ORIGIN.GENERATED,
+      ...comparisonTable(comparison, [{ ...comparison.yield, label: '타정 수율' }], true) },
     ...source.plan.causes.map(cause => ({ title: `${cause.id} 관련 지표`, ...comparisonTable(comparison,
       comparison.metrics.filter(metric => metric.causeId === cause.id), true) })).filter(table => table.rows.length),
   ]
@@ -61,10 +68,10 @@ export function capaReportDraft(source) {
         tables: executionTables(execution, groups) },
       { no: 3, name: '유효성 평가 결과', rows: [
         ...comparison.map(item => row(item.label, item.value)),
-        row('평가 근거 요약', evaluation.summary),
-        row('종합 판정', EVALUATION_DECISION.find(item => item.value === evaluation.decision)?.label),
-        row('평가 의견', evaluation.opinion),
-        row('보고서 검토 의견', evaluation.opinion, { kind: 'human' }),
+        row('평가 근거 요약', evaluation.summary, { reviewOrigin: REPORT_ORIGIN.CONFIRMED }),
+        row('종합 판정', EVALUATION_DECISION.find(item => item.value === evaluation.decision)?.label, { reviewOrigin: REPORT_ORIGIN.CONFIRMED }),
+        row('평가 의견', evaluation.opinion, { reviewOrigin: REPORT_ORIGIN.CONFIRMED }),
+        editableRow('보고서 검토 의견', evaluation.opinion),
       ], tables: evaluationTables(source) },
     ],
   }
