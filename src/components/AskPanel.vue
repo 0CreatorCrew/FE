@@ -6,7 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
 import { LOST, chat } from '../chat'
 import { clock } from '../clock'
-import { dragged, fitSize, nudged, shown } from '../askView'
+import { dragged, fitSize, nudged, shown, realScreen } from '../askView'
 
 // 얼굴(그리기 패키지 128 kB)은 나눈 말이 없는 창에서만 받는다
 const AgentBot = defineAsyncComponent(() => import('./AgentBot.vue'))
@@ -46,7 +46,7 @@ const SIZE_KEY = 'yield-rca-chat-size'
 const suggestions = computed(() => STARTS[route.meta.menu] ?? [])
 const waiting = computed(() => chat.busy != null)
 const ready = computed(() => text.value.trim() !== '' && !waiting.value)
-const known = (to) => router.resolve(to).matched.some((r) => !r.redirect)
+const known = (to) => realScreen(router.resolve(to).matched)
 const view = () => ({ w: window.innerWidth, h: window.innerHeight })
 
 // 창의 크기는 이 탭이 열려 있는 동안 남는다

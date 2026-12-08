@@ -19,6 +19,15 @@ describe('역할과 화면 이동', () => {
     }
   })
 
+  it('없는 주소는 어느 역할이든 다른 화면으로 보내지 않는다. 로그인하지 않았으면 로그인 화면으로 보낸다', () => {
+    const missing = (path, qa) => ({ path, meta: { qa, missing: true } })
+    for (const value of [ROLE.PROCESS, ROLE.QUALITY]) {
+      expect(roleRedirect(value, missing('/abc', false))).toBeNull()
+      expect(roleRedirect(value, missing('/qa/abc', true))).toBeNull()
+    }
+    expect(roleRedirect(null, missing('/abc', false))).toBe(LOGIN_PATH)
+  })
+
   it('로그인 화면과 다른 역할 주소에서 자신의 시작 화면으로 한 번만 이동한다', () => {
     for (const value of [ROLE.PROCESS, ROLE.QUALITY]) {
       const info = roleInfo(value)

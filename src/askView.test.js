@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NONE, SIZE, asSources, dragged, fitSize, nudged, shown } from './askView'
+import { NONE, SIZE, asSources, dragged, fitSize, nudged, shown, realScreen } from './askView'
 
 const known = (to) => to.startsWith('/monitoring') || to.startsWith('/reports')
 
@@ -76,5 +76,16 @@ describe('물어보기 창 크기', () => {
     expect(nudged(SIZE, 'ArrowUp', view)).toEqual({ w: 420, h: 624 })
     expect(nudged(SIZE, 'ArrowDown', view)).toEqual({ w: 420, h: 576 })
     expect(nudged(SIZE, 'Enter', view)).toBe(null)
+  })
+})
+
+describe('이동 단추가 갈 수 있는 화면', () => {
+  it('실제 화면만 화면으로 친다. 다른 곳으로 보내는 길과 404 화면은 아니다', () => {
+    expect(realScreen([{ meta: { menu: 'rca' } }])).toBe(true)
+    expect(realScreen([{ redirect: '/monitoring', meta: {} }])).toBe(false)
+    expect(realScreen([{ meta: { missing: true } }])).toBe(false)
+    expect(realScreen([{ meta: { qa: true, missing: true } }])).toBe(false)
+    expect(realScreen([])).toBe(false)
+    expect(realScreen(undefined)).toBe(false)
   })
 })

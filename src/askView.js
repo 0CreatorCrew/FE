@@ -37,3 +37,6 @@ export const dragged = (start, point, view) => fitSize({ w: start.w + (start.x -
 // 화살표 키 한 번의 크기. 모서리가 움직이는 쪽과 같다: 왼쪽과 위는 키우고 오른쪽과 아래는 줄인다. 다른 키면 null
 const NUDGE = { ArrowLeft: [24, 0], ArrowRight: [-24, 0], ArrowUp: [0, 24], ArrowDown: [0, -24] }
 export const nudged = (size, key, view) => (NUDGE[key] ? fitSize({ w: size.w + NUDGE[key][0], h: size.h + NUDGE[key][1] }, view) : null)
+
+// 길잡이가 찾은 길이 실제 화면인지. 다른 곳으로 보내는 길과 없는 주소를 받는 404 화면은 화면으로 치지 않는다
+export const realScreen = (matched) => (matched ?? []).some((r) => !r.redirect && !r.meta?.missing)
