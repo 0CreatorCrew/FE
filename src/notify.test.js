@@ -1,0 +1,30 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+vi.mock('./api', () => ({ api: { notifications: vi.fn(), readRcaRevisionNotice: vi.fn() } }))
+vi.mock('./toast', () => ({ toast: { show: vi.fn() } }))
+import { api } from './api'
+import { notify } from './notify'
+import { toast } from './toast'
+const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no }); return { promise, resolve, reject } }
+beforeEach(() => { vi.clearAllMocks(); notify.deactivate() })
+it('로그아웃 전 시작한 알림 조회는 다음 역할의 목록·실패 상태를 바꾸지 않는다', async () => {
+  const old = deferred()
+  api.notifications.mockReturnValueOnce(old.promise).mockResolvedValueOnce([{ id: 'new', unread: true }])
+  const pending = notify.load()
+  notify.open = true; notify.deactivate()
+  await notify.load()
+  old.resolve([{ id: 'old', unread: true }]); await pending
+  expect(notify.items.map(n => n.id)).toEqual(['new'])
+  expect(notify.open).toBe(false)
+  expect(notify.failed).toBe(false)
+})
+it('늦은 읽음 실패·완료는 다음 역할의 처리 상태와 토스트를 덮어쓰지 않는다', async () => {
+  const old = deferred(), item = { id: 'old', revision: true, identity: {} }
+  api.readRcaRevisionNotice.mockReturnValue(old.promise)
+  notify.items = [item]
+  const pending = notify.visit(item)
+  notify.deactivate(); notify.processing = true
+  old.reject(new Error('이전 역할의 실패'))
+  expect(await pending).toBe(false)
+  expect(notify.processing).toBe(true)
+  expect(toast.show).not.toHaveBeenCalled()
+})

@@ -3,7 +3,7 @@ import { reactive } from 'vue'
 import { toast } from './toast'
 import { api } from './api'
 
-let loadVersion = 0
+let loadVersion = 0, roleVersion = 0
 const dismissed = new Set()
 export const notify = reactive({
   open: false,
@@ -14,6 +14,11 @@ export const notify = reactive({
   items: [],
   get unread() {
     return this.items.filter(item => item.unread !== false).length
+  },
+  deactivate() {
+    ++roleVersion
+    ++loadVersion
+    Object.assign(this, { open: false, loading: false, loaded: false, failed: false, processing: false, items: [] })
   },
   async load() {
     const version = ++loadVersion
@@ -44,14 +49,16 @@ export const notify = reactive({
     if (!item.revision) return true
     if (this.processing) return false
     this.processing = true
+    const version = roleVersion
     try {
       await api.readRcaRevisionNotice(item.identity)
+      if (version !== roleVersion) return false
       ++loadVersion
       this.loading = false
       this.items = this.items.map(n => n.id === item.id ? { ...n, read: true, unread: false } : n)
       return true
-    } catch (error) { toast.show('fail', error.message || '알림 확인 상태를 저장하지 못했습니다'); return false }
-    finally { this.processing = false }
+    } catch (error) { if (version === roleVersion) toast.show('fail', error.message || '알림 확인 상태를 저장하지 못했습니다'); return false }
+    finally { if (version === roleVersion) this.processing = false }
   },
   // 보완 요청은 읽은 뒤에도 목록에서 다시 열 수 있다.
   dismiss(id) {

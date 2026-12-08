@@ -58,40 +58,42 @@ export function createReviewStore(storage) {
 }
 
 // 입력 저장을 순서대로 처리해 이전 응답이 나중 입력이나 최종 검토를 덮지 않게 한다.
-function createCommentWriter(state, identity, save) {
+function createCommentWriter(state, identity, save, isCurrent) {
   let savedComment = state.comment,
     writing = null
   function flush() {
     if (writing) return writing
     state.saving = true
     writing = (async () => {
-      while (state.comment !== savedComment) {
+      while (isCurrent() && state.comment !== savedComment) {
         const comment = state.comment
         await save(identity, comment)
         savedComment = comment
       }
     })()
       .catch((e) => {
-        state.error = e.message || '의견을 저장하지 못했습니다'
+        if (isCurrent()) state.error = e.message || '의견을 저장하지 못했습니다'
         throw e
       })
       .finally(() => {
         writing = null
-        state.saving = false
+        if (isCurrent()) state.saving = false
       })
     return writing
   }
   return flush
 }
 
-async function performReview(state, identity, decide, flush, status, notify) {
-  if (state.processing || state.status !== QA_REVIEW.PENDING) return false
+async function performReview(state, identity, decide, flush, status, notify, isCurrent) {
+  if (!isCurrent() || state.processing || state.status !== QA_REVIEW.PENDING) return false
   state.processing = true
   state.error = ''
   try {
     validateReviewAction(status, state.comment)
     await flush()
+    if (!isCurrent()) return false
     const result = await decide(identity, state.comment, status)
+    if (!isCurrent()) return false
     state.status = result.status
     notify?.(
       'ok',
@@ -102,21 +104,22 @@ async function performReview(state, identity, decide, flush, status, notify) {
     if (result.capaStartError) notify?.('fail', `RCA 승인은 완료됐습니다. CAPA 시작 실패: ${result.capaStartError}. 대시보드에서 다시 시도해 주세요`)
     return true
   } catch (e) {
+    if (!isCurrent()) return false
     state.error = e.message || '검토 결과를 저장하지 못했습니다'
     notify?.('fail', state.error)
     return false
   } finally {
-    state.processing = false
+    if (isCurrent()) state.processing = false
   }
 }
 
-export function createReviewActions(state, identity, save, decide, notify) {
-  const flush = createCommentWriter(state, identity, save)
+export function createReviewActions(state, identity, save, decide, notify, isCurrent = () => true) {
+  const flush = createCommentWriter(state, identity, save, isCurrent)
   function edit(comment) {
-    if (state.processing || state.status !== QA_REVIEW.PENDING) return
+    if (!isCurrent() || state.processing || state.status !== QA_REVIEW.PENDING) return
     state.comment = comment
     state.error = ''
     void flush().catch(() => {})
   }
-  return { edit, perform: (status) => performReview(state, identity, decide, flush, status, notify) }
+  return { edit, perform: (status) => performReview(state, identity, decide, flush, status, notify, isCurrent) }
 }

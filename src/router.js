@@ -1,6 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { createRouteGuard, finalRoleGuard } from './routeGuard'
 import { flow } from './flow'
-import { role, LOGIN_PATH, ROLE_SELECTION, roleRedirect } from './role'
+import { role, LOGIN_PATH, ROLE_SELECTION } from './role'
 
 const routes = [
   { path: LOGIN_PATH, component: () => import('./views/RoleSelection.vue') },
@@ -36,32 +37,10 @@ const routes = [
 ]
 
 const router = createRouter({ history: createWebHashHistory(), routes })
-const KNOWN = [851] // 분석 결과 화면과 보고서 화면이 있는 배치
-router.beforeEach(async (to) => {
-  const redirect = roleRedirect(role.value, to)
-  if (redirect) return redirect
-  if (to.meta.qa) return true // 제출본 유무는 API 조회로 구분한다. 역할 권한 검사가 아니다
-  const batch = to.params.batch
-  if (!batch) return true
-  const no = Number(batch)
-  // 0851처럼 적은 주소는 숫자 주소로 바꿔 보낸다(화면들이 같은 번호를 보게)
-  if (String(no) !== batch) return to.fullPath.replace('/' + batch, '/' + no)
-  const home = '/rca/' + no
-  if (to.meta.menu === 'reports') {
-    // 보고서 화면은 결과 화면이 있는 배치만. 조사 보고서는 분석이 끝나야 생긴다(그 전에는 분석 화면이나 발생 보고서로)
-    if (!KNOWN.includes(no)) return '/reports'
-    if (to.meta.needs && !flow[to.meta.needs]) {
-      const { api } = await import('./api')
-      try { if (await api.processRcaAccess(no)) return true } catch { /* 조회 실패는 기존 진입 조건을 따른다 */ }
-      return flow.confirmed ? home : '/reports/' + no
-    }
-    return true
-  }
-  // 결과 화면이 없는 배치는 분석 기록(/rca/850)만 볼 수 있다. 근거 자료는 결과 화면이 있는 배치만
-  if (!KNOWN.includes(no)) return to.path === home ? true : '/rca'
-  // 발생 보고서를 승인해야 분석이 생기고, 분석이 끝나야 근거 자료가 생긴다
-  if (!flow.confirmed) return '/rca'
-  if (to.meta.needs && !flow[to.meta.needs]) return home
-  return true
-})
+router.beforeEach(createRouteGuard(role, flow, async no => {
+  const { api } = await import('./api')
+  return api.processRcaAccess(no)
+}))
+// 역할은 지연 로딩 중에도 바뀔 수 있으므로 경로 확정 직전에 다시 확인한다.
+router.beforeResolve(finalRoleGuard(role))
 export default router

@@ -1,4 +1,4 @@
-import { reviewKey } from './reviews'
+import { reviewKey, reviewLabel } from './reviews'
 
 export function qaViewKey(route) {
   return JSON.stringify([route.matched.at(-1)?.path ?? route.path, Object.entries(route.params).sort(([a], [b]) => a.localeCompare(b))])
@@ -28,3 +28,5 @@ export function reportBackLink(identity, stage, state, fallback, scope = null) {
     query: { ...origin.query, code: String(identity.code), batch: String(identity.batch), submission: identity.submission, capaRcaDoc: identity.docNo },
     state: { qaCapaFocus: plainIdentity(identity), qaCapaFocusStage: stage, ...(scope ? { qaCapaFocusReport: { key: scope.key, revision: scope.revision } } : {}) } } }
 }
+
+export const qaReportStatus = (request, review, incident = false) => incident ? '읽기 전용' : reviewLabel(review, !!request?.parentSubmission)
