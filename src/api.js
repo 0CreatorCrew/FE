@@ -495,6 +495,8 @@ const resetReports = api.resetQaSubmissions
 api.resetQaSubmissions = (...args) => { const result = resetReports(...args); reportListChanges.invalidate(); return result }
 
 // 부르는 동안 loading이 true라서 화면이 스켈레톤을 보여 준다.
+const LASTING = new Set([401, 403])
+
 export function useLoad(fn) {
   const data = ref(null)
   const loading = ref(true)
@@ -517,7 +519,8 @@ export function useLoad(fn) {
       stale.value = null
     } catch (e) {
       if (mine !== turn) return
-      if (keep && data.value !== null) stale.value = e
+      // 로그인이 풀렸거나 권한이 없어진 것은 다시 받아도 풀리지 않는다. 보던 자료를 두지 않고 안내로 바꾼다
+      if (keep && data.value !== null && !LASTING.has(e?.status)) stale.value = e
       else {
         error.value = e
         data.value = null

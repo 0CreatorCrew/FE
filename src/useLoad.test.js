@@ -58,3 +58,12 @@ it('단추로 다시 불러오면 스켈레톤으로 돌아가고 앞의 실패�
   list.reload()
   expect([list.loading.value, list.error.value]).toEqual([true, null])
 })
+
+it('뒤에서 받다가 로그인이 풀렸거나 권한이 없어진 것을 알면 보던 자료를 두지 않고 안내로 바꾼다', async () => {
+  for (const status of [401, 403]) {
+    const g = gate(), list = useLoad(g.fn), fail = Object.assign(new Error('x'), { status })
+    g.calls[0].ok(['가']); await tick()
+    list.refresh(); g.calls[1].no(fail); await tick()
+    expect([list.error.value, list.data.value, list.stale.value]).toEqual([fail, null, null])
+  }
+})
