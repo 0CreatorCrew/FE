@@ -35,6 +35,7 @@ const product = computed(() => data.value?.products[code.value])
 const limit = computed(() => product.value?.limit ?? null)
 // 조치가 필요한 배치가 든 연속 생산을 맨 위로 올린다. 실시간과 과거 이력이 같이 쓴다
 const hotFirst = (list) => {
+  if (!product.value || !data.value) return list // 전체 자료를 다시 받다 실패하면 제품 정보가 없다
   const hot = (r) => r.batches.some((b) => b.yield != null && b.yield < product.value.limit && data.value.activeDeviations.includes(b.no))
   return [...list].sort((a, b) => hot(b) - hot(a))
 }
@@ -79,6 +80,13 @@ async function loadPast(force = false) {
     Object.assign(past, { runs: [], count: 0, below: 0, key, error: e })
   }
   past.loading = false
+}
+// 시작 날짜 칸을 비우면 전체로 본다. 이미 전체였으면 조건이 같아 다시 받지 않으므로, 칸을 채우려고 한 번 받는다
+function fromChanged() {
+  if (from.value) { span.value = null; return }
+  const was = span.value
+  span.value = 0
+  if (was === 0) loadPast(true)
 }
 // 실패 안내의 단추는 누르면 사라지므로 초점을 기간 단추로 옮긴다
 function retryPast() {
@@ -358,7 +366,7 @@ function openFromQuery() {
   picked.value = no; open.value = b.state === 'done' ? no : null
   // 끝난 연속 생산의 배치인데 지금 기간 밖이면 기간을 전체로 넓힌다
   const own = data.value.products[c].runs.find((r) => r.batches.some((v) => v.no === no))
-  if (!isLive(own) && span.value !== 0 && !(own.batches[0].start.slice(0, 10) <= to.value && own.batches[own.batches.length - 1].end.slice(0, 10) >= from.value)) setSpan(0)
+  if (!isLive(own) && span.value !== 0 && !(own.batches[0].start.slice(0, 10) <= pastTo.value && own.batches[own.batches.length - 1].end.slice(0, 10) >= from.value)) setSpan(0)
   if (!sameSelection) focusRun()
 }
 // 탭을 옮기면 펼친 카드를 비운 뒤 주소를 다시 읽는다. 주소에 배치가 있으면 그 카드가 다시 열린다
@@ -429,7 +437,7 @@ watch([sections, pastReady], ([ss]) => {
         <div class="tabs" aria-label="기간">
           <button v-for="m in [3, 6, 12, 0]" :key="m" type="button" class="tab" :class="{ on: span === m }" :aria-pressed="span === m" @click="setSpan(m)">{{ m ? (m === 12 ? '1년' : m + '달') : '전체' }}</button>
         </div>
-        <label class="dates num"><input v-model.lazy="from" type="date" :max="to" aria-label="조회 시작 날짜" @change="span = from ? null : 0" /><i>~</i><input v-model.lazy="to" type="date" :min="from" :max="today" aria-label="조회 끝 날짜" @change="span = span === 0 ? 0 : null" /></label>
+        <label class="dates num"><input v-model.lazy="from" type="date" :max="to" aria-label="조회 시작 날짜" @change="fromChanged" /><i>~</i><input v-model.lazy="to" type="date" :min="from" :max="today" aria-label="조회 끝 날짜" @change="span = span === 0 ? 0 : null" /></label>
         <!-- 겉 요소는 늘 두어야 처음 채워질 때도 화면 낭독기가 읽는다 -->
         <span class="pstat num" :class="{ stale: !pastReady }" role="status"><template v-if="!error && !past.error && past.key"><b>{{ past.count }}</b>배치<template v-if="past.below">, 하한 아래 <b class="red">{{ past.below }}</b></template></template></span>
       </header>
