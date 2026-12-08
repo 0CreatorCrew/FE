@@ -8,6 +8,8 @@ vi.mock('vue-router', async (original) => {
 vi.mock('./views/RoleSelection.vue', () => ({ default: {} }))
 vi.mock('./views/Monitoring.vue', () => ({ default: {} }))
 vi.mock('./views/QaReport.vue', () => ({ default: {} }))
+vi.mock('./views/QaMonitoring.vue', () => ({ default: {} }))
+vi.mock('./views/NotFound.vue', () => ({ default: {} }))
 
 let stopWatching
 async function setup(authenticated = false, selectedRole = 'process') {
@@ -115,4 +117,34 @@ it.each(['unauthenticated', 'failure'])('화면 오류 후 %s 세션 확인도 �
   expect(router.currentRoute.value.path).toBe('/login')
   expect(auth).toMatchObject({ status: mode === 'failure' ? 'error' : 'ready', user: null, pending: false, reloading: false })
   expect(crash.broken).toBe(false)
+})
+
+
+it.each(['process', 'quality'].flatMap(role => ['/missing', '/qa/missing'].map(path => [role, path])))('%s 세션 확인 뒤 미등록 경로 %s는 역할 알림과 함께 404로 남는다', async (selectedRole, path) => {
+  const { router, auth, api, settle } = await setup(true, selectedRole)
+  await router.push(path)
+  await settle()
+  expect(router.currentRoute.value.path).toBe(path)
+  expect(router.currentRoute.value.meta).toMatchObject({ missing: true, qa: selectedRole === 'quality' })
+  expect(auth).toMatchObject({ status: 'ready', pending: false, reloading: false })
+  expect(api.currentUser).toHaveBeenCalledOnce()
+})
+
+it('미인증 미등록 경로도 서버 확인을 마치고 로그인으로 이동한다', async () => {
+  const { router, auth, api, settle } = await setup()
+  await router.push('/qa/missing')
+  await settle()
+  expect(router.currentRoute.value.path).toBe('/login')
+  expect(auth).toMatchObject({ user: null, status: 'ready', pending: false, reloading: false })
+  expect(api.currentUser).not.toHaveBeenCalled()
+})
+
+it('404에서도 세션 만료 확인은 대기 없이 로그인으로 끝난다', async () => {
+  const { router, auth, api, settle } = await setup(true, 'quality')
+  await router.push('/qa/missing')
+  api.authStatus.mockResolvedValueOnce({ authenticated: false })
+  await auth.ensure(true)
+  await settle()
+  expect(router.currentRoute.value.path).toBe('/login')
+  expect(auth).toMatchObject({ user: null, status: 'ready', pending: false, reloading: false })
 })

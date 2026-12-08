@@ -17,7 +17,9 @@ export const validRole = (value) => roleInfo(value)?.value ?? null
 export function roleRedirect(value, to) {
   const selected = roleInfo(value)
   if (!selected) return to.path === LOGIN_PATH ? null : LOGIN_PATH
-  if (to.path === LOGIN_PATH || to.path === ROLE_SELECTION || Boolean(to.meta?.qa) !== selected.qa) return selected.start
+  if (to.path === LOGIN_PATH || to.path === ROLE_SELECTION) return selected.start
+  // 없는 주소는 어느 역할이든 404 화면을 본다. 있는 화면만 역할에 맞는지 따진다
+  if (!to.meta?.missing && Boolean(to.meta?.qa) !== selected.qa) return selected.start
   return null
 }
 
