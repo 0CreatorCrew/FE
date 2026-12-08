@@ -22,7 +22,7 @@ watch(() => [props.no, props.code], reload)
 watch([got, loading], () => emit('loaded', loading.value ? null : got.value), { immediate: true })
 const c = computed(() => (loading.value ? null : got.value))
 const running = computed(() => agent.running && Number(agent.batch) === props.no)
-const done = computed(() => flow.analysed && !running.value)
+const done = computed(() => (flow.analysed || !!c.value?.rcaWorkflow?.status) && !running.value)
 const incidentTitle = ref(null)
 watch([c, incidentTitle], async () => {
   const source = c.value
@@ -124,12 +124,14 @@ const cells = computed(() => c.value.six.map((h, i) => ({ ...h, ...cell(h, i) })
         </div>
       </div>
 
-      <RcaPanel v-if="done" ref="rcaPanel" :no="no" :data="c.result" :report-to="reportTo" :analysis-to="analysisTo" />
+      <p v-if="c.rcaWorkflow?.status" class="bcase-revision-status" role="status">{{ c.rcaWorkflow.status }}</p>
+      <RcaPanel v-if="done" ref="rcaPanel" :no="no" :data="c.rcaWorkflow?.status ? c.rcaWorkflow.analysis?.result ?? c.result : c.result" :report-to="c.rcaWorkflow?.status ? c.rcaWorkflow.to : reportTo" :analysis-to="analysisTo" />
     </section>
   </template>
 </template>
 
 <style scoped>
+.bcase-revision-status { color: var(--text-sub-strong); font-size: var(--font-14); margin: var(--space-12) 0; }
 .bcase-incident-title { grid-column: 1 / -1; margin: 0; font-size: var(--font-18); color: var(--text-primary); scroll-margin-top: var(--space-24); }
 .bcase-empty { grid-column: 1 / -1; color: var(--text-sub-strong); font-size: var(--font-14); }
 .glance { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0; align-items: start; }

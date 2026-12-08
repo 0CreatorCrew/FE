@@ -1,4 +1,5 @@
 <script setup>
+import { isAiRevision } from '../rcaRevision'
 import sixFigure from '../assets/report/rca-sim02-six.png'
 import { computed, ref, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
@@ -153,7 +154,7 @@ const linkedTables = computed(() => (section.value?.tables ?? []).map((table, in
 }))
 const following = computed(() => props.readOnly && !completionSections.value ? (doc.value?.sections.filter(s => doc.value.followingSections?.[current.value]?.includes(s.no)) ?? []).map(s => ({ ...s, tableRows: s.rows.map(row => [row.displayLabel ?? row.k, row.v]) })) : [])
 // 승인했거나 보낸 보고서는 더 고치지 못한다
-const finished = computed(() => props.readOnly || Boolean(reviewType.value === 'incident' ? doc.value?.incidentApproved : doc.value?.flow && flow[doc.value.flow]))
+const finished = computed(() => props.readOnly || !(props.managed && props.report?.revisionRequest) && Boolean(reviewType.value === 'incident' ? doc.value?.incidentApproved : doc.value?.flow && flow[doc.value.flow]))
 // 승인했거나 보낸 보고서는 초안이 아니다
 const editingLocked = computed(() => finished.value || sourceReadOnly.value)
 const title = computed(() => reviewType.value === 'completion' ? COMPLETION_PDF_TITLE : reportDisplayTitle(doc.value, reviewType.value, finished.value))
@@ -201,7 +202,7 @@ const unconfirmed = computed(() => doc.value?.sections.filter(s => !filled.value
 
 // 칸을 떠날 때 저장한다. 비운 칸은 저장하지 않고 받은 값으로 되돌린다(빈 채로 승인되거나 보내지지 않게)
 function saveRow(row) {
-  if (props.managed) { if (reviewType.value === 'incident' && canEditRow(row)) emit('save-row'); return }
+  if (props.managed) { if (canEditRow(row)) emit('save-row'); return }
   if (!canEditRow(row)) return
   const id = doc.value.docNo
   if (!String(row.v).trim()) {
@@ -348,8 +349,9 @@ async function submit() {
                           <span v-if="mode === 'edit' && !editingLocked" class="redit-hide">잠김</span>
                         </template>
                         <template v-else>
-                          <textarea v-fit :value="item.row.v" rows="1" :data-row-key="item.key" :disabled="submitting || busy" :aria-label="[item.causeId, item.label].filter(Boolean).join(' ')" :aria-invalid="validationError?.section === current && validationError?.key === item.key || undefined" :class="{ edited: edited.has(item.key) }" @input="inputRow(item.row, $event)" @change="saveRow(item.row)"></textarea>
+                          <textarea v-fit :value="item.row.v" rows="1" :data-row-key="item.key" :disabled="submitting || busy" :aria-label="[item.causeId, item.label].filter(Boolean).join(' ')" :aria-invalid="validationError?.section === current && validationError?.key === item.key || undefined" :class="{ edited: edited.has(item.key), 'redit-ai-revision': isAiRevision(item.row) }" @input="inputRow(item.row, $event)" @change="saveRow(item.row)"></textarea>
                           <small v-if="validationError?.section === current && validationError?.key === item.key" class="redit-row-error" role="alert">{{ validationError.message }}</small>
+                          <small v-if="isAiRevision(item.row)" class="redit-ai-label">AI 보완</small>
                           <small v-if="edited.has(item.key)" class="redit-by">고침</small>
                         </template>
                       </td>
@@ -374,6 +376,8 @@ async function submit() {
 </template>
 
 <style scoped>
+.redit-ai-label { display: inline-block; margin: var(--space-4) var(--space-16); color: var(--action-primary); font-size: var(--font-12); font-weight: 700; }
+.redit-doc td textarea.redit-ai-revision { border: 2px solid var(--action-primary); }
 .redit-completion-table th, .redit-completion-table td { vertical-align: middle; }
 .redit-completion-parts { display: grid; gap: var(--space-8); white-space: pre-wrap; }
 .redit-completion-part { position: relative; }

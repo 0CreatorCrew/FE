@@ -55,7 +55,7 @@ it('목록 진행 상태만 새 이름으로 표시하고 개별 문서 상태�
 
 it.each([
   ['RCA 검토 대기', 'RCA 보고서 검토 중'], ['일탈 완료 진행 중', '완료 보고서 검토 중'], ['일탈 완료', '완료'],
-  ['RCA 보완 요청', 'RCA 보완 요청'], ['보관된 제출 건', '보관된 제출 건'],
+  ['RCA 보완 요청', '보완 필요'], ['보관된 제출 건', '보관된 제출 건'],
 ])('QA 진행 상태 %s는 공통 표시명 %s를 사용하고 원래 상태·문서·처리 필요는 유지한다', (status, label) => {
   const source = { ...group(), status, pending: true, documents: [{ id: 'incident', status: '공정 엔지니어 검토 중' }] }, before = structuredClone(source)
   const row = qaReportListRows([source], {})[0]
