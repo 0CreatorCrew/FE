@@ -1,18 +1,19 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { toast } from '../toast'
 
-// 좁은 화면에서는 토스트와 물어보기 단추가 같은 자리에 온다. 토스트가 차지한 높이를 알려 단추가 그 위로 비켜 서게 한다(Ask.vue)
+// 좁은 화면이나 넓게 편 물어보기 창에서는 토스트와 물어보기가 같은 자리에 온다. 토스트가 차지한 높이를 알려 그 위로 비켜 서게 한다(Ask.vue, AskPanel.vue)
 const box = ref(null)
 let watcher = null
-// 이 값은 좁은 폭에서만 쓰인다. 뿌리 요소의 변수를 바꾸면 문서 전체의 스타일을 다시 계산하므로, 쓰이지 않는 넓은 폭에서는 적지 않는다
-const narrow = typeof matchMedia === 'function' ? matchMedia('(max-width: 900px)') : null
+// 값은 물어보기 조각(.ask)에 적는다. 뿌리 요소에 적으면 토스트가 뜨고 질 때마다 문서 전체의 스타일을 다시 계산한다
 let written = '0px'
 function lift(px) {
-  const next = px && narrow?.matches ? `${Math.ceil(px) + 8}px` : '0px'
+  const ask = document.querySelector('.ask')
+  // 20: 토스트는 아래에서 28, 넓게 편 창은 16 떨어져 있어 그 차이(12)에 틈 8을 더한다
+  const next = px && ask ? `${Math.ceil(px) + 20}px` : '0px'
   if (next === written) return
   written = next
-  document.documentElement.style.setProperty('--toast-lift', next)
+  ask?.style.setProperty('--toast-lift', next)
 }
 // 닫기 단추로 닫으면 초점이 갈 곳을 잃는다. 단추에 오기 전에 있던 자리를 적어 두었다가 돌려준다
 const cameFrom = new Map()
@@ -20,6 +21,10 @@ function focusIn(id, event) {
   toast.hold(id, true)
   if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) cameFrom.set(id, event.relatedTarget)
 }
+// 저절로 닫힌 토스트의 기록은 여기서 지운다(남겨 두면 이미 사라진 요소를 붙잡고 있게 된다)
+watch(() => toast.items.length, () => {
+  for (const id of cameFrom.keys()) if (!toast.items.some((i) => i.id === id)) cameFrom.delete(id)
+})
 function closeByHand(id) {
   const back = cameFrom.get(id)
   cameFrom.delete(id)
