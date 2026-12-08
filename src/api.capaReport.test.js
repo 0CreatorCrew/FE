@@ -52,7 +52,7 @@ it('미완료 평가에서는 생성하지 않고 완료 평가 조회도 저장
   const saved = await api.saveQaCapaReport(...reportScope, input)
   expect(saved.status).toBe(CAPA_REPORT_STATE.DRAFT)
   const { createRoleSession, ROLE } = await import('./role'), role = createRoleSession(storage)
-  role.choose(ROLE.QUALITY); role.clear(); role.choose(ROLE.PROCESS); role.clear(); role.choose(ROLE.QUALITY)
+  role.login(ROLE.QUALITY); role.clear(); role.login(ROLE.PROCESS); role.clear(); role.login(ROLE.QUALITY)
   vi.resetModules()
   const { api: restored } = await import('./api')
   const reopened = await restored.qaCapaReport(...reportScope)

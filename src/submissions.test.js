@@ -25,7 +25,7 @@ describe('제출본 보존', () => {
     const saved = await pending
     saved.analysis.result.cards[0].name = '반환 분석 변경'
     const role = createRoleSession(storage)
-    role.choose(ROLE.PROCESS); role.clear(); role.choose(ROLE.QUALITY)
+    role.login(ROLE.PROCESS); role.clear(); role.login(ROLE.QUALITY)
     const restored = requestForBatch(mergeSubmissions(qaSubmissions, createSubmissionStore(storage).list()), 13, 851, saved.id)
     expect(restored.report.sections).toEqual(expected.sections)
     expect(linkedAnalysis(restored)).toEqual(expected.analysis)

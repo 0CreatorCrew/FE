@@ -92,7 +92,7 @@ it('실제 완료 CAPA 본문·판정을 사용하고 임시저장·역할 전�
   const saved = await api.saveQaCompletionReport(...scope, input)
   expect(saved.status).toBe(COMPLETION_REPORT_STATE.DRAFT)
   const { createRoleSession, ROLE } = await import('./role'), role = createRoleSession(storage)
-  role.choose(ROLE.QUALITY); role.clear(); role.choose(ROLE.PROCESS); role.clear(); role.choose(ROLE.QUALITY)
+  role.login(ROLE.QUALITY); role.clear(); role.login(ROLE.PROCESS); role.clear(); role.login(ROLE.QUALITY)
   vi.resetModules()
   const { api: restored } = await import('./api')
   const reopened = await restored.qaCompletionReport(...scope)
