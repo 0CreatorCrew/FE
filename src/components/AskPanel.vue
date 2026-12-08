@@ -4,9 +4,9 @@
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
-import { chat } from '../chat'
+import { LOST, chat } from '../chat'
 import { clock } from '../clock'
-import { fitSize, shown } from '../askView'
+import { dragged, fitSize, nudged, shown } from '../askView'
 
 // 얼굴(그리기 패키지 128 kB)은 나눈 말이 없는 창에서만 받는다
 const AgentBot = defineAsyncComponent(() => import('./AgentBot.vue'))
@@ -22,6 +22,7 @@ const tab = ref('chat') // chat 대화, history 기록
 const full = ref(false) // 화면 가득
 const opened = ref([]) // 살펴본 과정을 펼친 답
 const copied = ref(null) // 방금 복사한 답 { i, ok }
+const notice = ref('') // 화면 읽기 프로그램에 알리는 한 줄
 // 화면마다 먼저 보여 주는 질문
 const STARTS = {
   monitoring: ['Batch 851이 왜 낮나요', 'Batch 850과 851 비교'],
@@ -31,7 +32,6 @@ const STARTS = {
 // 질문은 500자까지. 서버가 붙은 뒤에도 요청 크기를 막아 준다
 const MAX = 500
 const SIZE_KEY = 'yield-rca-chat-size'
-const STEP = 24 // 화살표 키 한 번에 바뀌는 크기
 const suggestions = computed(() => STARTS[route.meta.menu] ?? [])
 const waiting = computed(() => chat.busy != null)
 const ready = computed(() => text.value.trim() !== '' && !waiting.value)
@@ -57,7 +57,7 @@ function keepSize() {
 // 왼쪽 위 모서리를 끌어 크기를 바꾼다. 창은 오른쪽 아래에 붙어 있어서 왼쪽 위로 끌수록 커진다
 let drag = null
 function dragMove(e) {
-  if (drag) size.value = fitSize({ w: drag.w + (drag.x - e.clientX), h: drag.h + (drag.y - e.clientY) }, view())
+  if (drag) size.value = dragged(drag, { x: e.clientX, y: e.clientY }, view())
 }
 function dragEnd() {
   if (!drag) return
@@ -75,14 +75,14 @@ function dragStart(e) {
   window.addEventListener('pointerup', dragEnd)
   window.addEventListener('pointercancel', dragEnd)
 }
-// 키보드로는 화살표 키. 모서리가 움직이는 쪽과 같다: 왼쪽과 위는 키우고 오른쪽과 아래는 줄인다
-const NUDGE = { ArrowLeft: [STEP, 0], ArrowRight: [-STEP, 0], ArrowUp: [0, STEP], ArrowDown: [0, -STEP] }
+// 키보드로는 화살표 키로 바꾼다
 function dragKey(e) {
-  const by = NUDGE[e.key]
-  if (!by) return
+  const next = nudged(size.value, e.key, view())
+  if (!next) return
   e.preventDefault()
-  size.value = fitSize({ w: size.value.w + by[0], h: size.value.h + by[1] }, view())
+  size.value = next
   keepSize()
+  notice.value = `창 크기 가로 ${next.w}, 세로 ${next.h}`
 }
 
 async function toBottom() {
@@ -91,7 +91,7 @@ async function toBottom() {
 }
 function grow() {
   const el = input.value
-  if (!el) return
+  if (!el || !el.offsetParent) return // 기록 탭에서는 숨어 있어 잴 수 없다. 대화 탭으로 올 때 다시 잰다
   el.style.height = 'auto'
   el.style.height = el.scrollHeight + 'px'
 }
@@ -100,20 +100,23 @@ async function send(q = text.value) {
   if (!q || waiting.value) return
   const turn = chat.turn
   const id = chat.ask(q, `${clock.value.date} ${clock.value.time}`)
-  chat.busy = id
   tab.value = 'chat'
   text.value = ''
-  nextTick(grow)
+  // 누른 단추는 기다리는 동안 꺼진다. 꺼지기 전에 초점을 질문 칸으로 옮겨 두어야 초점이 창 밖으로 떨어지지 않는다
+  input.value?.focus()
+  nextTick(() => {
+    grow()
+    input.value?.focus() // 기록 탭에서 보냈으면 대화 칸이 보인 뒤에야 초점을 받는다
+  })
   const from = Date.now()
   let a
   try {
     a = shown(await api.ask(q), known)
   } catch {
-    a = { none: true, text: '답을 받지 못했습니다. 다시 물어봐 주세요' }
+    a = { none: true, text: LOST }
   }
-  if (turn !== chat.turn) return // 기다리는 동안 처음으로 되돌렸다
-  chat.busy = null
-  chat.answer(id, a.none ? a : { ...a, sec: Math.max(1, Math.round((Date.now() - from) / 1000)) })
+  // 기다리는 동안 처음으로 되돌렸거나 그 대화를 지웠으면 버려진다
+  chat.settle(id, turn, a.none ? a : { ...a, sec: Math.max(1, Math.round((Date.now() - from) / 1000)) })
 }
 function key(e) {
   // 한글을 조합하는 중의 Enter는 보내지 않는다
@@ -126,6 +129,7 @@ function key(e) {
 async function show(name) {
   tab.value = name
   await toBottom()
+  grow()
 }
 // 탭은 좌우 화살표 키로 옮긴다
 function tabKey(e) {
@@ -165,10 +169,12 @@ async function copy(i, t) {
     ok = false // 복사를 못 하는 환경
   }
   copied.value = { i, ok }
+  notice.value = ok ? '답을 복사했습니다' : '복사하지 못했습니다'
   clearTimeout(copyTimer)
   copyTimer = setTimeout(() => (copied.value = null), 1600)
 }
-const copyLabel = (i) => (copied.value?.i !== i ? '답 복사' : copied.value.ok ? '복사했습니다' : '복사하지 못했습니다')
+// 단추의 이름은 바꾸지 않는다. 결과는 상태 줄이 한 번만 읽어 준다
+const copyTitle = (i) => (copied.value?.i !== i ? '답 복사' : copied.value.ok ? '복사했습니다' : '복사하지 못했습니다')
 
 // 다른 대화를 열면 펼쳐 둔 것과 복사 표시는 그 대화의 것이 아니다
 watch(() => chat.current, () => {
@@ -196,7 +202,7 @@ onBeforeUnmount(() => {
     <header class="askp-head">
       <div ref="tabs" class="askp-tabs" role="tablist" aria-label="물어보기" @keydown="tabKey">
         <button id="askp-tab-chat" type="button" role="tab" aria-controls="askp-chat" :aria-selected="tab === 'chat'" :tabindex="tab === 'chat' ? 0 : -1" @click="show('chat')">대화</button>
-        <button id="askp-tab-history" type="button" role="tab" aria-controls="askp-history" :aria-selected="tab === 'history'" :tabindex="tab === 'history' ? 0 : -1" @click="show('history')">기록<span v-if="chat.threads.length" class="askp-count num"><span class="askp-who">지난 대화 </span>{{ chat.threads.length }}<span class="askp-who">개</span></span></button>
+        <button id="askp-tab-history" type="button" role="tab" :aria-controls="tab === 'history' ? 'askp-history' : undefined" :aria-selected="tab === 'history'" :tabindex="tab === 'history' ? 0 : -1" @click="show('history')">기록<span v-if="chat.threads.length" class="askp-count num"><span class="askp-who">지난 대화 </span>{{ chat.threads.length }}<span class="askp-who">개</span></span></button>
       </div>
       <span class="askp-gap"></span>
       <button type="button" class="askp-tool" aria-label="새 대화" title="새 대화" @click="newChat"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3H4a1.5 1.5 0 0 0-1.5 1.5V12A1.5 1.5 0 0 0 4 13.5h7.5A1.5 1.5 0 0 0 13 12V9M9 9.5l-2.5.5.5-2.5 5.8-5.8 2 2z" /></svg></button>
@@ -224,7 +230,8 @@ onBeforeUnmount(() => {
     <div v-show="tab === 'chat'" id="askp-chat" class="askp-chat" role="tabpanel" aria-labelledby="askp-tab-chat">
       <div ref="scroller" class="askp-log" role="log" aria-label="나눈 말" tabindex="0">
         <div class="askp-col">
-          <div v-if="!chat.log.length" class="askp-hello">
+          <!-- 얼굴은 쉬지 않고 그려진다. 기록 탭에 가려진 동안에는 내린다 -->
+          <div v-if="!chat.log.length && tab === 'chat'" class="askp-hello">
             <span class="askp-face"><AgentBot :size="72" /></span>
             <p>무엇을 도와드릴까요</p>
           </div>
@@ -241,14 +248,14 @@ onBeforeUnmount(() => {
               </ul>
               <div v-if="!m.none" class="askp-acts">
                 <button v-if="m.link" type="button" class="askp-link" @click="follow(m.link[1])">{{ m.link[0] }}</button>
-                <button type="button" class="askp-copy" :class="{ bad: copied?.i === i && !copied.ok }" :aria-label="copyLabel(i)" :title="copyLabel(i)" @click="copy(i, m.text)">
+                <button type="button" class="askp-copy" :class="{ bad: copied?.i === i && !copied.ok }"  aria-label="답 복사" :title="copyTitle(i)" @click="copy(i, m.text)">
                   <svg v-if="copied?.i === i && copied.ok" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3.3 3.3L13 4.8" /></svg>
                   <svg v-else width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="2" /><path d="M10.5 5.5v-1a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h1" /></svg>
                 </button>
               </div>
             </div>
           </template>
-          <p v-if="waiting && chat.busy === chat.current" class="askp-wait">자료를 살펴보는 중</p>
+          <p v-if="waiting" class="askp-wait">{{ chat.busy === chat.current ? '자료를 살펴보는 중' : '다른 대화의 답을 기다리는 중' }}</p>
         </div>
       </div>
       <div class="askp-foot">
@@ -263,43 +270,45 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
-    <span class="askp-who" role="status">{{ copied ? copyLabel(copied.i) : '' }}</span>
+    <span class="askp-who" role="status">{{ notice }}</span>
   </section>
 </template>
 
 <style scoped>
-.askp-panel { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); width: min(var(--askp-w), calc(100vw - 56px)); height: min(var(--askp-h), calc(100vh - 56px)); border-radius: 28px; border: 1px solid var(--line); background: var(--card); box-shadow: 0 24px 56px rgba(15, 36, 26, 0.24); overflow: hidden; animation: askp-in 0.18s ease-out; }
+.askp-panel { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); width: min(var(--askp-w), calc(100vw - 300px)); height: min(var(--askp-h), calc(100vh - 112px)); border-radius: var(--radius-24); border: 1px solid var(--line); background: var(--card); box-shadow: 0 24px 56px rgba(15, 36, 26, 0.24); overflow: hidden; animation: askp-in 0.18s ease-out; }
 /* 화면 가득: 옆 메뉴와 위의 종은 남기고 본문 자리를 다 쓴다 */
 .askp-panel.full { position: fixed; left: 272px; top: 84px; right: 16px; bottom: 16px; width: auto; height: auto; }
 @keyframes askp-in { from { opacity: 0; transform: translateY(8px); } }
 .askp-who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.askp-grip { position: absolute; left: 0; top: 0; z-index: 1; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 28px 0 8px 0; background: none; cursor: nwse-resize; touch-action: none; }
-.askp-grip::before { content: ''; position: absolute; left: 9px; top: 9px; width: 9px; height: 9px; border-left: 2px solid #6b7684; border-top: 2px solid #6b7684; border-radius: 3px 0 0 0; }
+.askp-grip { position: absolute; left: 0; top: 0; z-index: 1; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-24) 0 var(--radius-8) 0; background: none; cursor: nwse-resize; touch-action: none; }
+.askp-grip::before { content: ''; position: absolute; left: 9px; top: 9px; width: 9px; height: 9px; border-left: 2px solid var(--text-secondary); border-top: 2px solid var(--text-secondary); }
 .askp-grip:hover::before, .askp-grip:focus-visible::before { border-color: var(--primary); }
+/* 테두리가 창 밖으로 나가면 잘린다 */
+.askp-grip:focus-visible { outline-offset: -2px; }
 .askp-head { display: flex; align-items: center; gap: 2px; padding: 12px 12px 10px 26px; border-bottom: 1px solid var(--line); }
 .askp-panel.full .askp-head { padding-left: 14px; }
-.askp-tabs { display: flex; padding: 3px; border-radius: 18px; background: rgba(22, 38, 27, 0.08); }
-.askp-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 16px; border-radius: 15px; border: 0; background: none; color: #4e5968; font-size: 15px; }
+.askp-tabs { display: flex; padding: 3px; border-radius: var(--radius-16); background: rgba(22, 38, 27, 0.08); }
+.askp-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 16px; border-radius: var(--radius-12); border: 0; background: none; color: var(--text-sub-strong); font-size: var(--font-15); }
 .askp-tabs button[aria-selected='true'] { background: var(--card); color: var(--ink); font-weight: 700; box-shadow: 0 4px 10px -4px rgba(20, 60, 44, 0.3); }
-.askp-count { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: rgba(22, 38, 27, 0.1); font-size: 13px; font-weight: 500; }
+.askp-count { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-8); background: rgba(22, 38, 27, 0.1); font-size: 13px; font-weight: 500; }
 .askp-gap { flex: 1; }
 .askp-tool { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 0; background: none; color: var(--ink); }
 .askp-tool:hover { background: var(--primary-tint); }
 
 .askp-hist { overflow-y: auto; overscroll-behavior: contain; padding: 12px 12px 16px; }
 .askp-hist ul { display: grid; gap: 4px; width: 100%; max-width: 760px; margin: 0 auto; padding: 0; list-style: none; }
-.askp-hist li { display: flex; align-items: center; border-radius: 14px; }
+.askp-hist li { display: flex; align-items: center; border-radius: var(--radius-14); }
 .askp-hist li:hover, .askp-hist li.on { background: var(--soft); }
-.askp-nohist { margin: 0; padding: 40px 0; text-align: center; color: #4e5968; font-size: 14px; }
-.askp-hmain { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 10px 14px; border: 0; border-radius: 14px; background: none; color: var(--ink); text-align: left; }
+.askp-nohist { margin: 0; padding: 40px 0; text-align: center; color: var(--text-sub-strong); font-size: 14px; }
+.askp-hmain { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 10px 14px; border: 0; border-radius: var(--radius-14); background: none; color: var(--ink); text-align: left; }
 .askp-hmain b { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .askp-hist li.on .askp-hmain b { font-weight: 700; }
-.askp-hmain small { font-size: 13px; color: #4e5968; }
-.askp-hdel { display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin-right: 8px; border-radius: 50%; border: 0; background: none; color: #4e5968; }
+.askp-hmain small { font-size: 13px; color: var(--text-sub-strong); }
+.askp-hdel { display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin-right: 8px; border-radius: 50%; border: 0; background: none; color: var(--text-sub-strong); }
 .askp-hdel:hover { background: var(--card); color: var(--danger); }
 
-.askp-chat { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
-.askp-col { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 760px; margin: 0 auto; }
+.askp-chat { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+.askp-col { display: flex; flex-direction: column; gap: 14px; width: 100%; min-width: 0; max-width: 760px; margin: 0 auto; }
 .askp-log { display: flex; padding: 20px 20px 8px; overflow-y: auto; overscroll-behavior: contain; }
 .askp-log:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .askp-panel.full .askp-log { padding: 32px 40px 12px; }
@@ -308,41 +317,45 @@ onBeforeUnmount(() => {
 .askp-hello p { margin: 0; font-size: 18px; font-weight: 500; }
 .askp-face { display: grid; place-items: center; width: 72px; height: 72px; }
 .askp-me, .askp-bot p { margin: 0; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
-.askp-me { position: relative; align-self: flex-end; max-width: 78%; padding: 10px 16px; border-radius: 20px 20px 6px 20px; background: var(--sunken); color: var(--ink); white-space: pre-wrap; }
+.askp-me { position: relative; align-self: flex-end; max-width: 78%; padding: 10px 16px; border-radius: var(--radius-20) var(--radius-20) var(--radius-8) var(--radius-20); background: var(--sunken); color: var(--ink); white-space: pre-wrap; }
 /* 답은 말풍선에 가두지 않고 본문처럼 둔다 */
 .askp-bot { position: relative; display: grid; justify-items: start; gap: 8px; color: var(--ink); animation: askp-in 0.24s ease-out; }
-.askp-bot.none { color: #4e5968; }
-.askp-work { display: inline-flex; align-items: center; gap: 8px; min-height: 24px; padding: 0; border: 0; background: none; color: #4e5968; font-size: 14px; }
+.askp-bot.none { color: var(--text-sub-strong); }
+.askp-work { display: inline-flex; align-items: center; gap: 8px; min-height: 24px; padding: 0; border: 0; background: none; color: var(--text-sub-strong); font-size: 14px; }
 .askp-work:hover { color: var(--ink); }
 .askp-work svg { transition: transform 0.2s ease; }
 .askp-work svg.down { transform: rotate(90deg); }
-.askp-steps { display: grid; gap: 4px; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); list-style: none; color: #4e5968; font-size: 14px; }
-.askp-srcs { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; color: #4e5968; font-size: 13px; }
+.askp-steps { display: grid; gap: 4px; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); list-style: none; color: var(--text-sub-strong); font-size: 14px; }
+.askp-srcs { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; color: var(--text-sub-strong); font-size: 13px; }
 .askp-srcs li { display: inline-flex; align-items: center; gap: 6px; }
-.askp-srcs i { padding: 2px 7px; border-radius: 6px; font-style: normal; font-size: 12px; font-weight: 700; }
-.askp-srcs .db { background: #e3ecff; color: #2d4f9e; }
-.askp-srcs .doc { background: #fff1dc; color: #8a4b00; }
+.askp-srcs i { padding: 2px 7px; border-radius: var(--radius-8); font-style: normal; font-size: 12px; font-weight: 700; }
+.askp-srcs .db { background: var(--action-primary-tint); color: var(--text-sub-strong); }
+.askp-srcs .doc { background: var(--status-warn-surface); color: var(--status-warn-text); }
 .askp-acts { display: flex; align-items: center; gap: 6px; }
-.askp-link { height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--line); background: var(--card); color: #1b64da; font-size: 14px; font-weight: 600; }
+.askp-link { height: 34px; padding: 0 12px; border-radius: var(--radius-10); border: 1px solid var(--line); background: var(--card); color: #1b64da; font-size: 14px; font-weight: 600; }
 .askp-link:hover { background: var(--primary-tint); }
-.askp-copy { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 0; background: none; color: #4e5968; }
+.askp-copy { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--radius-8); border: 0; background: none; color: var(--text-sub-strong); }
 .askp-copy:hover { background: var(--soft); color: var(--ink); }
 .askp-copy.bad { color: var(--danger); }
-.askp-wait { margin: 0; color: #4e5968; font-size: 14px; }
+.askp-wait { margin: 0; color: var(--text-sub-strong); font-size: 14px; }
 
 .askp-foot { padding: 6px 20px 18px; }
 .askp-panel.full .askp-foot { padding: 6px 40px 28px; }
 .askp-foot .askp-col { gap: 10px; }
 .askp-starts { display: flex; flex-wrap: wrap; gap: 8px; }
-.askp-starts button { height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 14px; }
+.askp-starts button { height: 34px; padding: 0 14px; border-radius: var(--radius-10); border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 14px; }
 .askp-starts button:hover:not(:disabled) { background: var(--primary-tint); }
-.askp-starts button:disabled { color: #6b7684; }
-.askp-form { display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 18px; border-radius: 26px; border: 1px solid var(--line); background: var(--card); box-shadow: var(--shadow); }
+.askp-starts button:disabled { color: var(--text-secondary); }
+.askp-form { display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 18px; border-radius: var(--radius-20); border: 1px solid var(--line); background: var(--card); box-shadow: var(--shadow); }
 .askp-form:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-tint); }
 .askp-form textarea { flex: 1; min-width: 0; max-height: 120px; padding: 6px 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; line-height: 1.6; resize: none; }
-.askp-form textarea::placeholder { color: #6b7684; }
+.askp-form textarea::placeholder { color: var(--text-secondary); }
 .askp-send { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: #1b64da; color: #fff; }
-.askp-send:disabled { background: #e5e8eb; color: #6b7684; }
-@media (max-width: 900px) { .askp-panel.full { left: 16px; } }
+.askp-send:disabled { background: var(--border-line); color: var(--text-secondary); }
+/* 옆 메뉴가 없는 폭에서는 왼쪽까지 쓴다 */
+@media (max-width: 900px) { .askp-panel { width: min(var(--askp-w), calc(100vw - 56px)); } .askp-panel.full { left: 16px; } }
+/* 폭 320에서도 윗줄의 접기 단추가 창 안에 들어오게 줄인다 */
+/* 지난 대화 수는 눈에서만 가리고 화면 읽기 프로그램에는 남긴다 */
+@media (max-width: 400px) { .askp-head { gap: 0; padding: 12px 8px 10px 24px; } .askp-tabs button { padding: 0 8px; } .askp-tool { width: 30px; height: 30px; } .askp-count { position: absolute; width: 1px; height: 1px; min-width: 0; padding: 0; overflow: hidden; clip-path: inset(50%); } }
 @media (prefers-reduced-motion: reduce) { .askp-panel, .askp-bot { animation: none; } .askp-work svg { transition: none; } }
 </style>

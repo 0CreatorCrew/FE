@@ -27,7 +27,6 @@ async function close() {
 /* 종(8)보다 위, 알림 센터(20)와 알림 띠(30)와 알림 창(90)보다 아래 */
 .ask { position: fixed; right: 28px; bottom: 28px; z-index: 15; display: grid; justify-items: end; pointer-events: none; }
 .ask > * { pointer-events: auto; }
-.ask-launch { display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 20px 0 16px; border-radius: 24px; border: 0; background: radial-gradient(120% 160% at 30% 0%, #fff 0%, #f1eefc 50%, #dcd6f3 100%); color: #3b3560; font-size: 16px; font-weight: 600; box-shadow: inset 0 2px 2px #fff, inset 0 -7px 12px rgba(150, 140, 210, 0.3), 0 12px 22px -10px rgba(90, 80, 160, 0.5), 0 2px 4px rgba(90, 80, 160, 0.12); transition: box-shadow 0.2s ease; }
-.ask-launch:hover { box-shadow: inset 0 2px 2px #fff, inset 0 -7px 12px rgba(150, 140, 210, 0.3), 0 16px 26px -10px rgba(90, 80, 160, 0.6), 0 2px 4px rgba(90, 80, 160, 0.12); }
-@media (prefers-reduced-motion: reduce) { .ask-launch { transition: none; } }
+.ask-launch { display: inline-flex; align-items: center; gap: var(--space-8); height: 48px; padding: 0 var(--space-20) 0 var(--space-16); border-radius: var(--radius-14); border: 1px solid var(--border-line); background: var(--surface-card); color: var(--text-primary); font-size: var(--font-16); font-weight: 700; box-shadow: var(--float); }
+.ask-launch:hover { background: var(--action-primary-tint); }
 </style>
