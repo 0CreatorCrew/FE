@@ -47,7 +47,7 @@ it('다른 사건·다른 분석 문서·다른 원인 버전·변경된 확정 
     request => request.analysis.causes[0].reference.document = 'other-document',
     request => request.analysis.causes[0].reference.version = 'other-version',
     request => request.report.sections.find(section => section.no === 4).rows.find(row => row.cause).v = '다른 확정 원인',
-    request => request.report.sections.find(section => section.no === 4).rows.find(row => row.k === '원인 내용').v = '제출 전에 바뀐 다른 원인 설명',
+    request => request.report.sections.find(section => section.no === 4).rows.find(row => row.k === 'R1 채택 이유 및 검증 근거').v = '제출 전에 바뀐 다른 원인 설명',
   ]) {
     const request = current()
     edit(request)

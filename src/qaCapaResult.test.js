@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { prepareCapaResult, receivedCapaResult } from './data/qaCapaResults'
-import { qaSubmissions } from './data/qaSubmissions'
+// 과거 사본의 저장·복원과 원래 비교값 보호는 당시 자료로 검증한다.
+import { legacyR1QaSubmissions } from './data/qaSubmissions'
 import { planForRequest } from './data/qaCapa'
 import { capaIdentity, createCapaStore, CAPA_STORAGE_KEY } from './qaCapa'
 import { QA_REVIEW } from './reviews'
@@ -11,7 +12,7 @@ import { createQaNoticeStore, capaResultNoticeItems, qaNoticeItems, QA_NOTICE_AC
 
 import { dashboardStages, QA_STAGE } from './qaDashboard'
 
-const request = { ...qaSubmissions[0], review: { status: QA_REVIEW.APPROVED } }
+const request = { ...legacyR1QaSubmissions[0], review: { status: QA_REVIEW.APPROVED } }
 const record = () => {
   const value = { identity: capaIdentity(request), runId: 'run-851', attempt: 1, status: CAPA_STATE.ACTIVE, plan: structuredClone(planForRequest(request)), source: { report: request.report } }
   return { ...value, actionResult: prepareCapaResult(value).result }

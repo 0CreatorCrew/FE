@@ -3,7 +3,7 @@
 import { incidentReport, rcaReport } from './reports'
 import { rca } from './rca'
 import { batchCase } from './batchCase'
-import { initialRcaScenario } from './qaRcaScenario'
+import { initialRcaScenario, legacyRcaScenario } from './qaRcaScenario'
 
 export const legacyQaSubmissions = [
   {
@@ -17,4 +17,6 @@ export const legacyQaSubmissions = [
   },
 ]
 
+// 보관된 간략 R1 사본의 호환 검증용이다. API 신규 목록은 아래 완전한 PDF 양식만 사용한다.
+export const legacyR1QaSubmissions = legacyQaSubmissions.map(legacyRcaScenario)
 export const qaSubmissions = legacyQaSubmissions.map(initialRcaScenario)

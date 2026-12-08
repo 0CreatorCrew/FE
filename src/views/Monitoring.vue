@@ -15,6 +15,9 @@ import AgentThinking from '../components/AgentThinking.vue'
 import Sk from '../components/Sk.vue'
 import { nowMs } from '../clock'
 import { monitoringSelectionContext } from '../qaMonitoring'
+import { incidentIsApproved } from '../incidentReport'
+import { createProcessIncidentFocus, processIncidentSelection, processIncidentTarget } from '../processIncidentNavigation'
+import { createProcessRcaFocus, processRcaSelection, processRcaReportTarget, processRcaAnalysisTarget } from '../processRcaNavigation'
 
 const props = defineProps({ readOnly: Boolean, monitoringContext: Object, batchLayout: [Object, Function], batchLayoutProps: Object })
 // 레이아웃을 지정하지 않은 공정 화면에서는 감싸는 DOM 없이 원래 콘텐츠 순서를 유지한다.
@@ -24,6 +27,10 @@ watch(() => JSON.stringify(props.monitoringContext), () => reload())
 // 처음 보이는 제품은 자료의 첫 제품이다. 주소에 배치나 제품이 있으면 그쪽을 따른다
 const code = ref('')
 watch(data, (d) => { if (d && !d.products[code.value]) code.value = Object.keys(d.products)[0] })
+const processFocus = createProcessRcaFocus()
+const incidentFocus = createProcessIncidentFocus()
+const returnBatch = ref(null)
+const isReturnRun = run => returnBatch.value?.code === code.value && run.batches.some(batch => batch.no === returnBatch.value.batch)
 const open = ref(null) // 펼친 배치 번호
 // 화면의 "몇 분째"는 분 단위라, 10초마다가 아니라 분이 바뀔 때만 다시 계산하게 한다
 const nowMin = computed(() => Math.floor(nowMs.value / 60000) * 60000)
@@ -93,12 +100,15 @@ function retryPast() {
   loadPast(true)
   nextTick(() => (chartCard.value?.querySelector?.('.chart-head .tab.on') ?? chartCard.value?.querySelector?.('.chart-head .tab'))?.focus())
 }
-const pastRuns = computed(() => hotFirst(past.runs))
+// 보고서에서 돌아온 배치의 연속 생산은 고른 기간 밖이어도 보여 준다(서버가 준 것에 없을 때만 덧붙인다)
+const pastExtra = computed(() => { const r = runs.value.find((x) => !isLive(x) && isReturnRun(x)); return r && !past.runs.some((x) => x.batches[0].no === r.batches[0].no) ? r : null })
+const pastRuns = computed(() => hotFirst(pastExtra.value ? [...past.runs, pastExtra.value] : past.runs))
+const pastStat = computed(() => { const b = pastExtra.value?.batches ?? []; return { n: past.count + b.length, low: past.below + b.filter((v) => v.yield < limit.value).length } })
 // 받은 것이 지금 고른 제품과 기간의 것인지. 아니면 아직 받는 중이다
 const pastReady = computed(() => !onHistory.value || (!past.loading && past.key === pastKey.value))
 // 달 보기: 주소에 ?month=2021-01 이 있을 때. 그 달에 걸친 연속 생산만 카드 하나에 모아 한 화면에 보여 준다
 const month = ref('')
-const monthRuns = computed(() => runs.value.filter((r) => r.batches[0].start.slice(0, 10) <= to.value && (isLive(r) ? today.value : r.batches[r.batches.length - 1].end.slice(0, 10)) >= from.value)
+const monthRuns = computed(() => runs.value.filter((r) => isReturnRun(r) || r.batches[0].start.slice(0, 10) <= to.value && (isLive(r) ? today.value : r.batches[r.batches.length - 1].end.slice(0, 10)) >= from.value)
   .sort((a, b) => a.batches[0].start.localeCompare(b.batches[0].start)))
 // 숫자는 그 달에 타정을 마친 배치만 센다
 const inMonth = (b) => b.state !== 'done' || !!b.end?.startsWith(month.value)
@@ -211,7 +221,8 @@ function period(r) {
   return a === z ? a : `${a} ~ ${a.slice(0, 4) === z.slice(0, 4) ? z.slice(5) : z}`
 }
 
-onBeforeUnmount(() => { ro?.disconnect() })
+let mounted = true
+onBeforeUnmount(() => { mounted = false; ro?.disconnect() })
 let ro
 function measurePlot() {
   const el = [...(chartCard.value?.querySelectorAll('.plot') || [])].find((e) => e.offsetWidth > 0)
@@ -248,9 +259,10 @@ const pickedNo = computed(() => {
 // 배치를 고르면 그 배치가 든 구역이 보이게 부드럽게 옮긴다
 async function focusRun() {
   // 다음 DOM 갱신에서 단계 포커스가 소비되어도 일반 배치 스크롤이 덮어쓰지 않는다.
+  const processStage = !props.readOnly && blocksProcessScroll()
   const stageFocus = props.readOnly && hasPendingCapaFocus(window.history.state, { ...route.query, docNo: route.query.capaRcaDoc })
   await nextTick()
-  if (stageFocus) return
+  if (stageFocus || processStage || !props.readOnly && blocksProcessScroll()) return
   const sec = sections.value.find((q) => q.has)
   if (!sec || sec.kind !== 'past') window.scrollTo({ top: 0, behavior: 'smooth' })
   else document.querySelector('[data-sec="past"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -271,10 +283,12 @@ function selectionQuery(no) {
     monitoringRun: undefined, monitoringResult: undefined, ...monitoringSelectionContext(data.value, props.monitoringContext, code.value, no) }
 }
 function closeSelection() {
+  clearProcessReturn()
   open.value = null
   if (props.readOnly) router.replace({ query: selectionQuery(undefined) })
 }
 function toggle(b) {
+  clearProcessReturn()
   picked.value = b.no
   if (b.state === 'done') open.value = open.value === b.no ? null : b.no
   else open.value = null
@@ -284,6 +298,7 @@ function toggle(b) {
   else if (route.query.batch && Number(route.query.batch) !== b.no) router.replace({ query: { ...route.query, batch: undefined } })
 }
 function pick(c) {
+  clearProcessReturn()
   code.value = c; open.value = null; picked.value = null
   // 달 보기는 주소가 제품을 정하므로 주소도 같이 바꾼다
   if (props.readOnly) router.replace({ query: { ...withoutCapaContext(route.query), code: c, batch: undefined, submission: undefined, cause: undefined, analysis: undefined } })
@@ -291,6 +306,7 @@ function pick(c) {
 }
 // 묶음을 누르면 그 묶음에서 먼저 봐야 할 배치를 연다: 조치할 일탈, 없으면 하한 아래, 없으면 마지막으로 끝난 배치
 function openRun(r) {
+  clearProcessReturn()
   const done = r.batches.filter((b) => b.state === 'done')
   const target = done.find(active) ?? done.find(below) ?? done[done.length - 1]
   // 끝난 배치가 아직 없으면 지금 도는 배치(없으면 첫 배치)를 고른 것으로 친다
@@ -314,7 +330,22 @@ const detail = computed(() => {
 
 // 발생 보고서를 승인한다. 승인하면 곧바로 RCA Agent가 돈다(새로 고쳐서 멈췄을 때는 RCA 분석하기 단추로 다시 돌린다)
 const rcaRunning = computed(() => agent.running && Number(agent.batch) === detail.value?.no)
-function approve(no) { if (props.readOnly) return; flow.confirmed = true; toast.show('ok', `Batch ${no} 발생 보고서를 승인했습니다. RCA Agent가 분석을 시작합니다`); agent.start(no) }
+const approvingIncident = ref(false)
+async function approve(no) {
+  if (props.readOnly || approvingIncident.value) return
+  const selectedCode = code.value
+  approvingIncident.value = true
+  try {
+    const report = await api.incidentReport(no)
+    if (!mounted || !report || report.incidentApproved || props.readOnly || code.value !== selectedCode || open.value !== no || String(report.code) !== selectedCode) return
+    const approved = await api.approveIncidentReport(report)
+    if (!mounted || props.readOnly || code.value !== selectedCode || open.value !== no) return
+    flow.confirmed = true
+    toast.show('ok', approved.doneToast)
+    if (approved.startAgent) agent.start(approved.startAgent)
+  } catch (error) { toast.show('fail', error.message) }
+  finally { approvingIncident.value = false }
+}
 // 승인하기, RCA 분석 중, RCA 분석하기, RCA 분석 확인은 같은 자리에서 바뀌는 단추다. 초점이 그 단추에 있었으면 바뀐 단추로 옮겨 준다
 const rcaBtn = ref(null) // 연속 생산 줄을 도는 v-for 안이라 배열로 온다(열린 카드는 하나)
 const rcaEl = () => [rcaBtn.value].flat()[0]
@@ -336,8 +367,67 @@ const router = useRouter()
 // 배치 카드 머리의 유사 사례 고르기에 쓰는 값. 배치 카드(BatchCase)가 받은 것을 올려 준다(호출은 한 번)
 const batchCase = reactive({})
 watch(pastKey, () => loadPast(), { immediate: true })
+const incidentApproved = computed(() => incidentIsApproved(batchCase[detail.value?.no]?.incidentIdentity))
+const incidentReportTarget = computed(() => {
+  const report = batchCase[detail.value?.no]?.incidentIdentity
+  return report ? processIncidentTarget(report, { path: route.path, query: { ...route.query, code: code.value, batch: String(detail.value.no), month: month.value || undefined, from: from.value, to: to.value, span: span.value == null ? undefined : String(span.value) } }) : { path: '/reports/' + detail.value?.no, query: { code: code.value } }
+})
+function blocksProcessScroll() {
+  const selection = { code: code.value, batch: open.value }
+  return processFocus.blocksBatchScroll(window.history.state, selection) || incidentFocus.blocksBatchScroll(window.history.state, selection)
+}
+const processReportTarget = computed(() => {
+  const report = batchCase[detail.value?.no]?.reportIdentity
+  return report ? processRcaReportTarget(report, { path: route.path, query: { ...route.query, code: code.value, batch: String(detail.value.no), month: month.value || undefined, from: from.value, to: to.value, span: span.value == null ? undefined : String(span.value) } }) : null
+})
+const processAnalysisTarget = computed(() => {
+  const report = batchCase[detail.value?.no]?.reportIdentity
+  return report ? processRcaAnalysisTarget(report, processReportTarget.value?.state) : null
+})
+function clearProcessReturn() {
+  if (props.readOnly) return
+  processFocus.reset(); incidentFocus.reset(); returnBatch.value = null
+  if (window.history.state?.processRcaFocus || window.history.state?.processIncidentFocus) {
+    const state = { ...window.history.state }; delete state.processRcaFocus; delete state.processIncidentFocus
+    window.history.replaceState(state, '')
+  }
+}
+function focusProcessRca({ identity, element }) {
+  if (props.readOnly || !['/monitoring', '/monitoring/history'].includes(route.path)) return
+  const state = processFocus.consume(window.history.state, { code: code.value, batch: open.value }, identity, element?.isConnected)
+  if (!state) return
+  window.history.replaceState(state, '')
+  element.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+  element.focus({ preventScroll: true })
+}
+function focusProcessIncident({ identity, element }) {
+  if (props.readOnly || !['/monitoring', '/monitoring/history'].includes(route.path)) return
+  const state = incidentFocus.consume(window.history.state, { code: code.value, batch: open.value }, identity, element?.isConnected)
+  if (!state) return
+  window.history.replaceState(state, '')
+  element.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+  element.focus({ preventScroll: true })
+}
+function openProcessRcaReturn() {
+  if (props.readOnly) return false
+  const incidentTarget = processIncidentSelection(data.value, route, window.history.state)
+  const target = incidentTarget ?? processRcaSelection(data.value, route, window.history.state)
+  if (!target) return !!returnBatch.value && (processFocus.blocksBatchScroll(window.history.state, route.query) || incidentFocus.blocksBatchScroll(window.history.state, route.query))
+  if (target.path !== route.path) {
+    router.replace({ path: target.path, query: route.query, state: incidentTarget ? { processIncidentFocus: target.identity } : { processRcaFocus: target.identity } })
+    return true
+  }
+  code.value = target.identity.code
+  returnBatch.value = { code: code.value, batch: Number(target.identity.batch) }
+  if (target.month && month.value !== target.month) setMonth(target.month)
+  else if (!target.month) month.value = ''
+  if (target.period) { from.value = target.period.from; to.value = target.period.to; span.value = target.period.span }
+  picked.value = Number(target.identity.batch); open.value = picked.value
+  return true
+}
 function openFromQuery() {
   if (!data.value) return
+  if (openProcessRcaReturn()) return
   if (props.readOnly && data.value.products[route.query.code]) code.value = String(route.query.code)
   const no = Number(route.query.batch)
   const m = /^\d{4}-\d{2}$/.test(route.query.month ?? '') ? route.query.month : ''
@@ -435,11 +525,11 @@ watch([sections, pastReady], ([ss]) => {
         <h2>과거 이력</h2>
         <span v-if="code" class="pcode num">Code {{ code }}</span>
         <div class="tabs" aria-label="기간">
-          <button v-for="m in [3, 6, 12, 0]" :key="m" type="button" class="tab" :class="{ on: span === m }" :aria-pressed="span === m" @click="setSpan(m)">{{ m ? (m === 12 ? '1년' : m + '달') : '전체' }}</button>
+          <button v-for="m in [3, 6, 12, 0]" :key="m" type="button" class="tab" :class="{ on: span === m }" :aria-pressed="span === m" @click="clearProcessReturn(); setSpan(m)">{{ m ? (m === 12 ? '1년' : m + '달') : '전체' }}</button>
         </div>
-        <label class="dates num"><input v-model.lazy="from" type="date" :max="to" aria-label="조회 시작 날짜" @change="fromChanged" /><i>~</i><input v-model.lazy="to" type="date" :min="from" :max="today" aria-label="조회 끝 날짜" @change="span = span === 0 ? 0 : null" /></label>
+        <label class="dates num"><input v-model.lazy="from" type="date" :max="to" aria-label="조회 시작 날짜" @change="clearProcessReturn(); fromChanged()" /><i>~</i><input v-model.lazy="to" type="date" :min="from" :max="today" aria-label="조회 끝 날짜" @change="clearProcessReturn(); span = span === 0 ? 0 : null" /></label>
         <!-- 겉 요소는 늘 두어야 처음 채워질 때도 화면 낭독기가 읽는다 -->
-        <span class="pstat num" :class="{ stale: !pastReady }" role="status"><template v-if="!error && !past.error && past.key"><b>{{ past.count }}</b>배치<template v-if="past.below">, 하한 아래 <b class="red">{{ past.below }}</b></template></template></span>
+        <span class="pstat num" :class="{ stale: !pastReady }" role="status"><template v-if="!error && !past.error && past.key"><b>{{ pastStat.n }}</b>배치<template v-if="pastStat.low">, 하한 아래 <b class="red">{{ pastStat.low }}</b></template></template></span>
       </header>
 
       <div v-if="loading || (sec.kind === 'past' && !pastReady && (!past.key || !past.runs.length))" class="runs" aria-busy="true"><ChartSk v-for="i in 2" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
@@ -542,8 +632,8 @@ class="tip btip" :class="{ flip: i > r.batches.length - 3 && i > 2 }"
                 <span class="sp"></span>
                 <slot name="batch-actions" :detail="detail" :code="code">
                 <template v-if="!readOnly && detail.kind === 'active'">
-                  <RouterLink class="btn btn-lg" :to="'/reports/' + detail.no">발생 보고서 {{ flow.confirmed ? '' : '초안 ' }}보기</RouterLink>
-                  <button v-if="!flow.confirmed" ref="rcaBtn" class="btn primary btn-lg" type="button" @click="approve(detail.no)">승인하기</button>
+                  <RouterLink class="btn btn-lg" :to="incidentReportTarget">발생 보고서 보기</RouterLink>
+                  <button v-if="!incidentApproved" ref="rcaBtn" class="btn primary btn-lg" type="button" :disabled="approvingIncident || !batchCase[detail.no]?.incidentIdentity" @click="approve(detail.no)">승인하기</button>
                   <button v-else-if="rcaRunning" ref="rcaBtn" class="btn btn-lg tonal think-btn" type="button" aria-disabled="true"><AgentThinking label="RCA 분석 중" /></button>
                   <button v-else-if="!flow.analysed" ref="rcaBtn" class="btn btn-lg tonal" type="button" @click="agent.start(detail.no)"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0l1.8 5.2a1.6 1.6 0 0 0 1 1L16 8l-5.2 1.8a1.6 1.6 0 0 0-1 1L8 16l-1.8-5.2a1.6 1.6 0 0 0-1-1L0 8l5.2-1.8a1.6 1.6 0 0 0 1-1z" /></svg>RCA 분석하기</button>
                   <button v-else ref="rcaBtn" class="btn primary btn-lg" type="button" @click="toRca">RCA 분석 확인</button>
@@ -575,7 +665,7 @@ class="tip btip" :class="{ flip: i > r.batches.length - 3 && i > 2 }"
                   <dt>생산 기간</dt><dd class="num">{{ detail.start.slice(5, 10).replace('-', '.') }} ~ {{ detail.end ? detail.end.slice(5, 10).replace('-', '.') : '기록 없음' }}</dd>
                 </dl>
               </div>
-              <BatchCase v-if="detail.kind === 'active'" :read-only="readOnly" :code="code" :no="detail.no" @loaded="(d) => (batchCase[detail.no] = d)" />
+              <BatchCase v-if="detail.kind === 'active'" :read-only="readOnly" :code="code" :no="detail.no" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="(d) => (batchCase[detail.no] = d)" />
               </component>
             </div>
           </Transition>

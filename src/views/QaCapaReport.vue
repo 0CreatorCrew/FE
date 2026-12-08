@@ -3,11 +3,13 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, useLoad } from '../api'
 import { capaEvaluationBackLink } from '../qaDashboard'
-import { CAPA_REPORT_STATE, CAPA_REPORT_LABEL, createCapaReportActions, reportLabel, restoreCapaReport } from '../qaCapaReport'
+import { CAPA_REPORT_STATE, createCapaReportActions, reportLabel, restoreCapaReport } from '../qaCapaReport'
 import { capaResultDocuments } from '../qaCapaResult'
 import { toast } from '../toast'
 import TopBar from '../components/TopBar.vue'
-import { applyReportRowReview } from '../reportReview'
+import { ROLE } from '../role'
+import { fieldReviewScope, reportFieldPolicy, policyRowReview, policyCellReview, canEditReportField, editTableField } from '../reportFieldPolicy'
+import { editReportRow } from '../reportReview'
 import ReportEditor from '../components/ReportEditor.vue'
 import QaCapaPreview from '../components/QaCapaPreview.vue'
 import LoadFail from '../components/LoadFail.vue'
@@ -52,8 +54,13 @@ function openDocument(id, section = 1) {
 function editRow({ section, key, value }) {
   if (readOnly.value || state.processing) return
   const row = state.report.sections.find(item => item.no === section)?.rows.find(item => item.k === key)
-  if (row && row.kind !== 'record') { row.v = value; applyReportRowReview(row, { reviewed: true }, 'capa') }
+  if (row && canEditReportField(ROLE.QUALITY, 'capa', readOnly.value, policyRowReview(row, section, reportFieldPolicy(state.report, ROLE.QUALITY, 'capa', state.source), fieldReviewScope(state.report, ROLE.QUALITY, 'capa')))) editReportRow(row, value, true)
   state.error = ''; validation.value = null
+}
+function editCell({ section, table, row, column, value }) {
+  const policy = reportFieldPolicy(state.report, ROLE.QUALITY, 'capa', state.source)
+  if (state.processing || !canEditReportField(ROLE.QUALITY, 'capa', readOnly.value, policyCellReview(state.report, section, table, row, column, policy, fieldReviewScope(state.report, ROLE.QUALITY, 'capa')))) return
+  editTableField(state.report, { section, table, row, column, value })
 }
 </script>
 
@@ -63,8 +70,8 @@ function editRow({ section, key, value }) {
     <LoadFail v-if="error" @retry="reload" />
     <section v-else class="card qcr-state" role="status"><h2>연결된 완료 평가가 없습니다</h2><p>같은 사건의 유효성 평가를 완료한 뒤 보고서를 작성할 수 있습니다.</p><RouterLink class="btn" :to="back.to">수율 대시보드</RouterLink></section>
   </div>
-  <ReportEditor v-else ref="editor" :validation-error="validation" :report="state.report" managed :read-only="readOnly" :busy="state.processing" review-type="capa" :status-label="reportLabel(state)" @edit-row="editRow" @open-document="openDocument($event.id, $event.section)">
-    <template #header-actions><button v-if="!readOnly" class="btn" type="button" :disabled="loading || state.processing" @click="actions?.save()">{{ state.processing ? '저장 중' : '임시저장' }}</button><button v-if="!readOnly || completed" class="btn" :class="{ primary: !completed }" type="button" :disabled="loading || state.processing || readOnly" @click="actions?.complete()">{{ CAPA_REPORT_LABEL.COMPLETED }}</button></template>
+  <ReportEditor v-else ref="editor" :actor="ROLE.QUALITY" :review-source="state.source" :validation-error="validation" :report="state.report" managed :read-only="readOnly" :busy="state.processing" review-type="capa" :status-label="reportLabel(state)" @edit-row="editRow" @edit-cell="editCell" @open-document="openDocument($event.id, $event.section)">
+    <template #header-actions><button v-if="!readOnly" class="btn" type="button" :disabled="loading || state.processing" @click="actions?.save()">{{ state.processing ? '저장 중' : '임시저장' }}</button><button v-if="!readOnly || completed" class="btn" :class="{ primary: !completed }" type="button" :disabled="loading || state.processing || readOnly" @click="actions?.complete()">작성 완료</button></template>
     <template #toc-footer><p v-if="state.error && !validation" class="qcr-error" role="alert">{{ state.error }}</p></template>
   </ReportEditor>
   <QaCapaPreview v-if="document" :document="document" @open-document="openDocument($event.id, $event.section)" @close="sourceKey = ''" />
