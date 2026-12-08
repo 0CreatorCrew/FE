@@ -2,6 +2,30 @@
 
 작업본은 `/private/tmp/fe-notification-sse-api`, 브랜치는 `feat/SCRUM-92-notification-sse-api`다. 시작 시 없던 경로·브랜치를 FE origin/develop `974bcf8ecfb9988035e08ffdce10846357d7ce1c`에서 만들었다. #70·#72는 이 base에 포함돼 있으며 별도 인증·UI merge는 없다. 다른 작업본·서버·미커밋 변경은 가져오거나 수정하지 않았다. 수율 PR #71 작업은 이번 범위가 아니다.
 
+## 오프라인 복귀 수정
+
+대상 worktree와 브랜치는 위와 같고 수정 시작 HEAD는 `0892fd21a5d4ea103e323631e1b6617b6c95f051`이었다. 미커밋·staged·untracked 변경이 없었다. 원격 head도 같았으며 해당 head의 PR은 전체 상태 검색에서 조회되지 않았고 당시 develop `fb2db89`에도 SSE head가 포함되지 않았다. 기존 SSE 브랜치에서 수정하며 다른 작업·develop 통합은 하지 않았다.
+
+정적으로 확인한 경로는 인증 restore/fail의 사용자·역할 정리, App 복귀 확인의 role 조건, 미확정 시 알림 정리가 이어지는 것이다. 수정 전 격리 테스트에서 인증 GET의 ApiError(0) 뒤 authRouteRedirect가 원래 상세 주소 대신 /login을 반환했다. 같은 실행에서 기존 SSE 단독 재연결10개 테스트는 통과했다. 이것은 사용자 브라우저 증상의 유일한 원인을 입증한 것은 아니다.
+
+인증 GET의 네트워크/시간 초과·408·429·5xx는 recoveryError로 구분한다. 역할·사용자·알림을 숨기되 로그인/로그아웃 확정으로 보지 않고 현재 경로와 query를 보존한다. 기존 LoadFail을 사용하며 새 상태 카드·팝업은 없다. 정상 상태와 로그인/로그아웃 POST 실패에는 자동 복구 예약이 없다. 실제401·미로그인 응답과 명시적 로그인/로그아웃은 이전 복구·예약·늦은 응답을 무효화한다. 역할이 이미 비워진 복구 중 명시적 로그아웃도 인증 경계를 종료한다.
+
+useAuthRecovery는 online·focus·visibilitychange를 보고 진행 중 ensure를 공유한다. DevTools Offline의 online 이벤트나 navigator.onLine을 복구 증거로 사용하지 않는다. 인증 GET의 일시 실패 때만 3·6·12·24·30초로 backoff하고 숨겨진 창은 복귀 때 확인한다. 정상 상태에는 타이머가 없어 새 고정 polling이 아니다. 서버 상태와 내 정보 GET이 모두 성공한 같은 사용자는 새로고침 없이 원래 화면과 알림 목록·전체 건수·단일 SSE를 복원한다. 기존 계정 변경 시 사용자별 저장소 격리는 유지한다. 로그인·읽음·분석·승인 POST는 자동 재실행하지 않는다.
+
+라우터의 초기/최종 가드도 인증 미확정 이동을 막는다. 기존 checking Promise를 세대별로 정리해 취소를 무시한 이전 요청이 새 확인을 막거나 새 요청 공유를 해제하지 못하게 했다. SSE 단독 실패와 인증 유지 경로는 기존 SSE 재연결을 쓰며 알림 cursor·읽음 보호 코드는 바꾸지 않았다.
+
+이번 수정본은 Node22에서 관련10파일124개·전체89파일896개 테스트, lint 오류·경고0, 기본/real build·diff 검사를 통과했다. 기존879개 결과를 재사용하지 않았다. 인증 GET 복구·SSE 단독 실패·GET 내 정보 실패·401·로그아웃·계정 변경·중복 이벤트·취소 무시·원래 공정/QA query 보존을 격리 검증했다. 기존 Vite 정적/동적 import 청크 안내는 남으며 빌드는 성공했다.
+
+5192의 PID92626과 이 worktree cwd·바인딩을 확인했고 재시작하지 않았다. 터미널 GET에서 수정 authRecovery.js·auth.js·App.vue·router.js가 모두200이고 새 복구 코드 및 real 인증/알림 설정이 제공되는 것을 확인했다. 이 결과는 사용자 브라우저의 Offline 재현이나 자동 복구 성공을 검증한 것은 아니다. 이번 차수에 인증 로그인·읽음 등 실서버 POST·브라우저·Safari·촬영은 실행하지 않았다.
+
+사용자 재확인:
+
+1. [5192 로그인](http://127.0.0.1:5192/#/login)에서 준비된 실제 계정으로 로그인하고 [공정](http://127.0.0.1:5192/#/monitoring) 또는 [QA](http://127.0.0.1:5192/#/qa/monitoring)에서 현재 경로·query와 종 목록을 확인한다.
+2. 개발자 도구 Network를 Offline으로 바꾸고 오류를 확인한다. 인증 GET 실패가 아직 없다면 다른 탭에 갔다 돌아와 재확인을 유발한다. 이전 사용자 업무 화면·알림이 가려지고 기존 다시 불러오기 안내가 보이되 주소는 유지돼야 한다.
+3. No throttling으로 복구한다. 새로고침·재로그인 없이 인증 재확인과 알림 복구를 기다린다. 이벤트가 있으면 바로 확인하며, 이벤트가 없어도 다음 backoff는3~30초다. 진행 중 GET은 기존15초 제한 시간을 가질 수 있어 그 시간은 별도다. navigator.onLine 값만으로 성공을 판단하지 않는다.
+4. Network에서 GET /api/v1/auth/status의 authenticated=true와 GET /api/v1/users/me200 이후 GET /notifications·/notifications/unread-count200 및 하나의 활성 GET /notifications/events200을 확인한다. 끊긴 이전 events 기록이 여러 개 있는 것과 현재 활성 연결 여러 개를 구분한다. 목록·서버 전체 건수·읽음 상태와 원래 경로/query가 유지돼야 한다.
+5. 실제 서버가 authenticated=false 또는401을 반환하면 로그인 안내를 유지하고 보호 화면·SSE를 재개하지 않아야 한다. 이것은 연결만 복구하면 되돌아오는 네트워크 실패와 다르다. 실제 세션 만료·브라우저 Offline 복구와 새 미읽음 경합은 사용자 확인 전까지 미검증이다.
+
 ## 계약과 선택
 
 BE 원격 develop `b545028a2bfb020e4b821d40552f3b8942a2ed44`의 notifications 라우터·스키마·서비스와 repository·공통 SSE 직렬화를 대조했다. 실제 로컬 실행본은 BE-auth-local `dae5673`이며 체크아웃·코드·DB·실행 서버를 바꾸지 않았다. 소스에 경로가 있는 사실과 인증된 실행 응답 확인을 구분한다.
@@ -31,7 +55,7 @@ EOF·네트워크·408·429·5xx는 서버 retry를 최소1초·최대30초로 �
 VITE_AUTH_MODE=real VITE_NOTIFICATION_API=real VITE_API_REAL= npm run dev -- --host 127.0.0.1 --port 5192 --strictPort
 ```
 
-Node22.23.5에서 npm ci를 수행했고 관련9파일89개·전체87파일879개 테스트, lint 오류·경고0, 기본/real build·diff 검사가 통과했다. 기존 api.js 정적·동적 import 병용에 관한 Vite 청크 안내는 남으며 빌드는 성공한다. 취소·중복·순서 역전·초기 빈 목록·재연결·401·계정 격리·POST 스트림은 격리된 응답으로 검증했다.
+초기 SSE 커밋0892fd2는 Node22.23.5에서 npm ci를 수행했고 관련9파일89개·전체87파일879개 테스트, lint 오류·경고0, 기본/real build·diff 검사가 통과했다. 기존 api.js 정적·동적 import 병용에 관한 Vite 청크 안내는 남으며 빌드는 성공한다. 취소·중복·순서 역전·초기 빈 목록·재연결·401·계정 격리·POST 스트림은 격리된 응답으로 검증했다.
 
 전용 FE의 `/`200, 프록시 `/health`200/database=ok, 미인증 GET notifications/events401을 확인했다. 최초 인증 검증은 자격 증명 접근 범위 때문에 자동 승인 검토가 거절했으나, 사용자가 기존 로컬 시험 스크립트의 pro·qa 비밀번호 접근과 임시 로그인을 구체적으로 허용한 뒤 해당 범위로 재개했다. 비밀번호·쿠키는 출력·파일 저장·커밋하지 않았다.
 

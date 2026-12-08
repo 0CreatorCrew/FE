@@ -61,6 +61,25 @@ it('실제 라우터 가드는 세션과 내 정보 조회 뒤에 보호 화면�
   expect(api.currentUser).toHaveBeenCalledTimes(1)
 })
 
+it.each(['process', 'quality'])('%s의 네트워크 복구는 원래 경로·query를 보존하고 다른 보호 이동을 막는다', async selectedRole => {
+  const { router, auth, api, role, reload, settle } = await setup(true, selectedRole)
+  const { ApiError } = await import('./http')
+  const path = selectedRole === 'quality' ? '/qa/monitoring?code=17&batch=717' : '/monitoring?code=13&batch=851'
+  await router.push(path); await settle()
+  api.authStatus.mockRejectedValueOnce(new ApiError(0, '연결 단절'))
+  await auth.ensure(true); await settle()
+  expect(auth).toMatchObject({ recoverable: true, user: null })
+  expect(role.value).toBeNull()
+  expect(router.currentRoute.value.fullPath).toBe(path)
+  const movement = await router.push(selectedRole === 'quality' ? '/qa/reports' : '/reports')
+  expect(movement).toBeTruthy()
+  expect(router.currentRoute.value.fullPath).toBe(path)
+  await auth.ensure(true); await settle()
+  expect(auth.recoverable).toBe(false)
+  expect(router.currentRoute.value.fullPath).toBe(path)
+  expect(reload).not.toHaveBeenCalled()
+})
+
 it('품질 담당자 세션의 최초 상세 주소도 순환 이동 없이 보존한다', async () => {
   const { router, settle } = await setup(true, 'quality')
   const path = '/qa/reports/13/851/doc/submission'

@@ -15,6 +15,9 @@ import RcaHistory from './components/RcaHistory.vue'
 import { toast } from './toast'
 import { crash } from './crash'
 import ViewCrash from './components/ViewCrash.vue'
+import LoadFail from './components/LoadFail.vue'
+import { useAuthRecovery } from './authRecovery'
+import { REAL_AUTH } from './authConfig'
 import { flow } from './flow'
 import { clock } from './clock'
 import { role, roleInfo, ROLE, LOGIN_PATH, workspaceVisible } from './role'
@@ -28,11 +31,12 @@ const route = useRoute()
 const logoutState = reactive({ processing: false, authenticating: false, error: '' })
 const selectedRole = computed(() => roleInfo(role.value))
 const qa = computed(() => selectedRole.value?.qa ?? false)
-const workspace = computed(() => workspaceVisible(role, route) && !auth.pending && !auth.reloading)
+const workspace = computed(() => auth.status === AUTH_STATE.READY && (!REAL_AUTH || auth.user?.personId != null)
+  && workspaceVisible(role, route) && !auth.pending && !auth.reloading)
 const userName = computed(() => auth.user?.name || (auth.user ? '이름 없음' : selectedRole.value?.name))
 const menu = computed(() => route.meta.menu)
 const QA_NOTICE_POLL_MS = 1000
-function refreshSession() { if (role.value && !document.hidden) void auth.ensure(true) }
+const stopAuthRecovery = useAuthRecovery(auth)
 function refreshQaNotices() {
   // 열린 알림을 재조회해 키보드 포커스를 확인 단추로 되돌리지 않는다.
   if (!REAL_NOTIFICATIONS && qaNotify.active && !qaNotify.item && !qaNotify.loading && !qaNotify.processing && !document.hidden) void qaNotify.load()
@@ -41,14 +45,11 @@ const stopNotifications = REAL_NOTIFICATIONS ? useNotificationSession(auth, serv
 let noticeTimer
 onMounted(() => {
   window.addEventListener('focus', refreshQaNotices)
-  window.addEventListener('focus', refreshSession)
-  if (REAL_NOTIFICATIONS) document.addEventListener('visibilitychange', refreshSession)
-  else noticeTimer = setInterval(refreshQaNotices, QA_NOTICE_POLL_MS)
+  if (!REAL_NOTIFICATIONS) noticeTimer = setInterval(refreshQaNotices, QA_NOTICE_POLL_MS)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('focus', refreshQaNotices)
-  window.removeEventListener('focus', refreshSession)
-  document.removeEventListener('visibilitychange', refreshSession)
+  stopAuthRecovery()
   clearInterval(noticeTimer)
   stopNotifications()
 })
@@ -122,8 +123,9 @@ watch(() => logoutState.authenticating || logoutState.processing || logoutState.
 
     <div class="main">
       <section v-if="!role.value && logoutState.error && route.path !== LOGIN_PATH" class="app-entry-error card" role="alert"><p>{{ logoutState.error }}</p><button class="btn" type="button" :disabled="logoutState.processing" @click="logout">로그인 화면으로 이동</button></section>
-      <main v-if="auth.status === AUTH_STATE.CHECKING || auth.reloading || (auth.pending && route.path !== LOGIN_PATH)" class="app-auth-gate" role="status">
-        <section class="card app-auth-card" aria-label="로그인 상태 확인 중">
+      <main v-if="auth.recoverable || auth.status === AUTH_STATE.CHECKING || auth.reloading || (auth.pending && route.path !== LOGIN_PATH)" class="app-auth-gate" role="status">
+        <LoadFail v-if="auth.recoverable" :error="auth.recoveryError" @retry="auth.ensure(true)" />
+        <section v-else class="card app-auth-card" aria-label="로그인 상태 확인 중">
           <p>로그인 상태 확인 중</p>
           <Sk h="var(--btn-h-lg)" /><Sk h="var(--btn-h-lg)" /><Sk h="var(--btn-h-lg)" />
         </section>

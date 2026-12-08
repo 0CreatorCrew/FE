@@ -1,7 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { createRouteGuard, finalRoleGuard } from './routeGuard'
 import { flow } from './flow'
-import { auth } from './auth'
+import { auth, authRouteBlocked } from './auth'
 import { role, LOGIN_PATH, ROLE_SELECTION } from './role'
 
 const routes = [
@@ -46,8 +46,9 @@ const processGuard = createRouteGuard(role, flow, async no => {
 })
 router.beforeEach(async to => {
   await auth.ensure()
-  return auth.reloading ? false : processGuard(to)
+  return authRouteBlocked(auth) ? false : processGuard(to)
 })
 // 역할은 지연 로딩 중에도 바뀔 수 있으므로 경로 확정 직전에 다시 확인한다.
-router.beforeResolve(finalRoleGuard(role))
+const resolveRole = finalRoleGuard(role)
+router.beforeResolve(to => authRouteBlocked(auth) ? false : resolveRole(to))
 export default router

@@ -249,7 +249,8 @@ it.each(['headers', 'body'])('세션 %s 시간 초과는 오류 경로로 끝나
   await vi.advanceTimersByTimeAsync(50)
   await checking
   expect(state).toMatchObject({ status: AUTH_STATE.ERROR, pending: false, reloading: false, error: '서버가 제때 답하지 않았습니다' })
-  expect(authRouteRedirect(state, roles.value, { path: '/monitoring' })).toBe('/login')
+  expect(state.recoverable).toBe(true)
+  expect(authRouteRedirect(state, roles.value, { path: '/monitoring' })).toBeNull()
   transport.authStatus = async () => ({ authenticated: false })
   await state.ensure(true)
   expect(state).toMatchObject({ status: AUTH_STATE.READY, user: null, error: '', pending: false, reloading: false })
