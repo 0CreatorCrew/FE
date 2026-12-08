@@ -60,9 +60,10 @@ watch([data, () => route.query.batch], ([requests, batch], [previousRequests]) =
       <p v-else-if="!loading && data && !data.length" class="qamon-state" role="status">품질 담당자 검토 요청이 없습니다.</p>
     </template>
     <template #batch-comparison><SimilarPick v-if="similar" :cases="similar.cases" :selected="selectedSimilar" @select="chooseSimilar" /></template>
-    <template #batch-actions="{ detail }">
-      <RouterLink v-if="request?.incident" class="btn btn-lg" :to="incident">발생 보고서 보기</RouterLink>
-      <button v-if="!request && detail.actions" class="btn btn-lg" type="button" disabled title="연결된 발생 보고서 경로가 없습니다.">발생 보고서 보기</button>
+    <template #batch-actions="{ detail, incidentReportTo }">
+      <RouterLink v-if="incidentReportTo" class="btn btn-lg" :to="incidentReportTo">발생 보고서 보기</RouterLink>
+      <RouterLink v-else-if="request?.incident" class="btn btn-lg" :to="incident">발생 보고서 보기</RouterLink>
+      <button v-if="!request && detail.actions && !incidentReportTo" class="btn btn-lg" type="button" disabled title="연결된 발생 보고서 경로가 없습니다.">발생 보고서 보기</button>
       <button v-if="!request && detail.actions" class="btn btn-lg" type="button" disabled title="연결된 RCA 분석 자료가 없습니다.">RCA 분석 확인</button>
       <button v-if="request && !reportProgress.completed" class="btn btn-lg" type="button" :disabled="(!capaStarted && (!analysis || capa.state.loading)) || loading || !!error" @click="showAnalysis">{{ capaStarted ? 'CAPA 분석 확인' : 'RCA 분석 확인' }}</button>
     </template>
