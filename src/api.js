@@ -499,6 +499,7 @@ export function useLoad(fn) {
   const data = ref(null)
   const loading = ref(true)
   const error = ref(null) // 실패하면 스켈레톤을 멈추고 화면이 이 값을 본다
+  const stale = ref(null) // 자료를 보여 주는 채로 뒤에서 다시 받다가 실패한 오류. 보이던 자료는 그대로 둔다
   let turn = 0 // 다시 부르면 앞 요청의 늦은 응답은 버린다
   // quiet: 이미 보여 주는 것(자료나 실패 안내)을 그대로 둔 채 뒤에서 다시 받는다
   const run = async (quiet = false) => {
@@ -513,13 +514,17 @@ export function useLoad(fn) {
       if (mine !== turn) return
       data.value = got
       error.value = null
+      stale.value = null
     } catch (e) {
       if (mine !== turn) return
-      error.value = e
-      data.value = null
+      if (keep && data.value !== null) stale.value = e
+      else {
+        error.value = e
+        data.value = null
+      }
     }
     loading.value = false
   }
   run()
-  return { data, loading, error, reload: () => run(), refresh: () => run(true) }
+  return { data, loading, error, stale, reload: () => run(), refresh: () => run(true) }
 }

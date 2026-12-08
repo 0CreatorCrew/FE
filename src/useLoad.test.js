@@ -24,11 +24,24 @@ it('실패한 채로 뒤에서 다시 받으면 안내가 끊기지 않고, 성�
   expect([list.error.value, list.data.value]).toEqual([null, ['가']])
 })
 
-it('자료가 보이던 중 뒤에서 받은 것이 실패하면 실패 안내로 바뀐다', async () => {
+it('자료가 보이던 중 뒤에서 받은 것이 실패하면 자료를 그대로 두고 실패만 따로 적는다', async () => {
   const g = gate(), list = useLoad(g.fn), fail = new Error('x')
   g.calls[0].ok(['가']); await tick()
   list.refresh(); g.calls[1].no(fail); await tick()
-  expect([list.error.value, list.data.value]).toEqual([fail, null])
+  expect([list.error.value, list.data.value, list.stale.value]).toEqual([null, ['가'], fail])
+  list.refresh(); g.calls[2].ok(['나']); await tick()
+  expect([list.data.value, list.stale.value]).toEqual([['나'], null])
+})
+
+it('뒤에서 받는 중에 단추로 다시 불러오면 스켈레톤이 되고 앞 응답은 버린다', async () => {
+  const g = gate(), list = useLoad(g.fn)
+  g.calls[0].ok(['가']); await tick()
+  list.refresh(); list.reload()
+  expect(list.loading.value).toBe(true)
+  g.calls[1].ok(['옛']); await tick()
+  expect(list.loading.value).toBe(true)
+  g.calls[2].ok(['새']); await tick()
+  expect([list.loading.value, list.data.value]).toEqual([false, ['새']])
 })
 
 it('처음 불러오는 중에 온 뒤쪽 요청은 스켈레톤을 그대로 둔다', async () => {
