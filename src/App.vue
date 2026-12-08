@@ -5,6 +5,7 @@ import NotificationCenter from './components/NotificationCenter.vue'
 import Toast from './components/Toast.vue'
 import Alarm from './components/Alarm.vue'
 import Ask from './components/Ask.vue'
+import { notify } from './notify'
 import { alarm } from './alarm'
 import { qaNotify } from './qaNotify'
 import QaNotifications from './components/QaNotifications.vue'
@@ -38,7 +39,7 @@ onBeforeUnmount(() => {
 // 사이트를 열면 처음 들어온 수율 일탈을 화면 한가운데에 크게 알린다
 watch(() => role.value, (value) => {
   qaNotify.activate(value === ROLE.QUALITY)
-  if (value === ROLE.PROCESS) alarm.arm()
+  if (value === ROLE.PROCESS) { alarm.arm(); void notify.load() }
   else alarm.close()
 }, { immediate: true })
 const index = computed(() => Math.max(0, ['monitoring', 'reports', qa.value ? 'capa' : 'rca'].indexOf(menu.value)))

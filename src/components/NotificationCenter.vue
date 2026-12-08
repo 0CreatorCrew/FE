@@ -34,7 +34,7 @@ async function go(n) {
   props.center.dismiss?.(n.id)
   close()
   const target = typeof n.to === 'string' ? { path: n.to } : n.to
-  router.push(n.identity ? { ...target, state: reportEntryState(n.identity, route, window.history.state) } : target)
+  router.push(n.identity && !n.revision ? { ...target, state: reportEntryState(n.identity, route, window.history.state) } : target)
 }
 function close() { props.center.close(); emit('close') }
 const closeButton = ref(null)

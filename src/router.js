@@ -37,7 +37,7 @@ const routes = [
 
 const router = createRouter({ history: createWebHashHistory(), routes })
 const KNOWN = [851] // 분석 결과 화면과 보고서 화면이 있는 배치
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const redirect = roleRedirect(role.value, to)
   if (redirect) return redirect
   if (to.meta.qa) return true // 제출본 유무는 API 조회로 구분한다. 역할 권한 검사가 아니다
@@ -50,7 +50,11 @@ router.beforeEach((to) => {
   if (to.meta.menu === 'reports') {
     // 보고서 화면은 결과 화면이 있는 배치만. 조사 보고서는 분석이 끝나야 생긴다(그 전에는 분석 화면이나 발생 보고서로)
     if (!KNOWN.includes(no)) return '/reports'
-    if (to.meta.needs && !flow[to.meta.needs]) return flow.confirmed ? home : '/reports/' + no
+    if (to.meta.needs && !flow[to.meta.needs]) {
+      const { api } = await import('./api')
+      try { if (await api.processRcaAccess(no)) return true } catch { /* 조회 실패는 기존 진입 조건을 따른다 */ }
+      return flow.confirmed ? home : '/reports/' + no
+    }
     return true
   }
   // 결과 화면이 없는 배치는 분석 기록(/rca/850)만 볼 수 있다. 근거 자료는 결과 화면이 있는 배치만
