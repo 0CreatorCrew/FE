@@ -9,7 +9,7 @@ import { createYieldRequest } from './yieldRequest'
 export function useYieldSession() {
   return computed(() => (REAL_AUTH && (!auth.user || auth.pending) ? '' : JSON.stringify([auth.user?.personId, auth.status, auth.pending, auth.version()])))
 }
-function useYieldLoad(key, fetch) {
+export function useYieldLoad(key, fetch) {
   const request = createYieldRequest()
   let disposed = false
   const load = useLoad(async () => {
@@ -74,4 +74,10 @@ export function useYieldDashboard(code, context) {
     error: computed(() => catalog.error.value ?? active.error.value),
     reload: () => (catalog.error.value || !Object.keys(catalog.data.value ?? {}).length ? catalog.reload() : active.reload()),
   }
+}
+
+export function useYieldBatchCard(selection) {
+  const session = useYieldSession()
+  const key = computed(() => REAL_YIELD && session.value && selection.value?.batch != null ? JSON.stringify([session.value, selection.value.code, selection.value.batch]) : '')
+  return useYieldLoad(key, signal => api.yieldBatchCard({ ...selection.value, signal }))
 }

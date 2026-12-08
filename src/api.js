@@ -29,6 +29,7 @@ import { reportFieldPolicy, policyRowReview, canEditReportField, applyPolicyEdit
 import { createReportFieldReviewStore, processReportReviewKey, reportReviewScope, confirmReportRow, editReportRow, reportEditsMatch } from './reportReview'
 import { monitoringWithCapaResult } from './qaMonitoring'
 import { pickHistory } from './yieldHistory'
+import { yieldBatchCardApi } from './yieldBatchCard'
 import { yieldDashboardApi } from './yieldDashboardApi'
 import { REAL_YIELD } from './yieldConfig'
 
@@ -482,7 +483,7 @@ const unavailable = async () => {
   throw new Error('이 기능의 실제 서버 연결은 준비되지 않았습니다')
 }
 export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REAL.has('all') || REAL.has(name) ? (real[name] ?? unavailable) : mock[name]]))
-if (REAL_YIELD) Object.assign(api, { yieldProducts: yieldDashboardApi.products, monitoring: real.monitoring, yieldHistory: real.yieldHistory })
+if (REAL_YIELD) Object.assign(api, { yieldBatchCard: yieldBatchCardApi, yieldProducts: yieldDashboardApi.products, monitoring: real.monitoring, yieldHistory: real.yieldHistory })
 // 네 인증 API는 업무 API 선택과 독립적이다. 실제 실패를 mock으로 바꾸지 않는다.
 api.login = REAL_AUTH ? real.login : mock.login
 api.authStatus = real.authStatus
