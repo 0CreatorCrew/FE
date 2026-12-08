@@ -3,7 +3,8 @@ name: Link PR to issue
 # 티켓 브랜치(예: feat/SCRUM-12-login-api)로 PR을 열면
 # - 그 티켓을 만든 GitHub 이슈를 찾아 PR 제목을 이슈 제목과 같게 맞추고
 # - PR 본문에 "Closes #이슈번호"를 넣는다.
-# → PR이 머지되면 이슈가 닫히고, Sync Jira issue 워크플로가 Jira 티켓을 완료로 전환한다.
+# 독립된 Refs #번호 줄만 선언한 부분 PR은 제목·본문을 그대로 둔다.
+# → 전체 완료 PR이 머지되면 이슈가 닫히고, Sync Jira issue 워크플로가 Jira 티켓을 완료로 전환한다.
 on:
   pull_request:
     types: [opened, reopened, edited]
@@ -30,8 +31,62 @@ jobs:
           set -euo pipefail
           CLOSE_RE='(close[sd]?|fix(e[sd])?|resolve[sd]?) +#[0-9]+'
 
+          # 코드 예시·들여쓴 코드·HTML 주석 속 Refs는 선언으로 보지 않는다.
+          ISSUE=$(CLOSE_RE="$CLOSE_RE" python3 - <<'PY'
+          import os
+          import re
+
+          fence = None
+          html_code = None
+          comment = False
+          has_ref = False
+          visible = []
+          for line in os.environ.get('PR_BODY', '').splitlines():
+              if html_code:
+                  if re.search(r'</' + html_code + r'[ \t]*>', line, re.I):
+                      html_code = None
+                  continue
+              if fence:
+                  if re.fullmatch(r' {0,3}' + re.escape(fence[0]) + r'{' + str(fence[1]) + r',}[ \t]*', line):
+                      fence = None
+                  continue
+              if not comment and line.startswith(('    ', '\t')):
+                  continue
+              parts = []
+              while line:
+                  if comment:
+                      _, end, line = line.partition('-->')
+                      if not end:
+                          break
+                      comment = False
+                  else:
+                      text, start, line = line.partition('<!--')
+                      parts.append(text)
+                      if not start:
+                          break
+                      comment = True
+              line = ''.join(parts)
+              opening = re.match(r' {0,3}(`{3,}|~{3,})(.*)$', line)
+              if opening and (opening[1][0] != '`' or '`' not in opening[2]):
+                  fence = (opening[1][0], len(opening[1]))
+                  continue
+              code = re.match(r' {0,3}<(pre|code)(?:[ \t>])', line, re.I)
+              if code:
+                  html_code = None if re.search(r'</' + code[1] + r'[ \t]*>', line, re.I) else code[1]
+                  continue
+              has_ref |= re.fullmatch(r' {0,3}Refs[ \t]+#[0-9]+[ \t]*', line, re.I) is not None
+              visible.append(re.sub(r'(`+).*?\1', '', line))
+          has_close = re.search(r'\b' + os.environ['CLOSE_RE'] + r'\b', '\n'.join(visible), re.I)
+          print(('partial' if not has_close else has_close[0].rsplit('#', 1)[1]) if has_ref else '')
+          PY
+          )
+          if [ "$ISSUE" = partial ]; then
+            echo "명시적 Refs 부분 PR: 제목과 본문을 보존합니다."
+            exit 0
+          fi
+
           # 1) 연결할 이슈 번호: 본문의 Closes #N → 없으면 브랜치의 Jira 키로 검색
-          ISSUE=$(grep -oiE "$CLOSE_RE" <<<"${PR_BODY:-}" | head -1 | grep -oE '[0-9]+$' || true)
+          ISSUE=${ISSUE:-$(grep -oiE "$CLOSE_RE" <<<"${PR_BODY:-}" | head -1 | grep -oE '[0-9]+$' || true)}
           HAS_CLOSE=${ISSUE:+yes}
           if [ -z "$ISSUE" ]; then
             KEY=$(grep -oE '[A-Z][A-Z0-9_]+-[0-9]+' <<<"$HEAD_REF" | head -1 || true)

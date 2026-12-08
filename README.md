@@ -119,7 +119,7 @@ docker compose --project-name skala-auth38 --env-file .env.auth38 -f compose.yam
 
 ### 로그인 초기화·로그아웃 대기 회귀 수정
 
-사용자 후속 확인에서 수정 후 무한 대기 현상이 해소됐음을 확인했다. 이는 사용자 브라우저 확인 결과이며 Codex는 브라우저를 실행·조작하지 않았다.
+사용자는 직전 통합본의 정상 동작과 공정·QA 화면 및 채팅 캡처 제공을 전달했다. 이는 사용자 확인 기록이며 Codex가 브라우저를 실행·조작하거나 이번 추가 통합본을 화면 검증한 결과는 아니다.
 
 - 조사 시점에 BE 직접·FE 프록시 모두 health 200/DB 정상, 미로그인 상태 200/false, 내 정보 401을 반환했다. 별도 임시 쿠키로 로그인 204, 내 정보 200, 로그아웃 204와 이후 상태 false도 확인했다. 이 결과는 사용자의 기존 창에 남은 요청의 완료 여부를 뜻하지 않는다. 브라우저 내부 상태나 화면은 확인하지 않았다.
 - 수정 전 자동 재현에서 재로딩 중 hashchange가 가드의 취소 조건에 걸리는 호출 순서, 이동 예외 뒤 reloading 잔존, 서버 로그아웃 성공 뒤 이동 예외가 사용자를 복원하는 문제를 확인했다. 주소는 hashchange 없는 history.replaceState로 바꾼 뒤 문서를 다시 불러온다. App의 이동 판단은 status뿐 아니라 pending/reloading 변화를 함께 추적한다. 서버 로그아웃 실패와 문서 이동 실패도 구분한다.
@@ -294,8 +294,10 @@ CAPA 결과 수신 후 현재 사건·실행의 후속 배치 수율은 `api.mon
 ## 같이 일하는 법
 
 - 규칙은 `AGENTS.md`에 있다. 사람과 AI 에이전트가 같이 읽는다. 일을 시작하기 전에 읽는다.
-- 깃허브 이슈를 먼저 만든다(`[FE/Feat] 한 줄`). 이슈를 만들면 지라 티켓과 브랜치(`feat/SCRUM-12-하는-일`)가 저절로 생긴다. 그 브랜치에서 일하고 `develop`으로 PR을 연다. 커밋은 `feat(SCRUM-12) : 한 일`, PR 본문에 `Closes #이슈번호`.
+- 깃허브 이슈를 먼저 만든다(`[FE/Feat] 한 줄`). 이슈를 만들면 지라 티켓과 브랜치(`feat/SCRUM-12-하는-일`)가 저절로 생긴다. 그 브랜치에서 일하고 `develop`으로 PR을 연다. 커밋은 `feat(SCRUM-12) : 한 일`로 적는다. 이슈 전체 완료 PR은 `Closes #이슈번호`, 부분 PR은 독립된 `Refs #이슈번호` 줄과 다음 줄의 `Jira: SCRUM-번호`를 사용한다. 부분 PR은 제목·본문을 보존하며, 코드 예시는 선언으로 보지 않고 실제 종료 키워드가 함께 있으면 종료 의도를 우선한다.
 - PR 전에 `npm run lint`, `npm test`, `npm run build`를 돌리고 고친 화면을 직접 열어 본다.
+
+부분 PR 예외는 `link-pr-issue.yml`의 `pull_request` opened/reopened/edited에 적용한다. GitHub는 [이벤트 ref의 워크플로 버전](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflows#workflow-triggers)을 사용하며, 이 이벤트의 ref는 [PR merge ref](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)다. 같은 저장소의 병합 가능한 PR이라면 수정본을 포함한 브랜치를 먼저 push하고, 실제 종료 선언 없이 독립된 Refs 줄을 넣어 PR을 생성한다. 이 조건에서는 develop 선행 반영이 필요하지 않다. merge 충돌이나 실행 승인·권한 제한이 있으면 실행 여부를 따로 확인해야 한다. 이번에는 실제 PR을 만들지 않았으므로 자동화 이벤트 성공은 미검증이다.
 
 ## 자료 출처
 
