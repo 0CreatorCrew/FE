@@ -34,7 +34,7 @@ const ariaSort = key => props.sortKey === key ? (props.direction === 'asc' ? 'as
 
 <template>
   <div ref="root" class="body rlp-body" :aria-busy="loading">
-    <LoadFail v-if="error" @retry="emit('retry')" />
+    <LoadFail v-if="error" :error="error" @retry="emit('retry')" />
     <template v-else>
       <div class="rlp-cards" :style="{ '--rlp-cards': cards.length }">
         <template v-if="loading">

@@ -70,7 +70,7 @@ const cells = computed(() => c.value.six.map((h, i) => ({ ...h, ...cell(h, i) })
     <div class="bcase-now"><Sk w="72px" h="18px" /><Sk w="210px" h="52px" /><Sk h="12px" /><Sk w="56%" h="14px" /></div>
     <div class="side2"><p v-for="i in 6" :key="i"><Sk w="84px" h="16px" /><Sk w="120px" h="20px" /></p></div>
   </div>
-  <LoadFail v-else-if="error" class="bcase-fail" @retry="reload" />
+  <LoadFail v-else-if="error" class="bcase-fail" :error="error" @retry="reload" />
   <p v-else-if="readOnly && !c" class="bcase-empty" role="status">연결된 수율 상세 기록이 없습니다.</p>
   <template v-else-if="c">
     <!-- 알람 직후: 얼마나 낮은가, 얼마나 잃었나, 어느 설비에서 언제 어떤 원료로 찍었나 -->
