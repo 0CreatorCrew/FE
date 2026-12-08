@@ -2,6 +2,7 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { ROLE, role } from './role'
 import { QA_REVIEW, reviewKey } from './reviews'
 import { REVISION_AGENT, revisionIdentity, revisionFieldKey } from './rcaRevision'
+import { selectProcessAlarm, alarmTarget } from './alarm'
 import { editReportRow } from './reportReview'
 import { qaNoticeKey } from './qaNotices'
 
@@ -80,6 +81,29 @@ it('QA 보완 요청부터 공정 알림·저장·재제출·새 QA 검토까지
   expect(capa.source.report).toEqual(finalSubmission.report)
   expect((await api.qaSubmission(identity)).report).toEqual(original.report)
 }, 30000)
+it('같은 origin의 QA 로그아웃·공정 로그인 후 승인된 사건의 전면 보완 알림과 수정 초안을 연결한다', async () => {
+  const { api } = await import('./api')
+  role.login(ROLE.QUALITY)
+  const request = (await api.qaSubmissions())[0], identity = revisionIdentity(request)
+  await api.decideQaReview(identity, '전면 알림에서 연결할 검토 의견', QA_REVIEW.CHANGES)
+  const savedReview = values.get('yield-qa-reviews')
+  role.clear(); role.login(ROLE.PROCESS)
+  expect(values.get('yield-qa-reviews')).toBe(savedReview)
+  const notices = await api.notifications(), front = selectProcessAlarm(notices, true, new Set())
+  expect(front).toMatchObject({ revision: true, title: 'RCA 보고서 보완 요청', frontClosed: false, unread: true })
+  expect(front.identity).toEqual(identity)
+  expect(front.time).not.toBe('')
+  const target = alarmTarget(front, false, {}, {})
+  const draft = await api.processRcaReport(identity.batch, target.query)
+  expect(draft.locked).toBe(false)
+  expect(draft.revision.identity).toEqual(identity)
+  expect(draft.revision.source.review.comment).toBe(front.text)
+  expect((await api.processRcaReport(identity.batch)).revision.identity).toEqual(identity)
+  await api.closeRcaRevisionNotice(identity)
+  const afterClose = await api.notifications()
+  expect(selectProcessAlarm(afterClose, true, new Set())).toBeNull()
+  expect(afterClose.find(n => n.id === front.id)).toMatchObject({ frontClosed: true, unread: true, to: target })
+}, 15000)
 it('실서버 미지원 기능은 mock 성공으로 대체하지 않는다', async () => {
   vi.resetModules()
   vi.stubEnv('VITE_API_REAL', 'rcaReport,decideQaReview')

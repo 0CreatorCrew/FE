@@ -1,3 +1,4 @@
+import { notificationTime } from './notificationPresentation'
 import { RCA_REVISION_STATUS } from './status'
 import { reviewKey, QA_REVIEW } from './reviews'
 import { submissionKey } from './submissions'
@@ -147,11 +148,12 @@ export function createRevisionRunner(store, generate, validate) {
     },
   }
 }
-export function revisionNotices(requests, receipts, statusFor = () => RCA_REVISION_STATUS.NEEDED) {
+export function revisionNotices(requests, receipts, statusFor = () => RCA_REVISION_STATUS.NEEDED, frontClosed = {}) {
   return requests.filter(s => s.review.status === QA_REVIEW.CHANGES).map(request => {
     const identity = revisionIdentity(request), id = reviewKey(identity)
-    return { id, identity, revision: true, title: 'RCA 보고서 보완 요청', text: request.review.comment,
+    return { id, identity, code: identity.code, batch: identity.batch, docNo: identity.docNo, revision: true, title: 'RCA 보고서 보완 요청', text: request.review.comment,
       more: [`Code ${identity.code}, Batch ${identity.batch}`, identity.docNo, statusFor(request)],
-      action: '보고서 열기', to: revisionTarget(identity), read: !!receipts[id], unread: !receipts[id], day: '' }
+      action: '보고서 열기', frontAction: '보고서 열기', to: revisionTarget(identity), read: !!receipts[id], unread: !receipts[id],
+      frontClosed: !!frontClosed[id] || !!receipts[id], ...notificationTime(request.review.decidedAt) }
   })
 }

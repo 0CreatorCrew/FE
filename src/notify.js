@@ -45,17 +45,19 @@ export const notify = reactive({
   close() {
     this.open = false
   },
-  async visit(item) {
+  visit(item) { return this.markRevision(item, true) },
+  closeFront(item) { return this.markRevision(item, false) },
+  async markRevision(item, read) {
     if (!item.revision) return true
     if (this.processing) return false
     this.processing = true
     const version = roleVersion
     try {
-      await api.readRcaRevisionNotice(item.identity)
+      await (read ? api.readRcaRevisionNotice(item.identity) : api.closeRcaRevisionNotice(item.identity))
       if (version !== roleVersion) return false
       ++loadVersion
       this.loading = false
-      this.items = this.items.map(n => n.id === item.id ? { ...n, read: true, unread: false } : n)
+      this.items = this.items.map(n => n.id === item.id ? { ...n, frontClosed: true, ...(read ? { read: true, unread: false } : {}) } : n)
       return true
     } catch (error) { if (version === roleVersion) toast.show('fail', error.message || '알림 확인 상태를 저장하지 못했습니다'); return false }
     finally { if (version === roleVersion) this.processing = false }

@@ -393,7 +393,7 @@ const mock = {
     const latest = findSubmission(await qaRequests(), identity)
     if (!latest) throw new Error('최신 제출 건을 확인해 주세요')
     await wait(null, 300)
-    return reviews().decide(identity, comment, status, initialReviewSource(request))
+    return reviews().decide(identity, comment, status, initialReviewSource(request), Date.now())
   },
   qaBatchCase: async (code, batch) => {
     const [cases, reports] = await Promise.all([load.batchCase(), load.reports()])
@@ -477,7 +477,7 @@ export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REA
 // #38에서 서버 인증 계약을 맞춘 뒤 real.login과 세션 확인으로 교체한다. 지금은 REAL 설정과 무관하게 로컬 판별만 한다.
 api.login = mock.login
 if (!revisionMockEnabled) {
-  for (const name of ['processRcaAccess', 'runRcaRevision', 'saveRcaRevision', 'resubmitRcaRevision', 'readRcaRevisionNotice', 'rcaRevisionNotices']) api[name] = unavailable
+  for (const name of ['processRcaAccess', 'runRcaRevision', 'saveRcaRevision', 'resubmitRcaRevision', 'readRcaRevisionNotice', 'closeRcaRevisionNotice', 'rcaRevisionNotices']) api[name] = unavailable
   api.processRcaReport = async (batch, query = {}) => {
     if (query.revision) return unavailable()
     return { report: await api.rcaReport(batch), revision: null, locked: false }

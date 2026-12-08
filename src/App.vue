@@ -42,9 +42,9 @@ watch(() => role.value, (value) => {
   qaNotify.activate(value === ROLE.QUALITY)
   notify.deactivate()
   if (!value) toast.items = []
-  if (value === ROLE.PROCESS) { alarm.arm(); void notify.load() }
-  else alarm.close()
+  alarm.activate(value === ROLE.PROCESS)
 }, { immediate: true, flush: 'sync' })
+watch(() => notify.items, items => { if (role.value === ROLE.PROCESS) alarm.receive(items) })
 const index = computed(() => Math.max(0, ['monitoring', 'reports', qa.value ? 'capa' : 'rca'].indexOf(menu.value)))
 const capaMenu = computed(() => {
   if (route.meta.menu === 'capa') return route.fullPath

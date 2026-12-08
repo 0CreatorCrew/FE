@@ -6,10 +6,11 @@ import { newRequestId } from './http'
 import { QA_REVIEW, reviewKey, reviewLabel } from './reviews'
 
 const RECEIPTS = 'yield-rca-revision-notices'
+const FRONT_CLOSED = 'yield-rca-revision-front-closed'
 export function createRcaRevisionApi({ storage, requests, readReport, submissions, generate }) {
   const store = () => createRevisionStore(storage())
-  const receipts = () => {
-    const value = JSON.parse(storage().getItem(RECEIPTS) || '{}')
+  const receipts = (key = RECEIPTS) => {
+    const value = JSON.parse(storage().getItem(key) || '{}')
     if (!value || Array.isArray(value) || typeof value !== 'object' || !Object.values(value).every(v => v === true)) throw new Error('보완 알림 확인 기록을 읽지 못했습니다')
     return value
   }
@@ -59,13 +60,19 @@ export function createRcaRevisionApi({ storage, requests, readReport, submission
       const body = store().prepare(identity, report, version)
       return submissions().resubmit(request, body, newRequestId())
     },
-    async rcaRevisionNotices() { return revisionNotices(await requests(), receipts(), request => { const record = store().get(revisionIdentity(request)); return record ? revisionStatus(record) : RCA_REVISION_STATUS.NEEDED }) },
+    async rcaRevisionNotices() { return revisionNotices(await requests(), receipts(), request => { const record = store().get(revisionIdentity(request)); return record ? revisionStatus(record) : RCA_REVISION_STATUS.NEEDED }, receipts(FRONT_CLOSED)) },
+    async closeRcaRevisionNotice(identity) {
+      if (role.value !== ROLE.PROCESS) throw new Error('공정 엔지니어 알림입니다')
+      await source(identity)
+      storage().setItem(FRONT_CLOSED, JSON.stringify({ ...receipts(FRONT_CLOSED), [reviewKey(identity)]: true }))
+      return true
+    },
     async readRcaRevisionNotice(identity) {
       if (role.value !== ROLE.PROCESS) throw new Error('공정 엔지니어 알림입니다')
       await source(identity)
       storage().setItem(RECEIPTS, JSON.stringify({ ...receipts(), [reviewKey(identity)]: true }))
       return true
     },
-    resetRcaRevisions() { store().reset(); storage().removeItem(RECEIPTS) },
+    resetRcaRevisions() { store().reset(); storage().removeItem(RECEIPTS); storage().removeItem(FRONT_CLOSED) },
   }
 }

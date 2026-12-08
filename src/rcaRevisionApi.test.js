@@ -61,3 +61,18 @@ it('다른 사건·역할·승인본은 수정하거나 새 보완 실행으로 
   expect((await port.processRcaReport(851)).revision).toBeNull()
   expect(values.size).toBe(0)
 })
+
+it('팝업 닫음과 읽음을 별도로 보존하고 다음 제출본의 보완 요청은 새로 알린다', async () => {
+  const first = (await port.rcaRevisionNotices())[0]
+  expect(first).toMatchObject({ frontClosed: false, unread: true })
+  await port.closeRcaRevisionNotice(identity)
+  expect((await port.rcaRevisionNotices())[0]).toMatchObject({ frontClosed: true, unread: true, read: false })
+  expect(request.review.status).toBe(QA_REVIEW.CHANGES)
+  expect(revisions.get(identity)).toBeNull()
+  request.id = 'second-submission'
+  const second = (await port.rcaRevisionNotices())[0]
+  expect(second.id).not.toBe(first.id)
+  expect(second).toMatchObject({ frontClosed: false, unread: true })
+  await port.readRcaRevisionNotice(second.identity)
+  expect((await port.rcaRevisionNotices())[0]).toMatchObject({ frontClosed: true, read: true, unread: false })
+})
