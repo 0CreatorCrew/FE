@@ -27,12 +27,13 @@ const routes = [
   { path: '/qa/capa/:code(\\d+)/:batch(\\d+)/:docNo/:submission/evaluation/:runId', component: () => import('./views/QaCapaEvaluation.vue'), meta: { menu: 'capa', qa: true } },
   { path: '/qa/capa/:code(\\d+)/:batch(\\d+)/:docNo/:submission/report/:runId/:resultId/:evaluationRevision(\\d+)', component: () => import('./views/QaCapaReport.vue'), meta: { menu: 'reports', qa: true } },
   { path: '/qa/capa/:code(\\d+)/:batch(\\d+)/:docNo/:submission/report/:runId/:resultId/:evaluationRevision(\\d+)/completion/:capaRevision(\\d+)', component: () => import('./views/QaCompletionReport.vue'), meta: { menu: 'reports', qa: true } },
-  { path: '/qa/:rest(.*)*', redirect: '/qa/reports' },
+  { path: '/qa/:rest(.*)*', component: () => import('./views/NotFound.vue'), meta: { qa: true, missing: true } },
   // 옛 주소. 조사 보고서는 보고서 관리 아래에 있다
   { path: '/rca/:batch(\\d+)/report', redirect: (to) => `/reports/${to.params.batch}/rca` },
   // 디자인 토큰과 공통 조각을 한 화면에서 확인한다
   { path: '/system', component: () => import('./views/DesignSystem.vue'), meta: { title: '디자인 시스템' } },
-  { path: '/:rest(.*)*', redirect: '/monitoring' },
+  // 없는 주소는 다른 화면으로 보내지 않고 없다고 알린다
+  { path: '/:rest(.*)*', component: () => import('./views/NotFound.vue'), meta: { missing: true } },
 ]
 
 const router = createRouter({ history: createWebHashHistory(), routes })
