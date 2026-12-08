@@ -17,10 +17,16 @@ import { createCapaEvaluationStore, EVALUATION_STATE, EVALUATION_DECISION, capaE
 import { createCapaReportStore, CAPA_REPORT_STATE, canWriteCapaReport, capaReportSource, capaReportKey, capaReports } from './qaCapaReport'
 import { qaReportGroups } from './qaReports'
 import { createCompletionReportStore, canWriteCompletionReport, completionReportKey, completionReports, COMPLETION_REPORT_STATE } from './qaCompletionReport'
-import { createReportFieldReviewStore, processReportReviewKey } from './reportReview'
+import { createReportDraftSourceStore, editorReportBody } from './reportDraftSource'
+import { ROLE, role } from './role'
+import { createIncidentReportStore, incidentBody, isIncidentRow, receiveIncidentStatus } from './incidentReport'
+import { reportFieldPolicy, policyRowReview, canEditReportField, applyPolicyEdits } from './reportFieldPolicy'
+import { createReportFieldReviewStore, processReportReviewKey, reportReviewScope, confirmReportRow, editReportRow, reportEditsMatch } from './reportReview'
 import { monitoringWithCapaResult } from './qaMonitoring'
 
 const localReportReviewVersions = new Map()
+const incidentStore = () => createIncidentReportStore(sessionStorage)
+const reportSources = () => createReportDraftSourceStore(sessionStorage)
 const submissions = () => createSubmissionStore(sessionStorage)
 const reviews = () => createReviewStore(sessionStorage)
 const qaRequests = async () => {
@@ -32,12 +38,12 @@ const qaRequests = async () => {
     const identity = { ...s.report, submission: s.id }, saved = reviews().get(identity, null)
     // 같은 초기 ID에 남아 있는 과거 승인을 새 본문에 적용하지 않는다.
     const source = s.source === 'initial-mock' ? saved?.source ?? capaStore().get(identity)?.source : null
-    const request = source ? { ...s, report: source.report, analysis: source.analysis ?? null }
+    const request = source ? { ...s, report: source.report, analysis: source.analysis ?? null, incident: source.incident ?? (source.report.pdfProfile ? s.incident : findSubmission(legacyQaSubmissions, identity)?.incident ?? s.incident) }
       : s.source === 'initial-mock' && saved ? findSubmission(legacyQaSubmissions, identity) ?? s : s
     return { ...request, review: saved ?? s.review ?? { comment: '', status: QA_REVIEW.PENDING }, referencePlan: structuredClone(planForRequest(request)) }
   })
 }
-const initialReviewSource = (request) => request.source === 'initial-mock' ? { report: request.report, analysis: request.analysis ?? null } : undefined
+const initialReviewSource = (request) => request.source === 'initial-mock' ? { report: request.report, analysis: request.analysis ?? null, ...(request.report.pdfProfile ? { incident: request.incident } : {}) } : undefined
 async function requireSubmission(identity) {
   const request = findSubmission(await qaRequests(), identity)
   if (!request) throw new Error('보관된 제출본이 없습니다')
@@ -168,7 +174,13 @@ const mock = {
     return wait(monitoringWithCapaResult(base, context, record))
   },
   notifications: async () => wait((await load.notifications()).notifications, 500),
-  batchCase: async (batch) => wait((await processRcaScenario(batch))?.batchCase ?? (await load.batchCase()).batchCase[batch] ?? null, 450),
+  batchCase: async (batch) => {
+    const body = (await processRcaScenario(batch))?.batchCase ?? (await load.batchCase()).batchCase[batch]
+    const report = (await load.reports()).incidentReport[batch]
+    const saved = report ? incidentStore().get(report) : null
+    if (report) receiveIncidentStatus({ ...report, incidentRevision: saved?.revision ?? 0, incidentApproved: saved?.approved ?? flow.confirmed })
+    return wait(body ? { ...body, incidentIdentity: report ? { code: report.code, batch: report.batch, docNo: report.docNo } : null } : null, 450)
+  },
   rca: async (batch) => wait((await processRcaScenario(batch))?.analysis ?? (await load.rca()).rca[batch] ?? null),
   rcaSources: async (batch) => wait((await load.sources()).sources[batch] ?? null),
   rcaRuns: async () => wait((await load.rcaRuns()).rcaRuns, 500),
@@ -192,14 +204,58 @@ const mock = {
   reportFieldReviews: async scope => createReportFieldReviewStore(sessionStorage).get(scope),
   invalidateReportField: async (scope, key) => createReportFieldReviewStore(sessionStorage).invalidate(scope, key),
   confirmReportField: async (scope, key, value) => createReportFieldReviewStore(sessionStorage).confirm(scope, key, value),
-  incidentReport: async (batch) => wait((await load.reports()).incidentReport[batch] ?? null),
+  rememberReportSource: async report => {
+    const reports = await load.reports()
+    if (Object.values(reports.incidentReport).some(item => item.docNo === report.docNo)) throw new Error('발생 보고서는 전용 저장 기능을 사용해 주세요')
+    return reportSources().remember(editorReportBody(report))
+  },
+  saveProcessReportField: async (batch, section, key, value, expectedScope) => {
+    if (flow.sent) throw new Error('제출한 RCA 보고서는 읽기 전용입니다')
+    const base = await mock.rcaReport(batch), scope = reportReviewScope(base, 'rca', ROLE.PROCESS)
+    if (flow.sent || expectedScope && expectedScope !== scope) throw new Error('보고서 실행 또는 검토 버전이 변경됐습니다')
+    const current = editorReportBody(base), policy = reportFieldPolicy(current, ROLE.PROCESS, 'rca')
+    const row = current.sections.find(s => s.no === section)?.rows.find(r => r.k === key)
+    if (!row) throw new Error('보고서 항목을 확인해 주세요')
+    const saved = drafts.get(base.docNo, key)
+    if (saved !== undefined) editReportRow(row, saved, true)
+    const proof = createReportFieldReviewStore(sessionStorage).get(scope)[JSON.stringify([section, key])]
+    if (proof?.value === row.v) confirmReportRow(row, scope)
+    if (!canEditReportField(ROLE.PROCESS, 'rca', flow.sent, policyRowReview(row, section, policy, scope))) throw new Error('잠긴 보고서 항목은 변경할 수 없습니다')
+    reportSources().remember(base)
+    drafts.set(base.docNo, key, value)
+    return value
+  },
+  incidentReport: async batch => {
+    const original = (await load.reports()).incidentReport[batch]
+    if (!original) return wait(null)
+    const record = incidentStore().get(original)
+    if (record) return wait({ ...record.report, incidentRevision: record.revision, incidentApproved: record.approved })
+    const saved = reportSources().get(original), approved = flow.confirmed
+    const body = structuredClone(saved ?? (approved ? original : (await import('./data/reportPdf')).pdfIncidentReport(original)))
+    if (!approved) for (const section of body.sections) for (const row of section.rows) {
+      const value = drafts.get(body.docNo, row.k)
+      if (isIncidentRow(section.no, row.k) && value !== undefined) editReportRow(row, value, true)
+    }
+    return wait({ ...body, incidentRevision: 0, incidentApproved: approved })
+  },
+  saveIncidentReport: async report => {
+    const base = await mock.incidentReport(report.batch)
+    if (!base || report.incidentRevision !== base.incidentRevision) throw new Error('발생 보고서 저장 버전이 변경됐습니다. 다시 불러와 주세요')
+    return incidentStore().save(base, report, role.value)
+  },
+  approveIncidentReport: async report => {
+    const base = await mock.incidentReport(report.batch)
+    if (!base || report.incidentRevision !== base.incidentRevision) throw new Error('발생 보고서 저장 버전이 변경됐습니다. 다시 불러와 주세요')
+    return incidentStore().save(base, report, role.value, true)
+  },
   rcaReport: async (batch) => {
     const scenario = await processRcaScenario(batch)
     const saved = scenario && optionalSubmissions().find(item => String(item.report.batch) === String(batch) && item.report.docNo === scenario.report.docNo && item.report.code === scenario.report.code)
     if (saved) return wait({ ...saved.report, analysis: saved.analysis ?? null })
     if (scenario) {
       const key = processReportReviewKey(scenario.report)
-      return wait({ ...scenario.report, fieldReviewVersion: localReportReviewVersions.get(key) ?? createReportFieldReviewStore(sessionStorage).version(key) })
+      const original = reportSources().get(scenario.report) ?? (Object.keys(drafts.values).some(name => name.startsWith(scenario.report.docNo + '|')) ? scenario.legacyReport : scenario.report)
+      return wait({ ...original, fieldReviewVersion: localReportReviewVersions.get(key) ?? createReportFieldReviewStore(sessionStorage).version(key) })
     }
     const [reports, analyses, cases] = await Promise.all([load.reports(), load.rca(), load.batchCase()])
     const report = reports.rcaReport[batch], analysis = analyses.rca[batch], result = cases.batchCase[batch]?.result
@@ -213,13 +269,21 @@ const mock = {
     const m = await load.reports()
     const original = m.rcaReport[report.batch]
     if (!original || original.docNo !== report.docNo || original.code !== report.code) throw new Error('보고서 정보가 일치하지 않습니다')
-    const incident = JSON.parse(JSON.stringify(m.incidentReport[report.batch] ?? null))
-    for (const section of incident?.sections ?? []) {
-      for (const row of section.rows) {
-        if (row.kind !== 'record') row.v = drafts.get(incident.docNo, row.k) ?? row.v
-      }
+    const base = editorReportBody(await mock.rcaReport(report.batch)), scope = reportReviewScope(base, 'rca', ROLE.PROCESS)
+    const current = editorReportBody(base), proofs = createReportFieldReviewStore(sessionStorage).get(scope)
+    for (const s of current.sections) for (const row of s.rows) {
+      const saved = drafts.get(current.docNo, row.k)
+      if (saved !== undefined) editReportRow(row, saved, true)
+      if (proofs[JSON.stringify([s.no, row.k])]?.value === row.v) confirmReportRow(row, scope)
     }
-    return submissions().save(report, incident, newRequestId())
+    for (const s of current.sections) for (const figure of s.figures ?? []) {
+      const key = JSON.stringify([s.no, 'figure', figure.id]), proof = proofs[key]
+      if (proof) current.fieldReviews = { ...current.fieldReviews, [key]: { scope, value: proof.value } }
+    }
+    const input = editorReportBody(report), accepted = applyPolicyEdits(current, input, { actor: ROLE.PROCESS, type: 'rca', scope })
+    if (!reportEditsMatch(accepted, input)) throw new Error('보고서 구성과 잠긴 항목을 변경할 수 없습니다')
+    const incident = incidentBody(await mock.incidentReport(report.batch))
+    return submissions().save(accepted, incident, newRequestId())
   },
   qaNotifications: async () => {
     const [requests, events] = await Promise.all([qaRequests(), load.notifications()])
@@ -357,6 +421,14 @@ const unavailable = async () => {
   throw new Error('이 기능의 실제 서버 연결은 준비되지 않았습니다')
 }
 export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REAL.has('all') || REAL.has(name) ? (real[name] ?? unavailable) : mock[name]]))
+const readIncident = api.incidentReport
+api.incidentReport = async batch => receiveIncidentStatus(await readIncident(batch))
+const approveIncident = api.approveIncidentReport
+api.approveIncidentReport = async report => {
+  const approved = await approveIncident(report)
+  flow.confirmed = true
+  return receiveIncidentStatus(approved)
+}
 const saveRca = api.submitRcaReport
 api.submitRcaReport = (report) => saveAndMarkSent(report, saveRca, flow)
 api.resetQaSubmissions = mock.resetQaSubmissions

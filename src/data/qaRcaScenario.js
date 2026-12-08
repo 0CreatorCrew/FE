@@ -1,4 +1,5 @@
-// 품질 초기 요청의 RCA 자료만 구성한다. 공정 생성·기존 제출본·CAPA 실행에는 쓰지 않는다.
+import { pdfRequest } from './reportPdf'
+// 옛 간략 사본은 저장 자료의 호환 확인용으로 보존한다. 신규 초안은 아래 PDF 양식을 사용한다.
 const root = {
   id: 'R1',
   title: '개방 대기 중 혼합분말 흡습',
@@ -30,7 +31,7 @@ const whyPath = [
   '개방 대기 중 수분이 0.6%p 증가했고 밀폐 조건에서는 0.1%p 증가했다.',
   '당시 제조지시와 작업 절차는 개방·밀폐 대기를 모두 허용했다.',
 ]
-export function initialRcaScenario(request) {
+export function legacyRcaScenario(request) {
   const original = request.report
   if (String(original.code) !== '13' || String(original.batch) !== '851') return request
   const sections = [
@@ -48,4 +49,8 @@ export function initialRcaScenario(request) {
     report: { ...original, startSection: 4, sections, unconfirmed: sections.filter(section => !section.rows.length || section.filled === false).length },
     analysis: { code: original.code, batch: original.batch, causes: [cause], result: { ...request.analysis.result, cards: [{ id: root.id, name: root.title, sub: root.description }], trend, similar: null } },
   })
+}
+
+export function initialRcaScenario(request) {
+  return String(request.report.code) === '13' && String(request.report.batch) === '851' ? pdfRequest(legacyRcaScenario(request)) : request
 }

@@ -26,7 +26,7 @@ export function reportRowOrigin(row, type) {
 }
 export function reportReviewScope(report, type, role, context = '') {
   return JSON.stringify([role, type, report?.id, report?.code, report?.batch, report?.docNo, report?.fieldReviewVersion, context,
-    report?.sections.map(s => [s.no, s.rows.map(r => [r.k, r.v])])])
+    report?.sections.map(s => [s.no, s.rows.map(r => [r.k, r.v]), s.figures, s.diagrams]), report?.analysis, report?.figures, report?.diagram])
 }
 export function reportRowReview(row, type, scope) {
   if (!hasReportValue(row.v)) return REPORT_REVIEW.NEEDED
@@ -48,8 +48,8 @@ export function reportSectionFilled(section, type, scope) {
   return section.rows.length > 0 && section.rows.every(row => reportRowReview(row, type, scope) === REPORT_REVIEW.FILLED) &&
     (section.tables ?? []).every(table => table.rows.length > 0 && table.rows.every(cells => reportTableRowReview(table, cells) === REPORT_REVIEW.FILLED))
 }
-export function editReportRow(row, value) {
-  if (row.kind === 'record' || row.v === value) return
+export function editReportRow(row, value, editable = false) {
+  if ((!editable && row.kind === 'record') || row.v === value) return
   row.editedFrom ??= row.v
   row.v = value
   delete row.review

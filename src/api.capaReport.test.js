@@ -22,7 +22,7 @@ async function evaluated() {
   return { api, identity, scope, evaluation }
 }
 const form = draft => ({ report: structuredClone(draft.report), revision: draft.revision })
-const opinion = report => report.sections[2].rows.find(row => row.kind !== 'record')
+const opinion = report => report.sections[2].rows.find(row => row.k === '평가 근거 요약')
 
 it('미완료 평가에서는 생성하지 않고 완료 평가 조회도 저장하지 않는다. 임시저장·완료본은 역할 전환과 모듈 복원 후 같은 본문을 연다', async () => {
   const { api, identity, scope, evaluation } = await evaluated()

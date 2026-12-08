@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { capaIdentity, CAPA_STORAGE_KEY } from './qaCapa'
+import { reportFieldPolicy, policyRowReview, fieldReviewScope, FIELD_REVIEW } from './reportFieldPolicy'
+import { editReportRow } from './reportReview'
+import { ROLE } from './role'
 import { QA_REVIEW } from './reviews'
 import { CAPA_REPORT_STORAGE_KEY, CAPA_REPORT_STATE, createCapaReportActions } from './qaCapaReport'
 import { COMPLETION_REPORT_STORAGE_KEY, COMPLETION_REPORT_STATE, completionReportTarget } from './qaCompletionReport'
@@ -15,7 +18,8 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(
 const form = draft => ({ report: structuredClone(draft.report), revision: draft.revision })
 function fill(draft) {
   const input = form(draft)
-  for (const section of input.report.sections) for (const row of section.rows) if (row.kind !== 'record') row.v = '기록과 평가 결과를 검토하였음.'
+  const policy = reportFieldPolicy(draft.report, ROLE.QUALITY, 'completion', draft.source)
+  for (const section of input.report.sections) for (const row of section.rows) if (policyRowReview(row, section.no, policy, fieldReviewScope(draft.report, ROLE.QUALITY, 'completion')) === FIELD_REVIEW.NEEDED) editReportRow(row, '기록과 평가 결과를 검토하였음.', true)
   return input
 }
 async function evaluated() {
@@ -31,7 +35,7 @@ async function evaluated() {
 async function completedCapa() {
   const result = await evaluated(), draft = await result.api.qaCapaReport(...result.reportScope), input = form(draft)
   input.report.sections[0].rows.find(row => row.kind !== 'record').v = '완료 CAPA에서 수정한 CA 본문'
-  input.report.sections[2].rows.find(row => row.kind !== 'record').v = '완료 CAPA에서 수정한 최종 의견'
+  input.report.sections[2].rows.find(row => row.k === '평가 근거 요약').v = '완료 CAPA에서 수정한 판정 근거'
   const capa = await result.api.completeQaCapaReport(...result.reportScope, input)
   return { ...result, capa, scope: [...result.reportScope, capa.revision] }
 }
@@ -86,9 +90,9 @@ it('실제 완료 CAPA 본문·판정을 사용하고 임시저장·역할 전�
   const draft = await api.qaCompletionReport(...scope)
   expect(draft.source).toEqual(capa)
   expect(draft.report.sections[3].rows.some(row => row.v === '완료 CAPA에서 수정한 CA 본문')).toBe(true)
-  expect(draft.report.sections[4].rows.some(row => row.v === '완료 CAPA에서 수정한 최종 의견')).toBe(true)
+  expect(draft.report.sections[4].rows.some(row => row.v === '완료 CAPA에서 수정한 판정 근거')).toBe(true)
   expect(values).toEqual(before)
-  const input = fill(draft); input.report.sections[3].rows.at(-1).v = '사용자가 기록한 조사 결론'
+  const input = fill(draft); input.report.sections[4].rows.at(-1).v = '사용자가 기록한 QA 최종 의견'
   const saved = await api.saveQaCompletionReport(...scope, input)
   expect(saved.status).toBe(COMPLETION_REPORT_STATE.DRAFT)
   const { createRoleSession, ROLE } = await import('./role'), role = createRoleSession(storage)

@@ -15,7 +15,9 @@ export const drafts = reactive({
     return this.values[doc + '|' + k]
   },
   set(doc, k, v) {
-    this.values[doc + '|' + k] = v
+    const values = { ...this.values, [doc + '|' + k]: v }
+    sessionStorage.setItem(KEY, JSON.stringify(values))
+    this.values = values
   },
   remove(doc, k) {
     delete this.values[doc + '|' + k]

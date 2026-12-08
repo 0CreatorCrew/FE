@@ -2,12 +2,17 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ReportEditor from './ReportEditor.vue'
+import { COMPLETION_PDF_TITLE } from '../completionReportPresentation'
+import { reportDisplayTitle } from '../reportRowPresentation'
 import ReportReadOnlyTable from './ReportReadOnlyTable.vue'
 import { capaDocumentSection } from '../qaCapaView'
 const props = defineProps({ report: Object, document: Object, approvedRca: Boolean, compact: Boolean, subtitle: String, reportStatus: String, reportNotice: String, reportSection: Number })
 const emit = defineEmits(['close', 'open-document', 'select-report-section'])
 const root = ref(null), closeButton = ref(null), route = useRoute(), router = useRouter()
 const section = computed(() => capaDocumentSection(props.document, route.query.capaDocSection))
+const completionReport = computed(() => props.report?.title === '완료보고서')
+const capaReport = computed(() => props.report?.title === 'CAPA 보고서')
+const title = computed(() => completionReport.value ? COMPLETION_PDF_TITLE : props.report ? reportDisplayTitle(props.report, capaReport.value ? 'capa' : props.approvedRca || props.report.flow === 'sent' ? 'rca' : null, true) : props.document?.title ?? 'RCA 보고서')
 const body = computed(() => section.value?.body ?? (section.value?.text ? [{ title: section.value.title, text: section.value.text }] : []))
 watch([() => props.document?.id, () => section.value?.no], async () => { await nextTick(); root.value?.querySelector('.cpv-document')?.scrollTo({ top: 0 }) })
 function select(no) { router.replace({ query: { ...route.query, capaDocSection: String(no) } }) }
@@ -28,8 +33,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', key); previous?.fo
   <Teleport to="body">
     <div class="cpv-veil" @click.self="$emit('close')">
       <section ref="root" class="cpv-dialog" :class="{ 'cpv-compact': compact }" role="dialog" aria-modal="true" aria-labelledby="cpv-title">
-        <header><div class="cpv-heading"><h2 id="cpv-title">{{ document?.title ?? report?.title?.replace(/ 초안$/, '') ?? '근본원인 조사 보고서' }}</h2><span class="cpv-readonly">읽기 전용</span><p v-if="subtitle" class="cpv-subtitle">{{ subtitle }}</p></div><button ref="closeButton" class="btn" type="button" aria-label="미리보기 닫기" @click="$emit('close')">닫기</button></header>
-        <div v-if="report" class="cpv-report"><ReportEditor :report="report" read-only preview-only :show-completeness="!approvedRca" :initial-section="reportSection" :status-label="reportStatus ?? 'RCA 승인 완료'" :notice="reportNotice ?? '승인된 조사 내용을 읽기 전용으로 확인합니다.'" @select-section="emit('select-report-section', $event)" @open-document="emit('open-document', $event)" /></div>
+        <header><div class="cpv-heading"><h2 id="cpv-title">{{ title }}</h2><span class="cpv-readonly">읽기 전용</span><p v-if="subtitle" class="cpv-subtitle">{{ subtitle }}</p></div><button ref="closeButton" class="btn" type="button" aria-label="미리보기 닫기" @click="$emit('close')">닫기</button></header>
+        <div v-if="report" class="cpv-report"><ReportEditor :report="report" :review-type="completionReport ? 'completion' : capaReport ? 'capa' : undefined" read-only preview-only :show-completeness="!approvedRca" :initial-section="reportSection" :status-label="reportStatus ?? 'RCA 승인 완료'" :notice="reportNotice ?? '승인된 조사 내용을 읽기 전용으로 확인합니다.'" @select-section="emit('select-report-section', $event)" @open-document="emit('open-document', $event)" /></div>
         <div v-else-if="document" class="cpv-document">
           <nav aria-label="목차"><p>목차</p><button v-for="(item, index) in document.sections" :key="item.title" type="button" :class="{ 'cpv-selected': section === item }" :aria-current="section === item ? 'true' : undefined" @click="select(item.no ?? index)"><span>{{ item.no ?? index + 1 }}</span><span>{{ item.title }}</span></button></nav>
           <article v-if="section"><header class="cpv-section-header"><h3>{{ section.no }}. {{ section.title }}</h3><p v-if="section.description">{{ section.description }}</p></header><div class="cpv-content"><template v-if="body.length"><section v-for="(part, index) in body" :key="index" :class="{ 'cpv-highlight': part.highlight }"><h4 v-if="part.title">{{ part.title }}</h4><p v-if="part.text">{{ part.text }}</p><ReportReadOnlyTable v-if="part.rows" :columns="['항목', '내용']" :rows="part.rows.map(row => [row.label, row.value])" /><ReportReadOnlyTable v-if="part.table" v-bind="part.table" @open-document="emit('open-document', $event)" /></section></template><p v-else>연결된 본문 자료가 없습니다.</p></div></article>

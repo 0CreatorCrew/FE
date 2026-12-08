@@ -3,7 +3,10 @@ import { reviewKey } from './reviews'
 import { canWriteCapaReport, capaReportKey, capaReportTarget, CAPA_REPORT_STATE, createCapaReportActions, completedReportSource, capaReports } from './qaCapaReport'
 import { isCapaEvaluationCompleted } from './qaCapaEvaluation'
 import { hasCapaResult } from './qaCapaResult'
-import { applyReportRowReview, editReportRow, reportEditsMatch, reportFieldError } from './reportReview'
+import { reportEditsMatch } from './reportReview'
+import { applyPolicyEdits } from './reportFieldPolicy'
+import { completionVisibleFields } from './completionReportPresentation'
+import { ROLE } from './role'
 
 export const COMPLETION_REPORT_STATE = { DRAFT: 'draft', COMPLETED: 'completed' }
 export const COMPLETION_REPORT_LABEL = { DRAFT: '완료 보고서 작성 중', COMPLETED: '완료 보고서 작성 완료' }
@@ -29,18 +32,10 @@ export function validCompletionReport(report) {
     section.no === index + 1 && typeof section.name === 'string' && Array.isArray(section.rows) && section.rows.length > 0 &&
     section.rows.every(row => typeof row.k === 'string' && typeof row.v === 'string'))
 }
-export function applyCompletionReportEdits(original, edited, complete = false) {
-  if (!validCompletionReport(original) || !validCompletionReport(edited)) throw new Error('완료보고서 구성을 확인해 주세요')
-  const next = copy(original)
-  for (const section of next.sections) {
-    const input = edited.sections[section.no - 1]
-    if (input.rows.length !== section.rows.length) throw new Error('완료보고서 항목 구성을 변경할 수 없습니다')
-    for (const [index, row] of section.rows.entries()) {
-      editReportRow(row, input.rows[index].v)
-      applyReportRowReview(row, input.rows[index], 'completion', original.id)
-      if (complete && !row.v.trim()) throw reportFieldError(section, row)
-    }
-  }
+export function applyCompletionReportEdits(original, edited, complete = false, source) {
+  if (!validCompletionReport(original) || !validCompletionReport(edited)) throw new Error('보고서 본문 구성을 확인해 주세요')
+  const visibleFields = completionVisibleFields(edited, source)
+  const next = applyPolicyEdits(original, edited, { actor: ROLE.QUALITY, type: 'completion', source, complete, visibleFields })
   if (!reportEditsMatch(next, edited)) throw new Error('연결 자료와 보고서 구성을 변경할 수 없습니다')
   return next
 }
@@ -72,7 +67,7 @@ export function createCompletionReportStore(storage, now = Date.now) {
     const items = read(), key = completionReportKey(draft.source), current = get(draft.source)
     if (current?.status === COMPLETION_REPORT_STATE.COMPLETED) throw new Error('이미 작성 완료된 완료보고서입니다')
     if ((current?.revision ?? 0) !== form.revision) throw new Error('저장된 완료보고서가 변경됐습니다. 최신 내용을 확인해 주세요')
-    const report = applyCompletionReportEdits(current?.report ?? draft.report, form.report, complete)
+    const report = applyCompletionReportEdits(current?.report ?? draft.report, form.report, complete, draft.source)
     const saved = { key, source: copy(current?.source ?? draft.source), report, revision: form.revision + 1,
       status: complete ? COMPLETION_REPORT_STATE.COMPLETED : COMPLETION_REPORT_STATE.DRAFT, updatedAt: now() }
     storage.setItem(COMPLETION_REPORT_STORAGE_KEY, JSON.stringify({ ...items, [key]: saved }))

@@ -1,3 +1,4 @@
+import { PDF_PROFILE, pdfCompletionReport } from './reportPdf'
 import { completionReportKey, canWriteCompletionReport } from '../qaCompletionReport'
 import { EVALUATION_DECISION } from '../qaCapaEvaluation'
 import { REPORT_ORIGIN, hasReportValue, reportRowOrigin } from '../reportReview'
@@ -14,15 +15,15 @@ function informationRows(capa) {
     row('문서번호', null), row('제품 / 배치', `Code ${source.identity.code} / Batch ${source.identity.batch}`),
     ...incident.sections.filter(section => section.no === 1).flatMap(section => section.rows
       .filter(item => !['대상 제품', '배치 번호'].includes(item.k)).map(item => row(item.k, item.v))),
-    row('연계 보고서', [incident.docNo, source.source.report.docNo, capa.report.docNo].map(text).join(' / ')),
+    row('연계 보고서', [incident.displayDocNo ?? incident.docNo, source.source.report.displayDocNo ?? source.source.report.docNo, capa.report.docNo].map(text).join(' / ')),
     row('완료 CAPA 보고서 버전', capa.revision),
   ]
 }
 function linkedReports(capa) {
   const source = capa.source
   return { title: '연계 보고서', columns: ['보고서', '문서번호', '열람'], actionColumn: 2, rows: [
-    ['발생보고서', text(source.source.incident.docNo), { documentId: 'incident', section: 1 }],
-    ['승인 RCA 보고서', text(source.source.report.docNo), { documentId: 'rca', section: 1 }],
+    ['발생보고서', text(source.source.incident.displayDocNo ?? source.source.incident.docNo), { documentId: 'incident', section: 1 }],
+    ['승인 RCA 보고서', text(source.source.report.displayDocNo ?? source.source.report.docNo), { documentId: 'rca', section: 1 }],
     ['완료 CAPA 보고서', text(capa.report.docNo), { documentId: 'capa', section: 1 }],
   ] }
 }
@@ -47,7 +48,7 @@ export function completionReportDraft(capa) {
   const source = capa.source, evaluation = source.evaluation
   const execution = capa.report.sections.filter(section => section.no !== 3)
   const assessed = capa.report.sections.filter(section => section.no === 3)
-  return {
+  const report = {
     id: completionReportKey(capa), title: '완료보고서', docNo: null,
     code: source.identity.code, batch: source.identity.batch, type: capa.report.type,
     sections: [
@@ -66,4 +67,5 @@ export function completionReportDraft(capa) {
       ], tables: reportTables(assessed) },
     ],
   }
+  return capa.source.source.report.pdfProfile === PDF_PROFILE ? pdfCompletionReport(report) : report
 }

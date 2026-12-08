@@ -8,10 +8,11 @@ import TopBar from '../components/TopBar.vue'
 import ReportEditor from '../components/ReportEditor.vue'
 import LoadFail from '../components/LoadFail.vue'
 import QaReviewPanel from '../components/QaReviewPanel.vue'
+import { ROLE } from '../role'
 import { QA_REVIEW, reviewLabel, createReviewActions } from '../reviews'
 import { toast } from '../toast'
 import { qaNotify } from '../qaNotify'
-import { reportBackLink, reportNavigationState } from '../qaReportNavigation'
+import { reportBackLink } from '../qaReportNavigation'
 import { capaIdentity, QA_FOCUS_STAGE } from '../qaCapa'
 
 const route = useRoute()
@@ -24,9 +25,7 @@ const label = computed(() => evidence.value ? '연결된 근거' : incident.valu
 const base = computed(() => data.value ? submissionPath(data.value) : '')
 const back = computed(() => reportBackLink(data.value ? capaIdentity(data.value) : route.params, incident.value ? QA_FOCUS_STAGE.INCIDENT : QA_FOCUS_STAGE.RCA, window.history.state,
   { label: '보고서 관리', to: '/qa/reports' }))
-const relatedState = computed(() => reportNavigationState(data.value ? capaIdentity(data.value) : route.params, window.history.state))
 const monitoring = computed(() => data.value ? monitoringTarget(data.value.report, { ...route.query, submission: data.value.id }) : '/qa/monitoring')
-const notice = computed(() => incident.value ? '공정 엔지니어가 제출한 같은 제품과 배치의 발생보고서입니다. 읽기 전용입니다.' : '공정 엔지니어가 제출한 RCA 보고서입니다. 원인 근거와 미확인 사항을 검토해 주세요.')
 const review = reactive({ comment: '', status: QA_REVIEW.PENDING, saving: false, processing: false, error: '' })
 let actions = null
 watch(data, (request) => {
@@ -35,7 +34,6 @@ watch(data, (request) => {
   const identity = { ...request.report, submission: request.id }
   actions = createReviewActions(review, identity, api.saveQaReviewComment, api.decideQaReview, (kind, text) => toast.show(kind, text))
 })
-const approvedRca = computed(() => !incident.value && !evidence.value && review.status === QA_REVIEW.APPROVED)
 const locked = computed(() => review.status !== QA_REVIEW.PENDING)
 async function performReview(status) {
   const done = await reviewAndReturn(actions, status, monitoring.value, (target) => router.push(target))
@@ -58,24 +56,18 @@ async function performReview(status) {
     </section>
   </div>
   <template v-else>
-    <ReportEditor :report="report" :review-type="incident ? 'incident' : 'rca'" :review-context="route.params.submission" :review-open="!incident && !locked" read-only :show-completeness="!approvedRca" :notice="notice" :status-label="incident ? '읽기 전용' : reviewLabel(review)">
+    <ReportEditor :report="report" :review-type="incident ? 'incident' : 'rca'" :review-context="route.params.submission" :actor="ROLE.QUALITY" read-only :show-completeness="false" notice="" :status-label="incident ? '읽기 전용' : reviewLabel(review)">
       <template v-if="data && !incident" #header-actions>
         <button class="btn primary" type="button" :disabled="locked || review.processing || review.saving" @click="performReview(QA_REVIEW.APPROVED)">{{ review.processing ? '처리 중' : '승인하기' }}</button>
       </template>
       <template v-if="data && !incident" #toc-footer>
         <QaReviewPanel :state="review" @edit="actions?.edit($event)" @request-changes="performReview(QA_REVIEW.CHANGES)" />
       </template>
-      <template v-if="data" #related>
-        <RouterLink v-if="incident" class="qar-related" :to="{ path: base, query: route.query, state: relatedState }">RCA 제출본</RouterLink>
-        <RouterLink v-else class="qar-related" :to="{ path: base + '/incident', query: route.query, state: relatedState }">발생보고서</RouterLink>
-        <RouterLink class="qar-related" :to="{ path: base + '/evidence', query: route.query, state: relatedState }">연결된 근거</RouterLink>
-      </template>
     </ReportEditor>
   </template>
 </template>
 
 <style scoped>
-.qar-related { color: var(--action-primary); text-decoration: underline; text-underline-offset: 3px; }
 .qar-empty { padding: var(--space-24); display: grid; justify-items: start; gap: var(--space-16); color: var(--text-sub-strong); }
 .qar-empty h2 { font-size: var(--font-18); color: var(--text-primary); }
 </style>

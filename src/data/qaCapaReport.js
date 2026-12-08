@@ -1,3 +1,4 @@
+import { PDF_PROFILE, pdfCapaReport } from './reportPdf'
 import { capaReportKey } from '../qaCapaReport'
 import { capaResultGroups, capaResultDocuments, comparisonTable } from '../qaCapaResult'
 import { EVALUATION_DECISION } from '../qaCapaEvaluation'
@@ -16,7 +17,7 @@ function planRows(source, groups) {
   return [
     row('CAPA 번호 / 계획 버전', [refs?.capa, refs?.version].map(text).join(' / ')),
     row('제품 / 사건 배치', `Code ${source.identity.code}, Batch ${source.identity.batch}`),
-    row('발생보고서', source.source.incident?.docNo), row('승인 RCA', source.source.report?.docNo),
+    row('발생보고서', source.source.incident?.displayDocNo ?? source.source.incident?.docNo), row('승인 RCA', source.source.report?.displayDocNo ?? source.source.report?.docNo),
     ...groups.flatMap(cause => [
       row(`${cause.causeId} 근본원인`, cause.title, { causeId: cause.causeId, reviewOrigin: REPORT_ORIGIN.CONFIRMED }),
       ...cause.actions.flatMap(action => [
@@ -59,7 +60,7 @@ export function capaReportDraft(source) {
   const execution = documents.find(document => document.id === 'records')?.sections.filter(section => section.no !== 1) ?? []
   const comparison = documents.find(document => document.id === 'comparison')?.sections[0]?.body[0]?.rows ?? []
   const evaluation = source.evaluation
-  return {
+  const report = {
     id: capaReportKey(source), title: 'CAPA 보고서', docNo: source.plan.documentRefs?.capa ?? null,
     code: source.identity.code, batch: source.identity.batch, type: source.source.report?.type ?? '',
     sections: [
@@ -75,4 +76,5 @@ export function capaReportDraft(source) {
       ], tables: evaluationTables(source) },
     ],
   }
+  return source.source.report.pdfProfile === PDF_PROFILE ? pdfCapaReport(report) : report
 }
