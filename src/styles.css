@@ -177,12 +177,13 @@ a.hitem:hover { background: rgba(255, 255, 255, 0.7); }
 .linkrow .chev { margin-left: auto; color: var(--gray); }
 
 /* 스켈레톤 */
-/* 연한 파랑 회색 바탕 위로 흰 빛이 비스듬히 지나가고, 조각마다 조금씩 늦게 숨 쉬듯 밝아진다 */
-.sk { display: block; border-radius: 10px; background: linear-gradient(100deg, #e9edf5 30%, #f7f9fd 46%, #ffffff 50%, #f7f9fd 54%, #e9edf5 70%); background-size: 300% 100%; animation: sk 1.7s cubic-bezier(0.4, 0, 0.2, 1) infinite, skin 0.5s ease both; }
-.sk:nth-child(2) { animation-delay: 0.08s; } .sk:nth-child(3) { animation-delay: 0.16s; } .sk:nth-child(4) { animation-delay: 0.24s; } .sk:nth-child(5) { animation-delay: 0.32s; } .sk:nth-child(n + 6) { animation-delay: 0.4s; }
+/* 색은 토큰만 쓴다. 0.15초 안에 자료가 오면 보이지 않고, 그 뒤에 천천히 나타난다 */
+.sk { display: block; flex: none; max-width: 100%; border-radius: var(--radius-10); background: linear-gradient(100deg, var(--border-line) 30%, var(--surface-muted) 46%, var(--surface-sub) 50%, var(--surface-muted) 54%, var(--border-line) 70%); background-size: 300% 100%; animation: sk 1.6s ease-in-out infinite, skin 0.2s ease 0.15s both; }
+.sk-pill { border-radius: var(--radius-24); }
+.sk-circle { border-radius: 50%; }
 @keyframes sk { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
-@keyframes skin { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+@keyframes skin { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; background: var(--border-line); } }
 .sk-stack { display: grid; gap: 12px; padding: 24px; }
 
 .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--primary); animation: spin 0.9s linear infinite; flex: none; }
@@ -248,8 +249,6 @@ body { font-weight: 400; }
 body::after { opacity: 0.04; }
 .side nav a.on { font-weight: 500; }
 
-/* 스켈레톤: 실제 모양을 닮은 조각, 잔잔한 물결 */
-.sk { border-radius: 10px; background: linear-gradient(90deg, #eceef0 25%, #f6f7f8 40%, #eceef0 60%); background-size: 300% 100%; animation: sk 1.6s ease-in-out infinite; }
 
 /* ---- 참고 그림의 결: 회색에서 푸른 보라로 번지는 바탕, 흰 둥근 카드, 검은 알약, 가는 테두리의 둥근 단추 ---- */
 body { font-family: 'Lufga', 'Outfit', 'Noto Sans KR', system-ui, sans-serif; background: linear-gradient(160deg, #e9e9eb 0%, #dfe2ea 45%, #c9d3ea 100%) fixed; }
@@ -343,5 +342,3 @@ input, select, textarea { border-radius: 14px; }
   .wave-once { animation: none; }
   .wave-once::after { animation: none; display: none; }
 }
-/* 위 .sk 규칙이 앞의 끔보다 뒤에 있어서, 움직임 줄이기 설정은 맨 끝에서 다시 끈다 */
-@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
