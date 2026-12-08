@@ -10,6 +10,8 @@ import { qaNotify } from './qaNotify'
 import QaNotifications from './components/QaNotifications.vue'
 import RcaHistory from './components/RcaHistory.vue'
 import { toast } from './toast'
+import { crash } from './crash'
+import ViewCrash from './components/ViewCrash.vue'
 import { flow } from './flow'
 import { clock } from './clock'
 import { role, roleInfo, ROLE, LOGIN_PATH } from './role'
@@ -101,7 +103,8 @@ function logout() {
     </aside>
 
     <div class="main">
-      <RouterView v-if="workspace || route.path === LOGIN_PATH" :key="viewKey" />
+      <ViewCrash v-if="crash.broken" />
+      <RouterView v-else-if="workspace || route.path === LOGIN_PATH" :key="viewKey" />
     </div>
 
     <NotificationCenter v-if="workspace && !qa" />
