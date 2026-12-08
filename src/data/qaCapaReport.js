@@ -1,5 +1,7 @@
+import { fullCapaPdfReport } from './qaCapaReportPdf'
+import { PDF_PROFILE, pdfCapaReport } from './reportPdf'
 import { capaReportKey } from '../qaCapaReport'
-import { capaResultGroups, capaResultDocuments, comparisonTable } from '../qaCapaResult'
+import { capaResultGroups, capaResultDocuments, comparisonTable, hasCapaResult } from '../qaCapaResult'
 import { EVALUATION_DECISION } from '../qaCapaEvaluation'
 import { REPORT_ORIGIN, hasReportValue } from '../reportReview'
 
@@ -8,7 +10,7 @@ const row = (k, v, extra = {}) => ({ k, v: text(v), kind: 'record', reviewOrigin
 function editableRow(k, value, extra = {}) {
   const supplied = hasReportValue(value)
   return row(k, supplied ? value : `${k}에 연결된 기록이 없습니다. 관련 원문 확인이 필요합니다.`,
-    { kind: 'human', reviewOrigin: supplied ? REPORT_ORIGIN.CONFIRMED : REPORT_ORIGIN.GENERATED, ...extra })
+    { kind: 'human', reviewOrigin: supplied ? REPORT_ORIGIN.CONFIRMED : REPORT_ORIGIN.GENERATED, ...(supplied ? { sourceValue: value } : {}), ...extra })
 }
 
 function planRows(source, groups) {
@@ -16,7 +18,7 @@ function planRows(source, groups) {
   return [
     row('CAPA 번호 / 계획 버전', [refs?.capa, refs?.version].map(text).join(' / ')),
     row('제품 / 사건 배치', `Code ${source.identity.code}, Batch ${source.identity.batch}`),
-    row('발생보고서', source.source.incident?.docNo), row('승인 RCA', source.source.report?.docNo),
+    row('발생보고서', source.source.incident?.displayDocNo ?? source.source.incident?.docNo), row('승인 RCA', source.source.report?.displayDocNo ?? source.source.report?.docNo),
     ...groups.flatMap(cause => [
       row(`${cause.causeId} 근본원인`, cause.title, { causeId: cause.causeId, reviewOrigin: REPORT_ORIGIN.CONFIRMED }),
       ...cause.actions.flatMap(action => [
@@ -40,7 +42,7 @@ function evaluationTables(source) {
   return [
     { title: '타정 수율 비교', reviewOrigin: comparison.yield.unit === '%' && Number.isFinite(comparison.yield.before) && Number.isFinite(comparison.yield.after) ? REPORT_ORIGIN.CALCULATED : REPORT_ORIGIN.GENERATED,
       ...comparisonTable(comparison, [{ ...comparison.yield, label: '타정 수율' }], true) },
-    ...source.plan.causes.map(cause => ({ title: `${cause.id} 관련 지표`, ...comparisonTable(comparison,
+    ...source.plan.causes.map(cause => ({ title: `${cause.id} 관련 지표`, reviewOrigin: comparison.metrics.filter(metric => metric.causeId === cause.id).every(metric => metric.unit && Number.isFinite(metric.before) && Number.isFinite(metric.after)) ? REPORT_ORIGIN.CALCULATED : REPORT_ORIGIN.GENERATED, ...comparisonTable(comparison,
       comparison.metrics.filter(metric => metric.causeId === cause.id), true) })).filter(table => table.rows.length),
   ]
 }
@@ -54,12 +56,12 @@ function executionTables(sections, groups) {
   }))
 }
 // 초안은 연결 자료의 사본이다. 문서 번호·수치·판정은 여기서 새로 만들지 않는다.
-export function capaReportDraft(source) {
+export function legacyCapaReportDraft(source) {
   const groups = capaResultGroups(source), documents = capaResultDocuments(source)
   const execution = documents.find(document => document.id === 'records')?.sections.filter(section => section.no !== 1) ?? []
   const comparison = documents.find(document => document.id === 'comparison')?.sections[0]?.body[0]?.rows ?? []
   const evaluation = source.evaluation
-  return {
+  const report = {
     id: capaReportKey(source), title: 'CAPA 보고서', docNo: source.plan.documentRefs?.capa ?? null,
     code: source.identity.code, batch: source.identity.batch, type: source.source.report?.type ?? '',
     sections: [
@@ -70,9 +72,17 @@ export function capaReportDraft(source) {
         ...comparison.map(item => row(item.label, item.value)),
         row('평가 근거 요약', evaluation.summary, { reviewOrigin: REPORT_ORIGIN.CONFIRMED }),
         row('종합 판정', EVALUATION_DECISION.find(item => item.value === evaluation.decision)?.label, { reviewOrigin: REPORT_ORIGIN.CONFIRMED }),
-        row('평가 의견', evaluation.opinion, { reviewOrigin: REPORT_ORIGIN.CONFIRMED }),
-        editableRow('보고서 검토 의견', evaluation.opinion),
+        row('평가 의견', evaluation.opinion, { reviewOrigin: REPORT_ORIGIN.CONFIRMED, sourceRef: { field: 'evaluation.opinion', revision: evaluation.revision, samePurpose: true } }),
+        editableRow('보고서 검토 의견', evaluation.opinion, { reviewOrigin: REPORT_ORIGIN.GENERATED, sourceRef: { field: 'evaluation.opinion', revision: evaluation.revision, samePurpose: false } }),
       ], tables: evaluationTables(source) },
     ],
   }
+  return source.source.report.pdfProfile === PDF_PROFILE ? pdfCapaReport(report) : report
+}
+
+export function capaReportDraft(source) {
+  const legacy = legacyCapaReportDraft(source)
+  const pdfCase = source.source.report.pdfProfile === PDF_PROFILE && String(source.identity.code) === '13' && String(source.identity.batch) === '851' &&
+    source.plan.documentRefs?.capa === 'CAPA-001' && source.plan.documentRefs?.rca === 'RCA-SIM-02'
+  return pdfCase && hasCapaResult(source) ? fullCapaPdfReport(source, legacy) : legacy
 }

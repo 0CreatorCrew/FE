@@ -16,7 +16,7 @@ async function setup(authenticated = false, selectedRole = 'process') {
   const values = new Map([['yield-auth-business-owner', '7']])
   vi.stubGlobal('sessionStorage', { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) })
   const reload = vi.fn()
-  vi.stubGlobal('window', { location: { reload }, history: { state: null, replaceState: vi.fn() } })
+  vi.stubGlobal('window', { addEventListener: vi.fn(), location: { reload }, history: { state: null, replaceState: vi.fn() } })
   const { api } = await import('./api')
   vi.spyOn(api, 'authStatus').mockImplementation(async () => ({ authenticated }))
   vi.spyOn(api, 'currentUser').mockResolvedValue({ personId: 7, loginId: 'test', name: null, role: selectedRole, department: null })
@@ -95,4 +95,24 @@ it('로그아웃 성공 뒤 문서 이동이 실패해도 실제 가드가 로�
   await settle()
   expect(router.currentRoute.value.path).toBe('/login')
   expect(auth).toMatchObject({ status: 'error', user: null, pending: false, reloading: false })
+})
+
+
+it.each(['unauthenticated', 'failure'])('화면 오류 후 %s 세션 확인도 가드를 끝내고 로그인에서 화면 오류를 해제한다', async mode => {
+  const { router, auth, api, settle } = await setup(true)
+  const { installCrashGuard, crash } = await import('./crash')
+  installCrashGuard({ config: {} }, router)
+  await router.push('/monitoring')
+  crash.broken = true
+  let finish
+  api.authStatus.mockImplementationOnce(() => new Promise((resolve, reject) => { finish = () => mode === 'failure' ? reject(new Error('통신 실패')) : resolve({ authenticated: false }) }))
+  const checking = auth.ensure(true)
+  expect(auth.status).toBe('checking')
+  expect(crash.broken).toBe(true)
+  finish()
+  await checking
+  await settle()
+  expect(router.currentRoute.value.path).toBe('/login')
+  expect(auth).toMatchObject({ status: mode === 'failure' ? 'error' : 'ready', user: null, pending: false, reloading: false })
+  expect(crash.broken).toBe(false)
 })

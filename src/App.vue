@@ -12,6 +12,8 @@ import { qaNotify } from './qaNotify'
 import QaNotifications from './components/QaNotifications.vue'
 import RcaHistory from './components/RcaHistory.vue'
 import { toast } from './toast'
+import { crash } from './crash'
+import ViewCrash from './components/ViewCrash.vue'
 import { flow } from './flow'
 import { clock } from './clock'
 import { role, roleInfo, ROLE, LOGIN_PATH } from './role'
@@ -116,6 +118,7 @@ async function logout() {
           <Sk h="var(--btn-h-lg)" /><Sk h="var(--btn-h-lg)" /><Sk h="var(--btn-h-lg)" />
         </section>
       </main>
+      <ViewCrash v-else-if="crash.broken" />
       <RouterView v-else-if="workspace || route.path === LOGIN_PATH" :key="viewKey" />
     </div>
 

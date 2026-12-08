@@ -5,7 +5,11 @@ import { capaPath } from './qaCapa'
 import { hasCapaResult } from './qaCapaResult'
 import { evaluationKey, EVALUATION_STATE, EVALUATION_DECISION, capaEvaluations } from './qaCapaEvaluation'
 import { reportNavigationState } from './qaReportNavigation'
-import { applyReportRowReview, reportFieldError } from './reportReview'
+import { reportEditsMatch } from './reportReview'
+import { applyPolicyEdits } from './reportFieldPolicy'
+import { ROLE } from './role'
+import { CAPA_PDF_FORM_VERSION } from './reportFields'
+import { extendCapaReportDraft } from './qaCapaReportForm'
 
 export const CAPA_REPORT_STATE = { DRAFT: 'draft', COMPLETED: 'completed' }
 export const CAPA_REPORT_STORAGE_KEY = 'yield-qa-capa-reports'
@@ -42,21 +46,10 @@ function validReport(report) {
       s.rows.every(row => typeof row.k === 'string' && typeof row.v === 'string'))
 }
 // 연결값·표는 고정하고 보고서 사본의 편집 가능한 본문만 반영한다.
-export function applyCapaReportEdits(original, edited, complete = false) {
+export function applyCapaReportEdits(original, edited, complete = false, source) {
   if (!validReport(original) || !validReport(edited)) throw new Error('보고서 본문 구성을 확인해 주세요')
-  const next = copy(original)
-  for (const section of next.sections) {
-    const input = edited.sections.find(item => item.no === section.no)
-    if (input.rows.length !== section.rows.length) throw new Error('보고서 항목 구성을 확인해 주세요')
-    for (const [index, row] of section.rows.entries()) {
-      const value = input.rows[index]?.v
-      if (typeof value !== 'string') throw new Error('보고서 입력 내용을 확인해 주세요')
-      if (row.kind !== 'record') row.v = value
-      applyReportRowReview(row, input.rows[index], 'capa')
-      if (complete && !row.v.trim()) throw reportFieldError(section, row)
-    }
-  }
-  if (JSON.stringify(next) !== JSON.stringify(edited)) throw new Error('연결 자료와 보고서 구성을 변경할 수 없습니다')
+  const next = applyPolicyEdits(original, edited, { actor: ROLE.QUALITY, type: 'capa', source, complete })
+  if (!reportEditsMatch(next, edited)) throw new Error('연결 자료와 보고서 구성을 변경할 수 없습니다')
   return next
 }
 
@@ -84,7 +77,10 @@ export function createCapaReportStore(storage, now = Date.now) {
     if (current?.status === CAPA_REPORT_STATE.COMPLETED) throw new Error('이미 작성 완료된 CAPA 보고서입니다')
     if (current && JSON.stringify(current.source) !== JSON.stringify(draft.source)) throw new Error('보고서 연결 자료가 변경됐습니다. 최신 내용을 확인해 주세요')
     if ((current?.revision ?? 0) !== form.revision) throw new Error('저장된 보고서가 변경됐습니다. 최신 내용을 확인해 주세요')
-    const report = applyCapaReportEdits(current?.report ?? draft.report, form.report, complete)
+    const original = current?.report ?? (form.report?.capaFormVersion ? draft.report : draft.previousReport ?? draft.report)
+    if (original.capaFormVersion === CAPA_PDF_FORM_VERSION && form.report?.capaFormVersion !== CAPA_PDF_FORM_VERSION) throw new Error('보고서 양식이 변경됐습니다. 최신 내용을 확인해 주세요')
+    const baseline = form.report?.capaFormVersion === CAPA_PDF_FORM_VERSION ? extendCapaReportDraft(original, draft.report, draft.previousReport) : original
+    const report = applyCapaReportEdits(baseline, form.report, complete, draft.source)
     const saved = { key, source: copy(current?.source ?? draft.source), report, revision: form.revision + 1,
       status: complete ? CAPA_REPORT_STATE.COMPLETED : CAPA_REPORT_STATE.DRAFT, updatedAt: now() }
     storage.setItem(CAPA_REPORT_STORAGE_KEY, JSON.stringify({ ...items, [key]: saved }))
@@ -123,7 +119,7 @@ export function createCapaReportActions(state, persist, notify, { validate = app
     state.processing = true
     state.error = ''
     try {
-      validate(state.report, state.report, complete)
+      validate(state.report, state.report, complete, state.source)
       const saved = await persist({ report: copy(state.report), revision: state.revision }, complete)
       if (!current()) return false
       Object.assign(state, saved)
