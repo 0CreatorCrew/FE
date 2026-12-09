@@ -18,7 +18,7 @@ import Sk from '../components/Sk.vue'
 import { nowMs } from '../clock'
 import { monitoringSelectionContext } from '../qaMonitoring'
 import { yieldProcessSteps, yieldBatchDetail, unavailableYieldAction } from '../yieldBatchCard'
-import { summarizeYieldCampaign, yieldPlotLayout, yieldPlotSegments, yieldTooltipLayout } from '../yieldPresentation'
+import { summarizeYieldCampaign, yieldPlotDomain, yieldPlotLayout, yieldPlotSegments, yieldTooltipLayout } from '../yieldPresentation'
 import { readYieldSelection, yieldSelectionQuery } from '../yieldSelection'
 import { createYieldRequest } from '../yieldRequest'
 import { REAL_YIELD } from '../yieldConfig'
@@ -220,13 +220,11 @@ const recentRuns = computed(() => {
   const since = iso(d)
   return runs.value.filter((r) => !isLive(r) && (r.batches.at(-1)?.end ?? '').slice(0, 10) >= since)
 })
+const runLimit = r => REAL_YIELD ? r.limit : limit.value
 const domain = computed(() => {
   const kind = sections.value[0].kind
   const shown = kind === 'month' ? monthRuns.value : [...liveRuns.value, ...(kind === 'live' ? recentRuns.value : pastRuns.value)]
-  const ys = shown.flatMap((r) => r.batches.map((b) => b.yield)).filter((v) => v != null)
-  ys.push(...shown.flatMap(r => REAL_YIELD ? [r.limit, ...r.batches.map(batchLowerLimit)] : [limit.value]).filter(v => v != null))
-  if (!ys.length) return { lo: 0, hi: 100 }
-  return { lo: Math.min(...ys) - 0.35, hi: Math.max(...ys) + 0.25 }
+  return yieldPlotDomain(shown, runLimit)
 })
 const y = (v) => TOP + ((domain.value.hi - v) / (domain.value.hi - domain.value.lo)) * PLOT
 // 칸 너비는 화면 너비에 맞춘다. 넓으면 오른쪽 끝까지 펴고, 좁으면 76까지 줄인다.
@@ -237,7 +235,6 @@ const plotWidth = r => plots.value.get(r).width
 const cw = r => plots.value.get(r).cellWidth
 const x = (i, r) => plots.value.get(r).centers[i]
 const lowerOf = b => REAL_YIELD ? batchLowerLimit(b) : limit.value
-const runLimit = r => REAL_YIELD ? r.limit : limit.value
 const below = b => belowYieldLimit(b, limit.value)
 const active = b => REAL_YIELD ? b.serverState === YIELD_STATE.ACTION : below(b) && data.value.activeDeviations.includes(b.no)
 const sumOf = (r) => {
@@ -387,7 +384,7 @@ const detail = computed(() => {
   if (b.real) return yieldBatchDetail(b, selectedCardState.value?.data)
   const kind = active(b) ? 'active' : below(b) ? 'closed' : 'ok'
   return {
-    ...b, kind, verdict: { active: '수율 일탈', closed: '수율 일탈, 종결', ok: '정상' }[kind],
+    ...b, kind, verdict: { active: '수율 일탈', closed: '일탈 완료', ok: null }[kind],
   }
 })
 
@@ -729,7 +726,7 @@ class="tip btip"
             <div v-if="detail" class="detail" :class="[detail.kind, { 'monitoring-qa-detail': readOnly && batchLayout }]">
               <!-- 펼친 칸의 맨 윗줄: 왼쪽에 배치와 판정, 오른쪽에 단추. 내리지 않아도 단추가 보인다 -->
               <div class="dhead">
-                <p class="who"><b>Batch {{ detail.no }}</b><span class="chip" :class="{ danger: detail.kind === 'active', ok: detail.kind === 'ok' }">{{ detail.verdict }}</span><slot name="batch-comparison" :detail="detail" :code="code"><SimilarPick v-if="!readOnly && detail.kind === 'active' && batchCase[detail.no]?.result?.similar" :cases="batchCase[detail.no].result.similar.cases" /></slot></p>
+                <p class="who"><b>Batch {{ detail.no }}</b><span v-if="detail.verdict" class="chip" :class="{ danger: detail.kind === 'active', ok: detail.kind === 'ok' }">{{ detail.verdict }}</span><slot name="batch-comparison" :detail="detail" :code="code"><SimilarPick v-if="!readOnly && detail.kind === 'active' && batchCase[detail.no]?.result?.similar" :cases="batchCase[detail.no].result.similar.cases" /></slot></p>
                 <span class="sp"></span>
                 <slot name="batch-actions" :detail="detail" :code="code" :record-state="selectedCardState" :incident-report-to="incidentReportTarget">
                 <template v-if="!readOnly && (detail.kind === 'active' || detail.real && incidentReportTarget)">

@@ -1,5 +1,5 @@
 import { http } from './http'
-import { yieldNumber, YIELD_STATE } from './yieldDashboardApi'
+import { belowYieldLimit, yieldNumber, YIELD_STATE } from './yieldDashboardApi'
 
 const PROCESS_NAMES = ['칭량', '혼합', '타정', '코팅', '포장']
 const QA_NAMES = { '일탈 발생': 'incident', RCA: 'rca', CAPA: 'capa', '일탈 완료': 'complete' }
@@ -97,13 +97,16 @@ export function yieldProcessSteps(card) {
 export function yieldBatchDetail(batch, card) {
   const state = batch.serverState ?? (card?.incident ? (card.incident.status === '완료' ? YIELD_STATE.CLOSED : YIELD_STATE.ACTION) : null)
   const kind = state === YIELD_STATE.ACTION ? 'active' : state === YIELD_STATE.CLOSED ? 'closed' : state === YIELD_STATE.NORMAL ? 'ok' : 'unknown'
+  const deviated = belowYieldLimit(batch) || (card?.glance?.y != null && card.glance.limit != null && card.glance.y < card.glance.limit)
+    || card?.steps.some((step) => step.current && ['하한 미달', '상한 초과'].includes(step.judgment))
+  const verdict = state === YIELD_STATE.CLOSED ? '일탈 완료' : card?.incident?.type_label || (state === YIELD_STATE.ACTION ? state : deviated ? '수율 일탈' : null)
   return {
     ...batch,
     ...card?.basic,
     start: card?.basic.start ?? batch.start,
     end: card?.basic.end ?? batch.end,
     kind,
-    verdict: card?.incident?.type_label ? card.incident.type_label + (state === YIELD_STATE.CLOSED ? ', 종결' : '') : (state ?? '기록 없음'),
+    verdict,
     actions: card?.actions ?? unavailableActions(),
   }
 }
