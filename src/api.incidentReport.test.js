@@ -103,12 +103,12 @@ it('승인한 목차 4 본문은 이후 RCA 제출 사본에도 그대로 포함
   expect(target(submitted.incident).v).toBe('승인 사본의 제품 품질 영향')
   expect(target(await api.incidentReport(851)).v).toBe(target(submitted.incident).v)
 }, 15000)
-it('미연동 real 저장·승인은 새 서버 계약을 만들지 않고 실패한다', async () => {
+it('real 저장·승인은 mock 원본을 거부하고 mock 승인 상태를 바꾸지 않는다', async () => {
   vi.stubEnv('VITE_API_REAL', 'saveIncidentReport,approveIncidentReport')
   try {
     const { api } = await import('./api'), { flow } = await import('./flow')
-    await expect(api.saveIncidentReport(incidentReport[851])).rejects.toThrow('실제 서버 연결')
-    await expect(api.approveIncidentReport(incidentReport[851])).rejects.toThrow('실제 서버 연결')
+    await expect(api.saveIncidentReport(incidentReport[851])).rejects.toThrow('실제 서버 조회 원본')
+    await expect(api.approveIncidentReport(incidentReport[851])).rejects.toThrow('최초 발생보고서 승인 권한')
     expect(flow.confirmed).toBe(false)
   } finally { vi.unstubAllEnvs() }
 })

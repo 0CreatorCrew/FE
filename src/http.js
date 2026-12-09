@@ -40,7 +40,11 @@ export function readDetail(body) {
 export function withQuery(path, query) {
   const pairs = Object.entries(query ?? {}).filter(([, v]) => v !== undefined && v !== null && v !== '')
   if (!pairs.length) return path
-  return path + '?' + new URLSearchParams(pairs.map(([k, v]) => [k, String(v)])).toString()
+  const params = new URLSearchParams()
+  for (const [key, value] of pairs) for (const item of Array.isArray(value) ? value : [value]) {
+    if (item !== undefined && item !== null && item !== '') params.append(key, String(item))
+  }
+  return params.size ? path + '?' + params.toString() : path
 }
 
 async function requireSuccess(res, authentication, authVersion, requestId, signal) {

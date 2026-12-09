@@ -1,4 +1,5 @@
 <script setup>
+import { reportRowDisplayValue } from '../reportDatePresentation'
 import { computed } from 'vue'
 import { capaContentBlocks, capaItemReview } from '../capaReportLayout'
 import { capaLinkedTablePresentation, capaEvidenceTable, capaTableRowStates } from '../capaReportPresentation'
@@ -13,7 +14,7 @@ const emit = defineEmits(['edit-row', 'edit-cell', 'open-document'])
 const { vFit, fit } = useTextareaFit()
 function rowModel(entry) {
   const state = policyRowReview(entry.row, entry.section, props.policy, props.scope)
-  return { ...entry, state, editable: props.editable && canEditReportField(props.actor, 'capa', false, state),
+  return { ...entry, state, displayValue: reportRowDisplayValue(entry.row), editable: props.editable && canEditReportField(props.actor, 'capa', false, state),
     edited: entry.row.first !== undefined && entry.row.v !== entry.row.first,
     error: props.validationError?.section === entry.section && props.validationError?.key === entry.key ? props.validationError.message : '' }
 }
@@ -49,14 +50,14 @@ function input(entry, event) {
                 <tbody><tr v-for="entry in block.entries" :key="entry.section + ':' + entry.key">
                   <th v-if="entry.groupLabel" scope="rowgroup" class="ccbody-cause" :rowspan="entry.rowSpan">{{ entry.groupLabel }}</th>
                   <th scope="row"><span class="ccbody-label">{{ entry.detailLabel }}<ReportReviewMark v-if="reviewVisible" :label="entry.state" /></span></th>
-                  <td><textarea v-if="entry.editable" v-fit :value="entry.row.v" rows="1" :disabled="busy" :data-row-key="entry.key" :aria-label="entry.label" :aria-invalid="!!entry.error || undefined" @input="input(entry, $event)"></textarea><ReportLockedValue v-else :muted="editable">{{ entry.row.v }}</ReportLockedValue><small v-if="entry.error" class="ccbody-error" role="alert">{{ entry.error }}</small><small v-if="entry.edited" class="ccbody-edited">고침</small></td>
+                  <td><textarea v-if="entry.editable" v-fit :value="entry.row.v" rows="1" :disabled="busy" :data-row-key="entry.key" :aria-label="entry.label" :aria-invalid="!!entry.error || undefined" @input="input(entry, $event)"></textarea><ReportLockedValue v-else :muted="editable">{{ entry.displayValue }}</ReportLockedValue><small v-if="entry.error" class="ccbody-error" role="alert">{{ entry.error }}</small><small v-if="entry.edited" class="ccbody-edited">고침</small></td>
                 </tr></tbody>
               </table>
             </div>
             <div v-else-if="block.kind === 'row'" class="ccbody-block">
               <p v-if="block.entry.label !== item.label" class="ccbody-source-label">{{ block.entry.label }}<ReportReviewMark v-if="reviewVisible" :label="block.entry.state" /></p>
               <textarea v-if="block.entry.editable" v-fit :value="block.entry.row.v" rows="1" :disabled="busy" :data-row-key="block.entry.key" :aria-label="block.entry.label" :aria-invalid="!!block.entry.error || undefined" @input="input(block.entry, $event)"></textarea>
-              <ReportLockedValue v-else :muted="editable">{{ block.entry.row.v }}</ReportLockedValue><small v-if="block.entry.error" class="ccbody-error" role="alert">{{ block.entry.error }}</small><small v-if="block.entry.edited" class="ccbody-edited">고침</small>
+              <ReportLockedValue v-else :muted="editable">{{ block.entry.displayValue }}</ReportLockedValue><small v-if="block.entry.error" class="ccbody-error" role="alert">{{ block.entry.error }}</small><small v-if="block.entry.edited" class="ccbody-edited">고침</small>
             </div>
             <div v-else class="ccbody-block"><p v-if="block.table.title" class="ccbody-source-label">{{ block.table.title }}</p><ReportReadOnlyTable v-bind="block.table" :show-review="reviewVisible" :cell-labels="tableLabels" :review-busy="busy" @edit-cell="editCell(block, $event)" @open-document="emit('open-document', $event)" /></div>
           </template>

@@ -1,0 +1,37 @@
+<script setup>
+import { computed } from 'vue'
+import { rcaSeriesPlot } from '../rcaSeries'
+const props = defineProps({ chart: { type: Object, required: true } })
+const plot = computed(() => rcaSeriesPlot(props.chart))
+const hot = point => point.focus && (!props.chart.real || props.chart.used.length > 0)
+const valueText = value => value == null ? '기록 없음' : value.toLocaleString('ko-KR', { maximumFractionDigits: 20 })
+</script>
+
+<template>
+  <p v-if="!plot.points.some(point => point.y !== null)" class="rp-plot-empty">기록 없음</p>
+  <svg v-else viewBox="0 0 352 136" preserveAspectRatio="xMidYMid meet" role="img" :aria-label="`${chart.name}: ${plot.points.map(point => `Batch ${point.batch} ${valueText(point.value)}`).join(', ')} ${chart.unit ?? ''}`">
+    <text x="16" y="14" class="rp-unit">{{ chart.unit }}</text>
+    <g class="rp-grid"><line x1="39" x2="319" y1="22" y2="22" /><line x1="39" x2="319" y1="61" y2="61" /><line x1="39" x2="319" y1="100" y2="100" /></g>
+    <g transform="translate(0 -32)">
+      <path :d="plot.base" class="rp-line" />
+      <path :d="plot.focus" class="rp-line hot" />
+      <template v-for="(point, i) in plot.points" :key="i">
+        <circle v-if="point.y !== null" class="rp-dot" :cx="point.x" :cy="point.y" :r="point.focus ? 4 : 3.5" :class="{ hot: hot(point) }"><title>Batch {{ point.batch }}: {{ valueText(point.value) }} {{ chart.unit }}</title></circle>
+      </template>
+    </g>
+    <text v-for="(point, i) in plot.points" :key="i" :x="point.x" y="124" text-anchor="middle" class="rp-bx" :class="{ hot: hot(point) }">{{ point.batch }}</text>
+  </svg>
+</template>
+
+<style scoped>
+svg { display: block; width: 100%; height: auto; margin-top: 6px; }
+.rp-unit { font-size: 13px; fill: var(--text-secondary); }
+.rp-grid line { stroke: var(--border-line); stroke-width: 1; }
+.rp-line { fill: none; stroke: var(--action-primary); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rp-line.hot { stroke: var(--status-danger); }
+.rp-dot { fill: var(--surface-card); stroke: var(--action-primary); stroke-width: 2; }
+.rp-dot.hot { fill: var(--status-danger); stroke: rgba(240, 68, 82, 0.18); stroke-width: 9; paint-order: stroke; }
+.rp-bx { font-size: 13px; fill: var(--text-secondary); }
+.rp-bx.hot { fill: var(--status-danger-strong); }
+.rp-plot-empty { padding: var(--space-24); color: var(--text-secondary); font-size: var(--font-14); }
+</style>

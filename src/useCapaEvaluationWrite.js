@@ -11,14 +11,15 @@ import { reportListChanges } from './reportListChanges'
 
 export function useCapaEvaluationWrite(route, router) {
   const state = shallowRef(reactive(evaluationWriteState()))
-  const owner = computed(() => route.meta.capaQuery && auth.user && !auth.pending && !auth.reloading && auth.status === 'ready'
+  const owner = computed(() => route.meta.capaQuery && auth.user && !auth.recoverable && !auth.pending && !auth.reloading && auth.status === 'ready'
     ? JSON.stringify([route.params.incidentId, auth.user.personId, auth.version()]) : '')
-  let actions = null
+  let actions = null, ownerTurn = 0
   watch(owner, key => {
+    const mine = ++ownerTurn
     actions?.dispose(); actions = null; state.value = reactive(evaluationWriteState())
     if (!key) return
     const [id, personId, version] = JSON.parse(key), input = state.value
-    const current = () => owner.value === key
+    const current = () => owner.value === key && ownerTurn === mine
     const keep = () => {
       try { if (!input.cacheError) api.keepCapaEvaluationInput(personId, id, evaluationInputRecord(input)) }
       catch { input.cacheError = '이 탭에 미저장 입력을 보존하지 못했습니다. 현재 입력은 유지되지만 재로딩 시 복원할 수 없습니다.' }
@@ -36,8 +37,8 @@ export function useCapaEvaluationWrite(route, router) {
         const target = capaIncidentTarget(evaluation.incident_id, 'report', origin.query, origin.state)
         const failure = await router.push(target)
         if (failure) throw new Error('평가 승인 기록은 유지됐지만 CAPA 보고서 화면으로 이동하지 못했습니다')
-        if (auth.user?.personId === personId && auth.version() === version && route.params.incidentId === id &&
-          router.currentRoute.value.path === target.path && !auth.pending && !auth.reloading)
+        if (ownerTurn === mine && auth.user?.personId === personId && auth.version() === version && route.params.incidentId === id &&
+          router.currentRoute.value.path === target.path && auth.status === 'ready' && !auth.recoverable && !auth.pending && !auth.reloading)
           toast.show('ok', newlyApproved ? '유효성 평가를 완료했습니다' : '서버의 기존 평가 승인 기록을 확인했습니다')
       },
     })

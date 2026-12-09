@@ -40,8 +40,21 @@ it.each(['', 'mock', 'typo'])('새 알림은 명시적 real 외에는 all로도 
   await expect(api.notificationPage()).rejects.toThrow('준비되지')
   await expect(api.notificationUnreadCount()).rejects.toThrow('준비되지')
   await expect(api.readNotification(41)).rejects.toThrow('준비되지')
+  await expect(api.notificationEvents({ onEvent: vi.fn() })).rejects.toThrow('준비되지')
   await expect(api.notificationBatch('LOT-007')).rejects.toThrow('준비되지')
   expect(fetch).not.toHaveBeenCalled()
+})
+
+it('GET 알림 구독 경계에서 프레임을 기존 DTO로 변환하고 잘못된 다음 ID는 받지 않는다', async () => {
+  const body = value => `id: ${value.notification_id}\nevent: notification\ndata: ${JSON.stringify({ type: 'notification', content: value, unread_count: 2 })}\n\n`
+  const fetch = vi.fn(async () => new Response(body(raw) + body({ ...raw, notification_id: 42 }).replace('id: 42', 'id: 99'), { headers: { 'Content-Type': 'text/event-stream' } }))
+  vi.stubGlobal('fetch', fetch)
+  const api = await apiFor(), onEvent = vi.fn()
+  await expect(api.notificationEvents({ onEvent }, { afterId: 0 })).rejects.toMatchObject({ name: 'NotificationStreamError' })
+  expect(onEvent).toHaveBeenCalledTimes(1)
+  expect(onEvent.mock.calls[0][0]).toMatchObject({ unreadCount: 2, notification: { id: 41, target: { batchNo: '0007', incidentId: null } } })
+  await expect(api.notificationEvents({ onEvent }, { afterId: -1 })).rejects.toThrow('응답')
+  expect(fetch).toHaveBeenCalledTimes(1)
 })
 
 it('null 사건 진입의 배치는 실제 card 경로에서 문자열·order·제품 코드만 읽는다', async () => {

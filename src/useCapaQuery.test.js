@@ -41,6 +41,16 @@ afterEach(() => {
 })
 
 describe('CAPA 조회의 반응형 상태 경계 (DOM·브라우저 없음)', () => {
+  it('인증 복구의 사용자 임시 반영 중에는 READY·복구 완료까지 조회하지 않는다', async () => {
+    auth.status = 'checking'
+    const { pending } = loadFor(ref(29))
+    await flush(); expect(pending).toHaveLength(0)
+    auth.recoverable = true; auth.status = 'ready'
+    await flush(); expect(pending).toHaveLength(0)
+    auth.recoverable = false
+    expect(pending).toHaveLength(1)
+    pending[0].resolve('복구된 사용자 결과'); await flush()
+  })
   it.each(['resolve', 'reject'])('사건 변경과 조치 변경 뒤 이전 %s가 새 결과를 덮지 않는다', async method => {
     const selection = ref([29, 'CA-R4-01']), { load, pending } = loadFor(selection)
     pending[0].resolve({ incident: 29, action: 'CA-R4-01' }); await flush()

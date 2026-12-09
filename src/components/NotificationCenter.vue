@@ -4,7 +4,10 @@ import LoadFail from './LoadFail.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { notify as processNotify } from '../notify'
 import Sk from './Sk.vue'
-import { notificationRows, notificationLine } from '../notificationPresentation'
+import { notificationRows, notificationLine, notificationReturnFocus } from '../notificationPresentation'
+import { api } from '../api'
+import { auth, AUTH_STATE } from '../auth'
+import { captureNotificationNavigation } from '../notificationNavigation'
 import { reportNotificationState } from '../qaReportNavigation'
 
 const props = defineProps({
@@ -15,6 +18,8 @@ const props = defineProps({
 const emit = defineEmits(['close'])
 const router = useRouter()
 const route = useRoute()
+let mounted = true
+onBeforeUnmount(() => { mounted = false })
 
 const rows = computed(() => notificationRows(props.center.items).map(row => row.n && props.center.server
   ? { ...row, message: props.center.message(row.n.id) } : row))
@@ -22,7 +27,10 @@ const line = n => notificationLine(n, props.center.server)
 // 공정 알림은 제거하고, 검토 요청은 읽음만 저장해 같은 제출 건을 다시 열 수 있게 한다.
 async function go(n) {
   if (props.center.processing) return
-  if (props.center.server) { await props.center.visit(n); return }
+  if (props.center.server) {
+    const navigation = captureNotificationNavigation(api, router, auth, route, () => mounted && props.center.open, AUTH_STATE.READY)
+    await props.center.visit(n, navigation); return
+  }
   if (props.center.visit && !(await props.center.visit(n))) return
   props.center.dismiss?.(n.id)
   close()
@@ -31,12 +39,17 @@ async function go(n) {
 }
 function close() { props.center.close(); emit('close') }
 const closeButton = ref(null)
-let previousFocus = null
+let previousFocus = null, focusTurn = 0
 watch(() => props.center.open, async (open, wasOpen) => {
+  const mine = ++focusTurn
   if (open) previousFocus = document.activeElement
   await nextTick()
+  if (!mounted || mine !== focusTurn) return
   if (open && props.center.open) closeButton.value?.focus()
-  else if (wasOpen && previousFocus?.isConnected) previousFocus.focus()
+  else if (wasOpen) {
+    const trigger = props.center.server ? document.querySelector('button[aria-controls="server-notification-panel"]') : null
+    notificationReturnFocus(previousFocus, trigger)?.focus()
+  }
 })
 const onKey = (e) => e.key === 'Escape' && props.center.open && close()
 onMounted(() => window.addEventListener('keydown', onKey))

@@ -3,7 +3,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { similar } from '../similar'
 
-const props = defineProps({ cases: { type: Array, required: true }, selected: { type: Number, default: undefined } })
+const props = defineProps({ cases: { type: Array, required: true }, selected: { type: [Number, String], default: undefined } })
 const emit = defineEmits(['select'])
 const chosen = computed(() => props.selected === undefined ? similar.no : props.selected)
 const open = ref(false)
