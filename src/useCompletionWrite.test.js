@@ -11,7 +11,7 @@ beforeEach(async () => {
   vi.stubEnv('VITE_AUTH_MODE', 'real')
   vi.stubEnv('VITE_API_REAL', 'capaEffectiveness,capaActions,capaAction,capaReport,approveCapaReport,completionReport,saveCapaEffectiveness,approveCapaEffectiveness,saveCompletionReport,approveCompletionReport')
   vi.stubGlobal('sessionStorage', { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) })
-  vi.stubGlobal('window', { history: { state: { qaIncidentOrigin: { incidentId: 29, path: '/qa/reports', query: { batch: '851' } } } } })
+  vi.stubGlobal('window', { history: { state: { qaIncidentOrigin: { personId: 8, incidentId: 29, path: '/qa/reports', query: { batch: '851' } } } } })
   fetch = vi.fn(async (url, req) => {
     if (!/^\/api\/v1\/completion\/(29|31)(\/approve)?$/.test(url)) throw new Error('범위 밖 자동 호출: ' + url)
     if (req.method === 'PATCH') { Object.assign(server.sections.qa_review, JSON.parse(req.body)); server.missing_fields = [] }
@@ -186,4 +186,11 @@ describe('85d4254 완료보고서 통합 경계 — fixture 전용', () => {
     expect(await task).toBe(false); expect(toast.show).not.toHaveBeenCalled()
     expect(fetch.mock.calls.filter(([, request]) => request.method === 'POST')).toHaveLength(1)
   })
+})
+
+it.each([8, 9])('종결 후 일반 복귀의 기록 소유자 %s를 현재 사용자와 대조한다 (HTTP는 fixture)', async personId => {
+  window.history.state = { qaReportOrigin: { personId, incidentId: 29, path: '/qa/reports', query: { q: 'QA 검색', opened: ['incident:29'], offset: '20' } } }
+  const { page, router } = await createPage()
+  edit(page, '종결 검토 의견'); await page.complete()
+  expect(router.push).toHaveBeenCalledWith(personId === 8 ? { path: '/qa/reports', query: { q: 'QA 검색', opened: ['incident:29'], offset: '20' } } : { path: '/qa/reports' })
 })
