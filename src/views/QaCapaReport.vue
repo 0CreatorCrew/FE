@@ -6,6 +6,7 @@ import { api, useLoad } from '../api'
 import { auth } from '../auth'
 import { notificationCapaBack } from '../notificationCapaNavigation'
 import { useCapaFinalReport } from '../useCapaFinalReport'
+import { canApproveFinalReport } from '../capaFinalReportActions'
 import { capaIncidentBack } from '../capaFinalReportNavigation'
 import { capaEvaluationBackLink } from '../qaDashboard'
 import { CAPA_REPORT_STATE, createCapaReportActions, reportLabel, restoreCapaReport } from '../qaCapaReport'
@@ -52,6 +53,10 @@ watch(data, draft => {
 onBeforeUnmount(() => { active = false; actions?.dispose() })
 const completed = computed(() => realQuery.value ? !!state.value.server?.report_approved_at : state.value.status === CAPA_REPORT_STATE.COMPLETED)
 const readOnly = computed(() => realQuery.value || !!data.value?.readOnly || completed.value)
+const realApprovalEnabled = new Set((import.meta.env.VITE_API_REAL ?? '').split(',').map(value => value.trim())).has('approveCapaReport')
+const showComplete = computed(() => realQuery.value
+  ? realApprovalEnabled && !!state.value.server && (canApproveFinalReport(state.value.server) || state.value.needsCheck)
+  : !readOnly.value)
 const completeDisabled = computed(() => realQuery.value ? actual.disabled.value || loading.value || !!error.value : loading.value || state.value.processing || readOnly.value)
 const complete = () => realQuery.value ? actual.complete() : actions?.complete()
 const label = computed(() => realQuery.value ? state.value.server?.status_label : reportLabel(state.value))
@@ -89,7 +94,7 @@ function editCell({ section, table, row, column, value }) {
     <section v-else class="card qcr-state" role="status"><h2>연결된 완료 평가가 없습니다</h2><p>같은 사건의 유효성 평가를 완료한 뒤 보고서를 작성할 수 있습니다.</p><RouterLink class="btn" :to="back.to">수율 대시보드</RouterLink></section>
   </div>
   <ReportEditor v-else ref="editor" :actor="ROLE.QUALITY" :review-source="state.source" :validation-error="validation" :report="state.report" managed :read-only="readOnly" :busy="state.processing" review-type="capa" :status-label="label" @edit-row="editRow" @edit-cell="editCell" @open-document="openDocument($event.id, $event.section)">
-    <template #header-actions><button v-if="!readOnly" class="btn" type="button" :disabled="loading || state.processing" @click="actions?.save()">{{ state.processing ? '저장 중' : '임시저장' }}</button><button v-if="realQuery || !readOnly || completed" class="btn" :class="{ primary: !completed }" type="button" :disabled="completeDisabled" @click="complete">작성 완료</button></template>
+    <template #header-actions><button v-if="!readOnly" class="btn" type="button" :disabled="loading || state.processing" @click="actions?.save()">{{ state.processing ? '저장 중' : '임시저장' }}</button><button v-if="showComplete" class="btn" :class="{ primary: !completed }" type="button" :disabled="completeDisabled" @click="complete">작성 완료</button></template>
     <template #toc-footer><p v-if="state.error && !validation" class="qcr-error" role="alert">{{ state.error }}</p></template>
   </ReportEditor>
   <QaCapaPreview v-if="document" :document="document" @open-document="openDocument($event.id, $event.section)" @close="sourceKey = ''" />
