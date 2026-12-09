@@ -55,6 +55,7 @@ onBeforeUnmount(() => { active = false; actions?.dispose() })
 const completed = computed(() => realQuery.value ? data.value?.status === '완료' : state.value.status === COMPLETION_REPORT_STATE.COMPLETED)
 const rowLabels = computed(() => realQuery.value ? undefined : completionReportLabels(state.value.report, state.value.source))
 const readOnly = computed(() => realQuery.value ? actual.readOnly.value : !!data.value?.readOnly || completed.value)
+const showComplete = computed(() => realQuery.value ? !!data.value && (actual.state.value.needsApprovalCheck || data.value.can_approve === true) : !readOnly.value)
 const editorBusy = computed(() => realQuery.value ? actual.inputLocked.value : state.value.processing)
 const saveDisabled = computed(() => realQuery.value ? actual.saveDisabled.value : loading.value || state.value.processing)
 const completeDisabled = computed(() => realQuery.value ? actual.completeDisabled.value : loading.value || state.value.processing || readOnly.value)
@@ -112,8 +113,8 @@ const batchLabel = computed(() => realQuery.value ? data.value?.report.batch ?? 
     <section v-else class="card qcompletion-state" role="status"><h2>작성 완료된 CAPA 보고서가 없습니다</h2><RouterLink class="btn" :to="back">보고서 관리</RouterLink></section>
   </div>
   <ReportEditor v-else ref="editor" :actor="ROLE.QUALITY" :review-source="state.source" :report="state.report" :row-labels="rowLabels" :table-labels="COMPLETION_LINK_LABELS" :validation-error="validation" :end-actions-section="1" managed :read-only="readOnly" :busy="editorBusy" review-type="completion" :status-label="statusLabel" @edit-row="editRow" @edit-cell="editCell" @open-document="openDocument($event.id, $event.section)">
-    <template #header-actions><button v-if="realQuery || !readOnly" class="btn" type="button" :disabled="saveDisabled" @click="save">{{ state.processing ? '저장 중' : '임시저장' }}</button><button v-if="realQuery || !readOnly || completed" class="btn" :class="{ primary: !completed }" type="button" :title="realQuery ? actual.reason.value : undefined" :disabled="completeDisabled" @click="complete">작성 완료</button></template>
-    <template #feedback><div v-if="state.error && !validation" class="qcompletion-error" role="alert">{{ state.error }}<button v-if="!realQuery || actual.state.value.needsApprovalCheck" class="btn" type="button" :disabled="state.processing" @click="complete">다시 시도</button></div></template>
+    <template #header-actions><button v-if="!readOnly" class="btn" type="button" :disabled="saveDisabled" @click="save">{{ state.processing ? '저장 중' : '임시저장' }}</button><button v-if="showComplete" class="btn" :class="{ primary: !completed }" type="button" :title="realQuery ? actual.reason.value : undefined" :disabled="completeDisabled" @click="complete">작성 완료</button></template>
+    <template #feedback><div v-if="state.error && !validation" class="qcompletion-error" role="alert">{{ state.error }}<button v-if="realQuery ? actual.state.value.needsApprovalCheck : !readOnly" class="btn" type="button" :disabled="state.processing" @click="complete">다시 시도</button></div></template>
   </ReportEditor>
   <QaCapaPreview v-if="document || linkedReport" :key="sourceKey" :document="document" :report="linkedReport" :report-section="sourceSection" :report-status="linkedStatus" report-notice="" approved-rca @select-report-section="sourceSection = $event" @open-document="openDocument($event.id, $event.section)" @close="closePreview" />
 </template>

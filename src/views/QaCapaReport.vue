@@ -7,6 +7,7 @@ import { auth } from '../auth'
 import { notificationCapaBack } from '../notificationCapaNavigation'
 import { useCapaFinalReport } from '../useCapaFinalReport'
 import { useCapaPlanWrite } from '../useCapaPlanWrite'
+import { canApproveFinalReport } from '../capaFinalReportActions'
 import { capaIncidentBack } from '../capaFinalReportNavigation'
 import { capaEvaluationBackLink } from '../qaDashboard'
 import { CAPA_REPORT_STATE, createCapaReportActions, reportLabel, restoreCapaReport } from '../qaCapaReport'
@@ -55,6 +56,16 @@ watch(data, draft => {
 onBeforeUnmount(() => { active = false; actions?.dispose() })
 const completed = computed(() => realQuery.value ? planStage.value ? planActual.approved.value : !!state.value.server?.report_approved_at : state.value.status === CAPA_REPORT_STATE.COMPLETED)
 const readOnly = computed(() => realQuery.value ? planStage.value ? planActual.readOnly.value : true : !!data.value?.readOnly || completed.value)
+const realApprovalEnabled = new Set((import.meta.env.VITE_API_REAL ?? '').split(',').map(value => value.trim())).has('approveCapaReport')
+const planWriteModes = new Set((import.meta.env.VITE_API_REAL ?? '').split(',').map(value => value.trim()))
+const showSave = computed(() => planStage.value
+  ? !!state.value.server && (planActual.state.value.needsReview || planWriteModes.has('saveCapaPlan') && !readOnly.value)
+  : !readOnly.value)
+const showComplete = computed(() => realQuery.value
+  ? planStage.value
+    ? planWriteModes.has('approveCapaPlan') && !!state.value.server && (planActual.state.value.needsApprovalCheck || !planActual.approved.value && state.value.server.can_approve === true)
+    : realApprovalEnabled && !!state.value.server && (canApproveFinalReport(state.value.server) || state.value.needsCheck)
+  : !readOnly.value)
 const editorBusy = computed(() => planStage.value ? planActual.inputLocked.value : state.value.processing)
 const saveDisabled = computed(() => planStage.value ? planActual.saveDisabled.value : loading.value || state.value.processing)
 const completeDisabled = computed(() => realQuery.value ? (planStage.value ? planActual.completeDisabled.value : actual.disabled.value) || loading.value || !!error.value : loading.value || state.value.processing || readOnly.value)
@@ -97,7 +108,7 @@ function editCell({ section, table, row, column, value }) {
     <section v-else class="card qcr-state" role="status"><h2>연결된 완료 평가가 없습니다</h2><p>같은 사건의 유효성 평가를 완료한 뒤 보고서를 작성할 수 있습니다.</p><RouterLink class="btn" :to="back.to">수율 대시보드</RouterLink></section>
   </div>
   <ReportEditor v-else ref="editor" :actor="ROLE.QUALITY" :review-source="state.source" :validation-error="validation" :report="state.report" managed :read-only="readOnly" :busy="editorBusy" review-type="capa" :status-label="label" @edit-row="editRow" @edit-cell="editCell" @open-document="openDocument($event.id, $event.section)">
-    <template #header-actions><button v-if="planStage || !readOnly" class="btn" type="button" :disabled="saveDisabled" @click="save">{{ planStage ? planActual.saveLabel.value : state.processing ? '저장 중' : '임시저장' }}</button><button v-if="realQuery || !readOnly || completed" class="btn" :class="{ primary: !completed }" type="button" :title="planStage ? planActual.reason.value : undefined" :disabled="completeDisabled" @click="complete">{{ planStage ? 'CAPA 계획 승인' : '작성 완료' }}</button></template>
+    <template #header-actions><button v-if="showSave" class="btn" type="button" :disabled="saveDisabled" @click="save">{{ planStage ? planActual.saveLabel.value : state.processing ? '저장 중' : '임시저장' }}</button><button v-if="showComplete" class="btn" :class="{ primary: !completed }" type="button" :title="planStage ? planActual.reason.value : undefined" :disabled="completeDisabled" @click="complete">{{ planStage ? 'CAPA 계획 승인' : '작성 완료' }}</button></template>
     <template #toc-footer><p v-if="state.error && !validation" class="qcr-error" role="alert">{{ state.error }}</p></template>
   </ReportEditor>
   <QaCapaPreview v-if="document" :document="document" @open-document="openDocument($event.id, $event.section)" @close="sourceKey = ''" />

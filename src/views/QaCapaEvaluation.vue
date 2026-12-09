@@ -71,6 +71,9 @@ const batchLabel = computed(() => realQuery.value ? data.value ? `Code ${data.va
 function editSummary(value) { if (realQuery.value) actual.edit('evidence_summary', value) }
 function editOpinion(value) { if (realQuery.value) return actual.edit('review_opinion', value); evaluation.opinion = value; evaluation.opinionEdited = true; evaluation.error = '' }
 function editDecision(value) { if (realQuery.value) return actual.edit('overall_judgment', EVALUATION_JUDGMENTS[value] ?? null); evaluation.decision = value; evaluation.error = '' }
+const showComplete = computed(() => realQuery.value
+  ? !!data.value && data.value.status !== '완료' && (!completed.value || actual.state.value.needsApprovalCheck)
+  : !completed.value)
 const approveDisabled = computed(() => realQuery.value ? actual.approveDisabled.value : busy.value)
 const inputReadOnly = computed(() => realQuery.value && actual.readOnly.value)
 const saveDisabled = computed(() => realQuery.value ? actual.saveDisabled.value : busy.value)
@@ -90,7 +93,7 @@ function closeRecords() { router.replace({ query: { ...route.query, capaRecords:
 </script>
 
 <template>
-  <TopBar :crumbs="[back, { label: batchLabel }]"><template v-if="realQuery || !completed"><button class="btn primary" type="button" :disabled="approveDisabled" :title="realQuery ? formState.reason : undefined" @click="complete">유효성 평가 완료</button></template></TopBar>
+  <TopBar :crumbs="[back, { label: batchLabel }]"><button v-if="showComplete" class="btn primary" type="button" :disabled="approveDisabled" :title="realQuery ? formState.reason : undefined" @click="complete">유효성 평가 완료</button></TopBar>
   <div class="body qceval-body">
     <LoadFail v-if="error" :error="error" @retry="reload" />
     <div v-else-if="loading" class="qceval-loading" aria-label="조치 결과 불러오는 중"><div class="qceval-main"><Sk h="290px" /><Sk h="290px" /></div><div class="qceval-metrics"><Sk v-for="i in 4" :key="i" h="180px" /></div><Sk h="300px" /></div>
