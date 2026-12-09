@@ -1,0 +1,73 @@
+import { expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { computed } from 'vue'
+import { parse, compileScript } from '@vue/compiler-sfc'
+import { baseParse } from '@vue/compiler-dom'
+import { canApproveFinalReport } from './capaFinalReportActions'
+
+const view = name => parse(readFileSync(new URL(`./views/${name}.vue`, import.meta.url), 'utf8')).descriptor
+function binding(name, key) {
+  const descriptor = view(name), compiled = compileScript(descriptor, { id: 'read-actions-contract' })
+  for (const node of compiled.scriptSetupAst) if (node.type === 'VariableDeclaration') {
+    const declaration = node.declarations.find(item => item.id.name === key)
+    if (declaration) return descriptor.scriptSetup.content.slice(declaration.init.start, declaration.init.end)
+  }
+  throw new Error('표시 계산식을 찾지 못했습니다')
+}
+const evaluate = (expression, values) => new Function(...Object.keys(values), `return (${expression})`)(...Object.values(values))
+function buttonCondition(name, label) {
+  const nodes = [], text = node => node.type === 2 ? node.content : node.type === 5 ? node.content.content : (node.children ?? []).map(text).join('')
+  const collect = node => {
+    if (node.tag === 'button' && text(node).includes(label)) nodes.push(node)
+    ;(node.children ?? []).forEach(collect)
+  }
+  collect(baseParse(view(name).template.content))
+  expect(nodes).toHaveLength(1)
+  const condition = nodes[0].props.find(prop => prop.type === 7 && prop.name === 'if')?.exp.content
+  expect(condition).toBeTruthy()
+  return condition
+}
+const server = () => ({ status: '완료보고서 작성 중', can_approve_report: true, report_approved_at: null })
+function capaVisible({ real = true, readOnly = true, enabled = false, record = server(), needsCheck = false } = {}) {
+  const realApprovalEnabled = evaluate(binding('QaCapaReport', 'realApprovalEnabled').replaceAll('import.meta.env', 'environment'), {
+    environment: { VITE_API_REAL: enabled ? 'capaReport,approveCapaReport' : 'capaReport,completionReport' },
+  })
+  const showComplete = evaluate(binding('QaCapaReport', 'showComplete'), { computed, realQuery: { value: real }, readOnly: { value: readOnly }, realApprovalEnabled,
+    state: { value: { server: record, needsCheck } }, canApproveFinalReport }).value
+  return evaluate(buttonCondition('QaCapaReport', '작성 완료'), { showComplete })
+}
+it('현재 조회 real 설정은 서버에 승인 가능 기록이 있어도 작성 완료를 표시하지 않는다', () => {
+  expect(capaVisible()).toBe(false)
+})
+it.each([null, { ...server(), can_approve_report: false }, { ...server(), status: '완료', report_approved_at: '2026-12-09T09:00:00' }])('서버 권한·기록이 읽기 전용이면 CAPA 작성 완료가 없다: %s', record => {
+  expect(capaVisible({ enabled: true, record })).toBe(false)
+})
+it('명시적 승인 real 설정과 실제 권한이 있는 업무 상태는 기존 최종 승인 버튼을 보존한다', () => {
+  expect(capaVisible({ enabled: true })).toBe(true)
+  expect(capaVisible({ enabled: true, record: { ...server(), can_approve_report: false }, needsCheck: true })).toBe(true)
+})
+it.each(['QaCapaReport', 'QaCompletionReport'])('%s의 읽기 전용 임시저장은 숨기고 편집 가능한 mock 상태는 유지한다', name => {
+  const condition = buttonCondition(name, '임시저장')
+  expect(evaluate(condition, { readOnly: true })).toBe(false)
+  expect(evaluate(condition, { readOnly: false })).toBe(true)
+})
+it('읽기 전용 완료보고서에는 작성 완료와 쓰기 재시도 버튼이 없다', () => {
+  for (const label of ['작성 완료', '다시 시도']) {
+    const condition = buttonCondition('QaCompletionReport', label)
+    expect(evaluate(condition, { readOnly: true })).toBe(false)
+    expect(evaluate(condition, { readOnly: false })).toBe(true)
+  }
+})
+it('편집 가능한 CAPA mock 화면의 저장·완료 경로를 보존한다', () => {
+  expect(capaVisible({ real: false, readOnly: false })).toBe(true)
+  expect(capaVisible({ real: false, readOnly: true })).toBe(false)
+})
+it.each([
+  ['품질 담당자 읽기', 'quality', false, false, false],
+  ['공정 승인 불가', 'process', false, false, false],
+  ['이미 승인됨', 'process', true, true, false],
+  ['공정 최초 승인 가능', 'process', false, true, true],
+])('%s 발생보고서의 승인 버튼은 실제 노출 조건을 따른다', (_, role, approved, canApprove, expected) => {
+  const condition = buttonCondition('IncidentReport', '승인하기')
+  expect(!!evaluate(condition, { state: { report: { incidentApproved: approved } }, role: { value: role }, ROLE: { PROCESS: 'process' }, canApprove })).toBe(expected)
+})
