@@ -354,7 +354,7 @@ notifications.dispose() // 명시적 폐기
 
 알림 UI PR #72의 통합 당시에는 Node22.23.5에서 관련 회귀13파일·109개와 전체83파일·845개 테스트가 통과했다. lint 오류·경고0, 기본 build·real 설정 build·stage 후 diff 검사를 통과했다. api.js의 정적·동적 import 병용에 관한 기존 Vite 청크 안내는 남고 빌드는 성공한다. 브라우저·Safari·실제 읽음 POST와 통합 화면은 새로 검증하지 않았다.
 
-발생보고서 알림 연결 기록은 [알림 문서 이동 기록](docs/notification-navigation-api.md), 고정 #77 이후 QA CAPA·평가·완료보고서 연결은 [QA 알림 문서 연결](docs/notification-capa-links-api.md)을 따른다. 미읽음의 `지금 확인하기`는 읽음 POST를 보내고, 이미 읽은 알림은 GET으로 최신 target을 확인한다. 제품·배치·공정·사건·실제 보고서를 대조하며 RCA 보고서를 결과/진행 화면으로 대신 연결하지 않는다. 실제 클릭 검증은 별도 허용 전 미수행이다. 아래는 이전 PR #72 단위의 기록이다.
+발생보고서 알림 연결 기록은 [알림 문서 이동 기록](docs/notification-navigation-api.md), 고정 #77 이후 QA CAPA·평가·완료보고서 연결은 [QA 알림 문서 연결](docs/notification-capa-links-api.md)을 따른다. 미읽음의 `지금 확인하기`는 읽음 POST를 보내고, 이미 읽은 알림은 GET으로 최신 target을 확인한다. 제품·배치·공정·사건·실제 보고서를 대조하며 RCA 보고서를 결과/진행 화면으로 대신 연결하지 않는다. RCA 알림의 #88 결합·nullable 공정·목록 복귀/일반 화면 fallback과 검증 한계는 [RCA 알림 문서 연결](docs/notification-rca-links-api.md)을 따른다. 실제 클릭 검증은 별도 허용 전 미수행이다. 아래는 이전 PR #72 단위의 기록이다.
 
 `지금 확인하기`는 실제 읽음 성공 응답의 최신 target을 사용한다. PR #72 구현 당시 커밋된 라우터에는 실제 사건·문서 화면이 없고 다른 worktree의 #38 경로는 미통합이었으므로 **센터 안에 정확한 배치·보고서의 미연결 안내를 표시한다**. mock 문서·대시보드로 보내지 않는다. 사건 ID가 null이면 실제 배치 card에서 order_id와 문자열 배치 일치를 확인하고 제품 코드를 받는다. 그 응답으로 사건 ID나 문서·제출·실행 번호를 만들지 않는다. 미지원 report는 조회·이동을 확장하지 않고 안내한다. 알림의 실제 문서 진입과 기존 목록 복귀 연결은 #38의 커밋된 경로를 재사용하는 후속 범위다. 아래 발생보고서 부분 작업은 상세 경로를 추가하지만 알림의 진입 동작은 변경하지 않는다.
 
@@ -798,6 +798,15 @@ stage·commit·push·merge·rebase·cherry-pick·reset·브랜치 전환·PR/이
 ## PR #77 고정 develop 통합
 
 2026-12-09 D 통합은 `a705bdaf252bac4987ee13b688b25966dcb0efd6`만 사용한다. 실제 3파일·6블록 충돌과 최소 인증 조회 호환 보정, 새 통합본 검사·실제 GET/fixture 경계·5194 공개 모드·사용자 확인 절차는 [통합 기록](docs/capa-pr77-integration.md)을 따른다. 평가·계획·완료보고서 후속 쓰기는 이 #77에 가져오지 않으며 사용자 통합본 확인 전 merge commit·push하지 않는다.
+
+
+### 실제 RCA 보고서 조회·편집·공정 제출 (#38 / SCRUM-91)
+
+`VITE_RCA_REPORT_API=real`에서 `/reports/incidents/:incidentId/rca`와 `/qa/reports/incidents/:incidentId/rca`를 실제 보고서 GET에 연결한다. 공정은 서버 권한·작성 중 상태·개별 필드 정책이 모두 허용할 때 변경분 저장과 품질 담당자 제출이 가능하다. QA 본문은 읽기 전용이며, 실제 담당 QA의 검토 중 보고서에는 최신 권한 재확인 후 본문 없는 승인 POST를 연결한다. 승인·CAPA 생성·조회 오류는 별도로 처리하며 CAPA 시작을 FE가 중복 요청하지 않는다. 기존 batch/mock·보완 요청과 CAPA/완료 분기는 유지한다. 이 모드는 결과·근거의 `VITE_RCA_READ_API` 및 기존 `VITE_API_REAL`과 독립적이다.
+
+6개 절 매핑·편집 키·저장/제출 경합·미확정 처리·B 인계 경로와 한계는 [실제 RCA 보고서 계약](docs/rca-report-edit-api.md)을 따른다. 공유 서버 검증에서는 인증·GET만 수행하고 저장·제출·승인·분석·진단 SSE는 실행하지 않는다.
+
+QA 승인 추가분의 상태·인증 복구·CAPA 읽기/이동·실제 실행 제한은 [QA RCA 승인 계약](docs/rca-qa-approve-api.md)을 따른다. CAPA 조회/이동에는 `VITE_API_REAL`의 `capaReport` 키만 필요하며 CAPA 승인·계획/평가 쓰기는 활성화하지 않는다.
 
 ## SCRUM-92 후속: CAPA 유효성 평가 임시저장·승인 (새 전용 작업본)
 

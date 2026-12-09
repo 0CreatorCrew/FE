@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, useLoad } from '../api'
 import { auth } from '../auth'
-import { notificationCapaBack } from '../notificationCapaNavigation'
+import { capaEvaluationBack } from '../capaEvaluationNavigation'
 import { useCapaEvaluationWrite } from '../useCapaEvaluationWrite'
 import { EVALUATION_JUDGMENTS } from '../capaEvaluationWriteData'
 import QaCapaActionPreview from '../components/QaCapaActionPreview.vue'
@@ -66,7 +66,7 @@ const recordsOpen = computed(() => realQuery.value && route.query.capaRecords ==
 watch(() => route.params.incidentId, () => { previewKey.value = null }, { flush: 'sync' })
 const report = computed(() => !realQuery.value && previewKey.value === 'rca' ? data.value?.source?.report : null)
 const plan = computed(() => ({ path: realQuery.value ? '/qa/capa' : capaPath(route.params), query: route.query }))
-const back = computed(() => realQuery.value ? notificationCapaBack(data.value, window.history.state, auth.user) ?? { label: 'CAPA', to: '/qa/capa' } : capaEvaluationBackLink(data.value?.identity ?? route.params, route.query, window.history.state))
+const back = computed(() => realQuery.value ? capaEvaluationBack(data.value, route.query, window.history.state, auth.user) : capaEvaluationBackLink(data.value?.identity ?? route.params, route.query, window.history.state))
 const batchLabel = computed(() => realQuery.value ? data.value ? `Code ${data.value.product_code}, Batch ${data.value.batch_no}` : '유효성 평가' : 'Batch ' + route.params.batch)
 function editSummary(value) { if (realQuery.value) actual.edit('evidence_summary', value) }
 function editOpinion(value) { if (realQuery.value) return actual.edit('review_opinion', value); evaluation.opinion = value; evaluation.opinionEdited = true; evaluation.error = '' }

@@ -140,3 +140,16 @@ it('문서 사이 이동도 알림 복귀 정보를 전달하지만 무관한 hi
   expect(next.state).toEqual(target.state)
   expect(back(document('completion'), next.state, owner).to.query).toEqual(origin().query)
 })
+
+
+it.each(['capa', 'effectiveness', 'completion'])('%s의 null 공정도 확정 사건 관계와 기존 문서 권한으로만 연결한다', async kind => {
+  const { api, resolve } = setup(kind), notice = item(kind); notice.target.stepNo = null
+  const destination = await resolve(notice)
+  expect(destination.path).toContain('/incidents/27/')
+  const unresolved = { ...notice, target: { ...notice.target, incidentId: null } }
+  const before = api.incidents.mock.calls.length
+  expect(await resolve(unresolved)).toBeNull(); expect(api.incidents).toHaveBeenCalledTimes(before)
+  const value = document(kind); value.documents[0].available = false
+  api[kind === 'capa' ? 'capaReport' : kind === 'effectiveness' ? 'capaEffectiveness' : 'completionReport'].mockResolvedValueOnce(value)
+  expect(await resolve(notice)).toBeNull()
+})

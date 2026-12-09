@@ -34,7 +34,7 @@ export function useCompletionWrite(route, router) {
       context: () => ({ query: { ...route.query }, state: { ...window.history.state } }),
       onCompleted: async ({ completion, origin, newlyApproved }) => {
         if (!current()) return false
-        const target = (notificationCapaBack(completion, origin.state, auth.user) ?? capaIncidentBack(completion, origin.query, origin.state)).to
+        const target = (notificationCapaBack(completion, origin.state, auth.user) ?? capaIncidentBack(completion, origin.query, origin.state, auth.user)).to
         const failure = await router.push(target)
         if (failure) throw new Error('사건 종결은 확인했지만 기존 화면으로 돌아가지 못했습니다')
         if (ownerTurn === mine && auth.user?.personId === personId && auth.user.role === ROLE.QUALITY && auth.version() === version &&
