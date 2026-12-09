@@ -193,3 +193,40 @@ describe('실제 인증 상태와 평가 입력 보존의 접점 (DOM·브라우
   })
 
 })
+
+describe('PR84 QA 알림 출발과 평가 쓰기·문서 복귀의 통합 접점 (fixture 전용)', () => {
+  const origin = () => ({ personId: 8, role: 'quality', incidentId: 29, productCode: '0013', batchNo: '851', kind: 'effectiveness',
+    returnTo: { path: '/qa/reports', query: { q: '검색', product_code: ['0013', '0017'], display_status: ['CAPA 진행 중', '완료'], opened: ['incident:29'], offset: '50' } } })
+  it('평가 저장·승인 뒤 CAPA와 완료보고서까지 알림 출발 배열 query·행 초점·사용자 정보를 유지한다', async () => {
+    const { notificationCapaBack } = await import('./notificationCapaNavigation')
+    const { capaIncidentTarget } = await import('./capaFinalReportNavigation')
+    const context = origin(); window.history.state = { notificationDocumentOrigin: context }
+    const { page, router } = await pageFor()
+    page.edit('review_opinion', '알림에서 연 평가의 미저장 입력')
+    expect(await page.complete()).toBe(true)
+    expect(fetch.mock.calls.map(([, request]) => request.method)).toEqual(['GET', 'PATCH', 'POST', 'GET'])
+    const capa = router.push.mock.calls[0][0]
+    expect(capa.path).toBe('/qa/capa/incidents/29/report')
+    expect(capa.state.notificationDocumentOrigin).toEqual(context)
+    const expected = { path: '/qa/reports', query: context.returnTo.query, state: { reportQueryListFocus: { personId: 8, incidentId: 29 } } }
+    expect(notificationCapaBack(nextCapaReport(), capa.state, auth.user).to).toEqual(expected)
+    const completion = capaIncidentTarget(29, 'completion', capa.query, capa.state)
+    expect(notificationCapaBack(nextCapaReport(), completion.state, auth.user).to).toEqual(expected)
+    expect(notificationCapaBack(nextCapaReport(), completion.state, { personId: 9, role: 'quality' }).to).toEqual({ path: '/qa/reports' })
+    expect(notificationCapaBack(nextCapaReport(), completion.state, { personId: 8, role: 'process' }).to).toEqual({ path: '/qa/reports' })
+  })
+  it('평가 저장 실패 시 입력과 알림 복귀를 보존하며 직접 진입은 기존 복귀를 사용한다', async () => {
+    const { notificationCapaBack } = await import('./notificationCapaNavigation')
+    const { capaIncidentBack } = await import('./capaFinalReportNavigation')
+    const context = origin(); window.history.state = { notificationDocumentOrigin: context }
+    const { page, router } = await pageFor()
+    page.edit('review_opinion', '실패 후 보존할 입력')
+    fetch.mockResolvedValueOnce(new Response(JSON.stringify({ detail: '저장 거절' }), { status: 422 }))
+    expect(await page.save()).toBe(false)
+    expect(page.form.value.opinion).toBe('실패 후 보존할 입력'); expect(router.push).not.toHaveBeenCalled()
+    expect(window.history.state.notificationDocumentOrigin).toEqual(context)
+    const direct = { qaIncidentOrigin: { incidentId: 29, path: '/qa/monitoring/history', query: { code: '0013', batch: '851', span: '0' } } }
+    expect(notificationCapaBack(nextCapaReport(), direct, auth.user)).toBeNull()
+    expect(capaIncidentBack(nextCapaReport(), {}, direct).to).toEqual({ path: '/qa/monitoring/history', query: direct.qaIncidentOrigin.query })
+  })
+})
