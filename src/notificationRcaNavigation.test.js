@@ -1,0 +1,131 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createRouter, createMemoryHistory } from 'vue-router'
+import { reportQueryReference, reportQueryBack } from './reportQueryNavigation'
+import { createNotificationCenter } from './notificationCenter'
+
+let resolveDocument, captureNavigation
+const incident = { incidentId: 27, incidentNo: 'INC-SERVER-27', productCode: '0017', batchNo: 'LOT-0007', orderId: 12, stepNo: 3 }
+const copy = value => JSON.parse(JSON.stringify(value))
+const query = { q: '717', display_status: ['완료', 'RCA 보고서 검토 중'], product_code: ['17', '13'], sort: 'updated_at', order: 'asc', limit: '50', offset: '100', opened: ['incident:27', 'incident:28'] }
+const report = () => ({ realRcaReport: true, incidentId: 27, incidentNo: 'INC-SERVER-27', rcaId: 777, docNo: 'RCA-SERVER-27', code: '0017', batch: 'LOT-0007',
+  serverRcaReport: { incident_id: 27, incident_no: 'INC-SERVER-27', rca_id: 777, rca_no: 'RCA-SERVER-27', product_code: '0017', batch_no: 'LOT-0007',
+    can_edit: false, can_submit: false, can_approve: false, documents: [{ kind: 'rca', document_no: 'RCA-SERVER-27', available: true }] } })
+function setup(role = 'process') {
+  const owner = { personId: role === 'quality' ? 8 : 7, role }, prefix = role === 'quality' ? '/qa' : ''
+  // C의 generic 실제 보고서 route 계약을 주입한 fixture이며 제품 router를 추가하지 않는다.
+  const memory = createRouter({ history: createMemoryHistory(), routes: [
+    { path: prefix + '/reports/incidents/:incidentId(\\d+)/:kind(rca|capa|completion)', component: {}, meta: { qa: role === 'quality', serverReport: true } },
+    { path: '/:rest(.*)*', component: {}, meta: { missing: true } },
+  ] })
+  const router = { resolve: vi.fn(to => memory.resolve(to)), currentRoute: { value: { path: prefix + '/reports' } } }
+  router.push = vi.fn(async to => { router.currentRoute.value = { path: to.path } })
+  const source = report(), api = { notificationBatch: vi.fn(async () => ({ orderId: 12, batchNo: 'LOT-0007', productCode: '0017' })),
+    incidents: vi.fn(async q => ({ items: [incident], total: 1, limit: 100, offset: q.offset })), serverRcaReport: vi.fn(async () => copy(source)) }
+  const notice = { id: 91, recipientId: owner.personId, read: true, unread: false, target: { orderId: 12, batchNo: 'LOT-0007', stepNo: 3, incidentId: 27, report: 'rca' } }
+  const origin = { path: prefix + '/reports', query: copy(query), fullPath: prefix + '/reports?q=717' }, controller = new AbortController(), options = { signal: controller.signal }
+  return { api, router, source, owner, notice, origin, controller, options, run: () => resolveDocument(api, router, notice, owner, origin, options) }
+}
+beforeEach(async () => {
+  vi.stubEnv('VITE_RCA_REPORT_API', 'real'); vi.resetModules()
+  ;({ notificationDocumentTarget: resolveDocument, captureNotificationNavigation: captureNavigation } = await import('./notificationNavigation'))
+})
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.resetModules() })
+it.each(['process', 'quality'])('%s는 실제 incident_id로만 조회하고 C 목록 state·배열 query·행 초점을 보존한다', async role => {
+  const f = setup(role), before = copy(f.source), destination = await f.run()
+  expect(destination.path).toBe(`${role === 'quality' ? '/qa' : ''}/reports/incidents/27/rca`)
+  expect(destination.query).toEqual({ code: '0017', batch: 'LOT-0007', docNo: 'RCA-SERVER-27', rcaId: '777' })
+  expect(f.api.serverRcaReport).toHaveBeenCalledWith({ incidentId: 27, incidentNo: 'INC-SERVER-27', code: '0017', batch: 'LOT-0007' }, f.options)
+  const reference = reportQueryReference(destination.state.reportQueryTarget, f.owner.personId, { incidentId: '27', kind: 'rca' })
+  expect(reportQueryBack(reference, role === 'quality')).toMatchObject({ path: f.origin.path, query, state: { reportQueryListFocus: { personId: f.owner.personId, incidentId: 27 } } })
+  expect(reportQueryReference(destination.state.reportQueryTarget, 99, { incidentId: '27', kind: 'rca' })).toBeNull()
+  f.origin.query.product_code.push('99'); expect(destination.state.reportQueryTarget.returnTo.query.product_code).toEqual(['17', '13'])
+  expect(f.source).toEqual(before)
+})
+it.each(['process', 'quality'])('%s 일반 알림 출발은 C 미지원 state를 만들지 않고 기존 역할별 목록 복귀를 유지한다', async role => {
+  const f = setup(role); f.origin.path = role === 'quality' ? '/qa/monitoring' : '/monitoring'
+  const destination = await f.run(); expect(destination.state).toEqual({})
+  expect(reportQueryBack(null, role === 'quality')).toEqual({ path: role === 'quality' ? '/qa/reports' : '/reports' })
+})
+it.each(['', 'mock', 'all'])('RCA 모드 %s에서는 C 함수·route가 있어도 기존 안내를 유지하며 호출하지 않는다', async mode => {
+  vi.stubEnv('VITE_RCA_REPORT_API', mode)
+  const f = setup(); expect(await f.run()).toBeNull(); expect(f.api.notificationBatch).not.toHaveBeenCalled(); expect(f.api.serverRcaReport).not.toHaveBeenCalled(); expect(f.router.resolve).not.toHaveBeenCalled()
+})
+it.each([undefined, null, {}])('C 전용 함수 %s가 없으면 real 설정과 generic route만으로 활성화하지 않는다', async method => {
+  const f = setup(); f.api.serverRcaReport = method
+  expect(await f.run()).toBeNull(); expect(f.api.notificationBatch).not.toHaveBeenCalled(); expect(f.router.resolve).not.toHaveBeenCalled()
+})
+it.each(['missing', 'role', 'redirect', 'component', 'params'])('실제 route 계약 %s 불충족은 C GET 전에 차단한다', async kind => {
+  const f = setup(), resolve = f.router.resolve.getMockImplementation()
+  f.router.resolve.mockImplementation(to => {
+    const result = resolve(to)
+    if (kind === 'missing') result.matched = []
+    if (kind === 'role') result.matched[0].meta.qa = true
+    if (kind === 'redirect') result.matched[0].redirect = '/rca/27'
+    if (kind === 'component') result.matched[0].components = {}
+    if (kind === 'params') result.params.kind = 'completion'
+    return result
+  })
+  expect(await f.run()).toBeNull(); expect(f.api.serverRcaReport).not.toHaveBeenCalled()
+})
+it.each([403, 404])('C GET %s는 다른 문서로 우회하지 않고 기존 안내를 유지한다', async status => {
+  const f = setup(); f.api.serverRcaReport.mockRejectedValue({ status }); expect(await f.run()).toBeNull(); expect(f.router.push).not.toHaveBeenCalled()
+})
+it.each([401, 500])('C GET %s는 mock 성공으로 숨기지 않는다', async status => {
+  const f = setup(); f.api.serverRcaReport.mockRejectedValue({ status }); await expect(f.run()).rejects.toMatchObject({ status })
+})
+it('available=false는 본문이 있어도 이동하지 않는다', async () => {
+  const f = setup(); f.source.serverRcaReport.documents[0].available = false; expect(await f.run()).toBeNull()
+})
+it.each(['incidentId', 'incidentNo', 'code', 'batch', 'docNo', 'rcaId', 'rawIncident', 'rawRca', 'rawCode', 'document', 'missingDocument', 'duplicateDocument', 'invalidDocuments', 'permission'])('RCA 식별자/문서 계약 %s 불일치는 거부한다', async kind => {
+  const f = setup()
+  if (['incidentId', 'incidentNo', 'code', 'batch', 'docNo', 'rcaId'].includes(kind)) f.source[kind] = kind === 'incidentId' ? 91 : kind === 'rcaId' ? 0 : '다른 식별자'
+  if (kind === 'rawIncident') f.source.serverRcaReport.incident_id = 777
+  if (kind === 'rawRca') f.source.serverRcaReport.rca_id = 27
+  if (kind === 'rawCode') f.source.serverRcaReport.product_code = '17'
+  if (kind === 'document') f.source.serverRcaReport.documents[0].document_no = 'RCA-OTHER'
+  if (kind === 'missingDocument') f.source.serverRcaReport.documents = []
+  if (kind === 'duplicateDocument') f.source.serverRcaReport.documents.push(copy(f.source.serverRcaReport.documents[0]))
+  if (kind === 'invalidDocuments') f.source.serverRcaReport.documents = {}
+  if (kind === 'permission') delete f.source.serverRcaReport.can_edit
+  await expect(f.run()).rejects.toThrow('식별자')
+})
+it('취소된 늦은 C GET은 목적지를 반환하지 않는다', async () => {
+  const f = setup(), pending = Promise.withResolvers(); f.api.serverRcaReport.mockReturnValue(pending.promise)
+  const task = f.run(); await vi.waitFor(() => expect(f.api.serverRcaReport).toHaveBeenCalledOnce()); f.controller.abort(); pending.resolve(f.source)
+  await expect(task).rejects.toMatchObject({ name: 'AbortError' })
+})
+async function visitSetup() {
+  const f = setup(); let stored = { ...f.notice, read: false, unread: true, target: { ...f.notice.target, incidentId: null } }
+  f.api.notificationPage = vi.fn(async () => ({ items: [copy(stored)], unreadCount: stored.read ? 0 : 1, nextBeforeId: null }))
+  f.api.readNotification = vi.fn(async () => { stored = { ...f.notice }; return { notification: copy(stored), unreadCount: 0 } })
+  const center = createNotificationCenter(f.api); center.setUser(f.owner.personId, 1, f.owner.role); await center.load(); center.toggle(); await center.load()
+  let version = 1
+  const session = { status: 'ready', user: f.owner, version: () => version }, route = { ...f.origin }, nav = captureNavigation(f.api, f.router, session, route, () => center.open, 'ready')
+  return { ...f, center, session, route, nav, bump: () => { version++ } }
+}
+it('읽음 응답의 갱신된 실제 사건으로 조회하고 중복 클릭·이동을 한 번으로 합친다', async () => {
+  const f = await visitSetup(), pending = Promise.withResolvers(); f.api.readNotification.mockReturnValueOnce(pending.promise)
+  const first = f.center.visit(f.center.items[0], f.nav), second = f.center.visit(f.center.items[0], f.nav); expect(first).toBe(second)
+  pending.resolve({ notification: f.notice, unreadCount: 0 }); await first
+  expect(f.api.readNotification).toHaveBeenCalledOnce(); expect(f.api.serverRcaReport).toHaveBeenCalledOnce(); expect(f.api.serverRcaReport.mock.calls[0][0].incidentId).toBe(27)
+  expect(f.router.push).toHaveBeenCalledOnce(); expect(f.router.push.mock.calls[0][0].path).toBe('/reports/incidents/27/rca')
+  expect(f.center.open).toBe(false); expect(f.center.items[0].read).toBe(true); expect(f.center.unread).toBe(0)
+})
+it.each(['account', 'role', 'version', 'offline', 'dispose'])('%s 경계 후 늦은 RCA GET·이동·패널 변경을 반영하지 않는다', async kind => {
+  const f = await visitSetup(), pending = Promise.withResolvers(); f.api.serverRcaReport.mockReturnValueOnce(pending.promise)
+  const task = f.center.visit(f.center.items[0], f.nav); await vi.waitFor(() => expect(f.api.serverRcaReport).toHaveBeenCalledOnce())
+  const signal = f.api.serverRcaReport.mock.calls[0][1].signal
+  if (kind === 'account') { f.session.user = { personId: 8, role: 'quality' }; f.center.setUser(8, 2, 'quality') }
+  if (kind === 'role') { f.session.user = { personId: 7, role: 'quality' }; f.center.setUser(7, 1, 'quality') }
+  if (kind === 'version') { f.bump(); f.center.setUser(7, 2, 'process') }
+  if (kind === 'offline') { f.session.recoverable = true; f.center.suspend(7, 1, 'process') }
+  if (kind === 'dispose') f.center.dispose()
+  expect(signal.aborted).toBe(true); pending.resolve(f.source); await task
+  expect(f.router.push).not.toHaveBeenCalled(); expect(f.center.open).toBe(false)
+})
+it('읽음 실패·이동 실패는 기존 읽음·패널 정책을 유지한다', async () => {
+  const f = await visitSetup(); f.api.readNotification.mockRejectedValueOnce(new Error('읽음 실패'))
+  await f.center.visit(f.center.items[0], f.nav); expect(f.api.serverRcaReport).not.toHaveBeenCalled(); expect(f.center.items[0].read).toBe(false)
+  f.router.push.mockRejectedValueOnce(new Error('이동 실패')); await f.center.visit(f.center.items[0], f.nav)
+  expect(f.center.items[0].read).toBe(true); expect(f.center.open).toBe(true); expect(f.center.message(91)).toBe('이동 실패')
+})
