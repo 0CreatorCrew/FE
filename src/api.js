@@ -1,3 +1,5 @@
+import { readIncidentPage, readIncidentSummary, readProductsPage, reportProductCatalog } from './incidentReports'
+import { incidentRequestQuery } from './incidentQuery'
 import { RCA_REVISION_STATUS } from './status'
 import { createRcaRevisionApi } from './rcaRevisionApi'
 import { createRevisionStore, revisionIdentity, revisionTarget, revisionStatus } from './rcaRevision'
@@ -32,6 +34,11 @@ import { reportFieldPolicy, policyRowReview, canEditReportField, applyPolicyEdit
 import { createReportFieldReviewStore, processReportReviewKey, reportReviewScope, confirmReportRow, editReportRow, reportEditsMatch } from './reportReview'
 import { monitoringWithCapaResult } from './qaMonitoring'
 import { pickHistory } from './yieldHistory'
+import { yieldBatchCardApi } from './yieldBatchCard'
+import { yieldDashboardApi } from './yieldDashboardApi'
+import { REAL_YIELD } from './yieldConfig'
+import { REAL_INCIDENT_REPORT, INCIDENT_APPROVAL_UNAVAILABLE } from './incidentReportConfig'
+import { createIncidentReportApi } from './incidentReportApi'
 import { readNotificationPage, readNotificationCount, readNotificationReceipt, requireNotificationId, readNotificationBatch, readNotificationEvent, requireNotificationCursor } from './notificationData'
 import { REAL_NOTIFICATIONS } from './notificationConfig'
 import { notificationStream } from './sse'
@@ -206,15 +213,15 @@ const load = {
 // 없는 것(404)은 실패가 아니라 "자료 없음"이다. 화면은 null을 받는다.
 const orNull = (promise) => promise.catch((e) => (e.status === 404 ? null : Promise.reject(e)))
 
-// 인증 네 주소는 BE 계약이다. 아래 업무 주소는 아직 연결하지 않은 제안이다.
+// 인증과 수율 조회는 BE 계약이다. 나머지 업무 주소는 아직 연결하지 않은 제안이다.
 const real = {
   login: ({ username, password }) => http.post('/auth/login', { login_id: username, password }, { authentication: false, expectedStatus: 204 }),
   authStatus: (options) => http.get('/auth/status', undefined, { ...options, authentication: false, expectedStatus: 200 }),
   currentUser: (options) => http.get('/users/me', undefined, { ...options, expectedStatus: 200 }).then(readUser),
   logout: () => http.post('/auth/logout', undefined, { authentication: false, expectedStatus: 204 }),
-  monitoring: () => http.get('/yield/overview'),
-  // 과거 이력: 제품과 기간으로 끝난 연속 생산을 받는다. from을 비우면 첫 기록부터다
-  yieldHistory: ({ code, from, to } = {}) => http.get('/yield/history', { product_code: code, from, to }),
+  monitoring: yieldDashboardApi.active,
+  // 타정 완료일 범위에 걸친 연속 생산의 완료 배치를 전부 받는다.
+  yieldHistory: yieldDashboardApi.history,
   notifications: () => http.get('/notifications'),
   batchCase: (batch) => orNull(http.get(`/batches/${batch}`)),
   rca: (batch) => orNull(http.get(`/batches/${batch}/rca`)),
@@ -525,6 +532,7 @@ const unavailable = async () => {
   throw new Error('이 기능의 실제 서버 연결은 준비되지 않았습니다')
 }
 export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REAL.has('all') || REAL.has(name) ? (real[name] ?? unavailable) : mock[name]]))
+if (REAL_YIELD) Object.assign(api, { yieldBatchCard: yieldBatchCardApi, yieldProducts: yieldDashboardApi.products, monitoring: real.monitoring, yieldHistory: real.yieldHistory })
 // 배열을 쓰는 기존 화면과 분리한다. all이나 화면의 로그인 역할로 실제 알림을 켜지 않는다.
 const notificationRequest = (request) => REAL_NOTIFICATIONS ? request() : unavailable()
 api.notificationPage = (query = {}, options) => notificationRequest(async () => readNotificationPage(
@@ -544,6 +552,14 @@ api.login = REAL_AUTH ? real.login : mock.login
 api.authStatus = real.authStatus
 api.currentUser = real.currentUser
 api.logout = real.logout
+// 실제 보고서 목록은 기존 mock 보고서 함수와 분리해 본문·업무 상태를 섞지 않는다.
+api.incidents = (query, options) => http.get('/incidents', incidentRequestQuery(query), { ...options, expectedStatus: 200 }).then(readIncidentPage)
+api.incidentSummary = (options) => http.get('/incidents/summary', undefined, { ...options, expectedStatus: 200 }).then(readIncidentSummary)
+api.products = (query, options) => http.get('/products', query, { ...options, expectedStatus: 200 }).then(readProductsPage)
+api.reportQuery = async (query, options) => {
+  const [page, summary, products] = await Promise.all([api.incidents(query, options), api.incidentSummary(options), reportProductCatalog(api.products, options)])
+  return { ...page, summary, products }
+}
 if (!revisionMockEnabled) {
   for (const name of ['processRcaAccess', 'runRcaRevision', 'saveRcaRevision', 'resubmitRcaRevision', 'readRcaRevisionNotice', 'closeRcaRevisionNotice', 'rcaRevisionNotices']) api[name] = unavailable
   api.processRcaReport = async (batch, query = {}) => {
@@ -558,6 +574,12 @@ api.approveIncidentReport = async report => {
   const approved = await approveIncident(report)
   flow.confirmed = true
   return receiveIncidentStatus(approved)
+}
+if (REAL_INCIDENT_REPORT) {
+  const incident = createIncidentReportApi(http, () => role.value)
+  api.incidentReport = incident.read
+  api.saveIncidentReport = incident.save
+  api.approveIncidentReport = async () => { throw new Error(INCIDENT_APPROVAL_UNAVAILABLE) }
 }
 const saveRca = api.submitRcaReport
 api.submitRcaReport = (report) => saveAndMarkSent(report, saveRca, flow)

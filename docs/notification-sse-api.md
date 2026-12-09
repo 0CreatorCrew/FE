@@ -1,3 +1,89 @@
+# 현재 알림 SSE·오프라인 인증 복구 통합본 (2026-12-09)
+
+상태: **알림 SSE·오프라인 인증 복구 미커밋 통합 검증본, 사용자 확인 대기**.
+
+## 기준·인계·실제 충돌
+
+대상은 `/private/tmp/fe-notification-sse-api`, `feat/SCRUM-92-notification-sse-api`다. 사용자에게 기존 담당의 쓰기 종료 확인을 받은 뒤 인계했다. 시작은 HEAD `2d5d253dc6df8b42d50d695791fb076af6d81155`, staged/unstaged/untracked=0/0/0, MERGE_HEAD 없음, 5192 리스너 없음이었다. 필요한 fetch 후 고정 develop `74201e1b4eddc8c67445a8be237ad8c0530e96a2`를 `merge --no-commit --no-ff`로 통합했다. 기준을 다른 SHA로 옮기지 않았으며 commit/push는 하지 않는다.
+
+실제 충돌은 `.env.example` 1, `AGENTS.md` 5, `README.md` 2, `src/App.vue` 1, `src/api.js` 1, `src/auth.js` 1, `src/router.js` 1블록이다. 사전 확정한 충돌 목록이 아니라 실제 merge 결과다. 파일 전체 ours/theirs 선택을 하지 않고 다음 의미를 결합했다.
+
+- App: 기존 recovery 안내·인증 완료 gate·useAuthRecovery와 #74 목록 높이를 함께 유지한다.
+- api: 기존 알림 이벤트 DTO·전용 GET 스트림과 develop 실제 목록·수율·#73 발생보고서 API를 함께 유지한다.
+- auth: #74 동일 사용자 quiet 재확인과 기존 오프라인 recoveryError/backoff·checking Promise 소유권을 결합한다.
+- router: 기존 초기/최종 인증 미확정 차단과 #74 실제 목록·발생보고서 경로 및 #73 모드 가드를 함께 유지한다.
+- 설정·문서: 독립된 인증/알림/목록/업무 모드와 양쪽 기능·후속 경계를 함께 기록한다.
+
+## 기존 구현과 이번 호환 수정
+
+기존 구현은 notificationFrames의 event/id/data/retry 파서, sse.js의 전용 GET 스트림·45초 idle 취소, notificationSubscription의 after_id·1~30초 재연결·단일 job, notificationState의 중복/역전/읽음/전체 건수 보호, authRecovery의 online/focus/visibilitychange·3/6/12/24/30초 실패 backoff다. 같은 기능을 다시 작성하지 않았다.
+
+이번 호환 수정은 정상 동일 사용자 재확인을 그대로 조용히 수행하고, 일시 인증 실패에서 알림 수명을 안전하게 중단/재개하는 부분이다. 미확정 동안 user/role을 해제해 보호 화면·쓰기를 차단하고 주소·query는 유지한다. 마지막 확인 사용자만 recoveryIdentity로 구분해 비공개 알림 자료·읽음·cursor는 보존하되 SSE job·예약·진행 GET/읽음 요청은 취소한다. 비활성 center.load/loadMore/visit/toggle도 새 요청·쓰기를 시작하지 않는다. 동일 personId·role·인증 세대로 서버 확인이 끝나야 해당 cursor에서 단일 SSE와 목록·전체 건수 GET을 재개한다. 401·미로그인·명시적 로그인/로그아웃·계정/역할/저장 영역 변경은 기존 경계대로 폐기·재로딩한다. 과거 요청·이벤트의 늦은 결과는 epoch/job 검사로 버린다. 정상 상태 polling이나 POST 자동 재실행은 추가하지 않았다.
+
+#74의 목록·display_status·실제 발생보고서·배열 복귀·quiet 로더·초점 처리와 #75 수율 화면/응답 계산은 고정 develop 원문을 보존했다. 주요 23개 파일은 고정 SHA와 동일함을 대조했다. 일반 Agent POST 스트림과 parseEvents 구현도 원문과 동일하다. 공통 영향은 App/api/auth/router와 기존 알림 center/state/subscription/UI 바인딩에 한정된다. 다른 담당 작업본·미커밋 변경은 가져오지 않았다.
+
+## 현재 공유 BE 계약·실행 증거
+
+공유 BE는 `http://127.0.0.1:8000`, `/api/v1`, 전달된 고정 SHA `936af649a7b40f2f65002f72a5e4ebcd58899e9c`, DB `skala_verify_a:54339`를 그대로 사용한다. BE·DB 업데이트/설정 변경/재시작/적재를 하지 않았다. 현재 로컬 라우터·스키마·서비스와 실행 OpenAPI의 필요한 두 스트림만 대조했다.
+
+- 알림 `GET /api/v1/notifications/events`: 쿠키의 사용자, `event: notification`, `id: notification_id`, JSON `{type:"notification",content:NotificationItem,unread_count}`. Last-Event-ID → after_id → 연결 이후 생성분 순이다. after_id는 0 이상 알림 ID이며 사건 ID가 아니다.
+- 연결 최초 `retry: 3000`, `: ping` heartbeat 약 15초, 약 600초 후 서버 종료. 클라이언트는 EOF·일시 장애에 제한된 재연결을 사용한다. 600초 자연 종료는 이번에 기다리지 않았으며 재연결은 fixture로 확인했다.
+- 목록 변경 `GET /api/v1/incidents/events`는 별도 `incidents` 신호다. 이번에 새 FE 연결을 추가하지 않았다. 실제 문서 target 이동·발생보고서 승인도 별도다.
+
+두 역할 × BE 직접/FE 프록시에서 로그인204·상태/내 정보/알림 목록/전체 건수/실제 목록·요약/발생보고서 GET200·로그아웃204를 확인했다. pro=person_id7, 알림 1개·최대 notification_id1; qa=person_id8, 알림 2개·최대 notification_id3; unread_count는 모두0이다. 실제 사건은 1 / Code17 / Batch717이며 두 역할 can_edit/can_approve=false다.
+
+각 조합에서 cursor 없는 SSE와 마지막 ID after_id(pro1/qa3)의 재연결을 각각 열어 약16초 heartbeat까지 확인하고 닫았다. HTTP200, Content-Type=text/event-stream, Cache-Control=no-cache, X-Accel-Buffering=no, retry3000을 확인했다. 관찰 중 신규 이벤트는0건이다.
+
+추가 읽기 전용 재전송에서는 pro after_id=0 → 저장된 notification_id1, qa after_id=2 → 저장된 notification_id3만 받았다. 실제 event/type=notification, 프레임 ID=payload notification_id, recipient_id 일치를 확인했다. QA의 notification_id3과 incident_id1은 별도다. 이 결과는 기존 알림 replay와 cursor 필터 확인이며 새 알림 생성·신규 수신 성공이 아니다. 모든 진단 연결은 닫았고 비밀번호·쿠키·토큰·인증 헤더는 출력하거나 증거 파일에 저장하지 않았다.
+
+## 현재 자동 검사와 한계
+
+Node22.16.0에서 새 전체 **106파일·1,153테스트**, lint 오류·경고0, 기본 빌드·해당 real 빌드 통과. 기존 879/896/1,069개 결과를 재사용하지 않았다. 기존 중복·cursor·역전·읽음·취소·계정 전환·POST 스트림 회귀와 함께, 정상 재확인에서 연결/역할 세대 유지, 오프라인 pause/resume의 cursor/읽음 보존, 비활성 요청·쓰기 차단, 미로그인/401/다른 사용자 폐기, 공정·QA 실제 상세 경로와 복수 query의 실패/복구 회귀를 포함한다. 실제 DOM·초점·브라우저 Offline은 자동 테스트의 증명 범위가 아니다.
+
+새 알림 생성, 실제 미읽음 클릭, 업무 저장/승인/Agent 실행은 수행하지 않았다. 새 이벤트 표시·승인 후 수신·10분 종료·실제 브라우저 복구·단일 활성 연결은 남은 확인 사항이다. 완료 사건717을 편집/승인 가능하게 안내하거나 851/852가 존재한다고 가정하지 않는다.
+
+## 현재 FE와 사용자 확인
+
+실행 cwd `/private/tmp/fe-notification-sse-api`, PID87449, `127.0.0.1:5192`. 실제 제공 모듈에서 다음 공개 모드를 확인했다.
+
+```text
+VITE_AUTH_MODE=real
+VITE_NOTIFICATION_API=real
+VITE_REPORT_QUERY_MODE=real
+VITE_API_REAL=monitoring,yieldHistory,incidentReport
+```
+
+all이나 미연동 업무는 켜지 않는다. 명시한 수율·발생보고서 모드는 고정 develop의 지원 기능이다. 알림 SSE는 App의 useNotificationSession → center의 live 구독이며 화면/센터별 새 구독이 아니다. 진단 연결과 브라우저 연결은 별개다.
+
+| 화면 | 전체 URL |
+|---|---|
+| 로그인 | http://127.0.0.1:5192/#/login |
+| 공정 목록 | http://127.0.0.1:5192/#/reports |
+| QA 목록 | http://127.0.0.1:5192/#/qa/reports |
+| 공정 발생보고서 | http://127.0.0.1:5192/#/reports/incidents/1/incident |
+| QA 발생보고서 | http://127.0.0.1:5192/#/qa/reports/incidents/1/incident |
+| Code17 전체 이력·717 | http://127.0.0.1:5192/#/monitoring/history?code=17&span=0&batch=717 |
+| QA 전체 이력·717 | http://127.0.0.1:5192/#/qa/monitoring/history?code=17&span=0&batch=717 |
+
+기존 pro/qa 공유 비밀번호를 사용한다. 다음 순서는 각 역할에서 확인하며 회신받기 전까지 사용자 확인 대기다.
+
+1. 로그인 후 목록과 종을 확인한다. 현재 pro 목록은 저장 알림1개, qa는2개, 미읽음0이므로 배지가 없을 수 있다. 센터를 열고 닫기만 하며 읽음/확인/문서 이동 버튼을 눌러 이벤트를 만들지 않는다.
+2. 목록에서 검색717, 상태 완료+RCA 진행 중, 제품17+13 등 실제 717을 포함하는 복수 조건을 설정하고 주소·조건을 기록한다. 처리 필요는 끈다. 목록→발생보고서 열기→복귀에서 #74 문맥이 유지되는지도 별도로 확인한다.
+3. 상세 주소 자체의 배열 query는 예를 들어 `/reports/incidents/1/incident?code=17&batch=717&docNo=INC-SIM-17-717&product_code=17&product_code=13`이며 QA는 앞에 /qa를 붙인다. 직접 진입은 본문/오프라인 주소 유지용이고 목록에서 연 왕복 검증을 대신하지 않는다.
+4. DevTools Network를 Offline으로 바꾼 뒤 다른 브라우저 탭으로 갔다가 돌아온다. visible 상태의 visibilitychange/focus가 auth.ensure(true)를 호출한다. 인증 GET 실패 전까지 기다린다(진행 GET의 기존15초 timeout이 별도로 걸릴 수 있다). 기존 LoadFail로 보호 화면·알림이 가려지되 원래 상세 path·복수 query를 유지해야 한다.
+5. No throttling으로 돌리고 같은 탭으로 복귀한다. online/focus/visibilitychange 또는 실패 때만 있는 3/6/12/24/30초 backoff가 GET 재확인을 한다. 재로그인/새로고침 없이 auth/status authenticated=true와 users/me200 뒤 원래 path/query·화면과 notifications·unread-count 및 SSE가 복원돼야 한다. navigator.onLine 값 자체를 성공 근거로 보지 않는다.
+6. Network에서 현재 Pending/열려 있는 `/api/v1/notifications/events`가1개인지 확인한다. 종료된 과거 요청 이력은 활성 연결 수에 넣지 않는다. 화면 이동·센터 열기/닫기로 연결이 늘지 않아야 한다. incidents/events는 이번 FE에서 새로 열지 않는다.
+7. 명시적 로그아웃 후 다른 계정으로 로그인한다. 이전 수신자의 자료·cursor·예약이 섞이지 않아야 한다. 같은 127.0.0.1의 다른 FE도 쿠키를 공유하므로 검증 중 다른 FE 탭의 동시 계정 전환은 피한다.
+8. #75 수율 정상/종결 요약·축·717 상세 완료 배지와 #74 실제 발생보고서 읽기 전용·목록 복귀를 확인한다. 새 알림이 없으면 연결/복구와 신규 표시 검증을 구분한다. 업무 저장·승인·Agent·알림 읽음으로 이벤트를 만들지 않는다.
+
+브라우저·Safari·Playwright·촬영·권한 요청은 에이전트가 수행하지 않았다. 사용자 확인 이후에도 이번 지시만으로 commit/push/PR/다음 기능을 실행하지 않는다.
+
+---
+
+# 이하 통합 전 구현·검증 이력
+
+아래 0892fd2·2d5d253 단계의 BE/FE 주소·테스트 수·사용자 안내·PR 초안은 과거 기록이다. 위 현재 통합본 결과와 구분하며 재사용하지 않는다.
+
 # 알림 SSE 연결과 확인
 
 작업본은 `/private/tmp/fe-notification-sse-api`, 브랜치는 `feat/SCRUM-92-notification-sse-api`다. 시작 시 없던 경로·브랜치를 FE origin/develop `974bcf8ecfb9988035e08ffdce10846357d7ce1c`에서 만들었다. #70·#72는 이 base에 포함돼 있으며 별도 인증·UI merge는 없다. 다른 작업본·서버·미커밋 변경은 가져오거나 수정하지 않았다. 수율 PR #71 작업은 이번 범위가 아니다.

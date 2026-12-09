@@ -12,6 +12,12 @@ export function createNotificationSubscription(transport, requests) {
   return {
     get error() { return error.value },
     start: () => start(context),
+    pause: () => {
+      const job = context.job
+      context.job = null
+      clearTimeout(job?.timer)
+      job?.controller.abort()
+    },
     reset: () => {
       const job = context.job
       context.job = null

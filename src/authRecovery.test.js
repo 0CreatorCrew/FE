@@ -198,3 +198,57 @@ it('로그인 POST 실패는 예전 서버 세션을 자동 복구하거나 로�
   expect(api.login).toHaveBeenCalledTimes(1)
   expect(auth.user).toBeNull()
 })
+
+it('정상 동일 사용자 재확인은 역할 세대·알림 cursor·단일 연결을 바꾸지 않는다', async () => {
+  const { auth, roles, notices, connections } = setup()
+  await auth.ensure(); await flush()
+  const version = auth.version(), roleVersion = roles.version, user = auth.user
+  await Promise.all([auth.ensure(true), auth.ensure(true)]); await flush()
+  expect(auth.user).toBe(user)
+  expect(auth.version()).toBe(version); expect(roles.version).toBe(roleVersion)
+  expect(notices.notificationEvents).toHaveBeenCalledTimes(1)
+  expect(connections[0].options.signal.aborted).toBe(false)
+})
+
+it('오프라인 인증 중 알림을 숨기고 요청·쓰기를 막으며 같은 사용자 복구만 cursor·읽음을 재사용한다', async () => {
+  const { auth, api, center, notices, connections } = setup()
+  await auth.ensure(); await flush()
+  const old = connections[0], version = auth.version()
+  old.handlers.onEvent({ notification: { id: 31, recipientId: 7, read: true, unread: false,
+    createdAt: '2026-12-09T00:00:00Z', target: { incidentId: 1, report: 'rca' } }, unreadCount: 99 })
+  await flush()
+  api.currentUser.mockRejectedValueOnce(new ApiError(0, '내 정보 연결 실패'))
+  await auth.ensure(true); await flush()
+  expect(auth.user).toBeNull(); expect(auth.recoverable).toBe(true)
+  expect(old.options.signal.aborted).toBe(true)
+  expect(center.items).toEqual([]); expect(center.unread).toBeNull()
+  const reads = notices.notificationPage.mock.calls.length
+  await center.load(); await center.loadMore(); await center.visit({ id: 31 }); center.toggle()
+  expect(center.open).toBe(false); expect(notices.notificationPage).toHaveBeenCalledTimes(reads)
+  expect(notices.readNotification).not.toHaveBeenCalled()
+  old.handlers.onEvent({ notification: { id: 999, recipientId: 7 }, unreadCount: 999 })
+  await vi.advanceTimersByTimeAsync(3000); await flush()
+  expect(auth.version()).toBe(version)
+  expect(auth.recoverable).toBe(false)
+  expect(notices.notificationEvents).toHaveBeenCalledTimes(2)
+  expect(connections[1].options.afterId).toBe(31)
+  expect(center.items.find(item => item.id === 31).read).toBe(true)
+  expect(center.items.some(item => item.id === 999)).toBe(false)
+  expect(api.login).not.toHaveBeenCalled(); expect(notices.readNotification).not.toHaveBeenCalled()
+})
+
+it.each(['none', '401', 'changed'])('중단된 사용자 복구에서 %s이면 이전 cursor·읽음 사본을 폐기한다', async mode => {
+  const { auth, api, center, connections, notices } = setup()
+  await auth.ensure(); await flush()
+  connections[0].handlers.onEvent({ notification: { id: 31, recipientId: 7, read: true, unread: false,
+    createdAt: '2026-12-09T00:00:00Z', target: { incidentId: 1, report: 'rca' } }, unreadCount: 0 })
+  api.authStatus.mockRejectedValueOnce(new ApiError(0, '오프라인'))
+  await auth.ensure(true)
+  if (mode === 'none') api.authStatus.mockResolvedValueOnce({ authenticated: false })
+  if (mode === '401') api.currentUser.mockRejectedValueOnce(new ApiError(401, '만료'))
+  if (mode === 'changed') api.currentUser.mockResolvedValueOnce({ ...profile, personId: 8, role: ROLE.QUALITY })
+  await vi.advanceTimersByTimeAsync(3000); await flush()
+  expect(auth.user).toBeNull(); expect(center.items).toEqual([])
+  expect(auth.recoveryIdentity).toBeNull()
+  expect(notices.notificationEvents).toHaveBeenCalledTimes(1)
+})

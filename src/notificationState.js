@@ -14,6 +14,12 @@ export function createNotificationState(transport) {
   return Object.assign(session.state, {
     setUser: (personId, version = null) => setUser(session, personId, version),
     dispose: () => reset(session, null, null),
+    suspend: () => {
+      ++session.epoch; cancelReads(session)
+      for (const call of session.writes.values()) call.controller.abort()
+      session.writes.clear(); session.tail = Promise.resolve(); session.countSync = null
+      session.state.readingIds = []
+    },
     load: ({ limit } = {}) => read(session, PAGE, { limit }),
     loadMore: () => session.state.loaded && session.state.nextBeforeId !== null
       ? read(session, PAGE, { limit: session.limit, beforeId: session.state.nextBeforeId }) : Promise.resolve(null),

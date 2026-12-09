@@ -1,22 +1,26 @@
+import { REAL_REPORT_QUERY } from './reportQueryConfig'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { createRouteGuard, finalRoleGuard } from './routeGuard'
 import { flow } from './flow'
+import { REAL_INCIDENT_REPORT } from './incidentReportConfig'
 import { auth, authRouteBlocked } from './auth'
 import { role, LOGIN_PATH, ROLE_SELECTION } from './role'
 
 const routes = [
+  ...['/reports', '/qa/reports'].map(path => ({ path: path + '/incidents/:incidentId(\\d+)/incident', component: () => import('./views/IncidentReport.vue'), meta: { menu: 'reports', qa: path.startsWith('/qa/'), serverIncident: true } })),
+  ...['/reports', '/qa/reports'].map(path => ({ path: path + '/incidents/:incidentId(\\d+)/:kind(rca|capa|completion)', component: () => import('./views/ReportQueryBoundary.vue'), meta: { menu: 'reports', qa: path.startsWith('/qa/'), serverReport: true } })),
   { path: LOGIN_PATH, component: () => import('./views/RoleSelection.vue') },
   { path: ROLE_SELECTION, redirect: LOGIN_PATH },
   { path: '/', redirect: '/monitoring' },
   { path: '/monitoring', component: () => import('./views/Monitoring.vue'), meta: { menu: 'monitoring' } },
   { path: '/monitoring/history', component: () => import('./views/Monitoring.vue'), meta: { menu: 'monitoring' } },
-  { path: '/reports', component: () => import('./views/ReportList.vue'), meta: { menu: 'reports' } },
-  { path: '/reports/:batch(\\d+)', component: () => import('./views/IncidentReport.vue'), meta: { menu: 'reports' } },
+  { path: '/reports', component: () => REAL_REPORT_QUERY ? import('./views/IncidentReportList.vue') : import('./views/ReportList.vue'), meta: { menu: 'reports' } },
+  { path: '/reports/:batch(\\d+)', component: () => import('./views/IncidentReport.vue'), meta: { menu: 'reports', incidentDetail: true } },
   { path: '/reports/:batch(\\d+)/rca', component: () => import('./views/RcaReport.vue'), meta: { menu: 'reports', needs: 'analysed' } },
   { path: '/rca', component: () => import('./views/RcaList.vue'), meta: { menu: 'rca' } },
   { path: '/rca/:batch(\\d+)', component: () => import('./views/Rca.vue'), meta: { menu: 'rca' } },
   { path: '/rca/:batch(\\d+)/sources/:tab?', component: () => import('./views/RcaSources.vue'), meta: { menu: 'rca', needs: 'analysed' } },
-  { path: '/qa/reports', component: () => import('./views/QaReportList.vue'), meta: { menu: 'reports', qa: true } },
+  { path: '/qa/reports', component: () => REAL_REPORT_QUERY ? import('./views/IncidentReportList.vue') : import('./views/QaReportList.vue'), meta: { menu: 'reports', qa: true } },
   ...['', '/incident', '/evidence'].map((suffix) => ({
     path: '/qa/reports/:code(\\d+)/:batch(\\d+)/:docNo/:submission' + suffix,
     component: () => import('./views/QaReport.vue'),
@@ -43,7 +47,7 @@ const router = createRouter({ history: createWebHashHistory(), routes })
 const processGuard = createRouteGuard(role, flow, async no => {
   const { api } = await import('./api')
   return api.processRcaAccess(no)
-})
+}, REAL_INCIDENT_REPORT)
 router.beforeEach(async to => {
   await auth.ensure()
   return authRouteBlocked(auth) ? false : processGuard(to)

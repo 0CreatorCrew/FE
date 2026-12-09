@@ -6,7 +6,7 @@ import { reportFilterDraft, reportFilterSelection } from '../reportListUi'
 const props = defineProps({
   idPrefix: { type: String, required: true }, options: { type: Array, required: true }, values: { type: Object, required: true },
   loading: Boolean, pending: Boolean, pendingLabel: { type: String, required: true }, search: { type: String, required: true },
-  searchLabel: { type: String, required: true },
+  searchLabel: { type: String, required: true }, searchMaxLength: { type: Number, default: null },
 })
 const emit = defineEmits(['apply', 'pending', 'search'])
 const root = ref(null), opened = ref(''), draft = ref([])
@@ -57,7 +57,7 @@ onBeforeUnmount(() => { window.removeEventListener('pointerdown', outside); wind
     </div>
     <label class="rlf-search">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.5 15.5L21 21" /></svg>
-      <input :value="search" type="search" :placeholder="searchLabel" :aria-label="searchLabel" @input="emit('search', $event.target.value)" />
+      <input :value="search" :maxlength="searchMaxLength" type="search" :placeholder="searchLabel" :aria-label="searchLabel" @input="emit('search', $event.target.value)" />
     </label>
   </div>
 </template>

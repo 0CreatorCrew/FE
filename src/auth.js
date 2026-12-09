@@ -18,16 +18,18 @@ export function authRouteRedirect(session, value, to) {
 }
 
 export function createAuthSession({ transport, roles, real, owner, selectOwner, reload }) {
-  let version = 0, checking = null, mutations = Promise.resolve(), profileRead = null, needsDocumentReload = false
+  let version = 0, checking = null, mutations = Promise.resolve(), profileRead = null, needsDocumentReload = false, recoveryUser = null
   const state = reactive({ user: null, status: real ? AUTH_STATE.IDLE : AUTH_STATE.READY, error: '', pending: false, reloading: false,
-    recoveryError: null, get recoverable() { return this.recoveryError !== null } })
+    recoveryError: null, get recoverable() { return this.recoveryError !== null },
+    get recoveryIdentity() { return this.recoverable && recoveryUser ? { personId: recoveryUser.personId, role: recoveryUser.role, version } : null } })
   const clear = () => { state.user = null; roles.clear() }
-  function fail(error, mine, recovering = false) {
+  function fail(error, mine, recovering = false, previous = null) {
     if (mine !== version) return
+    recoveryUser = recovering && canRecover(error) ? previous : null
+    state.recoveryError = recovering && canRecover(error) ? error : null
     clear()
     state.status = AUTH_STATE.ERROR
     state.reloading = false
-    state.recoveryError = recovering && canRecover(error) ? error : null
     state.error = error.name === 'AbortError' ? '로그인 상태 확인이 취소되었습니다. 다시 시도해 주세요.'
       : error.status === 401 ? EXPIRED_MESSAGE : error.message || '로그인 상태를 확인하지 못했습니다.'
   }
@@ -39,6 +41,7 @@ export function createAuthSession({ transport, roles, real, owner, selectOwner, 
   }
   function accept(user, mine, refresh = false) {
     if (mine !== version) return null
+    recoveryUser = null
     state.recoveryError = null
     if (real && (refresh || needsDocumentReload || owner() !== String(user.personId))) {
       selectOwner(user.personId)
@@ -65,11 +68,36 @@ export function createAuthSession({ transport, roles, real, owner, selectOwner, 
       else { state.recoveryError = null; state.status = AUTH_STATE.READY }
     } catch (error) { fail(error, mine, true) }
   }
+  // 이미 확인한 동일 사용자라면 화면과 세대를 유지하고, 변경·실패는 즉시 차단한다.
+  async function recheck() {
+    let mine = version
+    const previous = state.user ?? recoveryUser
+    if (state.recoverable) state.status = AUTH_STATE.CHECKING
+    profileRead = new AbortController()
+    const options = { signal: profileRead.signal }
+    try {
+      const status = await transport.authStatus(options)
+      if (mine !== version) return
+      if (typeof status?.authenticated !== 'boolean') throw new Error('로그인 상태 응답을 확인하지 못했습니다.')
+      if (!status.authenticated) { expired(mine); return }
+      const user = await transport.currentUser(options)
+      if (mine !== version) return
+      if (user.personId !== previous?.personId || user.role !== previous?.role || owner() !== String(user.personId)) {
+        mine = ++version; clear(); state.status = AUTH_STATE.CHECKING
+        accept(user, mine, true)
+      } else {
+        if (state.user) Object.assign(state.user, user)
+        else { state.user = user; roles.login(user.role) }
+        state.status = AUTH_STATE.READY; state.error = ''; state.recoveryError = null; recoveryUser = null
+      }
+    } catch (error) { fail(error, mine, true, previous) }
+  }
   function ensure(force = false) {
     if (!real || state.pending || state.reloading) return Promise.resolve()
     if (checking) return checking
     if (!force && state.status !== AUTH_STATE.IDLE) return Promise.resolve()
-    const current = restore().finally(() => { if (checking === current) checking = null })
+    const sameUser = force && ((state.user && state.status === AUTH_STATE.READY) || (state.recoverable && recoveryUser))
+    const current = (sameUser ? recheck() : restore()).finally(() => { if (checking === current) checking = null })
     checking = current
     return checking
   }
@@ -77,6 +105,7 @@ export function createAuthSession({ transport, roles, real, owner, selectOwner, 
     const mine = ++version
     profileRead?.abort()
     checking = null
+    recoveryUser = null
     state.recoveryError = null
     state.pending = true
     state.error = ''
@@ -132,6 +161,7 @@ export function createAuthSession({ transport, roles, real, owner, selectOwner, 
     ++version
     profileRead?.abort()
     checking = null
+    recoveryUser = null
     state.recoveryError = null
     clear()
     state.status = AUTH_STATE.READY

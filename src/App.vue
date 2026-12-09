@@ -33,6 +33,7 @@ const selectedRole = computed(() => roleInfo(role.value))
 const qa = computed(() => selectedRole.value?.qa ?? false)
 const workspace = computed(() => auth.status === AUTH_STATE.READY && (!REAL_AUTH || auth.user?.personId != null)
   && workspaceVisible(role, route) && !auth.pending && !auth.reloading)
+const reportListLayout = computed(() => workspace.value && ['/reports', '/qa/reports'].includes(route.path))
 const userName = computed(() => auth.user?.name || (auth.user ? '이름 없음' : selectedRole.value?.name))
 const menu = computed(() => route.meta.menu)
 const QA_NOTICE_POLL_MS = 1000
@@ -84,7 +85,7 @@ watch(() => logoutState.authenticating || logoutState.processing || logoutState.
 </script>
 
 <template>
-  <div class="shell" :class="{ 'app-qa': qa, 'app-entry': !workspace }">
+  <div class="shell" :class="{ 'app-qa': qa, 'app-entry': !workspace, 'app-report-list': reportListLayout }">
     <aside v-if="workspace" class="side">
       <div class="brand"><i aria-hidden="true"></i>SK AX</div>
       <p class="service"><span>수율 분석</span><b>AI Agent</b></p>
@@ -145,6 +146,8 @@ watch(() => logoutState.authenticating || logoutState.processing || logoutState.
 </template>
 
 <style scoped>
+.app-report-list { min-height: 100vh; min-height: 100dvh; grid-template-rows: minmax(min-content, 1fr); }
+@media (max-width: 900px) { .app-report-list { grid-template-rows: auto minmax(min-content, 1fr); } }
 .app-entry-error { margin: var(--space-24); padding: var(--space-24); display: grid; gap: var(--space-16); justify-items: start; color: var(--text-primary); }
 .app-auth-gate { flex: 1; display: grid; place-items: center; padding: var(--space-24); color: var(--text-primary); font-size: var(--font-16); }
 .app-auth-card { width: 100%; max-width: 480px; display: grid; gap: var(--space-24); padding: var(--space-24); border-radius: var(--radius-24); }

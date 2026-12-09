@@ -74,7 +74,8 @@ watch(
     for (const s of r.sections) {
       for (const row of s.rows) {
         row.displayLabel = reportFieldLabel(props.rowLabels?.[s.no]?.[row.k] ?? row.label ?? row.k)
-        row.first = row.v // 받은 값. 칸을 비우면 이 값으로 되돌린다
+        row.first = r.realIncident && row.serverField === 'initial_assessment'
+          ? r.serverIncident.sections.quality_impact.initial_assessment ?? '' : row.v
         const mine = props.managed ? undefined : drafts.get(r.docNo, row.k)
         if (!props.readOnly && mine !== undefined) editReportRow(row, mine, true)
       }
@@ -140,10 +141,11 @@ const leadingFigures = computed(() => section.value?.figures?.filter(figure => f
 const trailingFigures = computed(() => section.value?.figures?.filter(figure => !figure.beforeRows) ?? [])
 const rowPresentation = computed(() => Object.fromEntries((doc.value?.sections ?? []).map(s => [s.no, reportRowPresentation(doc.value, s, reviewType.value)])))
 const rowGroups = computed(() => completionSections.value ? [] : rowPresentation.value[current.value] ?? [])
+const displayRowValue = row => row.v === '' ? row.emptyText ?? '' : row.v
 const rowTables = computed(() => reportRowTables(rowGroups.value).map(table => ({
   ...table,
   entries: table.rows.map(item => ({ ...item, row: section.value.rows[item.index] })),
-  previewRows: table.rows.map(item => [item.label, section.value.rows[item.index].v]),
+  previewRows: table.rows.map(item => [item.label, displayRowValue(section.value.rows[item.index])]),
   rowStates: reviewVisible.value ? table.rows.map(item => policyRowReview(section.value.rows[item.index], current.value, reviewPolicy.value, reviewScope.value)) : undefined,
 })))
 const linkedTables = computed(() => (section.value?.tables ?? []).map((table, index) => {
@@ -173,7 +175,7 @@ const raw = computed(() => {
     for (const table of reportRowTables(rowPresentation.value[s.no])) {
       lines.push(`| ${table.columns.join(' | ')} |`, `| ${table.columns.map(() => '---').join(' | ')} |`)
       for (const item of table.rows) {
-        const value = s.rows[item.index].v
+        const value = displayRowValue(s.rows[item.index])
         lines.push(table.grouped ? `| ${item.groupLabel ?? ''} | ${item.label} | ${value} |` : `| ${item.label} | ${value} |`)
       }
     }
@@ -194,6 +196,7 @@ const edited = computed(() => new Set(section.value?.rows.filter((row) => props.
 const reviewVisible = computed(() => reportReviewVisible(actor.value, reviewType.value, finished.value, props.showCompleteness))
 const bodyReviewVisible = computed(() => reviewVisible.value && mode.value !== 'preview')
 function sectionFilled(s) {
+  if (props.report?.realIncident) return s.filled === true
   if (reviewType.value === 'capa') return s.items.every(item => capaItemReview(item, doc.value, reviewPolicy.value, reviewScope.value) === FIELD_REVIEW.FILLED)
   return completionSections.value ? s.rows.every(row => completionRowState(row) === FIELD_REVIEW.FILLED) : policySectionFilled(doc.value, s, reviewPolicy.value, reviewScope.value)
 }
@@ -345,7 +348,7 @@ async function submit() {
                       <th scope="row"><span class="redit-row-label">{{ item.label }}<span v-if="bodyReviewVisible" class="redit-row-review"><ReportReviewMark :label="policyRowReview(item.row, current, reviewPolicy, reviewScope)" /></span></span></th>
                       <td>
                         <template v-if="!canEditRow(item.row)">
-                          <ReportLockedValue>{{ item.row.v }}</ReportLockedValue>
+                          <ReportLockedValue>{{ displayRowValue(item.row) }}</ReportLockedValue>
                           <span v-if="mode === 'edit' && !editingLocked" class="redit-hide">잠김</span>
                         </template>
                         <template v-else>
