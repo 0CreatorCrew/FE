@@ -32,14 +32,25 @@ export function summarizeYieldCampaign(run) {
   const measured = run.batches.filter((batch) => batch.yield != null)
   const low = measured.filter((batch) => belowYieldLimit(batch)).length
   const active = run.needsAction === true || run.batches.some((batch) => batch.serverState === YIELD_STATE.ACTION)
-  let label = '정상'
+  let label = '진행 중'
   if (active) label = '조치 필요'
   else if (run.history) label = '타정 완료'
   else if (!measured.length) label = '진행 중'
   else if (run.batches.some((batch) => batch.serverState == null)) label = '상태 기록 없음'
-  else if (measured.every((batch) => batch.serverState === YIELD_STATE.CLOSED)) label = '종결'
+  else if (measured.length === run.batches.length) {
+    if (measured.every((batch) => batch.serverState === YIELD_STATE.NORMAL)) label = '정상'
+    else if (measured.every((batch) => batch.serverState === YIELD_STATE.CLOSED)) label = '종결'
+    else if (measured.every((batch) => [YIELD_STATE.NORMAL, YIELD_STATE.CLOSED].includes(batch.serverState))) label = '타정 완료'
+  }
   if (low) label = `하한 아래 ${low} / ${measured.length}`
   return { low, done: measured.length, active, label }
+}
+
+// 점으로 그리는 수율과 실제 하한선만 축에 넣는다. 배치별 판정 기준은 선이 아니다.
+export function yieldPlotDomain(runs, limitForRun = (run) => run.limit) {
+  const values = runs.flatMap((run) => [...run.batches.map((batch) => batch.yield), limitForRun(run)]).filter((value) => value != null)
+  if (!values.length) return { lo: 0, hi: 100 }
+  return { lo: Math.min(...values) - 0.35, hi: Math.max(...values) + 0.25 }
 }
 
 export function yieldPlotSegments(batches, point) {

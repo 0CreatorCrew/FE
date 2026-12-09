@@ -1,18 +1,20 @@
 import { afterEach, expect, it, vi } from 'vitest'
 const transport = vi.hoisted(() => ({ rcaResult: vi.fn(), rcaEvidence: vi.fn(), rcaEvents: vi.fn() }))
 const scopes = []
+const notificationStops = []
 vi.mock('./api', () => ({ api: transport }))
 vi.mock('vue', async original => ({ ...await original(), onBeforeUnmount: vi.fn() }))
 vi.mock('./auth', async () => {
   const { reactive } = await import('vue')
-  return { AUTH_STATE: { READY: 'ready' }, auth: reactive({ status: 'ready', user: { personId: 7, role: 'process' }, pending: false, reloading: false, version: () => 1 }) }
+  return { AUTH_STATE: { READY: 'ready' }, auth: reactive({ status: 'ready', user: { personId: 7, role: 'process' }, pending: false, reloading: false, recoverable: false,
+    get recoveryIdentity() { return this.recoverable && this.user ? { personId: this.user.personId, role: this.user.role, version: 1 } : null }, version: () => 1 }) }
 })
-afterEach(() => { scopes.splice(0).forEach(scope => scope.stop()); vi.unstubAllEnvs(); vi.resetModules(); vi.resetAllMocks() })
+afterEach(() => { scopes.splice(0).forEach(scope => scope.stop()); notificationStops.splice(0).forEach(stop => stop()); vi.unstubAllEnvs(); vi.resetModules(); vi.resetAllMocks() })
 async function setup(mode = 'real', withTab = false) {
   vi.stubEnv('VITE_AUTH_MODE', mode)
   const { effectScope, ref } = await import('vue')
   const { auth } = await import('./auth')
-  Object.assign(auth, { status: 'ready', user: { personId: 7, role: 'process' }, pending: false, reloading: false })
+  Object.assign(auth, { status: 'ready', user: { personId: 7, role: 'process' }, pending: false, reloading: false, recoverable: false })
   const { useRcaRead } = await import('./useRcaRead')
   const id = ref(null), tab = ref(withTab ? 'method' : null), scope = effectScope()
   scopes.push(scope)
@@ -159,4 +161,50 @@ it('근거를 기다리던 계정이 바뀌면 이전 근거와 종료 콜백을
   await Promise.resolve(); await Promise.resolve()
   expect(state.data.evidence.owner).toBe('quality')
   expect(state.progress.snapshot).toBeNull(); expect(transport.rcaEvents).toHaveBeenCalledTimes(2)
+})
+it('인증 복구 차단 중 RCA 요청·구독을 정리하고 복구 뒤 새 구독만 수락한다', async () => {
+  vi.stubEnv('VITE_RCA_READ_API', 'real')
+  const calls = mockEvents(); transport.rcaResult.mockResolvedValue(resultFor())
+  const { id, state, auth } = await setup()
+  id.value = '9'; await vi.waitFor(() => expect(state.data).not.toBeNull())
+  auth.recoverable = true
+  expect(state).toMatchObject({ data: null, loading: false, error: null })
+  expect(calls[0].options.signal.aborted).toBe(true)
+  const before = transport.rcaResult.mock.calls.length
+  await state.reload(); expect(transport.rcaResult).toHaveBeenCalledTimes(before)
+  auth.recoverable = false
+  await vi.waitFor(() => expect(calls).toHaveLength(2))
+  calls[0].receive(progressEvent('done')); calls[0].reject({ status: 503 })
+  await vi.waitFor(() => expect(state.data).not.toBeNull())
+  expect(state.progress.snapshot).toBeNull(); expect(state.progress.error).toBeNull()
+})
+it('전역 알림 SSE와 RCA SSE는 범주 전환·재연결·인증 복구에서 독립적으로 정리된다', async () => {
+  vi.stubEnv('VITE_RCA_READ_API', 'real')
+  const calls = mockEvents(), noticeCalls = []
+  transport.rcaResult.mockResolvedValue(resultFor())
+  transport.rcaEvidence.mockImplementation(async (_id, tab) => ({ id: tab }))
+  const { id, tab, state, auth, scope } = await setup('real', true)
+  const { createNotificationCenter } = await import('./notificationCenter')
+  const { useNotificationSession } = await import('./notificationUi')
+  const notices = { notificationPage: vi.fn(async () => ({ items: [{ id: 9, recipientId: 7, read: true, unread: false,
+    createdAt: '2026-12-08T00:00:00Z', target: { incidentId: 1, report: 'rca' } }], unreadCount: 0, nextBeforeId: null })), notificationUnreadCount: vi.fn(async () => 0),
+    notificationEvents: vi.fn((handlers, options) => new Promise((resolve, reject) => { noticeCalls.push({ handlers, options, resolve, reject }); handlers.onOpen() })) }
+  const center = createNotificationCenter(notices, { live: true })
+  notificationStops.push(useNotificationSession(auth, center, 'ready'))
+  id.value = '9'; await vi.waitFor(() => expect(state.data?.evidence.id).toBe('method'))
+  await vi.waitFor(() => expect(noticeCalls).toHaveLength(1))
+  tab.value = 'machine'; await vi.waitFor(() => expect(state.data?.evidence.id).toBe('machine'))
+  expect(calls).toHaveLength(1); expect(noticeCalls).toHaveLength(1)
+  state.progress.reconnect(); await vi.waitFor(() => expect(calls).toHaveLength(2))
+  expect(calls[0].options.signal.aborted).toBe(true); expect(noticeCalls[0].options.signal.aborted).toBe(false)
+  auth.recoverable = true
+  expect(calls[1].options.signal.aborted).toBe(true); expect(noticeCalls[0].options.signal.aborted).toBe(true)
+  auth.recoverable = false
+  await vi.waitFor(() => expect(calls).toHaveLength(3)); await vi.waitFor(() => expect(noticeCalls).toHaveLength(2))
+  expect(noticeCalls[1].options.afterId).toBe(9)
+  calls[0].receive(progressEvent('done')); noticeCalls[0].resolve()
+  scope.stop()
+  expect(calls[2].options.signal.aborted).toBe(true); expect(noticeCalls[1].options.signal.aborted).toBe(false)
+  auth.user = null
+  expect(noticeCalls[1].options.signal.aborted).toBe(true)
 })

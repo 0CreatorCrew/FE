@@ -1,4 +1,7 @@
 import { expect, it, vi } from 'vitest'
+import { compile } from '@vue/compiler-dom'
+import * as Vue from 'vue'
+import monitoringSource from './views/Monitoring.vue?raw'
 import { createYieldBatchCardApi, readYieldBatchCard, readYieldLifecycle, yieldBatchDetail, yieldProcessSteps, yieldGaugePosition } from './yieldBatchCard'
 import { YIELD_STATE } from './yieldDashboardApi'
 const identity = { code: '13', batch: '001' }
@@ -75,10 +78,40 @@ it('다른 공정의 로트 평균을 타정 평소 값으로 쓰지 않는다',
 })
 it('과거 그래프 측정값을 카드 current 값으로 덮지 않고 누락 상태를 종결로 추정하지 않는다', () => {
   const batch = { real: true, no: '001', yield: 93, start: null, end: '2021-01-01', serverState: null }
-  expect(yieldBatchDetail(batch, readYieldBatchCard(body(), identity))).toMatchObject({ yield: 93, kind: 'unknown', verdict: '기록 없음', end: '2021-01-01' })
+  expect(yieldBatchDetail(batch, readYieldBatchCard(body(), identity))).toMatchObject({ yield: 93, kind: 'unknown', verdict: '수율 일탈', end: '2021-01-01' })
   const card = readYieldBatchCard(body({ incident: { incident_id: 4, status: '완료', type_label: '수율 일탈' } }), identity)
-  expect(yieldBatchDetail(batch, card)).toMatchObject({ yield: 93, kind: 'closed', verdict: '수율 일탈, 종결' })
+  expect(yieldBatchDetail(batch, card)).toMatchObject({ yield: 93, kind: 'closed', verdict: '일탈 완료' })
   expect(yieldBatchDetail({ ...batch, serverState: YIELD_STATE.ACTION }, card).kind).toBe('active')
+})
+it('정상 수율·사건 미발생 배치와 상태 미제공 배치에는 일탈 배지 문구가 없다', () => {
+  const card = readYieldBatchCard(body({ steps: [], current: { yield_pct: '98', yield_lower_limit: '95' } }), identity)
+  expect(yieldBatchDetail({ real: true, yield: 98, limit: 95, serverState: YIELD_STATE.NORMAL }, card)).toMatchObject({ kind: 'ok', verdict: null })
+  expect(yieldBatchDetail({ real: true, yield: null, serverState: null }, null)).toMatchObject({ kind: 'unknown', verdict: null })
+})
+it('사건 ID가 없어도 그래프·카드의 하한 미달이나 실제 일탈 판정을 숨기지 않는다', () => {
+  expect(yieldBatchDetail({ real: true, yield: 94, limit: 95, serverState: null }, null)).toMatchObject({ kind: 'unknown', verdict: '수율 일탈' })
+  const card = readYieldBatchCard(body({ incident: null }), identity)
+  expect(yieldBatchDetail({ real: true, yield: null, serverState: null }, card).verdict).toBe('수율 일탈')
+  const above = readYieldBatchCard(body({ incident: null, current: null, steps: [{ is_current: true, judgment: '상한 초과' }] }), identity)
+  expect(yieldBatchDetail({ real: true, yield: null, serverState: null }, above).verdict).toBe('수율 일탈')
+})
+it.each(['수율 일탈', '이상 추세'])('진행 중 사건의 기존 %s 문구와 배지 종류를 유지한다', type_label => {
+  const card = readYieldBatchCard(body({ incident: { incident_id: 4, status: 'RCA 진행 중', type_label } }), identity)
+  expect(yieldBatchDetail({ real: true, yield: 94, serverState: null }, card)).toMatchObject({ kind: 'active', verdict: type_label })
+  expect(yieldBatchDetail({ real: true, yield: 94, serverState: YIELD_STATE.ACTION }, null)).toMatchObject({ kind: 'active', verdict: '조치 필요' })
+})
+it('공통 상세 배지는 완료 문구를 표시하고 미발생·기록 없음에는 빈 span을 남기지 않는다', () => {
+  const badge = monitoringSource.match(/<span v-if="detail\.verdict" class="chip"[^>]*>[\s\S]*?<\/span>/)?.[0]
+  expect(badge).toBeTruthy()
+  const render = new Function('Vue', compile(badge, { mode: 'function' }).code)(Vue)
+  const closed = yieldBatchDetail({ real: true, yield: 94.217 }, readYieldBatchCard(body({ incident: { incident_id: 1, status: '완료', type_label: '수율 일탈' } }), identity))
+  const vnode = render({ detail: closed }, [])
+  expect(vnode.type).toBe('span')
+  expect(vnode.children).toBe('일탈 완료')
+  expect(vnode.props.class).toBe('chip')
+  for (const detail of [yieldBatchDetail({ real: true, yield: 98, limit: 95, serverState: YIELD_STATE.NORMAL }, null), yieldBatchDetail({ real: true, yield: null }, null)]) {
+    expect(render({ detail }, []).type).toBe(Vue.Comment)
+  }
 })
 it('QA 단계는 같은 사건·배치의 서버 lifecycle만 사용한다', () => {
   const card = readYieldBatchCard(body({ incident: { incident_id: 4 } }), identity)

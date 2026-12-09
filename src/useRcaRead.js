@@ -8,7 +8,7 @@ import { REAL_RCA_READ, RCA_RUN_STATUS } from './rcaReadContract'
 import { createRcaProgressState } from './rcaProgressState'
 
 function identity() {
-  return REAL_AUTH && auth.status === AUTH_STATE.READY && Number.isSafeInteger(auth.user?.personId) && auth.user.personId > 0 && !auth.pending && !auth.reloading
+  return REAL_AUTH && auth.status === AUTH_STATE.READY && Number.isSafeInteger(auth.user?.personId) && auth.user.personId > 0 && !auth.pending && !auth.reloading && !auth.recoverable
     ? [auth.user.personId, auth.user.role, auth.version()] : null
 }
 export function useRcaRead(incidentId, tab = () => null) {
