@@ -10,7 +10,7 @@ const identityError = () => new Error('알림의 제품·배치·공정·사건 
 function validate(item, owner) {
   const target = item?.target
   if (item?.recipientId !== owner.personId || !positive(item.id) || !target || !positive(target.orderId) ||
-      typeof target.batchNo !== 'string' || !target.batchNo || !positive(target.stepNo) ||
+      typeof target.batchNo !== 'string' || !target.batchNo || target.stepNo !== null && !positive(target.stepNo) ||
       target.incidentId !== null && !positive(target.incidentId)) throw identityError()
   return target
 }
@@ -20,7 +20,7 @@ async function findIncident(api, target, batch, options) {
     options.signal.throwIfAborted()
     const page = await api.incidents({ q: target.batchNo, product_code: [batch.productCode], limit: 100, offset }, options)
     if (page.offset !== offset || page.limit !== 100 || !Array.isArray(page.items) || !Number.isSafeInteger(page.total) || page.total < 0 || (!page.items.length && offset < page.total)) throw identityError()
-    matches.push(...page.items.filter(item => item.orderId === target.orderId && item.batchNo === target.batchNo && item.productCode === batch.productCode && item.stepNo === target.stepNo && (target.incidentId === null || item.incidentId === target.incidentId)))
+    matches.push(...page.items.filter(item => item.orderId === target.orderId && item.batchNo === target.batchNo && item.productCode === batch.productCode && (target.stepNo === null ? positive(item.stepNo) : item.stepNo === target.stepNo) && (target.incidentId === null || item.incidentId === target.incidentId)))
     total = page.total; offset += page.limit
   } while (offset < total)
   const unique = [...new Map(matches.map(item => [item.incidentId, item])).values()]
@@ -32,6 +32,8 @@ export async function notificationDocumentTarget(api, router, item, owner, origi
   if (kind === 'incident' ? !enabled : kind === 'rca' ? !notificationRcaEnabled(api) : owner.role !== ROLE.QUALITY || !notificationCapaEnabled(kind)) return null
   if (![ROLE.PROCESS, ROLE.QUALITY].includes(owner.role)) throw identityError()
   const target = validate(item, owner)
+  // 사건과 공정이 모두 없으면 배치 검색의 단일 결과도 알림의 사건 근거가 아니다.
+  if (target.incidentId === null && target.stepNo === null) return null
   const batch = await api.notificationBatch(target.batchNo, options)
   options.signal.throwIfAborted()
   if (batch.orderId !== target.orderId || batch.batchNo !== target.batchNo || !batch.productCode) throw identityError()

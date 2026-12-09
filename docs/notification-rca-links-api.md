@@ -51,3 +51,24 @@ BE 고정 `936af649a7b40f2f65002f72a5e4ebcd58899e9c`의 notification schema와 r
 3. 실제 GET 식별자·문서 available·서버 권한과 역할별 보고서 경로를 확인한다.
 4. 지정 알림 한 건에 대한 읽음/클릭 허용을 별도 조율한 뒤 실제 화면 도착·목록 query/행 초점 복귀를 검증한다. 현재는 읽음/생성/미읽음 복원을 하지 않는다.
 5. 목록 외 출발 복귀는 C 추가 계약 확정 후 별도 연결한다. 알림 방문으로 저장·제출·승인·RCA 실행을 하지 않는다.
+
+
+## nullable step_no 후속 보정
+
+고정 BE `936af649a7b40f2f65002f72a5e4ebcd58899e9c`에서 NotificationTarget.step_no와 Notification.step_no 저장 모델은 nullable이다. to_item은 조회 step_no를 그대로 전달하고 목록 list_for와 읽음 mark_read 응답이 같은 변환을 사용한다. nullable은 필드 생략·문자열·잘못된 숫자를 허용한다는 뜻이 아니다. FE notificationData는 명시적 null만 이미 수용하므로 이 변환기는 수정하지 않았다.
+
+생성/관계의 구분:
+- 수율 생성 YieldEventRequest.step_no는 int이며 get_step(order_id,step_no) 검증 뒤 요청 값을 저장한다.
+- 진행 알림 notify_report는 사건의 int step_no를 저장한다. 저장 모델이 nullable이라는 이유만으로 이 정상 생성 경로가 null을 만든다고 단정하지 않는다.
+- repository의 target incident_id는 notification의 order_id/step_no와 사건을 비교하는 scalar 조회다. 같은 배치/공정에 사건 하나라는 제약은 없으며, BE는 유형 우선/최신 순으로 한 건을 반환한다.
+- 공정 null에서는 이 SQL equality가 사건을 확정할 근거가 되지 않는다. 수신자·batch·order·process_name만으로 특정 사건을 추가 확정할 계약도 확인하지 못했다.
+
+B 공통 알림 이동의 최소 보정:
+1. 확정된 양의 정수 incident_id + step_no=null: 현재 사용자의 사건 목록에서 해당 ID만 찾고 주문·제품·배치를 대조한다. 선택된 실제 사건의 공정 번호도 양의 정수인지 확인한다. 알림에 공정 비교값이 없는 것만 허용하며 사건·문서·권한·available 검사는 그대로 수행한다. 다른 사건/배치 ID를 대신 사용하지 않는다.
+2. step_no가 있으면 기존 양의 정수와 사건 공정 일치를 유지한다.
+3. incident_id와 step_no가 모두 null이면 추가 관계 근거가 부족하므로 기존 미연결 안내를 유지한다. 검색 결과가 우연히 하나여도 사건을 선택하지 않으며 불필요한 배치/사건/문서 GET을 시작하지 않는다.
+4. 필드 누락(undefined)·0·음수·소수·NaN·문자열은 null과 구분해 기존 식별자 오류로 처리한다.
+
+2026-12-09 20:07:32 KST BE8000의 현재 pro·qa 목록 GET(limit200)에서 pro3건/qa4건을 확인했다. 두 응답 모두 다음 페이지 cursor가 없었고, 확인한 7건의 step_no는 모두3으로 **실제 null 반환은 관찰하지 못했다**. 정상 진단 인증/목록 GET과 진단 세션 종료만 수행했다. null 알림 생성·DB 수정·실제 읽음 POST는 하지 않았다.
+
+null+확정 사건의 이동, null+미확정 안내, 잘못된 값·후보/문서/권한 오류·갱신된 읽음 target·중복/취소/늦은 응답·기존 5종 목적지는 BE 스키마 근거 fixture다. 실제 null 읽음 응답이나 실서버 null 알림 클릭 성공으로 보고하지 않는다. C 미반영의 RCA 비활성·모드/함수/route 게이트와 목록 외 C 복귀 미지원 조건은 그대로다. C 통합 후 실제 화면/목록 복귀와 실제 읽음/클릭 결합은 별도 확인이 필요하다.

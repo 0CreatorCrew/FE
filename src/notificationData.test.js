@@ -42,7 +42,7 @@ it('읽음 응답의 최신 사건을 보존하고 같은 ID의 페이지 중복
   const raw = item({ read: true, read_at: '2026-12-08T10:00:00+09:00' })
   raw.target.incident_id = 81
   const result = readNotificationReceipt({ notification: raw, unread_count: 23 })
-  expect(result).toMatchObject({ notification: { read: true, unread: false, target: { incidentId: 81 } }, unreadCount: 23 })
+  expect(result).toMatchObject({ notification: { read: true, unread: false, target: { incidentId: 81, stepNo: null } }, unreadCount: 23 })
   expect(mergeNotifications([readNotificationItem(item())], [result.notification, result.notification])).toEqual([result.notification])
 })
 

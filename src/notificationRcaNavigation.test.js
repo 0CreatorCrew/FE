@@ -77,7 +77,7 @@ it('available=false는 본문이 있어도 이동하지 않는다', async () => 
   const f = setup(); f.source.serverRcaReport.documents[0].available = false; expect(await f.run()).toBeNull()
 })
 it.each(['incidentId', 'incidentNo', 'code', 'batch', 'docNo', 'rcaId', 'rawIncident', 'rawRca', 'rawCode', 'document', 'missingDocument', 'duplicateDocument', 'invalidDocuments', 'permission'])('RCA 식별자/문서 계약 %s 불일치는 거부한다', async kind => {
-  const f = setup()
+  const f = setup(); f.notice.target.stepNo = null
   if (['incidentId', 'incidentNo', 'code', 'batch', 'docNo', 'rcaId'].includes(kind)) f.source[kind] = kind === 'incidentId' ? 91 : kind === 'rcaId' ? 0 : '다른 식별자'
   if (kind === 'rawIncident') f.source.serverRcaReport.incident_id = 777
   if (kind === 'rawRca') f.source.serverRcaReport.rca_id = 27
@@ -95,7 +95,7 @@ it('취소된 늦은 C GET은 목적지를 반환하지 않는다', async () => 
   await expect(task).rejects.toMatchObject({ name: 'AbortError' })
 })
 async function visitSetup() {
-  const f = setup(); let stored = { ...f.notice, read: false, unread: true, target: { ...f.notice.target, incidentId: null } }
+  const f = setup(); f.notice.target.stepNo = null; let stored = { ...f.notice, read: false, unread: true, target: { ...f.notice.target, incidentId: null } }
   f.api.notificationPage = vi.fn(async () => ({ items: [copy(stored)], unreadCount: stored.read ? 0 : 1, nextBeforeId: null }))
   f.api.readNotification = vi.fn(async () => { stored = { ...f.notice }; return { notification: copy(stored), unreadCount: 0 } })
   const center = createNotificationCenter(f.api); center.setUser(f.owner.personId, 1, f.owner.role); await center.load(); center.toggle(); await center.load()
@@ -128,4 +128,13 @@ it('읽음 실패·이동 실패는 기존 읽음·패널 정책을 유지한다
   await f.center.visit(f.center.items[0], f.nav); expect(f.api.serverRcaReport).not.toHaveBeenCalled(); expect(f.center.items[0].read).toBe(false)
   f.router.push.mockRejectedValueOnce(new Error('이동 실패')); await f.center.visit(f.center.items[0], f.nav)
   expect(f.center.items[0].read).toBe(true); expect(f.center.open).toBe(true); expect(f.center.message(91)).toBe('이동 실패')
+})
+
+
+it.each(['process', 'quality'])('%s RCA의 null 공정은 실제 사건 ID를 유지하고 미확정이면 안내를 유지한다', async role => {
+  const f = setup(role); f.notice.target.stepNo = null
+  expect((await f.run()).path).toBe(`${role === 'quality' ? '/qa' : ''}/reports/incidents/27/rca`)
+  expect(f.api.serverRcaReport.mock.calls[0][0].incidentId).toBe(27)
+  f.notice.target.incidentId = null
+  expect(await f.run()).toBeNull(); expect(f.api.serverRcaReport).toHaveBeenCalledOnce()
 })
