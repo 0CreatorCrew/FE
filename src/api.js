@@ -39,8 +39,10 @@ import { yieldDashboardApi } from './yieldDashboardApi'
 import { REAL_YIELD } from './yieldConfig'
 import { REAL_INCIDENT_REPORT, INCIDENT_APPROVAL_UNAVAILABLE } from './incidentReportConfig'
 import { createIncidentReportApi } from './incidentReportApi'
-import { readNotificationPage, readNotificationCount, readNotificationReceipt, requireNotificationId, readNotificationBatch } from './notificationData'
+import { readNotificationPage, readNotificationCount, readNotificationReceipt, requireNotificationId, readNotificationBatch, readNotificationEvent, requireNotificationCursor } from './notificationData'
 import { REAL_NOTIFICATIONS } from './notificationConfig'
+import { notificationStream } from './sse'
+import { NotificationStreamError } from './notificationFrames'
 
 const SERVER_ROLES = { '공정 엔지니어': ROLE.PROCESS, '품질 담당자': ROLE.QUALITY }
 const nullableText = (value) => value === null || value === undefined || typeof value === 'string'
@@ -539,6 +541,12 @@ api.notificationPage = (query = {}, options) => notificationRequest(async () => 
 api.notificationUnreadCount = (options) => notificationRequest(async () => readNotificationCount(await http.get('/notifications/unread-count', undefined, options)))
 api.readNotification = (id, options) => notificationRequest(async () => readNotificationReceipt(await http.post(`/notifications/${requireNotificationId(id)}/read`, undefined, options)))
 api.notificationBatch = (batchNo, options) => notificationRequest(async () => readNotificationBatch(await http.get(`/batches/${encodeURIComponent(batchNo)}/card`, undefined, options)))
+api.notificationEvents = (handlers, options = {}) => notificationRequest(async () => notificationStream('/notifications/events', frame => {
+  let event
+  try { event = readNotificationEvent(frame) }
+  catch { throw new NotificationStreamError() }
+  handlers.onEvent(event)
+}, { ...options, afterId: options.afterId === undefined ? undefined : requireNotificationCursor(options.afterId), onOpen: handlers.onOpen, onRetry: handlers.onRetry }))
 // 네 인증 API는 업무 API 선택과 독립적이다. 실제 실패를 mock으로 바꾸지 않는다.
 api.login = REAL_AUTH ? real.login : mock.login
 api.authStatus = real.authStatus

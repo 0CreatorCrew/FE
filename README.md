@@ -39,7 +39,7 @@ npm run dev    # http://127.0.0.1:5173
 
 로그인 401은 계정 불일치로, 보호 API의 401은 로그인 만료로 안내한다. `authenticated=false`와 서버·통신·내 정보 조회 실패를 구분한다. 창으로 돌아오면 로그인 중인 사용자의 세션을 다시 확인한다. 로그아웃은 `POST /api/v1/auth/logout`의 204를 확인하고 FE 사용자 상태를 해제한다. 실패하면 성공으로 처리하지 않고 재시도할 수 있게 안내한다. 비밀번호나 별도 토큰은 저장하지 않는다.
 
-인증 네 API는 `VITE_API_REAL`과 독립적으로 선택한다. 수율도 실제로 조회할 때는 `VITE_API_REAL=monitoring,yieldHistory`를 지정하고, 그 외에는 비워 둔다. 알림 센터·배지만 실제로 연결할 때는 `VITE_AUTH_MODE=real`, `VITE_NOTIFICATION_API=real`을 함께 쓴다. 발생보고서 상세 GET·PATCH는 `VITE_API_REAL=incidentReport`로 함께 전환한다. 보고서 목록·요약은 `VITE_REPORT_QUERY_MODE=real`(기본)에서 실제 조회하며 RCA/CAPA 본문과 채팅은 계속 mock이다. real 발생보고서 승인은 후속 범위이며 비활성화한다. 대시보드·과거 이력의 real 설정은 아래 수율 절을 따른다. 로그인 UI와 기존 mock 알림을 확인할 때는 `VITE_AUTH_MODE=mock`, `VITE_NOTIFICATION_API=mock`을 명시한다. 자동 테스트의 기본 인증 환경은 mock이며 실제 인증 경계 테스트는 real을 명시한다.
+인증 네 API는 `VITE_API_REAL`과 독립적으로 선택한다. 수율도 실제로 조회할 때는 `VITE_API_REAL=monitoring,yieldHistory`를 지정하고, 그 외에는 비워 둔다. 알림 센터·배지·SSE를 실제로 연결할 때는 `VITE_AUTH_MODE=real`, `VITE_NOTIFICATION_API=real`을 함께 쓴다. 발생보고서 상세 GET·PATCH는 `VITE_API_REAL=incidentReport`로 함께 전환한다. 보고서 목록·요약은 `VITE_REPORT_QUERY_MODE=real`(기본)에서 실제 조회하며 RCA/CAPA 본문과 채팅은 계속 mock이다. real 발생보고서 승인은 후속 범위이며 비활성화한다. 대시보드·과거 이력의 real 설정은 아래 수율 절을 따른다. 로그인 UI와 기존 mock 알림을 확인할 때는 `VITE_AUTH_MODE=mock`, `VITE_NOTIFICATION_API=mock`을 명시한다. 자동 테스트의 기본 인증 환경은 mock이며 실제 인증 경계 테스트는 real을 명시한다.
 
 실제 인증에서는 업무 mock 저장소를 `yield-user:{person_id}:기존키`로 분리한다. 로그인·로그아웃과 서버 사용자 변경 시 앱을 다시 불러와 메모리 캐시와 실행 중 작업을 이전 사용자로부터 분리한다. 이전 사용자 조회는 취소하고 늦은 응답은 버린다. 기존 소유자 없는 mock 키와 다른 사용자의 저장본은 읽어 오거나 옮기거나 지우지 않는다. 실제 서버로 업로드하지 않는다. 따라서 실제 인증 모드에서 계정을 바꾸어 로컬 mock 제출본을 전달하는 흐름은 지원하지 않는다. 서버 발생보고서 상세·임시저장은 아래 #38 부분 작업을 따르며 로컬 mock 저장본을 업로드하지 않는다. `resetBusinessState`는 명시적 업무 초기화에만 사용한다.
 
@@ -310,7 +310,7 @@ CAPA 결과 수신 후 현재 사건·실행의 후속 배치 수율은 `api.mon
 
 ### 알림 HTTP API와 센터 연결
 
-#39 첫 API 구현과 #59의 인증을 이 UI 브랜치에 통합했다. `VITE_NOTIFICATION_API=real`이면 공정·QA가 같은 서버 알림 상태로 센터·종 배지·읽음을 처리한다. `api.notifications`, `api.qaNotifications`와 기존 mock Alarm은 이 모드에서 화면에 연결하지 않는다. 빈 값이나 mock은 기존 두 역할의 mock 알림·팝업을 유지한다. `VITE_API_REAL=all`로 새 알림 함수를 켜거나 실패를 mock으로 바꾸지 않는다. SSE와 새 주기적 polling은 추가하지 않았다.
+#39 첫 API 구현과 #59의 인증을 이 UI 브랜치에 통합했다. `VITE_NOTIFICATION_API=real`이면 공정·QA가 같은 서버 알림 상태로 센터·종 배지·읽음을 처리한다. `api.notifications`, `api.qaNotifications`와 기존 mock Alarm은 이 모드에서 화면에 연결하지 않는다. 빈 값이나 mock은 기존 두 역할의 mock 알림·팝업을 유지한다. `VITE_API_REAL=all`로 새 알림 함수를 켜거나 실패를 mock으로 바꾸지 않는다. 이 절은 #72의 화면 연결 기준이다. 현재 알림 SSE는 아래 별도 절을 따르며 새 주기적 polling은 없다.
 
 | 함수 | 실제 method/path (`/api/v1` 포함) | 인수와 반환 |
 |---|---|---|
@@ -360,6 +360,34 @@ notifications.dispose() // 명시적 폐기
 
 부분 PR 본문은 독립된 `Refs #39` 줄과 `Jira: SCRUM-92`를 쓴다. 실제 base `a509956`에는 #59와 첫 API PR #70, 부분 참조 보존 예외가 포함돼 있다. PR #72의 충돌 해결은 이 develop을 일반 merge하며 이력을 재작성하지 않는다. 실제 알림과 mock 보완 요청을 함께 보존하고 SSE·실제 사건 경로는 추가하지 않는다. PR 병합·본문 변경·댓글·이슈 종료는 하지 않는다. 자세한 통합 기록과 사용자 확인 한계는 [알림 UI 확인 절차](docs/notification-ui-api.md)를 따른다.
 
+### 알림 SSE 실시간 수신 (#39)
+
+FE `974bcf8ecfb9988035e08ffdce10846357d7ce1c`에서 시작해 BE `b545028a2bfb020e4b821d40552f3b8942a2ed44`의 라우터·스키마·서비스를 대조했다. `VITE_NOTIFICATION_API=real`과 서버에서 확정된 personId·인증 세대에서만 `api.notificationEvents(handlers, options)`가 GET `/api/v1/notifications/events`를 연다. 센터를 닫아도 공정·QA가 같은 연결을 공유하며 mock 모드에서는 구독하지 않는다. 기존 POST 분석 스트림은 별도 계약으로 유지한다.
+
+fetch를 선택해 쿠키·X-Request-ID·401 만료 처리를 기존 http.js에서 재사용한다. 첫 목록 뒤 가장 큰 ID(빈 목록은0)를 after_id로 보내 조회와 연결 사이 생성분을 회수한다. 이후 cursor는 타입·ID·수신자가 맞는 이벤트를 반영한 뒤에만 전진한다. 연결 때 목록·전체 건수를 다시 확인하고, 종료·일시 장애에는 서버 retry를 1~30초로 제한해 재연결한다. 사용자 경계에서 연결·예약·cursor를 모두 폐기한다. 권한·프로토콜 오류는 기존 센터의 재시도를 쓰고 자동 반복하지 않는다.
+
+이벤트는 기존 목록에 한 번만 병합하며 페이지 cursor를 바꾸지 않는다. 읽음 성공 항목과 늦은 조회·이벤트의 경합을 방어한다. SSE unread_count는 생성 시 사본이므로 배지에 덮어쓰지 않고 중복을 합친 전체 건수 GET을 사용한다. 연결 오류는 기존 센터 안내를 쓰며 새 연결 배지·토스트·팝업·polling은 없다. 다른 탭의 읽음은 항상 push된다고 보장하지 않는다.
+
+초기 SSE 커밋0892fd2의 검증은 관련89개·전체87파일879개 테스트, Node22 lint·기본/real build·diff 검사다. 전용 서버5192의 UI·health200 및 미인증 SSE401을 터미널로 확인했다. 사용자의 구체적 허용 후 기존 로컬 pro·qa 임시 세션에서 로그인204·알림 GET200·인증 SSE200·retry·heartbeat를 확인하고 약16초 뒤 각각 연결 종료·로그아웃204를 확인했다. 실제 신규 이벤트는0건이고 미읽음 수도0이어서 실제 신규/미읽음 처리·브라우저는 미검증이다. 구현 선택·경합 방어·실행 환경·사용자 확인·PR 초안은 [알림 SSE 기록](docs/notification-sse-api.md)을 따른다. 이전627·792·845개 결과를 이번 검증에 재사용하지 않았다.
+
+### 오프라인 복귀 시 인증과 알림 복구
+
+0892fd2에서 인증 GET 실패 후 역할이 비워지면 창 복귀의 역할 조건 때문에 재확인이 중단될 수 있었다. SSE 단독 장애는 기존 재연결로 처리되지만 인증 재확인이 함께 실패하면 별도 복구가 필요하다. `authRecovery.js`는 역할 유무 대신 서버 사용자와 일시 실패 상태를 기준으로 online·focus·visibilitychange 및 제한된 backoff로 GET만 재확인한다. DevTools Offline이 online 이벤트를 발생시키거나 navigator.onLine이 실제 서버 접근을 보장한다고 가정하지 않는다.
+
+인증 미확정 동안 이전 사용자 자료와 SSE를 차단하고 기존 LoadFail을 사용하되 현재 경로·query를 유지한다. 상태 GET과 내 정보 GET이 모두 성공하면 같은 사용자의 화면·목록·전체 건수·SSE를 재개한다. 네트워크/시간 초과/일시 서버 오류에는 3·6·12·24·30초 backoff를 쓰고 정상 상태에는 타이머가 없다. 401·미로그인 확인·명시적 로그인/로그아웃은 이전 작업·예약을 무효화한다. 같은 사용자 복구를 강제 새로고침으로 대신하지 않고 기존 계정 변경 시 저장 영역 격리는 유지한다. 복구에서 로그인·읽음·분석·승인 POST를 재실행하지 않는다.
+
+통합 전 오프라인 복구 수정은 관련124개·전체89파일896개 테스트, lint·기본/real build·diff 검사를 통과했다. 이전879개 결과를 재사용하지 않았다. 현재5192 서버의 수정 모듈 제공 여부와 이번 검증·사용자 재확인 순서는 [알림 SSE 기록의 오프라인 복귀 절](docs/notification-sse-api.md#오프라인-복귀-수정)을 따른다. 브라우저·Safari·촬영 검증은 수행하지 않는다.
+
+### 고정 develop 통합본 (2026-12-09, 미커밋)
+
+알림 작업 HEAD `2d5d253dc6df8b42d50d695791fb076af6d81155`에 고정 develop `74201e1b4eddc8c67445a8be237ad8c0530e96a2`를 미커밋 통합했다. #74 목록·표시 상태·실제 발생보고서·배열 복귀와 #75 수율 축·정상/종결 요약·완료 배지를 보존한다. 기존 알림 SSE·오프라인 GET 복구에 동일 사용자 quiet 재확인을 결합했다. 정상 재확인에서는 사용자·역할 세대와 단일 연결을 유지한다. 일시 인증 실패에서는 화면·알림을 숨기고 요청·연결을 중단하며, 동일 사용자 재확인 후에만 보존한 cursor·읽음과 재조회를 재개한다. 실제 401·미로그인·로그아웃·사용자/역할 변경은 이전 상태를 폐기한다.
+
+```bash
+VITE_AUTH_MODE=real VITE_NOTIFICATION_API=real VITE_REPORT_QUERY_MODE=real VITE_API_REAL=monitoring,yieldHistory,incidentReport npm run dev -- --host 127.0.0.1 --port 5192 --strictPort
+```
+
+새 검사에서 106파일·1,153테스트, lint 오류·경고 0, 기본/해당 real 빌드가 통과했다. BE 직접·5192 프록시 두 역할의 인증·조회·알림 SSE 200·retry 3000·heartbeat와 after_id 재연결을 확인했다. pro는 기존 알림 1개, QA는 2개이며 전체 미읽음은 모두 0이다. 저장된 과거 알림의 SSE 재전송도 확인했으나 신규 생성 이벤트는 관찰하지 않았다. 알림 읽음·업무 쓰기·BE/DB 변경은 하지 않았다. 진단 연결은 모두 닫았으며 브라우저·실제 Offline 복구·활성 단일 연결은 사용자 확인 대기다. 전체 절차와 한계는 [현재 SSE 통합 기록](docs/notification-sse-api.md)을 따른다. incidents SSE·실제 알림 문서 target 이동·발생보고서 승인은 이번에 추가하지 않는다.
+
 ## 같이 일하는 법
 
 - 규칙은 `AGENTS.md`에 있다. 사람과 AI 에이전트가 같이 읽는다. 일을 시작하기 전에 읽는다.
@@ -380,7 +408,7 @@ notifications.dispose() // 명시적 폐기
 
 물어보기의 답은 서버가 아니라 화면 안의 가짜 응답이다(배치 번호와 제품은 레크 자료, 그 밖은 Batch 851에 대해 적어 둔 답). mock 보고서에서 고친 칸은 이 탭의 저장소에 남는다. real 발생보고서의 한 편집 항목은 아래 GET·PATCH 연결을 사용한다.
 
-자료는 전부 `src/api.js`로 받는다. 인증 네 API는 실제 서버 세션을 사용하며 보고서 목록·요약·제품 선택지는 실제 GET을 사용한다. 수율 조회는 아래 설정에서 실제 응답을 쓰며, 별도 real 설정에서 알림 센터·배지·읽음을 서버에 연결한다. 알림에서 실제 문서로 진입하는 연결·SSE와 그 밖의 업무 화면·승인·분석 진행은 후속 범위이며 기존 mock을 유지한다.
+자료는 전부 `src/api.js`로 받는다. 인증 네 API는 실제 서버 세션을 사용하며 보고서 목록·요약·제품 선택지는 실제 GET을 사용한다. 수율 조회는 아래 설정에서 실제 응답을 쓰며, 별도 real 설정에서 알림 센터·배지·읽음을 서버에 연결한다. 알림 SSE는 같은 사용자 상태에 연결한다. 알림에서 실제 문서로 진입하는 연결·목록 변경/진행 SSE와 그 밖의 업무 화면·승인·분석 진행은 후속 범위이며 기존 mock을 유지한다.
 
 ### 수율 그래프·과거 이력 조회 API (#39 부분 작업)
 
