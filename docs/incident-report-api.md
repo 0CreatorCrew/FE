@@ -1,6 +1,6 @@
 # 발생보고서 상세 조회·임시저장 API
 
-- 이슈: Refs #38, Jira: SCRUM-91. 승인·RCA 자동 시작은 제외한다.
+- 이슈: Refs #38, Jira: SCRUM-91. 이 문서는 기존 GET·PATCH 단위의 기록이다. 이후 최초 승인 연결은 [승인 연결 기록](incident-approval-api.md)을 따른다.
 - FE 기준: `fb2db89fa736bd9946ab38ebc9eb68420d9cdaf9` (PR #71 병합 후 develop).
 - BE 계약: `b545028a2bfb020e4b821d40552f3b8942a2ed44`의 `app/api/v1/incidents.py`, `app/schemas/incident.py`, `app/services/incident_report_service.py`, `app/models/incident.py`, `tests/db/test_incident_report.py`를 읽어 대조했다. 기존 로컬 실행 BE의 checkout은 `dae5673`이며 최신 계약 소스와 실행 검증 기준을 구분한다.
 - 작업본: `/private/tmp/fe-incident-report-api`, `feat/SCRUM-91-incident-report-api`.

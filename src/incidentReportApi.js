@@ -1,5 +1,6 @@
 import { http, ApiError } from './http'
-import { readIncidentReport, requireIncidentId, incidentReportPatch } from './incidentReportData'
+import { readIncidentReport, requireIncidentId, incidentReportPatch, canApproveServerIncident, assertIncidentIdentity } from './incidentReportData'
+import { readIncidentApproval } from './incidentApproval'
 
 async function resolveIdentity(transport, identity, options) {
   if (identity?.incidentId != null) return { ...identity, incidentId: requireIncidentId(identity.incidentId) }
@@ -27,6 +28,15 @@ export function createIncidentReportApi(transport = http, actor) {
       options?.signal?.throwIfAborted()
       try { return readIncidentReport(body, { incidentId: id, code: base.code, batch: base.batch, docNo: base.docNo }) }
       catch (error) { error.patchCommitted = true; throw error }
+    },
+    async approve(report, options) {
+      if (!canApproveServerIncident(report, actor())) throw new Error('최초 발생보고서 승인 권한이 없거나 이미 승인된 사건입니다')
+      const id = requireIncidentId(report.incidentId)
+      assertIncidentIdentity(report.serverIncident, { incidentId: id, code: report.code, batch: report.batch, docNo: report.docNo })
+      options?.signal?.throwIfAborted()
+      const body = await transport.post(`/incidents/${id}/approve`, undefined, { ...options, expectedStatus: 202 })
+      options?.signal?.throwIfAborted()
+      return readIncidentApproval(body, id)
     },
   }
 }

@@ -39,7 +39,7 @@ npm run dev    # http://127.0.0.1:5173
 
 로그인 401은 계정 불일치로, 보호 API의 401은 로그인 만료로 안내한다. `authenticated=false`와 서버·통신·내 정보 조회 실패를 구분한다. 창으로 돌아오면 로그인 중인 사용자의 세션을 다시 확인한다. 로그아웃은 `POST /api/v1/auth/logout`의 204를 확인하고 FE 사용자 상태를 해제한다. 실패하면 성공으로 처리하지 않고 재시도할 수 있게 안내한다. 비밀번호나 별도 토큰은 저장하지 않는다.
 
-인증 네 API는 `VITE_API_REAL`과 독립적으로 선택한다. 수율도 실제로 조회할 때는 `VITE_API_REAL=monitoring,yieldHistory`를 지정하고, 그 외에는 비워 둔다. 알림 센터·배지·SSE를 실제로 연결할 때는 `VITE_AUTH_MODE=real`, `VITE_NOTIFICATION_API=real`을 함께 쓴다. 발생보고서 상세 GET·PATCH는 `VITE_API_REAL=incidentReport`로 함께 전환한다. 보고서 목록·요약은 `VITE_REPORT_QUERY_MODE=real`(기본)에서 실제 조회하며 RCA/CAPA 본문과 채팅은 계속 mock이다. real 발생보고서 승인은 후속 범위이며 비활성화한다. 대시보드·과거 이력의 real 설정은 아래 수율 절을 따른다. 로그인 UI와 기존 mock 알림을 확인할 때는 `VITE_AUTH_MODE=mock`, `VITE_NOTIFICATION_API=mock`을 명시한다. 자동 테스트의 기본 인증 환경은 mock이며 실제 인증 경계 테스트는 real을 명시한다.
+인증 네 API는 `VITE_API_REAL`과 독립적으로 선택한다. 수율도 실제로 조회할 때는 `VITE_API_REAL=monitoring,yieldHistory`를 지정하고, 그 외에는 비워 둔다. 알림 센터·배지·SSE를 실제로 연결할 때는 `VITE_AUTH_MODE=real`, `VITE_NOTIFICATION_API=real`을 함께 쓴다. 발생보고서 상세 GET·PATCH·최초 승인 POST는 `VITE_API_REAL=incidentReport`로 함께 전환한다. 보고서 목록·요약은 `VITE_REPORT_QUERY_MODE=real`(기본)에서 실제 조회한다. 기존 batch 경로의 RCA/CAPA 본문과 채팅은 mock이며, C 사건 경로의 RCA 결과·6M·진행 조회는 아래 `VITE_RCA_READ_API=real` 설정을 따른다. real 발생보고서 최초 승인은 공정 역할·서버 can_approve·승인 전 조건으로 연결하며 승인 후 RCA 재시작은 지원하지 않는다. [승인 연결 기록](docs/incident-approval-api.md)을 따른다. 대시보드·과거 이력의 real 설정은 아래 수율 절을 따른다. 로그인 UI와 기존 mock 알림을 확인할 때는 `VITE_AUTH_MODE=mock`, `VITE_NOTIFICATION_API=mock`을 명시한다. 자동 테스트의 기본 인증 환경은 mock이며 실제 인증 경계 테스트는 real을 명시한다.
 
 실제 인증에서는 업무 mock 저장소를 `yield-user:{person_id}:기존키`로 분리한다. 로그인·로그아웃과 서버 사용자 변경 시 앱을 다시 불러와 메모리 캐시와 실행 중 작업을 이전 사용자로부터 분리한다. 이전 사용자 조회는 취소하고 늦은 응답은 버린다. 기존 소유자 없는 mock 키와 다른 사용자의 저장본은 읽어 오거나 옮기거나 지우지 않는다. 실제 서버로 업로드하지 않는다. 따라서 실제 인증 모드에서 계정을 바꾸어 로컬 mock 제출본을 전달하는 흐름은 지원하지 않는다. 서버 발생보고서 상세·임시저장은 아래 #38 부분 작업을 따르며 로컬 mock 저장본을 업로드하지 않는다. `resetBusinessState`는 명시적 업무 초기화에만 사용한다.
 
@@ -55,7 +55,7 @@ npm run dev    # http://127.0.0.1:5173
 
 상태 UI는 기존 7개 명칭·순서·3열을 유지한다. 일반 필터는 반복 `display_status`를 보내며 ‘발생 보고서 검토 중’은 서버의 작성 중·확인 중을 포함한다. 원시 `status`는 별도로 보존하고 요약 카드의 정확한 업무 상태 부분집합에 사용한다. 상태 필터 적용은 이전 카드의 status를 해제하며 카드 선택은 display_status를 해제한다. 표시 상태로 편집·승인 권한을 추론하지 않는다. 요약은 목록 필터와 독립된 역할별 전체 집계다.
 
-검색·복수 유형/제품·처리 필요·정렬·페이지와 행 펼침을 URL에 보존한다. 조용한 재조회·입력·초점·취소·늦은 응답 차단과 사용자 격리는 기존 query 구현을 유지한다. 문서 4종 중 발생보고서만 `/reports/incidents/:incidentId/incident` 또는 QA 대응 경로의 기존 `IncidentReport`로 연결한다. 서버 사건 ID·제품·배치·문서를 대조하며 #73의 GET·PATCH·권한 처리와 real 승인 차단을 보존한다. 이번 검증은 GET만 사용한다. RCA·CAPA·완료는 메타데이터만 표시하고 C·D의 실제 경로 확정 전에는 링크하지 않는다. 기존 직접 안내 경로는 본문 연동으로 간주하지 않는다. 유효성 평가를 다섯 번째 문서로 추가하지 않는다.
+검색·복수 유형/제품·처리 필요·정렬·페이지와 행 펼침을 URL에 보존한다. 조용한 재조회·입력·초점·취소·늦은 응답 차단과 사용자 격리는 기존 query 구현을 유지한다. 문서 4종 중 발생보고서만 `/reports/incidents/:incidentId/incident` 또는 QA 대응 경로의 기존 `IncidentReport`로 연결한다. 서버 사건 ID·제품·배치·문서를 대조하며 #73의 GET·PATCH·권한 처리를 보존하며 최초 승인은 [후속 승인 연결](docs/incident-approval-api.md)을 따른다. 이번 검증은 GET만 사용한다. RCA·CAPA·완료는 메타데이터만 표시하고 C·D의 실제 경로 확정 전에는 링크하지 않는다. 기존 직접 안내 경로는 본문 연동으로 간주하지 않는다. 유효성 평가를 다섯 번째 문서로 추가하지 않는다.
 
 발생보고서에서 목록으로 복귀하면 검색·복수 상태/유형/제품·처리 필요·정렬·페이지 크기/offset·펼침과 기존 행 복귀 정보를 복원한다. 문자열 배열을 문자열 하나로 축소하거나 제거하지 않으며 다른 사용자/역할의 복귀 문맥은 받지 않는다. 실행·검증 기록과 미커밋 통합 상태는 [보고서 조회 연결 문서](docs/report-query-api.md)를 따른다.
 
@@ -469,7 +469,7 @@ PR #68의 develop 통합은 공통 보고서 목록·창 초점 복귀 시 백�
 
 기준은 FE develop `fb2db89fa736bd9946ab38ebc9eb68420d9cdaf9`, BE develop `b545028a2bfb020e4b821d40552f3b8942a2ed44`다. `VITE_AUTH_MODE=real`, `VITE_API_REAL=incidentReport`에서 실제 GET·PATCH를 함께 사용한다. 수율도 연결할 때는 `VITE_API_REAL=monitoring,yieldHistory,incidentReport`를 지정한다. 알림 설정은 독립적이며 이번에 알림·SSE 코드는 변경하지 않는다.
 
-기존 `IncidentReport.vue`와 `ReportEditor`의 다섯 절·행 순서·목차·보기 탭·표·행 편집·오류 UI를 재사용한다. 4절 ‘초기 원인 추정 및 공정 영향’만 서버 `initial_assessment`에 대응한다. 공정 담당자의 can_edit·업무 상태·승인 일시를 함께 확인하며 QA는 읽기 전용이다. 변경하지 않은 항목·losses·서버 메타데이터·로컬 revision은 전송하지 않는다. 저장 성공 뒤 GET으로 값·상태·권한을 다시 확인하며 저장 중 추가 입력을 보존한다. real 승인은 기존 버튼을 비활성화하고 안내하며 mock 승인·RCA 보완 흐름은 유지한다.
+기존 `IncidentReport.vue`와 `ReportEditor`의 다섯 절·행 순서·목차·보기 탭·표·행 편집·오류 UI를 재사용한다. 4절 ‘초기 원인 추정 및 공정 영향’만 서버 `initial_assessment`에 대응한다. 공정 담당자의 can_edit·업무 상태·승인 일시를 함께 확인하며 QA는 읽기 전용이다. 변경하지 않은 항목·losses·서버 메타데이터·로컬 revision은 전송하지 않는다. 저장 성공 뒤 GET으로 값·상태·권한을 다시 확인하며 저장 중 추가 입력을 보존한다. 이 GET·PATCH 단위에서는 real 승인을 차단했다. 후속 최초 승인은 [승인 연결 기록](docs/incident-approval-api.md)을 따르며 mock 승인·RCA 보완 흐름은 유지한다.
 
 전용 확인 서버는 `/private/tmp/fe-incident-report-api`, 브랜치 `feat/SCRUM-91-incident-report-api`, 주소 `http://127.0.0.1:5211/#/login`이다. 기존 pro·qa 계정으로 직접 BE와 이 프록시에서 실제 조회한 자료는 Code 17, Batch 717, 사건 1, `INC-SIM-17-717`이다. 공정은 `http://127.0.0.1:5211/#/reports/incidents/1/incident`, QA는 `http://127.0.0.1:5211/#/qa/reports/incidents/1/incident`에서 확인한다. 두 계정 모두 이 완료 사건은 can_edit=false이므로 읽기 전용이다. 실제 편집 가능한 사건은 현재 검증 자료에 없다. 자료를 임의 생성·변경·승인하지 않았다.
 

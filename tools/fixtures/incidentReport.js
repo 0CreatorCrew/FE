@@ -18,3 +18,8 @@ export function incidentResponse(changes = {}) {
   }
 }
 export const incidentTarget = { incidentId: 27, code: '0017', batch: 'LOT-0007', docNo: 'INC-SERVER-27' }
+export function approvalResponse(changes = {}) {
+  return { incident_id: 27, status: 'RCA 진행 중', updated_at: '2026-12-09T10:00:00+09:00', approved_at: '2026-12-09T10:00:00+09:00',
+    approver: { person_id: 10, person_name: '공정 담당' }, rca_error: null,
+    rca: { incident_id: 27, run: { run_id: '9d7e25e3-8cdf-4449-8246-978a3be8820d', run_no: 1, status: 'running', started_at: '2026-12-09T10:00:00+09:00' } }, ...changes }
+}

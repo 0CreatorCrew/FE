@@ -14,6 +14,9 @@ export const incidentAssessment = report => report?.sections.find(s => s.no === 
 const EDIT_STATUSES = new Set(['발생보고서 작성 중', '발생보고서 확인 중'])
 export const canEditServerIncident = (report, actor) => actor === ROLE.PROCESS && report?.serverIncident?.can_edit === true &&
   report.serverIncident.approved_at == null && EDIT_STATUSES.has(report.serverIncident.status)
+// 승인 후 can_approve=true는 RCA 재실행 권한일 수 있다. 이번 단위는 최초 승인만 연다.
+export const canApproveServerIncident = (report, actor) => actor === ROLE.PROCESS && report?.realIncident === true &&
+  report.serverIncident?.can_approve === true && report.serverIncident.approved_at == null && !report.incidentApproved
 
 export function requireIncidentId(value) {
   if (!/^[1-9]\d*$/.test(String(value)) || !Number.isSafeInteger(Number(value))) throw new Error('서버 사건 식별자를 확인해 주세요')
