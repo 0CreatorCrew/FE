@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { notificationBadge, notificationRow, notificationEntryMessage, selectNotificationCenter, notificationTime, notificationRows, notificationLine } from './notificationPresentation'
+import { notificationReturnFocus, notificationBadge, notificationRow, notificationEntryMessage, selectNotificationCenter, notificationTime, notificationRows, notificationLine } from './notificationPresentation'
 import { reportListDate } from './reportListUi'
 import { revisionNotices } from './rcaRevision'
 
@@ -76,4 +76,11 @@ it('보완 요청은 의견·식별 정보·수정 초안만 싣고 수율 수�
   expect(item).not.toHaveProperty('yield')
   expect(item).not.toHaveProperty('recent')
   expect(notificationLine({ kind: 'deviation', yield: 96, limit: 97 })).toContain('96.000')
+})
+
+it('이동 후 기존 초점이 사라지면 새 화면의 동일 알림 trigger를 선택한다', () => {
+  const previous={isConnected:true}, next={isConnected:true}
+  expect(notificationReturnFocus(previous,next)).toBe(previous)
+  previous.isConnected=false;expect(notificationReturnFocus(previous,next)).toBe(next)
+  next.isConnected=false;expect(notificationReturnFocus(previous,next)).toBeNull()
 })

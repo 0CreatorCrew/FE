@@ -244,3 +244,15 @@ it('새 목록 요청이 앞 요청을 대체하며 취소 실패와 실제 실�
   expect(state.error).toBeNull()
   expect(state.loaded).toBe(true)
 })
+
+it('이미 읽은 이전 페이지 알림도 GET cursor로 확인하며 누락·반복 cursor에서 POST하지 않는다', async () => {
+  const source={id:9,recipientId:7,read:true,unread:false,target:{incidentId:null}}
+  let mode='load'
+  const api={notificationPage:vi.fn(async query=>mode==='load'?{items:[source],unreadCount:0,nextBeforeId:null}:query.beforeId===50?{items:[{...source,target:{incidentId:27}}],unreadCount:0,nextBeforeId:null}:{items:[],unreadCount:0,nextBeforeId:50}),readNotification:vi.fn()}
+  const state=createNotificationState(api);state.setUser(7,1);await state.load();mode='refresh'
+  expect((await state.markRead(9)).target.incidentId).toBe(27)
+  expect(api.notificationPage.mock.calls.at(-1)[0]).toEqual({limit:200,beforeId:50})
+  api.notificationPage.mockResolvedValue({items:[],unreadCount:0,nextBeforeId:50})
+  expect(await state.markRead(9)).toBeNull()
+  expect(state.items[0].read).toBe(true);expect(api.readNotification).not.toHaveBeenCalled()
+})
