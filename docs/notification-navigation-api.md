@@ -3,6 +3,8 @@
 Refs #39
 Jira: SCRUM-92
 
+> 이 문서는 #81 선행 구현 당시의 기록이다. 고정 #77 이후 QA CAPA·평가·완료 연결과 최신 검증 범위는 [QA 후속 기록](notification-capa-links-api.md)을 따른다.
+
 ## 기준과 현재 상태
 
 - worktree `/private/tmp/fe-notification-navigation-api`, branch `feat/SCRUM-92-notification-navigation-api`.

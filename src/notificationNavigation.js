@@ -1,6 +1,7 @@
 import { ROLE } from './role'
 import { REAL_INCIDENT_REPORT } from './incidentReportConfig'
 import { serverIncidentTarget } from './incidentReportNavigation'
+import { notificationCapaEnabled, notificationCapaTarget } from './notificationCapaNavigation'
 
 const positive = value => Number.isSafeInteger(value) && value > 0
 const cloneQuery = query => Object.fromEntries(Object.entries(query ?? {}).filter(([,v]) => typeof v === 'string' || Array.isArray(v) && v.every(x => typeof x === 'string')).map(([k,v]) => [k,Array.isArray(v) ? [...v] : v]))
@@ -26,8 +27,8 @@ async function findIncident(api, target, batch, options) {
   return unique[0]
 }
 export async function notificationDocumentTarget(api, router, item, owner, origin, options, enabled = REAL_INCIDENT_REPORT) {
-  // 고정 기준에서 실제 보고서 GET·화면이 함께 검증된 종류만 연다.
-  if (item.target?.report !== 'incident' || !enabled) return null
+  const kind = item.target?.report
+  if (kind === 'incident' ? !enabled : owner.role !== ROLE.QUALITY || !notificationCapaEnabled(kind)) return null
   if (![ROLE.PROCESS, ROLE.QUALITY].includes(owner.role)) throw identityError()
   const target = validate(item, owner)
   const batch = await api.notificationBatch(target.batchNo, options)
@@ -35,6 +36,7 @@ export async function notificationDocumentTarget(api, router, item, owner, origi
   if (batch.orderId !== target.orderId || batch.batchNo !== target.batchNo || !batch.productCode) throw identityError()
   const incident = await findIncident(api, target, batch, options)
   options.signal.throwIfAborted()
+  if (kind !== 'incident') return notificationCapaTarget(api, router, target, owner, origin, incident, batch, options)
   const report = await api.incidentReport({ incidentId: incident.incidentId, code: batch.productCode, batch: target.batchNo, docNo: incident.incidentNo }, options)
   options.signal.throwIfAborted()
   if (!report.realIncident || report.incidentId !== incident.incidentId || report.code !== batch.productCode || report.batch !== target.batchNo || report.docNo !== incident.incidentNo) throw identityError()
