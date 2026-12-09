@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
 afterEach(() => { vi.unstubAllEnvs(); vi.resetModules() })
-it.each([['', false], ['monitoring,yieldHistory', false], ['incidentReport', true], ['saveIncidentReport', true], ['all', true]])('%s 모드는 발생보고서 GET·PATCH를 함께 전환한다', async (mode, expected) => {
+it.each([['', false], ['monitoring,yieldHistory', false], ['incidentReport', true], ['saveIncidentReport', true], ['all', true]])('%s 모드는 발생보고서 GET·PATCH·최초 승인을 함께 전환한다', async (mode, expected) => {
   vi.stubEnv('VITE_API_REAL', mode)
   expect((await import('./incidentReportConfig')).REAL_INCIDENT_REPORT).toBe(expected)
 })
