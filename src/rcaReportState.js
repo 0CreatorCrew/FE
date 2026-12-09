@@ -1,17 +1,18 @@
 import { canEditRcaReport, canSubmitRcaReport, rcaReportFields, rcaReportMissing, rcaReportPatch, rcaReportRowEditable } from './rcaReportData'
 import { rcaReportIdentity } from './rcaReportApi'
 import { reportListChanges } from './reportListChanges'
+import { createRcaApprovalActions, emptyRcaApproval, assertApprovalProgress, rcaApprovalReflected } from './rcaReportApproval'
 
 const clone = value => JSON.parse(JSON.stringify(value))
 export const emptyRcaReportState = () => ({ report: null, loading: false, loadError: null, error: '', dirty: false, saving: false, submitting: false, posting: false,
-  blocked: false, uncertain: null, notice: '', missing: [], validationError: null })
+  blocked: false, uncertain: null, notice: '', missing: [], validationError: null, ...emptyRcaApproval() })
 const errorText = error => ({ 401: '로그인 상태를 다시 확인해 주세요.', 403: '현재 보고서의 작업 권한이 없습니다.', 404: '실제 RCA 보고서가 없습니다.',
   409: '보고서 상태가 변경되었습니다. 최신 내용을 확인해 주세요.', 422: '필수 항목과 입력 내용을 확인해 주세요.' })[error?.status] ?? '통신 또는 응답을 확인하지 못했습니다.'
 
 export function createRcaReportState(state, api, session, invalidate = reportListChanges.invalidate) {
   let epoch = 0, controller = null, owner = null, person = null, target = null, base = null, edits = new Map(), saving = null, submitting = null, loading = null, suspended = null
   const current = mine => mine === epoch && owner === session().key && session().ready && !controller?.signal.aborted
-  const editable = () => current(epoch) && !state.blocked && !state.posting && canEditRcaReport(base, session())
+  const editable = () => current(epoch) && !state.blocked && !state.posting && !state.approving && canEditRcaReport(base, session())
   const options = () => ({ signal: controller.signal })
   function project() {
     state.report = base ? clone(base) : null
@@ -27,12 +28,14 @@ export function createRcaReportState(state, api, session, invalidate = reportLis
     }
     project()
   }
-  function cancel() { ++epoch; controller?.abort(); saving = null; submitting = null; loading = null }
+  const approval = createRcaApprovalActions(state, api, { session, current, capture: () => epoch, base: () => base, options, refresh, reconcile, invalidate })
+  function cancel() { ++epoch; controller?.abort(); saving = null; submitting = null; loading = null; approval.reset() }
   function dispose() { cancel(); base = null; edits.clear(); suspended = null; Object.assign(state, emptyRcaReportState()) }
   async function open(identity) {
     if (base && !session().ready && (session().personId === person || session().recoveryPersonId === person)) {
-      const uncertain = state.posting ? 'submit' : state.saving ? 'save' : state.uncertain
-      suspended = { person, target, base: clone(base), edits: new Map(edits), uncertain, blocked: state.blocked || !!uncertain }
+      const uncertain = state.posting ? state.postingOperation : state.saving ? 'save' : state.uncertain
+      suspended = { person, target, base: clone(base), edits: new Map(edits), uncertain, blocked: state.blocked || !!uncertain,
+        approvalReceipt: state.approvalReceipt, approvalAttempted: state.approvalAttempted }
     }
     if (!session().ready && !session().personId && !session().recoveryPersonId) suspended = null
     cancel(); base = null; edits = new Map(); Object.assign(state, emptyRcaReportState())
@@ -40,17 +43,23 @@ export function createRcaReportState(state, api, session, invalidate = reportLis
     if (!session().ready) return
     const restore = suspended?.person === person && String(suspended.target?.incidentId) === String(identity.incidentId) ? suspended : null
     suspended = null
-    if (restore) { base = restore.base; edits = restore.edits; state.uncertain = restore.uncertain; state.blocked = restore.blocked }
+    if (restore) { base = restore.base; edits = restore.edits; state.uncertain = restore.uncertain; state.blocked = restore.blocked; state.approvalReceipt = restore.approvalReceipt; state.approvalAttempted = restore.approvalAttempted }
     const mine = epoch
     state.loading = true
     try {
       const report = await api.serverRcaReport(identity, options())
       if (!current(mine)) return
-      if (restore && report.id !== restore.base.id) edits.clear()
+      if (restore && report.id !== restore.base.id) { edits.clear(); state.approvalReceipt = null; state.approvalAttempted = false; state.uncertain = null; state.blocked = false }
+      if (state.approvalReceipt || state.approvalAttempted && rcaApprovalReflected(base)) assertApprovalProgress(base, report)
       reconcile(report)
       if (restore && state.dirty) state.notice = '복구된 입력을 확인해 주세요. 저장과 제출을 자동 반복하지 않습니다.'
       if (state.uncertain) state.notice = '인증 중단 당시 요청의 처리 여부는 미확정입니다. 최신 조회만 수행했으며 작업은 반복하지 않습니다.'
-    } catch (error) { if (current(mine)) { state.loadError = error; state.report = null } }
+    } catch (error) {
+      if (current(mine)) {
+        if (restore) { project(); state.blocked = true; state.error = '최신 조회를 완료하지 못했습니다. 복구한 문서와 입력을 유지하며 작업을 자동 반복하지 않습니다.' }
+        else { state.loadError = error; state.report = null }
+      }
+    }
     finally { if (current(mine)) state.loading = false }
   }
   function edit({ section, key, value }) {
@@ -65,12 +74,13 @@ export function createRcaReportState(state, api, session, invalidate = reportLis
   async function refresh(mine = epoch) {
     const report = await api.serverRcaReport(base ? rcaReportIdentity(base) : target, options())
     if (!current(mine)) return null
+    if (state.approvalReceipt || state.approvalAttempted && rcaApprovalReflected(base)) assertApprovalProgress(base, report)
     reconcile(report)
     return report
   }
   function reload() {
     if (loading) return loading
-    if (!current(epoch) || state.saving || state.submitting) return Promise.resolve(null)
+    if (!current(epoch) || state.saving || state.submitting || state.approving || state.capaChecking) return Promise.resolve(null)
     const mine = epoch
     state.loading = true; state.loadError = null
     const task = refresh(mine).then(report => {
@@ -123,7 +133,7 @@ export function createRcaReportState(state, api, session, invalidate = reportLis
       if (state.dirty) throw new Error('미저장 입력이 있습니다')
       if (!canSubmitRcaReport(base, session()) || state.blocked) throw new Error('제출 권한을 확인해 주세요')
       if (state.missing.length) { state.error = '제출에 필요한 항목을 확인해 주세요.'; return null }
-      state.posting = true
+      state.posting = true; state.postingOperation = 'submit'
       const report = await api.submitServerRcaReport(clone(base), options())
       if (!current(mine)) return null
       reconcile(report); invalidate(); state.error = ''; state.notice = '서버가 제출 요청을 처리했습니다.'
@@ -139,7 +149,7 @@ export function createRcaReportState(state, api, session, invalidate = reportLis
         }
       }
       return null
-    } finally { if (current(mine)) state.posting = false }
+    } finally { if (current(mine)) { state.posting = false; state.postingOperation = null } }
   }
   function submit() {
     if (submitting) return submitting
@@ -152,14 +162,15 @@ export function createRcaReportState(state, api, session, invalidate = reportLis
     return task
   }
   const leave = () => {
-    if (!state.dirty && !state.saving && !state.submitting) return true
-    state.error = '미저장 입력을 확인해 주세요. 저장 중에는 화면을 이동할 수 없습니다.'
+    if (!state.dirty && !state.saving && !state.submitting && !state.approving) return true
+    state.error = state.approving ? '승인 결과를 확인 중입니다. 확인 중에는 화면을 이동할 수 없습니다.'
+      : state.submitting ? '제출 결과를 확인 중입니다. 확인 중에는 화면을 이동할 수 없습니다.' : '미저장 입력을 확인해 주세요. 저장 중에는 화면을 이동할 수 없습니다.'
     return false
   }
   function discard() {
-    if (!current(epoch) || state.saving || state.submitting || state.loading) return
+    if (!current(epoch) || state.saving || state.submitting || state.approving || state.loading) return
     edits.clear(); project(); state.error = ''
     state.notice = '입력 변경을 취소했습니다. 서버에 변경 요청을 보내지 않았습니다.'
   }
-  return { open, edit, save, submit, reload, dispose, leave, discard }
+  return { open, edit, save, submit, reload, dispose, leave, discard, approve: approval.approve }
 }

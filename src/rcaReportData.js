@@ -78,6 +78,10 @@ export function canEditRcaReport(report, session) {
 export function canSubmitRcaReport(report, session) {
   return canEditRcaReport(report, session) && report.serverRcaReport.can_submit === true
 }
+export function canApproveRcaReport(report, session) {
+  return !!report?.realRcaReport && session?.ready === true && Number.isSafeInteger(session.personId) && session.personId > 0 && session.actor === ROLE.QUALITY &&
+    report.serverRcaReport.can_approve === true && report.serverRcaReport.status === RCA_REPORT_STATUS.REVIEW
+}
 export function rcaReportRowEditable(report, row, session) {
   return canEditRcaReport(report, session) && row?.serverField?.writable === true && FIELD_STATES.has(row.serverField.state)
 }

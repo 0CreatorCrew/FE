@@ -1,6 +1,9 @@
 import { rcaReportIncidentId } from './rcaReportData'
 import { reportQueryBack, reportQueryReference } from './reportQueryNavigation'
 import { REAL_RCA_REPORT } from './rcaReportConfig'
+import { capaIncidentTarget } from './capaFinalReportNavigation'
+import { assertApprovalCapa } from './rcaReportApproval'
+import { ROLE } from './role'
 
 export function rcaReportRouteIdentity(route, history, personId) {
   const identity = { incidentId: rcaReportIncidentId(route.params.incidentId), code: route.query?.code, batch: route.query?.batch, docNo: route.query?.docNo, rcaId: route.query?.rcaId }
@@ -38,4 +41,12 @@ export function serverRcaReportBack(report, route, history, personId) {
   if (report && origin?.personId === personId && origin.incidentId === report.incidentId && origin.path === expected) return { label: 'RCA 분석', to: { path: origin.path, query: origin.query } }
   const reference = reportQueryReference(history?.reportQueryTarget, personId, { ...route.params, kind: 'rca' })
   return { label: '보고서 관리', to: reportQueryBack(reference, quality) }
+}
+export function approvedRcaCapaTarget(report, capa, session, back) {
+  if (!session?.ready || session.actor !== ROLE.QUALITY || !Number.isSafeInteger(session.personId) || session.personId <= 0) return null
+  assertApprovalCapa(report, capa)
+  const origin = ['/qa/reports', '/qa/monitoring', '/qa/monitoring/history'].includes(back?.to?.path) ? back.to : { path: '/qa/reports', query: {} }
+  return capaIncidentTarget(report.incidentId, 'report', { code: report.code, batch: report.batch }, {
+    qaReportOrigin: { personId: session.personId, incidentId: report.incidentId, path: origin.path, query: { ...origin.query } },
+  })
 }

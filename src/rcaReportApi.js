@@ -1,5 +1,6 @@
 import { http } from './http'
-import { canSubmitRcaReport, readRcaReport, rcaReportIncidentId, rcaReportPatch, RCA_REPORT_STATUS } from './rcaReportData'
+import { canSubmitRcaReport, canApproveRcaReport, readRcaReport, rcaReportIncidentId, rcaReportPatch, RCA_REPORT_STATUS } from './rcaReportData'
+import { rcaApprovalReflected } from './rcaReportApproval'
 
 export const rcaReportIdentity = report => ({ incidentId: report.incidentId, rcaId: report.rcaId, incidentNo: report.incidentNo, docNo: report.docNo, code: report.code, batch: report.batch })
 export function createRcaReportApi(transport = http, session) {
@@ -34,6 +35,16 @@ export function createRcaReportApi(transport = http, session) {
       const submitted = await response(body, identity, true)
       if (body.status !== RCA_REPORT_STATUS.REVIEW || body.can_edit || body.can_submit) throw Object.assign(new Error('제출 응답의 상태와 권한을 확인하지 못했습니다'), { writeUncertain: true })
       return submitted
+    },
+    async approve(report, options) {
+      if (!canApproveRcaReport(report, session())) throw new Error('현재 담당 QA와 검토 중 보고서의 승인 권한을 확인해 주세요')
+      const identity = rcaReportIdentity(report)
+      options?.signal?.throwIfAborted()
+      const body = await transport.post(path(identity) + '/approve', undefined, { ...options, expectedStatus: 200 })
+      options?.signal?.throwIfAborted()
+      const approved = await response(body, identity, true)
+      if (!rcaApprovalReflected(approved)) throw Object.assign(new Error('승인 응답의 상태와 권한을 확인하지 못했습니다'), { writeUncertain: true })
+      return approved
     },
   }
 }

@@ -608,11 +608,11 @@ if (REAL_INCIDENT_REPORT) {
 const saveRca = api.submitRcaReport
 api.submitRcaReport = (report) => saveAndMarkSent(report, saveRca, flow)
 // 인증 모듈의 초기화 순환을 피하고, 호출 직전 현재 세션을 확인한다.
-for (const [name, method] of Object.entries({ serverRcaReport: 'read', saveServerRcaReport: 'save', submitServerRcaReport: 'submit' })) {
+for (const [name, method] of Object.entries({ serverRcaReport: 'read', saveServerRcaReport: 'save', submitServerRcaReport: 'submit', approveServerRcaReport: 'approve' })) {
   api[name] = REAL_RCA_REPORT ? async (...args) => {
     const { auth, AUTH_STATE } = await import('./auth')
     const session = () => ({ actor: role.value, personId: auth.user?.personId,
-      ready: !!auth.user?.personId && auth.status === AUTH_STATE.READY && !auth.pending && !auth.reloading && !auth.recoverable })
+      ready: !!auth.user?.personId && auth.user.role === role.value && auth.status === AUTH_STATE.READY && !auth.pending && !auth.reloading && !auth.recoverable })
     return createRcaReportApi(http, session)[method](...args)
   } : unavailable
 }

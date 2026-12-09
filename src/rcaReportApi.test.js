@@ -12,7 +12,7 @@ it('GET·차이 PATCH·본문 없는 submit POST만 계약 경로로 호출한�
   expect(transport.get).toHaveBeenCalledWith('/rca/2/report', undefined, { signal })
   expect(transport.patch).toHaveBeenCalledWith('/rca/2/report', { fields: { observed_problem: '새 문제' } }, { signal, expectedStatus: 200 })
   expect(transport.post).toHaveBeenCalledWith('/rca/2/report/submit', undefined, { signal, expectedStatus: 200 })
-  expect(api).not.toHaveProperty('approve')
+  expect(typeof api.approve).toBe('function')
 })
 it('무변경 저장은 네트워크 요청을 만들지 않는다', async () => {
   const transport = { patch: vi.fn() }, api = createRcaReportApi(transport, session), base = mapped()
