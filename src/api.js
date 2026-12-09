@@ -568,12 +568,17 @@ for (const [name, read] of Object.entries({ capaEffectiveness: capaQueryApi.effe
 for (const [name, call] of Object.entries({ saveCapaEffectiveness: capaQueryApi.saveEffectiveness, approveCapaEffectiveness: capaQueryApi.approveEffectiveness })) {
   api[name] = REAL.has(name) ? call : unavailable
 }
-const evaluationInput = owner => createEvaluationInputStore(createBusinessStorage({
+const reportInput = (owner, prefix) => createEvaluationInputStore(createBusinessStorage({
   getItem: key => sessionStorage.getItem(key), setItem: (key, value) => sessionStorage.setItem(key, value), removeItem: key => sessionStorage.removeItem(key),
-}, true, owner))
-api.capaEvaluationInput = (owner, id) => evaluationInput(owner).get(id)
-api.keepCapaEvaluationInput = (owner, id, record) => evaluationInput(owner).keep(id, record)
+}, true, owner), prefix)
+api.capaEvaluationInput = (owner, id) => reportInput(owner).get(id)
+api.keepCapaEvaluationInput = (owner, id, record) => reportInput(owner).keep(id, record)
+api.completionInput = (owner, id) => reportInput(owner, 'yield-completion-input:').get(id)
+api.keepCompletionInput = (owner, id, record) => reportInput(owner, 'yield-completion-input:').keep(id, record)
 for (const [name, call] of Object.entries({ capaReport: capaFinalReportApi.report, approveCapaReport: capaFinalReportApi.approve, completionReport: capaFinalReportApi.completion })) {
+  api[name] = REAL.has(name) ? call : unavailable
+}
+for (const [name, call] of Object.entries({ saveCompletionReport: capaFinalReportApi.saveCompletion, approveCompletionReport: capaFinalReportApi.approveCompletion })) {
   api[name] = REAL.has(name) ? call : unavailable
 }
 // 네 인증 API는 업무 API 선택과 독립적이다. 실제 실패를 mock으로 바꾸지 않는다.

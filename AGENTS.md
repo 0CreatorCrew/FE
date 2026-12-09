@@ -305,7 +305,7 @@ README.md           시작하는 법과 화면 주소
 - 인증·사용자 정보와 real 알림 센터·배지·읽음은 서버에 연결한다. real에서 mock 팝업과 QA polling을 사용하지 않는다. 알림 방문은 미읽음이면 기존 읽음 POST 응답, 이미 읽음이면 최신 알림 GET의 target을 사용한다. 실제 발생보고서는 공정·QA 경로, CAPA·유효성 평가·완료보고서는 고정 #77 기준의 QA 사건 경로로 연결한다. 배치·제품·공정·담당 사건·본문·문서 생성 여부를 대조한다. null 사건은 대표 card ID를 대신 쓰지 않고 담당 사건 목록에서 단일 관계를 확인한다. RCA 보고서와 공정 역할의 CAPA·평가·완료는 기존 미연결 안내를 유지하며 결과/진행/mock 화면으로 우회하지 않는다. QA 세 문서는 각 GET real 키가 필요하고 목록의 문서 4종은 유지한다. 알림 출발 경로·복수 query·사용자를 문서 복귀 계산에 전달하며 다른 사용자의 정보를 재사용하지 않는다. 발생보고서 연결 기록은 docs/notification-navigation-api.md, QA 후속은 docs/notification-capa-links-api.md를 따른다. `VITE_NOTIFICATION_API=real`에서만 호출하며 `VITE_API_REAL=all`로 알림을 켜지 않는다. 알림 SSE를 같은 사용자 상태에 병합한다. 목록 변경 SSE는 별도 실제 목록 화면에서 현재 query의 조용한 GET으로 연결하며 진행 SSE와 별개이며 QA 세 문서의 실제 알림 클릭 검증은 별도 조율한다.
 - real 발생보고서는 `GET/PATCH /incidents/{incident_id}/report`를 사용한다. 기존 다섯 절과 편집기·행 배치를 유지하며 기존 4절 편집 항목만 `initial_assessment`로 저장한다. can_edit·업무 상태·승인 시각과 공정 역할이 모두 허용해야 편집한다. GET 기준 변경분만 보내고 재조회 실패 시 PATCH를 자동 반복하지 않는다. PATCH에 승인·RCA 시작·버전 필드는 보내지 않는다. 최초 승인은 공정 역할·서버 can_approve·승인 시각 없음을 별도로 확인하고, 저장 완료와 직전 GET 후 본문 없는 승인 POST만 보낸다. 202의 승인 유지와 RCA 시작 결과를 구분하며 통신 불확실·이미 승인된 사건을 재시작하지 않는다. 자세한 계약·경합·검증 한계는 `docs/incident-report-api.md`, `docs/incident-approval-api.md`를 따른다.
 - mock 발생 보고서와 RCA 제출·QA 검토·보완 초안 저장은 기존 batch 경로에서 `api.js`의 mock 쓰기로 처리한다. 별도 실제 사건 RCA 보고서는 `VITE_RCA_REPORT_API=real`에서 조회·허용 필드 PATCH·공정 제출을 연결한다. QA 본문은 읽기 전용이며 실제 담당 QA 승인·미확정·CAPA 조회 경계는 docs/rca-qa-approve-api.md를 따른다. 선행 계약은 docs/rca-report-edit-api.md를 따른다. 최초 분석 완료 표시는 `flow.js`에 남고 배치 구분이 없다.
-- 로그인·로그아웃 쓰기는 `api.js`에 있다. 발생보고서 임시저장·최초 승인, 선택 모드의 RCA 보고서 허용 필드 저장·공정 제출·담당 QA 승인, 별도 CAPA 최종 승인과 후속 평가 저장·승인은 각 명시한 real 모드와 서버 권한에 따라 연결한다. 나머지 업무 쓰기는 연결 범위를 별도로 확인한다. 발생 보고서는 사건별 저장·승인 사본과 검토 상태를 탭에 보관하며, 실제 인증에서는 `businessStorage`의 사용자별 영역을 사용한다. 보고서 원문·항목 검토 버전·초안 직접 저장·CAPA 및 완료보고서 작성 시작 기록도 같은 영역이다. 작성 시작만으로 본문을 저장하지 않는다. 공정 분석 흐름은 기존 `flow.js`의 탭 상태를 유지한다.
+- 로그인·로그아웃 쓰기는 `api.js`에 있다. 발생보고서 임시저장·최초 승인, 선택 모드의 RCA 보고서 허용 필드 저장·공정 제출·담당 QA 승인, 별도 CAPA 최종 승인·후속 평가 저장/승인·완료보고서 QA 저장/종결 승인은 각 명시한 real 모드와 서버 권한에 따라 연결한다. 나머지 업무 쓰기는 연결 범위를 별도로 확인한다. 발생 보고서는 사건별 저장·승인 사본과 검토 상태를 탭에 보관하며, 실제 인증에서는 `businessStorage`의 사용자별 영역을 사용한다. 보고서 원문·항목 검토 버전·초안 직접 저장·CAPA 및 완료보고서 작성 시작 기록도 같은 영역이다. 작성 시작만으로 본문을 저장하지 않는다. 공정 분석 흐름은 기존 `flow.js`의 탭 상태를 유지한다.
 - 기존 batch/mock 경로의 RCA 분석은 가짜 실행이다(`agent.js`). 그 진행 기록은 메모리에만 있어서 새로 고치면 사라지고, 분석 중에 새로 고치면 "RCA 분석하기" 단추로 다시 돌린다. 별도 실제 incident 경로는 승인·시작 POST 없이 기존 events GET의 전체 스냅샷으로 복원한다. CAPA 요청(`capa.js`)도 화면 안에서만 바뀐다.
 - mock 분석 자료가 있는 배치는 851 하나다(`src/data/rca.js`). 다른 배치는 승인 단추가 나오지 않는다. Batch 850은 분석 기록만 있다(`src/data/rcaRuns.js`).
 - 분석 기록 지우기는 화면 안에서만 지운다(`runs.js`). 새로 고치거나 처음으로 되돌리면 다시 나온다. Batch 851의 기록을 지워도 결과 화면은 남고 목록과 옆 메뉴에서만 빠진다.
@@ -365,3 +365,16 @@ D #77은 `59dddfce3da1eb426cc0f7f324bc7755ea3a07da`에 고정 develop `a705bdaf2
 ## 17. B PR #84 고정 통합 검증 경계
 
 PR #84는 B HEAD `95d06ae29e486e667033c746a53ce720d2ed7822`에 고정 develop `8fd48a7df4b487a6fb42d49c8f8f641d638f700d`만 no-commit/no-ff 통합한다. 실제 충돌은 QaCapaEvaluation.vue import1블록이며 B 복귀와 D 평가 쓰기를 결합한다. B 원복 ID 표기·D 공통 한국시간·A 수율 복귀/상세/아이콘을 함께 유지한다. 최신 상태와 소스 보존·새 검사·실제 GET/fixture 구분은 docs/notification-capa-pr84-integration.md를 따른다. 공유 BE 연결 거부 동안 실제 조회·사용자 확인은 대기하며 BE/DB를 조작하지 않는다. 통합본 사용자 확인 전 commit/push하지 않는다. 과거 분리본 확인을 재사용하거나 D 미병합 코드·다른 worktree를 가져오지 않는다.
+
+## 18. SCRUM-91 완료보고서 QA 저장·종결 승인 후속
+
+- 새 worktree `/private/tmp/fe-completion-report-write-api`는 `8db2a528da275c77471d3494191e375edeed9404`에서 시작한다. #77·평가 후속은 조상이며 기존 작업본/5194/5198은 보존한다. 새 FE는 5199다.
+- BE `936af649a7b40f2f65002f72a5e4ebcd58899e9c`와 실행 OpenAPI를 따른다. 완료보고서 GET은 재사용하고 saveCompletionReport/approveCompletionReport만 명시적으로 활성화한다. PATCH는 변경한 final_disposition/qa_review_comment, POST `/completion/{incident_id}/approve`는 본문이 없다. schema의 nullable과 서비스의 null 저장 거부·빈 의견의 null 응답을 구분한다.
+- 실제 문서의 completionQaOnly 표식에만 5절 두 필드 정책을 적용한다. 1~4절·다른 QA 필드·표 셀·Raw 전체 문서 편집을 열지 않는다. 기존 mock 정책·공통 편집기·평가 화면/쓰기·QA 9는 보존한다. 서버 자료에 dirty QA 값만 얹는다.
+- completionWriteData/Actions·useCompletionWrite는 필드별 snapshot/편집 세대·중복·인증 취소·사용자별 입력 보존·불명확 승인 GET 확인을 처리한다. 공통 인증/HTTP는 바꾸지 않으며 B 통합 때 중단/복구 접점을 다시 확인한다. 종결은 서버 승인 기록·완료 상태·읽기 전용 권한으로 확인하고 기존 복귀 helper를 쓴다. 다른 승인·Agent는 자동 호출하지 않는다.
+- 공유 717은 종결 사건의 인증/GET·읽기 전용 확인에만 사용한다. 업무 PATCH/승인 POST·851/852 상태 진행·BE/DB·Agent·배포·브라우저 조작은 하지 않는다. 실제 쓰기는 미검증이며 fixture 결과와 구분한다.
+- 구현·자동 검사 후 새 브랜치 사용자 조회 확인 전 stage/commit/push하지 않는다. 통합은 C #76 → D #77 → 평가 후속 → 완료보고서 후속, 각 선행 병합 후 지정 SHA를 기다린다. 지금 PR/초안·통합을 진행하지 않는다. 상세 계약·실행/조회 확인·미검증 조건은 README의 SCRUM-91 후속 절을 따른다.
+
+## 19. B 완료보고서 고정 통합 (현재)
+
+18절은 원본 당시 기록이다. 커밋 acd2020025da462dcdc7c6745d0badf3d31a09a4의 16파일을 복구한 새 인수 브랜치에 고정 85d425483cf15a9b47c390f4ecac835ccc544c4b만 통합한다. 계획·공정 조회 후속은 포함하지 않는다. QA 경로/역할·인증 복구/생성 세대·#84 알림 출발 복귀·D 한국시간 표시를 결합한다. 실제 쓰기·브라우저 조작은 하지 않으며 새 자동 검사·717 GET 후 통합본 사용자 확인을 기다린다. 사용자 확인 전 commit/push하지 않는다. 충돌 해결과 검증된 보완의 선별 stage는 이번 지시 범위다.

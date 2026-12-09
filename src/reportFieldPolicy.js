@@ -61,6 +61,7 @@ function rcaFields(report) {
   return fields
 }
 function completionFields(report, capa) {
+  if (report.completionQaOnly) return new Map([[location(5, '최종 처분 상태'), FIELD.DISPOSITION], [location(5, 'QA 최종 검토 의견'), FIELD.QA]])
   const fields = new Map(), source = capa?.source
   const put = (no, key, field) => fields.set(location(no, key), field)
   for (const section of source?.source?.incident?.sections ?? []) for (const row of section.rows) {
