@@ -848,3 +848,80 @@ npm run dev -- --host 127.0.0.1 --port 5199 --strictPort
 실제 종결 검증에는 실제 incident_id·완료보고서 초안 GET, 해당 사건 담당 QA, status=완료보고서 작성 중, can_edit=true(저장 필요 시), 선행 CAPA의 report_approved_at 존재 및 can_approve=true, 필수 두 값 충족/missing_fields=[], qa_approved_at=null이 필요하다. 종결 시 서버가 QA 승인자/시각을 기록하고 사건을 완료로 바꾸며 공정 엔지니어에게 알린다. 이를 만들기 위한 실제 851/852 적재·DB 수정·업무 승인·Agent·BE 재시작은 하지 않는다.
 
 통합 순서는 C #76 → D #77 → 평가 후속 → 완료보고서 후속이다. 각 고정 develop SHA는 선행 병합 후 컨트롤타워가 지정한다. 이번 시작점을 바꾸거나 움직이는 develop·다른 브랜치를 merge/rebase/cherry-pick하지 않는다. 지정 기준 통합 후 이번 추가 변경만 보이는지 확인하기 전 중복 PR/초안을 준비하지 않는다. PR 생성·수정·병합·이슈/댓글/Notion 수정·배포는 하지 않는다. 이후 초안의 참조는 독립된 줄의 Refs #38 및 Jira: SCRUM-91이며 전체 이슈 종료 표현은 쓰지 않는다.
+
+
+## SCRUM-92 후속: CAPA 계획 수정·저장·계획 승인
+
+2026-12-09, #39 / SCRUM-92의 계획 쓰기 단위다. 새 worktree `/private/tmp/fe-capa-plan-write-api`, 브랜치 `feat/SCRUM-92-capa-plan-write-api`는 고정 커밋 `acd2020025da462dcdc7c6745d0badf3d31a09a4`에서 시작했다. #77·평가 후속·완료보고서 후속은 조상 변경으로 이어받고 이번 추가 변경에 합산하지 않는다. 기존 작업본/5194/5198/5199 서버는 유지한다. stage/commit/push·통합·PR/초안은 새 브랜치 사용자 조회 확인 전 수행하지 않는다.
+
+### 실제 화면·승인 종류
+
+기존 `QaCapa.vue`·`useQaCapa`의 계획 분석/승인 경로는 mock 흐름이며 그대로 보존한다. 실제 GET `/capa/{incident_id}`는 기존 `/qa/capa/incidents/:incidentId/report`의 `QaCapaReport.vue`에서 조회하므로 이 컴포넌트·ReportEditor·CapaReportBody·버튼·피드백·복귀를 재사용했다. 새로운 화면·카드·버튼·라우트를 만들지 않는다. plan/final hook은 GET을 공유해 중복 조회하지 않는다. 기존 router 및 mock 계획 화면은 변경하지 않았다.
+
+| 실제 서버 단계 | 기존 보고서 화면 동작 |
+|---|---|
+| CAPA 보고서 작성 중 | 허용된 계획 필드만 편집, 임시저장, 기존 버튼 자리의 ‘CAPA 계획 승인’ |
+| CAPA 진행 중 | 같은 계획 표시를 읽기 전용으로 유지하고 계획 승인 비활성, 서버 실행 추적 상태 표시 |
+| 완료보고서 작성 중 / 완료 | 기존 QA 9 최종 보고서 모드·‘작성 완료’ 버튼과 can_approve_report 계약 유지 |
+
+미저장 계획 입력/충돌이 남은 채 권한·단계가 바뀌면 그 입력과 계획 피드백을 유지하고 최종 보고서 입력으로 전환하지 않는다. 최초 GET·인증 중단에는 이전 사용자 자료를 숨긴다. 717은 종결 사건이므로 기본 최종 보고서 모드, ‘작성 완료’ 비활성이다. 계획 승인 버튼을 완료 사건에 새로 노출하거나 권한을 열지 않는다. 활성 계획 버튼·편집은 fixture에서 검증하며 717 확인만으로 활성 화면의 시각적 검증을 선언하지 않는다.
+
+### 고정 계약·필드·버전의 한계
+
+BE `936af649a7b40f2f65002f72a5e4ebcd58899e9c`의 capa router/schema/service, report_workflow·권한·오류와 실행 OpenAPI를 대조했다. 기존 GET·변환·http를 재사용하고 다음 두 함수/명시적 real 키만 추가했다.
+
+| 함수 | 최종 요청 |
+|---|---|
+| 기존 api.capaReport | GET `/api/v1/capa/{incident_id}` |
+| api.saveCapaPlan | PATCH 같은 경로 |
+| api.approveCapaPlan | POST `/api/v1/capa/{incident_id}/approve`, 본문·Content-Type 없음 |
+| 기존 api.approveCapaReport (QA 9) | POST `/api/v1/capa/{incident_id}/report/approve`, 별도 기존 최종 승인 |
+
+PATCH는 변경한 plan_version과 actions[]만 보낸다. actions는 부분 목록을 허용하고 각 항목에서 생략한 필드는 유지한다. 목록에 없는 조치를 삭제하지 않으며 조치 추가/삭제·원인 연결 변경은 이번 API가 아니다. 실제 action_id는 서버에서 받은 값을 사용한다. 한 요청 최대 40개, 같은 조치를 중복 생성하지 않는다.
+
+조치 허용 필드는 risk_desc, action_desc, scope, department, due_date, eval_metric, eval_scope, eval_period, acceptance_criteria, assignee_id다. 명시한 null·빈 문자열·공백뿐인 조치 값은 서비스가 422로 거부한다. department 최대 50자, due_date는 날짜, assignee_id는 1 이상 정수이며 서버가 사람 존재를 확인한다. plan_version은 명시한 경우 비어 있지 않은 최대 10자다. DTO nullable과 서비스의 null 거부를 구분한다. 미변경 null/누락을 기본값으로 채우거나 전송하지 않는다. 승인 필수값은 plan_version·최소 1개 조치·각 조치의 8개 글 필드이며 서버 missing_fields는 `action_id.field` 형식도 포함한다.
+
+**plan_version은 낙관적 잠금 토큰이 아니다.** 고정 서비스는 이 값을 자동 증가시키거나 현재 버전과 불일치 시 409로 거부하지 않고, 명시된 새 문자열을 저장한다. FE는 사람이 수정한 문자열만 전송하며 기대 버전·ETag 등 확인되지 않은 필드를 추가하지 않는다. 쓰기 직전 GET으로 화면/편집 기준 버전과 dirty 필드를 대조한다. 버전·동일 필드 변경을 발견하면 전송을 중단하고 입력을 보존한다. 기존 저장 버튼을 ‘다시 불러오기’로 사용해 GET만 수행하며, 최신 서버 값과 보존 입력을 검토한 뒤 별도의 수동 저장/승인을 기다린다. 자동 덮어쓰기·재전송은 없다. 이 대조와 PATCH 사이 동시 변경까지 원자적으로 차단하는 보장은 BE에 없다. 완전한 동시 수정 방지는 별도 BE 기대 버전 계약 조율이 필요하며 이번에는 BE를 변경하지 않았다. 서버 409 업무 상태 충돌(code는 이 서비스에서 별도 제공하지 않음)과 FE가 감지한 버전/필드 변경을 구분한다.
+
+### 편집·입력 보존·승인 후 상태
+
+기존 보고서 표시의 계획 부분만 실제 원인/조치별 행으로 투영한다. 계획 버전·위 열 개 필드 외 CAPA/원인/조치 ID·유형·책임자·작성/승인 기록·실행 추적·유효성 평가 결과/요약·계산값은 잠근다. 평가 지표·관찰 범위/기간·합격기준은 actions 안의 계획 필드이며 평가 결과와 구분한다. 담당자는 기존 텍스트 필드에 서버 사람 번호를 입력하며 현재 번호가 유지될 때 서버 이름을 함께 표시한다. 별도 인명 검색/목록 API는 확인되지 않아 만들지 않았고 새 번호의 이름은 PATCH 응답으로 확인한다. 날짜는 ISO 날짜로 입력한다. Raw는 기존 읽기 전용 줄 표시이며 미리보기/이벤트/HTTP payload에도 같은 필드 제한을 적용한다.
+
+capaPlanFields·capaPlanWriteData/Actions·capaPlanPresentation·useCapaPlanWrite가 조치별 키/필드 baseline·snapshot·편집 세대와 서버 기준 버전을 따로 관리한다. 추가 입력은 늦은 GET/PATCH로 덮거나 저장 완료로 처리하지 않는다. 서버에서 사라진 조치 입력도 보존하고 알 수 없는 조치로 PATCH하지 않는다. 변경 없는 저장은 요청하지 않으며 승인 전에는 GET 대조·필요한 PATCH·현재 입력 일치·권한·필수값을 확인한다. 200 응답이어도 요청 필드/버전과 다르면 입력을 보존하고 완료/승인으로 처리하지 않는다. 저장 실패·새 편집/되돌림·미저장·권한 상실 시 승인하지 않는다. 중복 저장/승인을 막고 POST 전송부터 결과 확인까지 입력을 잠근다.
+
+기존 auth user/status/pending/reloading/세대와 http, 사용자별 보관 factory를 재사용한다. `yield-user:{personId}:yield-capa-plan-input:{incidentId}`에 실제 action_id별 필드와 기준 버전·승인 확인 필요만 보관한다. 다른 사용자·사건·조치 입력과 섞거나 평가/완료보고서/mock 저장본을 이동·업로드·삭제하지 않는다. 같은 사용자 재진입에 복원하되 자동 저장/승인은 하지 않는다. 계정·사건·로그아웃·인증 중단·이탈 시 요청을 취소하고 늦은 상태·toast·후속 처리를 차단한다. 취소는 서버 rollback이 아니다. 저장소 장애는 메모리 입력과 복원 한계를 알리며 탭 삭제까지의 영구 보관은 아니다. 공통 인증/HTTP는 변경하지 않았고 B 통합 후 owner·세대·중단/복구·재로딩 접점을 다시 확인한다.
+
+계획 승인 응답 뒤 GET의 plan.approver·approved_date, CAPA 진행 중 이후 상태, can_edit=false/can_approve=false를 확인한다. 기존 기록 확인과 이번 신규 응답을 구분하고 단순 재열람에는 성공 알림을 내지 않는다. 불명확 결과·승인 후 재조회/후속 처리 실패는 기존 버튼의 다음 시도에서 GET만 하며 POST를 자동 반복하지 않는다. 사건/제품/배치/CAPA/INC/RCA 식별자를 대조하고 기존 query·복귀 state를 유지한다. 승인 후에는 기존 계획 승인 동작처럼 현재 보고서에서 서버의 조치 수행 대기를 표시한다. 자동 다음 화면 이동은 추가하지 않았다. 기존 목록/대시보드 수동 복귀를 사용한다.
+
+BE 계획 승인 자체는 승인자/승인일 기록, status=CAPA 진행 중 전환, 공정 담당자 CAPA 승인 알림을 수행한다. 조치 완료 기록이 모두 들어온 뒤 BE의 별도 watch가 유효성 평가를 시작하는 것과 FE 추가 요청을 구분한다. FE는 조치 완료·mock prepareCapaResult·로컬 Agent·평가/QA 9/완료보고서 승인·종결을 자동 실행하지 않는다. CAPA 시작/재분석/SSE/조치 이행 쓰기는 범위 밖이다.
+
+### 이번 자동 검사·실제 GET·실행 모드
+
+Node 22.16.0 / npm 10.9.2, 실제 package scripts로 새 검사를 실행했다. 이전 1,133개 결과는 재사용하지 않는다. 신규 계획/인증 테스트는 API·transport fixture 및 Vue 반응성 기반이며 DOM/브라우저를 사용하지 않는다. 관련 회귀에는 QA 9·평가/완료보고서 쓰기·조회·필드 정책/표시를 포함한다. 기존 보고서 버튼 문자열만 고정한 reportTableReview 1건은 계획/최종 분기·mock 잠금을 함께 검사하도록 갱신했다. 응답 불일치 검증 보강 중 fixture GET/PATCH의 서버 버전 불일치도 수정했다. 검증 기준 완화·비활성화는 없다. 기존 api.js 청크 경고와 npm ci의 기존 ESLint 지원 종료 안내는 유지되며 새 의존성·package/lock 변경은 없다. 마지막 변경 기준 전체 98파일 1,215개, 관련 13파일 342개, 신규 계획/인증 82개가 통과했다. 관련/신규 수는 전체에 포함되므로 합산하지 않는다. lint 오류·경고 0, 기본/해당 real 빌드·diff/공백 검사가 통과했다. 파일 해시와 로그는 외부 verification.json 및 첫 복귀 보고에 기록한다.
+
+실제 BE8000 및 새 FE5200의 pro/qa 인증·GET `/capa/1`은 200이다. CAPA-SIM-17-717 / Code 17 / Batch 717 / plan_version=v1.0 / action_ids=CA-R1-01,PA-R1-01, status=완료, can_edit=false, can_approve=false, can_approve_report=false다. 이 R1은 실제 응답이며 fixture는 R4/R7 다중 조치를 별도로 사용했다. 실제 응답의 기존 27개 항목·조치 ID·기본 최종 모드·양쪽 승인 불가를 터미널 매핑 코드로 확인했다. 실제 업무 PATCH·계획/기타 승인 POST·Agent는 전송하지 않았다. 활성 저장·승인·실패·경합·승인 후 GET/후속 처리는 fixture 검증이며 실제 쓰기 성공·실제 승인 후 상태 반영은 미검증이다. fixture incident29/CAPA84/Batch851은 실제 851 상태를 뜻하지 않는다.
+
+5200이 비어 있는 것을 확인하고 새 worktree에서만 실행했다. 기존 설정 파일은 바꾸지 않고 다음 공개 런타임 환경을 주입했다. 제공 소스의 모드·기존 라우트와 루트 200도 터미널 GET으로 확인했다.
+
+```bash
+VITE_AUTH_MODE=real
+VITE_API_REAL=capaEffectiveness,capaActions,capaAction,capaReport,approveCapaReport,completionReport,saveCapaEffectiveness,approveCapaEffectiveness,saveCompletionReport,approveCompletionReport,saveCapaPlan,approveCapaPlan
+VITE_NOTIFICATION_API=mock
+npm run dev -- --host 127.0.0.1 --port 5200 --strictPort
+```
+
+기존 열 개 real 키에 saveCapaPlan/approveCapaPlan만 추가했다. all은 쓰지 않는다. 수율·알림·기존 미연동 업무/목록은 mock이다. 로컬 구현·fixture 결과는 배포 완료가 아니며 FE/BE 동시 반영도 별도 확인 사항이다.
+
+### 새 브랜치 사용자 조회 확인·통합 대기
+
+1. `http://127.0.0.1:5200/#/login`에서 qa로 로그인한다.
+2. `http://127.0.0.1:5200/#/qa/capa/incidents/1/report`에 직접 진입·새로고침한다.
+3. Code 17 / Batch 717 / CAPA-SIM-17-717, 계획 버전 v1.0·CA-R1-01/PA-R1-01과 기존 보고서 표시를 확인한다.
+4. 본문·원문(Raw)·미리보기가 읽기 전용이며 쓰기가 불가한지 확인한다. 717은 최종 보고서 모드의 ‘작성 완료’ 비활성이고, 활성 계획 단계의 ‘CAPA 계획 승인’ 버튼과 다른 계약이다. 계획 단계 버튼/편집은 fixture 검증임을 구분한다.
+5. 기존 스타일·목록/대시보드 복귀를 확인한다. 공유 사건의 저장·승인은 클릭하지 않는다.
+
+에이전트의 브라우저/Safari/Playwright/촬영·실제 CSS/UI/UX 확인은 수행하지 않았다. 이전 사용자 확인을 이번 브랜치 확인으로 재사용하지 않는다. 확인 전 stage/commit/push하지 않는다.
+
+실제 계획 저장/승인 검증에는 컨트롤타워가 확인한 incident_id·CAPA 초안 GET, 담당 QA, status=CAPA 보고서 작성 중, can_edit=true(변경 저장 시), can_approve=true, plan.approved_date/approver 미기록, 서버 plan_version 및 실제 action_id 일치, 필수 글 칸·최소 1개 조치와 missing_fields=[]가 필요하다. 요청 날짜/담당자 번호/길이 검증과 유효한 사람 존재 조건도 충족해야 한다. 선행 RCA 승인과 CAPA 초안 생성은 이 작업에서 수행하지 않는다. 실제 업무 순서는 계획 승인·조치 이행이 평가보다 먼저이며, 구현 순서/브랜치 조상 관계와 다르다. 851/852 상태 진행은 별도 컨트롤타워 조율 전 보류한다.
+
+통합은 C #76 → D #77 우선 순서를 유지한다. D 후속의 고정 develop SHA/통합 순서는 선행 병합 후 컨트롤타워가 지정한다. 움직이는 develop·다른 브랜치 merge/rebase/cherry-pick/reset·이력 재작성·force push·develop 직접 push는 하지 않는다. 조상 변경을 중복 제출할 PR/초안·PR 생성/수정/병합·이슈/댓글/Notion·배포는 수행하지 않는다.

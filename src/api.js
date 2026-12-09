@@ -552,10 +552,15 @@ api.capaEvaluationInput = (owner, id) => reportInput(owner).get(id)
 api.keepCapaEvaluationInput = (owner, id, record) => reportInput(owner).keep(id, record)
 api.completionInput = (owner, id) => reportInput(owner, 'yield-completion-input:').get(id)
 api.keepCompletionInput = (owner, id, record) => reportInput(owner, 'yield-completion-input:').keep(id, record)
+api.capaPlanInput = (owner, id) => reportInput(owner, 'yield-capa-plan-input:').get(id)
+api.keepCapaPlanInput = (owner, id, record) => reportInput(owner, 'yield-capa-plan-input:').keep(id, record)
 for (const [name, call] of Object.entries({ capaReport: capaFinalReportApi.report, approveCapaReport: capaFinalReportApi.approve, completionReport: capaFinalReportApi.completion })) {
   api[name] = REAL.has(name) ? call : unavailable
 }
 for (const [name, call] of Object.entries({ saveCompletionReport: capaFinalReportApi.saveCompletion, approveCompletionReport: capaFinalReportApi.approveCompletion })) {
+  api[name] = REAL.has(name) ? call : unavailable
+}
+for (const [name, call] of Object.entries({ saveCapaPlan: capaFinalReportApi.savePlan, approveCapaPlan: capaFinalReportApi.approvePlan })) {
   api[name] = REAL.has(name) ? call : unavailable
 }
 // 네 인증 API는 업무 API 선택과 독립적이다. 실제 실패를 mock으로 바꾸지 않는다.

@@ -7,10 +7,10 @@ import { capaIncidentTarget } from './capaFinalReportNavigation'
 import { reportListChanges } from './reportListChanges'
 import { toast } from './toast'
 
-export function useCapaFinalReport(route, router) {
+export function useCapaFinalReport(route, router, suppliedLoad) {
   const real = computed(() => !!route.meta.capaFinalReport)
   const selection = computed(() => real.value ? route.params.incidentId : null)
-  const load = useCapaQueryLoad(selection, signal => api.capaReport(selection.value, { signal }))
+  const load = suppliedLoad ?? useCapaQueryLoad(selection, signal => api.capaReport(selection.value, { signal }))
   const state = reactive(finalReportState())
   let actions = null
   watch(load.data, data => {

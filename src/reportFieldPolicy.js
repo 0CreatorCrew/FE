@@ -3,6 +3,7 @@ import { RCA_FIELD, RCA_PDF_FORM_VERSION } from './reportFields'
 import { ROLE } from './role'
 import { hasReportValue, reportReviewScope } from './reportReview'
 import { capaResultGroups } from './qaCapaResult'
+import { planField } from './capaPlanFields'
 
 export const FIELD_REVIEW = { FILLED: '채움', NEEDED: '검토 필요' }
 export const FIELD = {
@@ -34,6 +35,9 @@ function causeFields(source) {
   ])
 }
 function capaFields(report, source) {
+  if (report.capaPlanOnly) return new Map(report.sections.flatMap(s => s.rows.filter(row => {
+    try { return !!row.planKey && !!planField(row.planKey) } catch { return false }
+  }).map(row => [location(s.no, row.k), FIELD.ACTION])))
   const fields = new Map(), put = (no, key, field) => fields.set(location(no, key), field)
   for (const item of causeFields(source)) {
     if (item.field !== FIELD.ACTION || !item.key.endsWith(' 이행 결과')) put(1, item.key, item.field)
