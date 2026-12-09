@@ -39,7 +39,7 @@ npm run dev    # http://127.0.0.1:5173
 
 로그인 401은 계정 불일치로, 보호 API의 401은 로그인 만료로 안내한다. `authenticated=false`와 서버·통신·내 정보 조회 실패를 구분한다. 창으로 돌아오면 로그인 중인 사용자의 세션을 다시 확인한다. 로그아웃은 `POST /api/v1/auth/logout`의 204를 확인하고 FE 사용자 상태를 해제한다. 실패하면 성공으로 처리하지 않고 재시도할 수 있게 안내한다. 비밀번호나 별도 토큰은 저장하지 않는다.
 
-인증 네 API는 `VITE_API_REAL`과 독립적으로 선택한다. 수율도 실제로 조회할 때는 `VITE_API_REAL=monitoring,yieldHistory`를 지정하고, 그 외에는 비워 둔다. 알림 센터·배지·SSE를 실제로 연결할 때는 `VITE_AUTH_MODE=real`, `VITE_NOTIFICATION_API=real`을 함께 쓴다. 발생보고서 상세 GET·PATCH·최초 승인 POST는 `VITE_API_REAL=incidentReport`로 함께 전환한다. 보고서 목록·요약은 `VITE_REPORT_QUERY_MODE=real`(기본)에서 실제 조회한다. 기존 batch 경로의 RCA/CAPA 본문과 채팅은 mock이며, C 사건 경로의 RCA 결과·6M·진행 조회는 아래 `VITE_RCA_READ_API=real` 설정을 따른다. real 발생보고서 최초 승인은 공정 역할·서버 can_approve·승인 전 조건으로 연결하며 승인 후 RCA 재시작은 지원하지 않는다. [승인 연결 기록](docs/incident-approval-api.md)을 따른다. 대시보드·과거 이력의 real 설정은 아래 수율 절을 따른다. 로그인 UI와 기존 mock 알림을 확인할 때는 `VITE_AUTH_MODE=mock`, `VITE_NOTIFICATION_API=mock`을 명시한다. 자동 테스트의 기본 인증 환경은 mock이며 실제 인증 경계 테스트는 real을 명시한다.
+인증 네 API는 `VITE_API_REAL`과 독립적으로 선택한다. 수율도 실제로 조회할 때는 `VITE_API_REAL=monitoring,yieldHistory`를 지정하고, 그 외에는 비워 둔다. 알림 센터·배지·SSE를 실제로 연결할 때는 `VITE_AUTH_MODE=real`, `VITE_NOTIFICATION_API=real`을 함께 쓴다. 발생보고서 상세 GET·PATCH·최초 승인 POST는 `VITE_API_REAL=incidentReport`로 함께 전환한다. 보고서 목록·요약은 `VITE_REPORT_QUERY_MODE=real`(기본)에서 실제 조회한다. 인증 real을 함께 쓸 때 실제 목록 화면의 incidents 변경 SSE도 활성화한다. 기존 batch 경로의 RCA/CAPA 본문과 채팅은 mock이며, C 사건 경로의 RCA 결과·6M·진행 조회는 아래 `VITE_RCA_READ_API=real` 설정을 따른다. real 발생보고서 최초 승인은 공정 역할·서버 can_approve·승인 전 조건으로 연결하며 승인 후 RCA 재시작은 지원하지 않는다. [승인 연결 기록](docs/incident-approval-api.md)을 따른다. 대시보드·과거 이력의 real 설정은 아래 수율 절을 따른다. 로그인 UI와 기존 mock 알림을 확인할 때는 `VITE_AUTH_MODE=mock`, `VITE_NOTIFICATION_API=mock`을 명시한다. 자동 테스트의 기본 인증 환경은 mock이며 실제 인증 경계 테스트는 real을 명시한다.
 
 실제 인증에서는 업무 mock 저장소를 `yield-user:{person_id}:기존키`로 분리한다. 로그인·로그아웃과 서버 사용자 변경 시 앱을 다시 불러와 메모리 캐시와 실행 중 작업을 이전 사용자로부터 분리한다. 이전 사용자 조회는 취소하고 늦은 응답은 버린다. 기존 소유자 없는 mock 키와 다른 사용자의 저장본은 읽어 오거나 옮기거나 지우지 않는다. 실제 서버로 업로드하지 않는다. 따라서 실제 인증 모드에서 계정을 바꾸어 로컬 mock 제출본을 전달하는 흐름은 지원하지 않는다. 서버 발생보고서 상세·임시저장은 아래 #38 부분 작업을 따르며 로컬 mock 저장본을 업로드하지 않는다. `resetBusinessState`는 명시적 업무 초기화에만 사용한다.
 
@@ -54,6 +54,8 @@ npm run dev    # http://127.0.0.1:5173
 공정 `/reports`와 QA `/qa/reports`는 기본 `VITE_REPORT_QUERY_MODE=real`에서 `IncidentReportList`와 공통 `ReportListPanel`을 사용한다. `api.incidents`는 `GET /api/v1/incidents`, `api.incidentSummary`는 `GET /api/v1/incidents/summary`, `api.products`는 전체 제품 페이지를 조회한다. 인증 real·목록 real과 `VITE_API_REAL=incidentReport`를 함께 사용하면 #73의 실제 발생보고서를 연다. 기존 mock 목록은 `VITE_REPORT_QUERY_MODE=mock`으로 선택한다.
 
 상태 UI는 기존 7개 명칭·순서·3열을 유지한다. 일반 필터는 반복 `display_status`를 보내며 ‘발생 보고서 검토 중’은 서버의 작성 중·확인 중을 포함한다. 원시 `status`는 별도로 보존하고 요약 카드의 정확한 업무 상태 부분집합에 사용한다. 상태 필터 적용은 이전 카드의 status를 해제하며 카드 선택은 display_status를 해제한다. 표시 상태로 편집·승인 권한을 추론하지 않는다. 요약은 목록 필터와 독립된 역할별 전체 집계다.
+
+목록 변경은 별도 `GET /incidents/events`의 `incidents` 신호로 현재 조건의 목록과 필터 독립 전체 요약을 재조회한다. 인증 real·목록 real의 활성 목록 화면에서만 한 연결을 유지하고 이탈·인증 실패/전환 때 정리한다. 처음/재연결 신호·연속 이벤트·focus·업무 갱신은 기존 조용한 GET으로 병합하며 payload나 상태 문자열로 행을 수정하지 않는다. [목록 SSE 연결 기록](docs/report-events-api.md)을 따른다.
 
 검색·복수 유형/제품·처리 필요·정렬·페이지와 행 펼침을 URL에 보존한다. 조용한 재조회·입력·초점·취소·늦은 응답 차단과 사용자 격리는 기존 query 구현을 유지한다. 문서 4종 중 발생보고서만 `/reports/incidents/:incidentId/incident` 또는 QA 대응 경로의 기존 `IncidentReport`로 연결한다. 서버 사건 ID·제품·배치·문서를 대조하며 #73의 GET·PATCH·권한 처리를 보존하며 최초 승인은 [후속 승인 연결](docs/incident-approval-api.md)을 따른다. 이번 검증은 GET만 사용한다. RCA·CAPA·완료는 메타데이터만 표시하고 C·D의 실제 경로 확정 전에는 링크하지 않는다. 기존 직접 안내 경로는 본문 연동으로 간주하지 않는다. 유효성 평가를 다섯 번째 문서로 추가하지 않는다.
 
@@ -408,7 +410,7 @@ VITE_AUTH_MODE=real VITE_NOTIFICATION_API=real VITE_REPORT_QUERY_MODE=real VITE_
 
 물어보기의 답은 서버가 아니라 화면 안의 가짜 응답이다(배치 번호와 제품은 레크 자료, 그 밖은 Batch 851에 대해 적어 둔 답). mock 보고서에서 고친 칸은 이 탭의 저장소에 남는다. real 발생보고서의 한 편집 항목은 아래 GET·PATCH 연결을 사용한다.
 
-자료는 전부 `src/api.js`로 받는다. 인증 네 API는 실제 서버 세션을 사용하며 보고서 목록·요약·제품 선택지는 실제 GET을 사용한다. 수율 조회는 아래 설정에서 실제 응답을 쓰며, 별도 real 설정에서 알림 센터·배지·읽음을 서버에 연결한다. 알림 SSE는 같은 사용자 상태에 연결한다. 알림에서 실제 문서로 진입하는 연결·목록 변경/진행 SSE와 그 밖의 업무 화면·승인·분석 진행은 후속 범위이며 기존 mock을 유지한다.
+자료는 전부 `src/api.js`로 받는다. 인증 네 API는 실제 서버 세션을 사용하며 보고서 목록·요약·제품 선택지는 실제 GET을 사용한다. 수율 조회는 아래 설정에서 실제 응답을 쓰며, 별도 real 설정에서 알림 센터·배지·읽음을 서버에 연결한다. 알림 SSE는 같은 사용자 상태에 연결한다. 실제 목록 변경 SSE는 인증 real·목록 real의 목록 화면에서 별도 연결한다. 알림에서 실제 문서로 진입하는 연결·진행 SSE와 그 밖의 미연동 업무는 후속 범위이며 기존 mock을 유지한다. 발생보고서 최초 승인은 별도 연결 기록을 따른다.
 
 ### 수율 그래프·과거 이력 조회 API (#39 부분 작업)
 

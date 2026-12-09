@@ -1,9 +1,57 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { notificationStream, stream } from './sse'
+import { notificationStream, reportEventsStream, stream } from './sse'
 import { observeAuthentication } from './http'
+import { streamRcaProgress } from './rcaProgressApi'
+import { readReportSignal } from './reportEvents'
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); observeAuthentication(null) })
 const encode = text => new TextEncoder().encode(text)
+
+it('알림·목록·RCA·Agent 청크와 취소를 격리하고 알림 cursor를 다른 스트림에 보내지 않는다', async () => {
+  const feeds = new Map(), cancelled = new Map()
+  const fetch = vi.fn(async url => {
+    const cancel = vi.fn(); cancelled.set(url, cancel)
+    return new Response(new ReadableStream({ start(controller) { feeds.set(url, controller) }, cancel }), { headers: { 'Content-Type': 'text/event-stream' } })
+  })
+  vi.stubGlobal('fetch', fetch)
+  const notices = new AbortController(), reports = new AbortController(), progress = new AbortController()
+  const notice = vi.fn(), change = vi.fn(), event = vi.fn(), token = vi.fn()
+  const noticeTask = notificationStream('/notifications/events', notice, { signal: notices.signal, afterId: 99 })
+  const reportTask = reportEventsStream('/incidents/events', frame => { readReportSignal(frame); change() }, { signal: reports.signal, afterId: 99 })
+  const progressTask = streamRcaProgress(1, event, { signal: progress.signal })
+  const agentTask = stream('/agents/fixture', { question: 'fixture' }, token)
+  const send = (url, text) => feeds.get('/api/v1' + url).enqueue(encode(text))
+  try {
+    await vi.waitFor(() => expect(feeds.size).toBe(4))
+    send('/notifications/events?after_id=99', 'id: 100\nevent: noti')
+    send('/incidents/events', 'event: incidents\ndata: {"type":"incidents","rows":["ignored"]}\n\n')
+    send('/rca/1/events', 'data: {"type":"progress","content":')
+    send('/agents/fixture', 'data: {"type":"token","content":"POST"}\n\n')
+    send('/notifications/events?after_id=99', 'fication\ndata: notice\n\n')
+    send('/rca/1/events', '{"run":{"status":"running"}}}\n\n')
+    await vi.waitFor(() => expect(event).toHaveBeenCalledOnce())
+    expect(notice).toHaveBeenCalledExactlyOnceWith({ id: '100', event: 'notification', data: 'notice' })
+    expect(change).toHaveBeenCalledExactlyOnceWith()
+    expect(event).toHaveBeenCalledExactlyOnceWith({ type: 'progress', content: { run: { status: 'running' } } })
+    expect(token).toHaveBeenCalledExactlyOnceWith({ type: 'token', content: 'POST' })
+    notices.abort(); await noticeTask
+    expect(cancelled.get('/api/v1/notifications/events?after_id=99')).toHaveBeenCalledOnce()
+    expect(cancelled.get('/api/v1/incidents/events')).not.toHaveBeenCalled()
+    expect(cancelled.get('/api/v1/rca/1/events')).not.toHaveBeenCalled()
+    send('/incidents/events', 'event: incidents\ndata: {"type":"incidents"}\n\n')
+    await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(2))
+    reports.abort(); await reportTask
+    expect(cancelled.get('/api/v1/rca/1/events')).not.toHaveBeenCalled()
+    send('/rca/1/events', 'data: [DONE]\n\n'); await progressTask
+    send('/agents/fixture', 'data: [DONE]\n\n'); feeds.get('/api/v1/agents/fixture').close()
+    expect(await agentTask).toBe(true)
+    expect(fetch.mock.calls.map(([url, init]) => [init.method, url])).toEqual([
+      ['GET', '/api/v1/notifications/events?after_id=99'], ['GET', '/api/v1/incidents/events'],
+      ['GET', '/api/v1/rca/1/events'], ['POST', '/api/v1/agents/fixture'],
+    ])
+    for (const [, init] of fetch.mock.calls) expect(init.headers['Last-Event-ID']).toBeUndefined()
+  } finally { notices.abort(); reports.abort(); progress.abort() }
+})
 
 it('쿠키 GET·after_id·retry·UTF8 청크를 보존하고 연결 종료를 재연결 대상으로 알린다', async () => {
   const text = 'retry: 2000\n\n: ping\n\nid: 31\nevent: notification\ndata: 한글\n\n'
