@@ -2,6 +2,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import { reportQueryReference, reportQueryBack } from './reportQueryNavigation'
 import { createNotificationCenter } from './notificationCenter'
+import { rcaReportFixture } from '../tools/fixtures/rcaReport'
+
+vi.mock('vue-router', async original => {
+  const router = await original()
+  return { ...router, createWebHashHistory: router.createMemoryHistory }
+})
 
 let resolveDocument, captureNavigation
 const incident = { incidentId: 27, incidentNo: 'INC-SERVER-27', productCode: '0017', batchNo: 'LOT-0007', orderId: 12, stepNo: 3 }
@@ -29,7 +35,7 @@ beforeEach(async () => {
   vi.stubEnv('VITE_RCA_REPORT_API', 'real'); vi.resetModules()
   ;({ notificationDocumentTarget: resolveDocument, captureNotificationNavigation: captureNavigation } = await import('./notificationNavigation'))
 })
-afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.resetModules() })
+afterEach(() => { vi.doUnmock('./auth'); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.resetModules() })
 it.each(['process', 'quality'])('%s는 실제 incident_id로만 조회하고 C 목록 state·배열 query·행 초점을 보존한다', async role => {
   const f = setup(role), before = copy(f.source), destination = await f.run()
   expect(destination.path).toBe(`${role === 'quality' ? '/qa' : ''}/reports/incidents/27/rca`)
@@ -137,4 +143,74 @@ it.each(['process', 'quality'])('%s RCA의 null 공정은 실제 사건 ID를 �
   expect(f.api.serverRcaReport.mock.calls[0][0].incidentId).toBe(27)
   f.notice.target.incidentId = null
   expect(await f.run()).toBeNull(); expect(f.api.serverRcaReport).toHaveBeenCalledOnce()
+})
+
+
+async function integrated(role, stepNo = null, mode = 'real') {
+  vi.stubEnv('VITE_AUTH_MODE', 'real'); vi.stubEnv('VITE_RCA_REPORT_API', mode); vi.resetModules()
+  vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() })
+  const f = setup(role), auth = { user: f.owner, status: 'ready', pending: false, reloading: false, recoverable: false, version: () => 1, ensure: vi.fn(async () => {}) }
+  vi.doMock('./auth', () => ({ auth, AUTH_STATE: { READY: 'ready' }, authRouteBlocked: session => session.recoverable || session.pending || session.reloading }))
+  const { api } = await import('./api'), { role: actor, roleRedirect } = await import('./role')
+  actor.login(role)
+  const raw = rcaReportFixture(27)
+  Object.assign(raw, { incident_no: incident.incidentNo, rca_id: 777, rca_no: 'RCA-SERVER-27', product_code: incident.productCode, batch_no: incident.batchNo })
+  raw.sections.basic.rca_no = raw.rca_no
+  raw.documents[0].document_no = raw.rca_no
+  raw.can_edit = raw.can_submit = raw.can_approve = false
+  const fetch = vi.fn(async () => new Response(JSON.stringify(raw), { status: 200 })); vi.stubGlobal('fetch', fetch)
+  const router = (await import('./router')).default, read = vi.spyOn(api, 'serverRcaReport')
+  const combined = { ...api, notificationBatch: f.api.notificationBatch, incidents: f.api.incidents }
+  f.notice.target.stepNo = stepNo
+  const { notificationDocumentTarget } = await import('./notificationNavigation')
+  return { ...f, api: combined, router, raw, fetch, read, roleRedirect, run: () => notificationDocumentTarget(combined, router, f.notice, f.owner, f.origin, f.options) }
+}
+it.each([['process', null], ['quality', null], ['process', 3], ['quality', 3]])('#88 %s/step=%s는 실제 API·정규화·router·C 복귀 helper를 결합한다 (HTTP는 fixture)', async (role, stepNo) => {
+  const f = await integrated(role, stepNo), before = copy(f.raw), destination = await f.run()
+  expect(f.fetch).toHaveBeenCalledOnce()
+  const [url, request] = f.fetch.mock.calls[0]
+  expect(url).toBe('/api/v1/rca/27/report'); expect(request.method).toBe('GET'); expect(request.body).toBeUndefined()
+  expect(request.credentials).toBe('include'); expect(request.signal).toBeInstanceOf(AbortSignal); expect(new Headers(request.headers).has('Content-Type')).toBe(false)
+  const normalized = await f.read.mock.results[0].value
+  expect(normalized).toMatchObject({ realRcaReport: true, incidentId: 27, rcaId: 777, code: '0017', batch: 'LOT-0007', docNo: 'RCA-SERVER-27' })
+  expect(normalized.serverRcaReport.can_edit).toBe(false); expect(f.raw).toEqual(before)
+  const resolved = f.router.resolve(destination)
+  expect(resolved.params).toMatchObject({ incidentId: '27', kind: 'rca' }); expect(f.roleRedirect(role, resolved)).toBeNull()
+  expect(f.roleRedirect(role === 'quality' ? 'process' : 'quality', resolved)).not.toBeNull()
+  const { rcaReportRouteIdentity, serverRcaReportBack } = await import('./rcaReportNavigation')
+  expect(rcaReportRouteIdentity(resolved, destination.state, f.owner.personId)).toMatchObject({ incidentId: 27, rcaId: '777', incidentNo: incident.incidentNo })
+  expect(serverRcaReportBack(normalized, resolved, destination.state, f.owner.personId).to).toMatchObject({ path: f.origin.path, query, state: { reportQueryListFocus: { personId: f.owner.personId, incidentId: 27 } } })
+  expect(() => rcaReportRouteIdentity(resolved, destination.state, 99)).toThrow('진입 정보')
+  f.controller.abort(); expect(request.signal.aborted).toBe(true)
+})
+it('C 함수가 존재해도 실제 real 선택이 꺼지면 HTTP·목적지를 활성화하지 않는다', async () => {
+  const f = await integrated('process', null, 'mock')
+  expect(typeof f.api.serverRcaReport).toBe('function'); expect(await f.run()).toBeNull()
+  expect(f.fetch).not.toHaveBeenCalled(); expect(f.api.incidents).not.toHaveBeenCalled()
+})
+it.each(['unavailable', 'document', 'incident', 'product', 'batch', 403, 404, 401])('#88 실제 조회 계층의 %s는 무관한 문서·mock으로 우회하지 않는다', async kind => {
+  const f = await integrated('quality')
+  if (kind === 'unavailable') f.raw.documents[0].available = false
+  if (kind === 'document') f.raw.documents[0].document_no = 'RCA-OTHER'
+  if (kind === 'incident') f.raw.incident_id = 777
+  if (kind === 'product') f.raw.product_code = '17'
+  if (kind === 'batch') f.raw.batch_no = 'OTHER'
+  if (typeof kind === 'number') f.fetch.mockImplementationOnce(async () => new Response(JSON.stringify({ detail: '서버 거절' }), { status: kind }))
+  if (kind === 'unavailable' || [403, 404].includes(kind)) expect(await f.run()).toBeNull()
+  else if (kind === 401) await expect(f.run()).rejects.toMatchObject({ status: 401 })
+  else await expect(f.run()).rejects.toThrow('식별자')
+  expect(f.fetch).toHaveBeenCalledOnce(); expect(f.fetch.mock.calls.every(([, request]) => request.method === 'GET')).toBe(true)
+})
+it.each(['process', 'quality'])('#88 %s의 목록 외 출발은 C가 소비하는 역할별 목록 fallback을 사용한다', async role => {
+  const f = await integrated(role); f.origin.path = role === 'quality' ? '/qa/monitoring' : '/monitoring'
+  const destination = await f.run(), normalized = await f.read.mock.results[0].value
+  const { serverRcaReportBack } = await import('./rcaReportNavigation')
+  expect(destination.state).toEqual({})
+  expect(serverRcaReportBack(normalized, f.router.resolve(destination), destination.state, f.owner.personId).to).toEqual({ path: role === 'quality' ? '/qa/reports' : '/reports' })
+})
+it('통합된 C API의 늦은 GET도 취소된 알림 이동에 반영하지 않는다', async () => {
+  const f = await integrated('process'), pending = Promise.withResolvers(); f.fetch.mockReturnValueOnce(pending.promise)
+  const task = f.run(); await vi.waitFor(() => expect(f.fetch).toHaveBeenCalledOnce()); f.controller.abort()
+  pending.resolve(new Response(JSON.stringify(f.raw), { status: 200 }))
+  await expect(task).rejects.toMatchObject({ name: 'AbortError' })
 })
