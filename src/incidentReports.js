@@ -1,5 +1,5 @@
 import { ApiError } from './http'
-import { INCIDENT_CARD_STATUSES, INCIDENT_SERVER_ROLES, REPORT_KINDS, REPORT_TITLES } from './incidentQuery'
+import { INCIDENT_CARD_STATUSES, INCIDENT_DISPLAY_STATUSES, INCIDENT_SERVER_ROLES, REPORT_KINDS, REPORT_TITLES } from './incidentQuery'
 import { REPORT_LIST_ICON } from './reportListUi'
 import { statusTone } from './status'
 
@@ -19,14 +19,15 @@ function readDocument(document) {
 function readIncident(item) {
   requireContract(item && id(item.incident_id) && text(item.incident_no) && text(item.incident_type) && text(item.incident_type_label) &&
     text(item.product_code) && text(item.product_name) && text(item.batch_no) && id(item.order_id) && Number.isSafeInteger(item.step_no) &&
-    text(item.process_name) && text(item.status) && text(item.updated_at) && typeof item.pending === 'boolean' && Array.isArray(item.documents))
+    text(item.process_name) && text(item.status) && Object.hasOwn(INCIDENT_DISPLAY_STATUSES, item.display_status) &&
+    text(item.updated_at) && typeof item.pending === 'boolean' && Array.isArray(item.documents))
   const owner = item.assignee
   requireContract(owner && text(owner.role) && (owner.person_id === null || id(owner.person_id)) && nullableText(owner.person_name))
   const documents = item.documents.filter(document => document && REPORT_KINDS.includes(document.kind)).map(readDocument)
   requireContract(new Set(documents.map(document => document.kind)).size === documents.length)
   return { incidentId: item.incident_id, incidentNo: item.incident_no, incidentType: item.incident_type, incidentTypeLabel: item.incident_type_label,
     productCode: item.product_code, productName: item.product_name, batchNo: item.batch_no, orderId: item.order_id, stepNo: item.step_no,
-    processName: item.process_name, status: item.status, updatedAt: item.updated_at, pending: item.pending,
+    processName: item.process_name, status: item.status, displayStatus: item.display_status, updatedAt: item.updated_at, pending: item.pending,
     assignee: { role: owner.role, personId: owner.person_id, name: owner.person_name }, documents }
 }
 export function readIncidentPage(body) {
@@ -67,10 +68,10 @@ function reportTarget(item, document, context, personId, quality) {
 }
 export function incidentReportRows(page, context, personId, quality = false) {
   return (page?.items ?? []).map(item => ({ id: `incident:${item.incidentId}`, incident: item,
-    label: `${item.incidentNo}, Batch ${item.batchNo}`, marker: item.incidentType === '수율 일탈' ? 'danger' : item.incidentType === '수율 이상' ? 'warn' : null, tone: statusTone(item.status),
+    label: `${item.incidentNo}, Batch ${item.batchNo}`, marker: item.incidentType === '수율 일탈' ? 'danger' : item.incidentType === '수율 이상' ? 'warn' : null, tone: statusTone(item.displayStatus),
     values: { incident_type: item.incidentTypeLabel, product: `Code ${item.productCode} ${item.productName}`, batch: item.batchNo,
-      status: item.status, assignee: item.assignee.name || '기록 없음', updated_at: item.updatedAt.replace('T', ' ') },
+      status: item.displayStatus, assignee: item.assignee.name || '기록 없음', updated_at: item.updatedAt.replace('T', ' ') },
     documents: item.documents.map(document => ({ id: `${item.incidentId}:${document.kind}`, reference: { incidentId: item.incidentId, ...document },
       number: document.documentNo ?? '발급 전', kindLabel: document.title, status: document.status,
-      action: document.available ? { to: reportTarget(item, document, context, personId, quality), label: `${document.title} ${document.documentNo ?? ''} 안내` } : null })) }))
+      action: document.available && document.kind === 'incident' ? { to: reportTarget(item, document, context, personId, quality), label: `${document.title} ${document.documentNo ?? ''} 열기` } : null })) }))
 }

@@ -48,7 +48,7 @@ async function reload(quiet = false) {
 function change(value) { query.value = changeIncidentQuery(query.value, value) }
 function summary(key) {
   const card = cards.value.find(item => item.key === key)
-  if (card?.statuses) change({ status: card.selected ? [] : card.statuses })
+  if (card?.statuses) change({ status: card.selected ? [] : card.statuses, display_status: [] })
 }
 function sort(key) { change({ sort: key, order: query.value.sort === key ? (query.value.order === 'asc' ? 'desc' : 'asc') : key === 'updated_at' ? 'desc' : 'asc' }) }
 function toggle(id) { const next = new Set(opened.value); if (next.has(id)) next.delete(id); else next.add(id); opened.value = next }

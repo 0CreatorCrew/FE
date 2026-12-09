@@ -1,11 +1,12 @@
 import { roleRedirect, roleInfo, sessionScope } from './role'
 
 const KNOWN = [851]
-export function createRouteGuard(session, flow, canOpenProcessRca) {
+export function createRouteGuard(session, flow, canOpenProcessRca, realIncident = false) {
   return async to => {
     const current = sessionScope(session), redirect = roleRedirect(session.value, to)
     if (redirect) return redirect
     if (to.meta.missing) to.meta.qa = roleInfo(session.value)?.qa ?? false
+    if (realIncident && to.meta.incidentDetail) return true
     if (to.meta.qa || !to.params.batch) return true
     const batch = to.params.batch, no = Number(batch), home = '/rca/' + no
     if (String(no) !== batch) return to.fullPath.replace('/' + batch, '/' + no)

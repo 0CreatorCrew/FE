@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { withQuery } from './http'
-import { readIncidentQuery, incidentRequestQuery, changeIncidentQuery, incidentRouteQuery, incidentOpened, incidentQueryError, incidentPageOffset, sameIncidentStatuses } from './incidentQuery'
+import { INCIDENT_DISPLAY_STATUSES, readIncidentQuery, incidentRequestQuery, changeIncidentQuery, incidentRouteQuery, incidentOpened, incidentQueryError, incidentPageOffset, sameIncidentStatuses } from './incidentQuery'
 import { incidentStatusFilter, incidentFilterChange, incidentFilterValues } from './incidentStatusFilter'
 import { reportListStatusOptions } from './reportListStatus'
 import { reportFilterDraft, reportFilterSelection } from './reportListUi'
@@ -17,7 +17,7 @@ it('다중 조건은 쉼표 결합 없이 반복 쿼리로 직렬화하고 false
   expect(params.get('offset')).toBe('0')
   expect(withQuery('/incidents', { status: [], empty: null })).toBe('/incidents')
 })
-it.each([{ q: 'new' }, { status: ['완료'] }, { product_code: ['13'] }, { incident_type: ['수율 일탈'] }, { pending_only: true }, { sort: 'batch' }, { order: 'asc' }, { limit: 100 }])('조건 변경 %j은 첫 페이지로 돌아간다', change => {
+it.each([{ q: 'new' }, { status: ['완료'] }, { display_status: ['완료'] }, { product_code: ['13'] }, { incident_type: ['수율 일탈'] }, { pending_only: true }, { sort: 'batch' }, { order: 'asc' }, { limit: 100 }])('조건 변경 %j은 첫 페이지로 돌아간다', change => {
   expect(changeIncidentQuery(readIncidentQuery({ offset: 40 }), change).offset).toBe(0)
 })
 it('페이지 이동은 조회 조건을 유지하고 URL·펼친 사건을 왕복한다', () => {
@@ -53,13 +53,15 @@ it('실제 목록도 기준 UI의 순서·이름과 cols:3인 상태 선택지 7
   expect(filter.values.some(option => ['발생보고서 작성 중', 'RCA 보고서 작성 중'].includes(option.value))).toBe(false)
 })
 it.each([
-  ['발생보고서 확인 중', ['발생보고서 확인 중']], ['RCA 진행 중', ['RCA 진행 중']],
-  ['RCA 보고서 검토 중', ['RCA 보고서 작성 중', 'RCA 보고서 검토 중']], ['CAPA 진행 중', ['CAPA 진행 중']],
-  ['CAPA 보고서 작성 중', ['CAPA 보고서 작성 중']], ['완료보고서 작성 중', ['완료보고서 작성 중']], ['완료', ['완료']],
-])('UI 상태 %s를 실제 업무 단계에 맞춘 반복 status 값으로 변환한다', (selected, statuses) => {
+  ['발생보고서 확인 중', '발생 보고서 검토 중'], ['RCA 진행 중', 'RCA 진행 중'],
+  ['RCA 보고서 검토 중', 'RCA 보고서 검토 중'], ['CAPA 진행 중', 'CAPA 진행 중'],
+  ['CAPA 보고서 작성 중', 'CAPA 보고서 검토 중'], ['완료보고서 작성 중', '완료 보고서 검토 중'], ['완료', '완료'],
+])('UI 상태 %s는 업무 status 대신 서버 display_status=%s로 요청한다', (selected, display) => {
   const change = incidentFilterChange({ key: 'status', values: [selected] })
   const query = changeIncidentQuery(readIncidentQuery({ offset: 40, q: '717' }), change)
-  expect(new URL('http://test' + withQuery('/incidents', incidentRequestQuery(query))).searchParams.getAll('status')).toEqual(statuses)
+  const params = new URL('http://test' + withQuery('/incidents', incidentRequestQuery(query))).searchParams
+  expect(params.getAll('display_status')).toEqual([display])
+  expect(params.has('status')).toBe(false)
   expect(query).toMatchObject({ offset: 0, q: '717' })
   expect(incidentFilterValues(query).status).toEqual([selected])
 })
@@ -68,9 +70,9 @@ it('임시 다중 선택은 적용 전 서버 조건을 바꾸지 않고 전체�
   const values = incidentFilterValues(query), draft = reportFilterDraft(values, 'status')
   draft.push('CAPA 진행 중')
   expect(query.status).toEqual(['RCA 보고서 작성 중'])
-  expect(incidentFilterChange(reportFilterSelection('status', draft)).status).toEqual(['RCA 보고서 작성 중', 'RCA 보고서 검토 중', 'CAPA 진행 중'])
+  expect(incidentFilterChange(reportFilterSelection('status', draft))).toEqual({ display_status: ['RCA 보고서 검토 중', 'CAPA 진행 중'], status: [] })
   const reset = changeIncidentQuery(query, incidentFilterChange(reportFilterSelection('status', [])))
-  expect(reset).toMatchObject({ status: [], offset: 0, product_code: ['17'], q: '717' })
+  expect(reset).toMatchObject({ status: [], display_status: [], offset: 0, product_code: ['17'], q: '717' })
   expect(new URL('http://test' + withQuery('/incidents', incidentRequestQuery(reset))).searchParams.has('status')).toBe(false)
   expect(incidentFilterChange({ key: 'product_code', values: ['013'] })).toEqual({ product_code: ['013'] })
 })
@@ -88,4 +90,14 @@ it('develop 보완 상태는 mock 선택지에 보존하고 실제 서버 필터
   expect(extra.every(value => reportListStatusOptions().some(option => option.value === value))).toBe(true)
   expect(incidentStatusFilter().values.some(option => extra.includes(option.value))).toBe(false)
   expect(incidentFilterChange({ key: 'status', values: extra }).status).toEqual([])
+})
+
+it('첫 표시 상태는 작성 중과 확인 중을 함께 포함하며 요약의 업무 상태 부분집합은 넓히지 않는다', () => {
+  expect(INCIDENT_DISPLAY_STATUSES['발생 보고서 검토 중']).toEqual(['발생보고서 작성 중', '발생보고서 확인 중'])
+  expect(incidentFilterValues(readIncidentQuery({ status: ['발생보고서 작성 중'] })).status).toEqual(['발생보고서 확인 중'])
+  const summary = readIncidentQuery({ status: ['RCA 보고서 작성 중'] })
+  expect(incidentRequestQuery(summary).status).toEqual(['RCA 보고서 작성 중'])
+  expect(incidentRequestQuery(summary).display_status).toEqual([])
+  const filter = changeIncidentQuery(summary, incidentFilterChange({ key: 'status', values: ['RCA 보고서 검토 중', '완료'] }))
+  expect(filter).toMatchObject({ status: [], display_status: ['RCA 보고서 검토 중', '완료'] })
 })

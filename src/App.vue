@@ -21,6 +21,8 @@ import { role, roleInfo, ROLE, LOGIN_PATH, workspaceVisible } from './role'
 import { capaPath, CAPA_MENU_LABEL } from './qaCapa'
 import { createAuthenticatedLogout } from './logout'
 import { qaViewKey } from './qaReportNavigation'
+import { REAL_NOTIFICATIONS } from './notificationConfig'
+import { serverNotifications, useNotificationSession } from './notificationUi'
 
 const route = useRoute()
 const logoutState = reactive({ processing: false, authenticating: false, error: '' })
@@ -34,28 +36,32 @@ const QA_NOTICE_POLL_MS = 1000
 function refreshSession() { if (role.value && !document.hidden) void auth.ensure(true) }
 function refreshQaNotices() {
   // 열린 알림을 재조회해 키보드 포커스를 확인 단추로 되돌리지 않는다.
-  if (qaNotify.active && !qaNotify.item && !qaNotify.loading && !qaNotify.processing && !document.hidden) void qaNotify.load()
+  if (!REAL_NOTIFICATIONS && qaNotify.active && !qaNotify.item && !qaNotify.loading && !qaNotify.processing && !document.hidden) void qaNotify.load()
 }
+const stopNotifications = REAL_NOTIFICATIONS ? useNotificationSession(auth, serverNotifications, AUTH_STATE.READY) : () => {}
 let noticeTimer
 onMounted(() => {
   window.addEventListener('focus', refreshQaNotices)
   window.addEventListener('focus', refreshSession)
-  noticeTimer = setInterval(refreshQaNotices, QA_NOTICE_POLL_MS)
+  if (REAL_NOTIFICATIONS) document.addEventListener('visibilitychange', refreshSession)
+  else noticeTimer = setInterval(refreshQaNotices, QA_NOTICE_POLL_MS)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('focus', refreshQaNotices)
   window.removeEventListener('focus', refreshSession)
+  document.removeEventListener('visibilitychange', refreshSession)
   clearInterval(noticeTimer)
+  stopNotifications()
 })
 // 사이트를 열면 처음 들어온 수율 일탈을 화면 한가운데에 크게 알린다
 watch(() => role.value, (value) => {
   if (value) logoutState.error = ''
-  qaNotify.activate(value === ROLE.QUALITY)
   notify.deactivate()
   if (!value) toast.items = []
-  alarm.activate(value === ROLE.PROCESS)
+  qaNotify.activate(!REAL_NOTIFICATIONS && value === ROLE.QUALITY)
+  alarm.activate(!REAL_NOTIFICATIONS && value === ROLE.PROCESS)
 }, { immediate: true, flush: 'sync' })
-watch(() => notify.items, items => { if (role.value === ROLE.PROCESS) alarm.receive(items) })
+watch(() => notify.items, items => { if (!REAL_NOTIFICATIONS && role.value === ROLE.PROCESS) alarm.receive(items) })
 const index = computed(() => Math.max(0, ['monitoring', 'reports', qa.value ? 'capa' : 'rca'].indexOf(menu.value)))
 const capaMenu = computed(() => {
   if (route.meta.menu === 'capa') return route.fullPath
@@ -127,12 +133,13 @@ watch(() => logoutState.authenticating || logoutState.processing || logoutState.
       <RouterView v-else-if="workspace || route.path === LOGIN_PATH" :key="viewKey" />
     </div>
 
-    <NotificationCenter v-if="workspace && !qa" />
-    <QaNotifications v-if="workspace && qa" />
-    <Alarm v-if="workspace && qa" :source="qaNotify" review />
+    <NotificationCenter v-if="workspace && REAL_NOTIFICATIONS" :center="serverNotifications" panel-id="server-notification-panel" />
+    <NotificationCenter v-if="workspace && !REAL_NOTIFICATIONS && !qa" />
+    <QaNotifications v-if="workspace && !REAL_NOTIFICATIONS && qa" />
+    <Alarm v-if="workspace && !REAL_NOTIFICATIONS && qa" :source="qaNotify" review />
     <Ask v-if="workspace" />
     <Toast />
-    <Alarm v-if="workspace && !qa" />
+    <Alarm v-if="workspace && !REAL_NOTIFICATIONS && !qa" />
   </div>
 </template>
 

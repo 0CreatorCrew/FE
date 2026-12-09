@@ -1,3 +1,9 @@
+# 현재 로컬 통합 검증본 (2026-12-09)
+
+시작 HEAD `9ddaa417230e9ba82fe70a4663199f9ff809a912`에 고정 develop `d309d598f569b2d7e6ceb628568c2c23f71ed929`를 `merge --no-commit --no-ff`로 통합했다. 실제 충돌은 AGENTS.md·README.md·src/router.js이며 블록별로 양쪽 기능을 결합했다. 커밋·push는 하지 않으며 MERGE_HEAD를 유지한다. 표시 상태·실제 발생보고서 이동·배열 쿼리 복귀만 보완하고 SSE·인증 복구·업무 승인·C/D 문서 연결은 추가하지 않는다.
+
+아래 과거 검사 기록은 새 통합본의 성공 근거로 재사용하지 않는다. 기존 query 화면은 사용자가 정상 진행을 확인했지만 새 통합본의 화면 확인은 별도 대기다. 새 검사·실제 API 결과는 이 문서 끝에 기록한다.
+
 # #38 / SCRUM-91 보고서 목록·요약 조회
 
 ## 작업 기준과 선행 의존성
@@ -12,21 +18,21 @@
 
 ## 모드와 최종 경로
 
-`VITE_AUTH_MODE=real`, `VITE_REPORT_QUERY_MODE=real`이 기본이다. `VITE_API_REAL`은 비워 둔다. 새 조회 모드는 두 역할의 목록·요약·제품 선택지에만 적용된다. 명시적으로 `VITE_REPORT_QUERY_MODE=mock`을 지정하면 기존 `ReportList`·`QaReportList`를 사용한다. 인증 mock 선택과는 독립적이며 기존 mock 화면을 모두 사용하려면 두 모드를 각각 지정한다. 자동 테스트 기본값은 두 모드 모두 mock이며 실제 경계 테스트에서 필요한 모드를 명시한다.
+`VITE_AUTH_MODE=real`, `VITE_REPORT_QUERY_MODE=real`이 기본이다. 목록에서 실제 발생보고서까지 확인할 때는 `VITE_API_REAL=incidentReport`를 지정한다. `all`은 사용하지 않는다. 새 조회 모드는 두 역할의 목록·요약·제품 선택지에만 적용된다. 명시적으로 `VITE_REPORT_QUERY_MODE=mock`을 지정하면 기존 `ReportList`·`QaReportList`를 사용한다. 인증 mock 선택과는 독립적이며 기존 mock 화면을 모두 사용하려면 두 모드를 각각 지정한다. 자동 테스트 기본값은 두 모드 모두 mock이며 실제 경계 테스트에서 필요한 모드를 명시한다.
 
 `http.js` 기본 경로는 `/api/v1`이고 Vite의 `/api` 프록시는 `http://127.0.0.1:8000`에 경로 변경 없이 전달한다. 아래 `<FE>`는 이 worktree를 사용자가 실행한 origin이다. 기존 `http://127.0.0.1:5181`은 인증 worktree를 계속 서비스한다. 현재 조회 화면 origin `http://127.0.0.1:5182`는 프로세스 cwd와 GET으로 이 worktree를 제공함을 확인했다. 배포도 같은 origin의 `/api/v1`을 사용한다. 실제 운영 인그레스·쿠키 전달은 미검증이다.
 
 | 기능 | FE 호출 함수 | HTTP 메서드·최종 경로 | 요청값 | 응답 매핑 | 연동 상태 | 명세·구현 차이 |
 |---|---|---|---|---|---|---|
-| 공정·QA 목록 | `api.reportQuery` → `api.incidents` | GET 상대 `/incidents`; 기본 포함 `<FE>/api/v1/incidents`; 프록시 `http://127.0.0.1:8000/api/v1/incidents` | 경로 변수·본문 없음. 쿼리: 반복 `status`, `incident_type`, `product_code`; `pending_only`, `q`, `sort`, `order`, `limit`, `offset`. 세션 쿠키 자동 포함 | `items,total,limit,offset`; snake_case를 FE 구조로 변환. 사건·작업·공정·배치·문서 정보 보존 | 실제 화면 호출 구현·자동 테스트·기존 프록시와 BE 직접 GET 확인 | 과거 FE `/reports` 제안 대신 실제 `/incidents` 사용. Notion 원문 미확인 |
+| 공정·QA 목록 | `api.reportQuery` → `api.incidents` | GET 상대 `/incidents`; 기본 포함 `<FE>/api/v1/incidents`; 프록시 `http://127.0.0.1:8000/api/v1/incidents` | 경로 변수·본문 없음. 쿼리: 반복 `display_status`, `status`, `incident_type`, `product_code`; `pending_only`, `q`, `sort`, `order`, `limit`, `offset`. 세션 쿠키 자동 포함 | `items,total,limit,offset`; snake_case를 FE 구조로 변환. 사건·작업·공정·배치·문서 정보 보존 | 실제 화면 호출 구현·자동 테스트·기존 프록시와 BE 직접 GET 확인 | 과거 FE `/reports` 제안 대신 실제 `/incidents` 사용. Notion 원문 미확인 |
 | 공정·QA 요약 | `api.reportQuery` → `api.incidentSummary` | GET 상대 `/incidents/summary`; `<FE>/api/v1/incidents/summary`; 프록시 `http://127.0.0.1:8000/api/v1/incidents/summary` | 경로 변수·쿼리·본문 없음. 세션 쿠키 자동 포함 | `role,total,cards[{key,label,pending,total}]`; 카드 건수는 pending, 전체는 total. 역할 불일치는 오류 | 실제 두 역할 카드 구현·자동 테스트·양쪽 실서버 경로 확인 | 필터·검색과 독립된 집계. 페이지 자료로 전체나 카드 계산하지 않음. Notion 원문 미확인 |
 | 전체 제품 선택지 | `api.reportQuery` → 공통 `api.products` | GET 상대 `/products`; `<FE>/api/v1/products`; 프록시 `http://127.0.0.1:8000/api/v1/products` | 경로 변수·본문 없음. `limit=100`, `offset`으로 전체 페이지 순회; 향후 공통 함수는 단일 `product_code`도 전달 가능. 기존 http 쿠키 정책 사용 | `product_id/product_code/product_name` → `productId/code/name`; 전체 제품 선택지 | 목록 지원 조회로 구현·자동 테스트·양쪽 실서버 경로 확인 | 목록 응답에 전체 제품 선택지가 없어 기존 공통 제품 API 사용. 현재 페이지나 mock 제품에서 만들지 않음. Notion 원문 미확인 |
 
-보고서 본문·저장·제출·승인 API는 이 표의 완료 범위가 아니다. 실제 행의 문서 열기는 미연동 안내로 이동하며 추가 서버 요청을 보내지 않는다.
+발생보고서는 #73의 `GET /incidents/{incident_id}/report`와 기존 편집기에 연결한다. 기존 PATCH·권한·real 승인 차단은 보존하며 이번 작업에서는 GET만 확인한다. RCA·CAPA·완료는 실제 경로 확정 전 문서 메타데이터만 표시한다.
 
 ## 조건·권한·표시 차이
 
-- 목록은 현재 사용자가 engineer 또는 QA 담당자인 사건 범위다. `pending_only`는 서버 역할별 처리 가능 상태와 요청 status의 교집합이다. 담당자·역할·pending·문서 status/available을 서버 값으로 사용한다. 로컬 작성 시작·저장·승인 상태를 합치지 않는다.
+- 목록은 현재 사용자가 engineer 또는 QA 담당자인 사건 범위다. `pending_only`는 서버 역할별 처리 가능 상태와 요청 status/display_status의 교집합이다. 담당자·역할·pending·문서 status/available을 서버 값으로 사용한다. 로컬 작성 시작·저장·승인 상태를 합치지 않는다.
 - 반복 쿼리는 `status=A&status=B` 형식이며 문자열 코드의 앞자리 0을 보존한다. `q`는 앞뒤 공백을 제거하고 최대 100자다. 문서번호들과 배치번호를 검색하며 제품명 검색은 서버가 지원하지 않아 제공하지 않는다.
 - 유형 값은 `수율 이상`, `수율 일탈`이며 서버 표시명은 `이상 추세`, `수율 일탈`이다. 서버 원본은 9개 lifecycle 값을 유지하고 상태 필터 UI는 기준 커밋의 7개 항목·명칭·순서·cols:3을 재사용한다. 아래 대응표대로 서버 조건만 변환한다. 발생보고서 작성 중은 독립 선택지에서 제외하며 전체 조회·서버 요약에는 그대로 남는다.
 - 지원 정렬은 `incident_type`, `product`, `batch`, `status`, `assignee`, `updated_at`, 방향은 asc/desc다. 서버의 batch/product는 문자열 정렬이다. 기본 updated_at desc와 서버 보조 정렬을 유지한다. 목록의 최근 갱신은 사건 updated_at이다.
@@ -39,19 +45,17 @@
 
 원인: 새 `IncidentReportList`가 `Object.values(INCIDENT_STATUS)`로 9개 서버 상태를 그대로 노출하고 기존 `reportListFilterOptions`의 `cols: 3`을 빠뜨려 공통 컴포넌트 기본값 1열이 적용됐다. `incidentStatusFilter`가 기존 상태 옵션만 재사용하고 API 계층의 `incidentFilterChange`가 명시적으로 변환한다. 사건 유형·제품·검색·정렬 옵션은 이번 수정에서 변경하지 않았다.
 
-| UI 표시 순서·명칭 | 실제 status 반복 쿼리 값 |
-|---|---|
-| 발생 보고서 검토 중 | 발생보고서 확인 중 |
-| RCA 진행 중 | RCA 진행 중 |
-| RCA 보고서 검토 중 | RCA 보고서 작성 중, RCA 보고서 검토 중 |
-| CAPA 진행 중 | CAPA 진행 중 |
-| CAPA 보고서 검토 중 | CAPA 보고서 작성 중 |
-| 완료 보고서 검토 중 | 완료보고서 작성 중 |
-| 완료 | 완료 |
+| UI 표시 순서·명칭 | display_status 쿼리 | 서버가 묶는 원시 status |
+|---|---|---|
+| 발생 보고서 검토 중 | 발생 보고서 검토 중 | 발생보고서 작성 중, 발생보고서 확인 중 |
+| RCA 진행 중 | RCA 진행 중 | RCA 진행 중 |
+| RCA 보고서 검토 중 | RCA 보고서 검토 중 | RCA 보고서 작성 중, RCA 보고서 검토 중 |
+| CAPA 진행 중 | CAPA 진행 중 | CAPA 진행 중 |
+| CAPA 보고서 검토 중 | CAPA 보고서 검토 중 | CAPA 보고서 작성 중 |
+| 완료 보고서 검토 중 | 완료 보고서 검토 중 | 완료보고서 작성 중 |
+| 완료 | 완료 | 완료 |
 
-기존 `status.js`는 RCA 작성 완료 전·QA 전송 후를 같은 UI 항목으로 다루고 담당자로 구분한다. 실제 BE는 분석 뒤 공정 담당자 작성 단계와 제출 뒤 QA 검토 단계를 별도 상태로 구분하므로 두 값을 OR 반복 쿼리로 조회한다. 원본 행 상태·담당자·권한·pending 판단은 바꾸지 않는다. CAPA·완료의 검토 중은 기준 UI 필터 명칭이며 서버의 별도 검토 단계를 만들어 내지 않는다. 서버 원래 작성 상태는 그대로 표시·보존한다.
-
-발생보고서 작성 중은 기존 필터 제외 정책을 유지한다. 전체/초기화는 status 조건을 비우므로 작성 중 사건을 원본에서 삭제하지 않는다. 서버 요약 카드의 draft/review 또는 RCA writing 부분집합은 그대로 요청하고, 필터 표시에서만 해당 UI 항목으로 묶는다. 다른 필터 변경이나 목록 복귀는 이 부분집합을 확대하지 않는다. 사용자가 상태 필터를 명시적으로 적용할 때에만 위 그룹 조건으로 바뀐다. 전체·다중 선택·초기화·적용·임시 선택·바깥 클릭·Esc와 900px 이하 기존 반응형 규칙은 공통 컴포넌트 그대로다.
+행은 서버 `display_status`를 표시하고 원시 업무 `status`를 별도로 보존한다. 표시 상태는 권한 판단에 사용하지 않는다. 일반 상태 필터는 `display_status`만 보내고 이전 요약 카드의 `status`를 해제한다. 요약 카드 선택은 정확한 원시 `status` 부분집합을 보내고 이전 `display_status`를 해제한다. 전체·초기화는 두 상태 조건을 모두 비우며 다른 조건·복귀는 해당 부분집합을 확대하지 않는다. 첫 표시 상태에 작성 중이 포함되지만 독립 선택지를 추가하지 않는다. 공통 UI의 임시 선택·적용·Esc·반응형 규칙은 유지한다.
 
 BE `ReportKind`는 incident/rca/capa/effectiveness/completion 5종이다. `readIncidentPage`는 incident/rca/capa/completion 4종만 새 배열로 변환하고 표시명을 발생 보고서/RCA 보고서/CAPA 보고서/완료 보고서로 고정한다. effectiveness와 향후 나머지 종류는 문서 행·링크·이동 경로에서 제외한다. 숨긴 문서를 CAPA로 대신하지 않으며 원본 응답·사건 total·요약·CAPA 진행 상태와 권한은 보존한다. 현재 실제 목록에는 보고서 종류 필터 자체가 없다.
 
@@ -59,7 +63,7 @@ BE `ReportKind`는 incident/rca/capa/effectiveness/completion 5종이다. `readI
 
 ## Batch 851 mock 승인과 실제 목록
 
-현재 5182 Vite 모듈의 공개 모드 값을 GET으로 확인했다: VITE_AUTH_MODE=real, VITE_REPORT_QUERY_MODE=real, VITE_API_REAL은 빈 값이다. `/monitoring`의 승인과 기존 `/reports/851`의 승인 동작은 `api.approveIncidentReport`를 호출한다. 이 설정에서 함수는 mock의 `incidentStore().save(..., true)`로 사용자별 저장본을 변경하고, 성공 뒤 flow와 reportListChanges만 갱신한다. RCA 화면은 이 mock 흐름을 사용한다. 저장 실패는 성공 처리하지 않으며 기존 관련 회귀도 유지한다.
+이전 조회 전용 HEAD에서 5182 Vite 모듈의 공개 모드 값을 GET으로 확인했다: VITE_AUTH_MODE=real, VITE_REPORT_QUERY_MODE=real, VITE_API_REAL은 빈 값이다. `/monitoring`의 승인과 기존 `/reports/851`의 승인 동작은 `api.approveIncidentReport`를 호출한다. 이 설정에서 함수는 mock의 `incidentStore().save(..., true)`로 사용자별 저장본을 변경하고, 성공 뒤 flow와 reportListChanges만 갱신한다. RCA 화면은 이 mock 흐름을 사용한다. 저장 실패는 성공 처리하지 않으며 기존 관련 회귀도 유지한다.
 
 반면 `/reports`와 `/qa/reports`는 GET /api/v1/incidents 및 summary를 조회한다. 목록 갱신 신호로 다시 읽어도 mock 승인본을 합치지 않으므로 서버 사건이 생기거나 승인 상태가 바뀌지 않는다. 메모리 저장소를 쓴 회귀 테스트에서 851 승인 성공 시 서버 요청 0회, 이후 실제 목록 GET 1회와 717만 유지됨을 확인했다. 사용자의 실제 탭·클릭 이력은 브라우저로 관찰하지 않았다.
 
@@ -71,11 +75,11 @@ BE `ReportKind`는 incident/rca/capa/effectiveness/completion 5종이다. `readI
 
 기존 `http`의 credentials/include·X-Request-ID·15초 제한·401 관찰자를 사용한다. 401은 인증 만료, 403 권한, 404 경로, 422 조건, 통신/시간 초과는 별도 오류로 안내하며 재시도할 수 있다. 정상 빈 목록만 total=0으로 처리하고 실패를 mock 성공으로 대체하지 않는다.
 
-실제 목록 문서는 `/reports/incidents/:incidentId/:kind` 또는 QA 경로의 `ReportQueryBoundary`로 이동한다. history state는 현재 personId와 실제 사건/문서 정보 및 목록 query만 보존한다. 이전 계정·다른 사건의 state는 사용하지 않는다. 안내 화면에서는 본문 조회·작성 시작·저장 요청을 하지 않는다. 목록 복귀 시 조건·페이지·펼침을 복원하고 기존 `useReportListFocus`와 `scrollToRow`를 재사용한다. 기존 mock 본문·저장 키·소유자 미확인 자료는 변경하거나 삭제·업로드하지 않는다.
+실제 발생보고서는 `/reports/incidents/:incidentId/incident` 또는 QA 대응 경로의 `IncidentReport`로 이동한다. 미지원 RCA·CAPA·완료 문서에는 목록 링크를 만들지 않으며 기존 직접 `ReportQueryBoundary` 경로는 안내에 한정한다. history state는 현재 personId와 실제 사건/문서 정보 및 목록 query만 보존한다. 이전 계정·다른 사건의 state는 사용하지 않는다. 발생보고서는 실제 GET 응답과 선택 식별자를 대조한다. 미지원 안내에서는 본문 조회·작성 시작·저장 요청을 하지 않는다. 목록 복귀 시 조건·페이지·펼침을 복원하고 기존 `useReportListFocus`와 `scrollToRow`를 재사용한다. 기존 mock 본문·저장 키·소유자 미확인 자료는 변경하거나 삭제·업로드하지 않는다.
 
 후속 본문 연동은 이 실제 사건 ID와 kind/documentNo를 사용하고, 추가 보고서 ID·버전이 필요하면 해당 계약 응답에서 받아야 한다. 인증 완료·해제의 공통 지점과 401 정책은 인증 선행 단계의 `auth`/`http`를 재사용한다. SSE·분석·과거 이력·수율은 이번에 연결하지 않았다.
 
-## 검증 기록과 한계
+## 기존 query HEAD의 검증 기록과 한계
 
 2026-12-08 터미널 검증에서 기존 BE 직접 `:8000`과 기존 FE 프록시 `:5181`를 각각 사용하고 pro·qa 별도 임시 쿠키로 확인했다. 쿠키는 검증 후 제거하고 서버 로그아웃했다. 비밀번호·쿠키·비밀 설정은 출력하지 않았다.
 
@@ -94,7 +98,7 @@ BE `ReportKind`는 incident/rca/capa/effectiveness/completion 5종이다. `readI
 ```bash
 cd /Users/kyj/Documents/skala/29_final_project/FE-report-query-api
 nvm use
-VITE_AUTH_MODE=real VITE_REPORT_QUERY_MODE=real VITE_API_REAL= npm run dev -- --host 127.0.0.1 --port 5182 --strictPort
+VITE_AUTH_MODE=real VITE_REPORT_QUERY_MODE=real VITE_API_REAL=incidentReport npm run dev -- --host 127.0.0.1 --port 5182 --strictPort
 ```
 
 현재 실행 중인 `http://127.0.0.1:5182/#/login`에서 공정 계정 로그인 후 `/#/reports`, QA 계정은 `/#/qa/reports`를 연다. 목록·요약 확인, 검색/필터 빈 결과와 해제, 정렬·페이지 크기, 행 펼침·문서 안내·목록 복귀를 확인한다. 로그아웃·다른 계정 로그인 뒤 이전 목록과 이동 state가 노출되지 않는지도 확인한다. 현재 자료에서는 pending=0이 정상이며 이를 확인하려고 seed를 추가하지 않는다.
@@ -159,3 +163,31 @@ BE :8000 및 기존 FE :5182에서 pro·qa의 목록/요약/제품 200, 반복 �
 앞선 75개 파일·811개 검사는 첫 통합본의 기록이다. 이 추가 통합 뒤 전체 검사와 실서버 결과는 별도로 새로 확인하며 이전 결과를 재사용하지 않는다.
 
 추가 통합 최종 검증: 전체 83개 파일·865개 테스트 통과, 린트 오류·경고 0, 빌드·diff 검사 통과. 이전 811개 결과를 재사용하지 않았다. 기존 #68 보완/로그아웃 회귀와 실제 7개 선택지 분리·동일 사용자 역할 세대 유지 회귀를 포함한다. BE 직접·5182 프록시에서 두 계정의 목록/요약/제품과 실제 7개 필터 조건이 모두 200이며 완료 1건, 나머지 상태·851 검색·offset=1은 0건이다. 보완 필요 status는 BE가 422로 거부함을 확인했다. 현재 FE App·목록·공통 패널 모듈 GET도 200이다. 실제 브라우저의 배치/초점 확인과 진행 사건·채워진 다중 페이지 검증은 수행하지 않았다.
+
+
+## 2026-12-09 미커밋 통합본 검증 결과
+
+- Node 22.16.0에서 새 전체 검사 100개 파일·1,069개 테스트, lint 오류·경고 0, 기본 build와 인증/목록/발생보고서 real build를 통과했다. 이전 865개 결과를 재사용하지 않았다. 첫 표시 상태의 작성/확인 묶음과 9개 업무 상태→7개 표시 상태, 두 역할 실제 route·readonly, 배열 query의 router 직렬화 왕복, 식별자 불일치·사용자/역할 전환·기존 취소/늦은 응답 회귀를 포함한다.
+- BE 직접 8000과 FE 프록시 5182에서 pro·qa 각각 실제 FE API/매핑/복귀 함수를 실행했다. 로그인·내 정보·복수 표시 상태/유형/제품 조건·요약·제품·7개 표시 상태·851 빈 검색·offset=1·발생보고서 GET·로그아웃을 새로 확인했다. 네 조합 각각 20개 요청을 수행했으며 업무 쓰기는 없었다. 공개 실행 모듈에서도 auth=real, reportQuery=real, VITE_API_REAL=incidentReport를 확인했다. VITE_NOTIFICATION_API=mock이며 all은 사용하지 않았다.
+- 실제 목록은 사건 1 / INC-SIM-17-717 / Code 17 / Batch 717 / order_id=2 완료 1건이다. 발생보고서는 기존 다섯 절로 변환되고 can_edit/can_approve=false다. 원시 status와 display_status는 별도 보존한다. 요약은 공정 2개·QA 3개 카드 각각 0/1이며 851로 목록이 비어도 전체 집계는 1이다. 문서는 4종을 표시하되 실제 목록 링크는 발생보고서 한 종류만 제공한다.
+- 실제 사건의 왕복 조건은 q=717, display_status=완료/RCA 진행 중, incident_type=수율 일탈/수율 이상, product_code=17/13, pending_only=false, sort=batch, order=asc, limit=50, offset=0, opened=incident:1이다. 처리 필요는 끈다. 완료와 진행 상태를 함께 고르면 OR 조건이므로 717이 남는다. 비영 offset에서 행이 있는 왕복과 처리 필요 true 보존은 fixture(전체 73건·limit 7·offset 14)로 검증했고 실제 자료로 입증한 것은 아니다.
+- 실행 서버는 이 작업본의 PID 48056 / 127.0.0.1:5182다. HEAD는 9ddaa417230e9ba82fe70a4663199f9ff809a912, MERGE_HEAD는 d309d598f569b2d7e6ceb628568c2c23f71ed929를 유지한다. 현재 화면은 이 두 이력과 미커밋 보완으로 구성된 통합 검증본이며 원래 HEAD 그대로의 화면이 아니다. 사용자 화면 확인은 대기이며 브라우저·Safari·Playwright·촬영을 하지 않았다.
+
+### 사용자 확인 URL과 순서
+
+로그인: http://127.0.0.1:5182/#/login. pro는 person_id=7 공정 엔지니어, qa는 person_id=8 품질 담당자이며 비밀번호는 기존 공유 값을 사용한다.
+
+| 역할 | 목록 | 직접 발생보고서 |
+|---|---|---|
+| 공정 | http://127.0.0.1:5182/#/reports | http://127.0.0.1:5182/#/reports/incidents/1/incident |
+| QA | http://127.0.0.1:5182/#/qa/reports | http://127.0.0.1:5182/#/qa/reports/incidents/1/incident |
+
+각 역할로 로그인한 뒤 목록에서 위 실제 왕복 조건을 설정한다. 상태는 완료+RCA 진행 중, 유형은 수율 일탈+이상 추세, 제품은 Code 17+Code 13을 선택하고 처리 필요는 끈다. 배치 정렬 asc·페이지당 50건·첫 페이지를 지정한다. 사건 1 행을 펼쳐 발생보고서 문서번호를 누르면 안내가 아닌 기존 본문이 열려야 한다. Code 17 / Batch 717 / INC-SIM-17-717과 읽기 전용을 확인한 뒤 화면의 ‘보고서 관리’ 복귀를 사용한다. 검색·복수 필터·처리 필요 false·정렬·페이지 크기·첫 페이지·펼침 및 기존 행 복귀 정보를 확인한다. 직접 URL 진입은 목록 문맥이 없으므로 본문 GET 검증에만 사용하고 왕복 검증을 대신하지 않는다.
+
+문서 4종과 역할별 카드가 유지되고, 입력 중 창 복귀에서 조용한 갱신·입력/초점이 유지되는지 확인한다. 로그아웃 후 다른 계정으로 바꾸면 이전 필터·펼침·이동 상태·늦은 응답이 새 계정 화면에 남지 않아야 한다. 다른 로컬 FE도 같은 127.0.0.1 세션 쿠키를 공유하므로 이 순서는 한 창에서 진행한다. 717은 완료 사건이라 저장·승인 검증 대상이 아니며 실제 진행 사건·정렬 순서 차이·채워진 다중 페이지는 현재 자료로 검증할 수 없다.
+
+### 후속 담당 경계
+
+BE #49의 CAPA 최종 승인 연결은 D 담당이다. 사건 status와 문서 status_label, 사건 updated_at, 별도 CAPA report_approved_at은 서로 구분한다. 현재 목록에는 최종 승인 시각이 없으며 문구만으로 최종 승인을 추론하지 않는다. 사건 상태가 같아도 기존 quiet 로더는 새 문서 정보·시각 응답 전체를 교체할 수 있다. incidents SSE 수신과 target.report=capa 문서 이동은 다음 작업이며 이번에 구현하지 않았다. 승인 후 이벤트 검증은 조율된 승인 가능 사건이 필요하다. 717을 변경하거나 851·852가 존재한다고 가정하지 않는다.
+
+BE·DB 변경/재시작/초기화/적재, 업무 PATCH/승인/Agent 실행/알림 읽음, 다른 담당 작업본 수정, Git commit/push/PR/외부 문서 변경은 하지 않았다. 로컬 충돌 해결과 검증을 마쳤으나 merge commit은 만들지 않았으며 상태는 ‘미커밋 통합 검증본, 사용자 화면 확인 대기’다. 이후 사용자 화면 확인도 commit/push 권한으로 확대하지 않는다.

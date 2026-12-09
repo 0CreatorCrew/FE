@@ -3,6 +3,15 @@ export const INCIDENT_STATUS = {
   RCA_WRITING: 'RCA 보고서 작성 중', RCA_REVIEW: 'RCA 보고서 검토 중', CAPA_WRITING: 'CAPA 보고서 작성 중',
   CAPA_RUNNING: 'CAPA 진행 중', COMPLETION: '완료보고서 작성 중', CLOSED: '완료',
 }
+export const INCIDENT_DISPLAY_STATUSES = {
+  '발생 보고서 검토 중': [INCIDENT_STATUS.DRAFT, INCIDENT_STATUS.REVIEW],
+  'RCA 진행 중': [INCIDENT_STATUS.RCA_RUNNING],
+  'RCA 보고서 검토 중': [INCIDENT_STATUS.RCA_WRITING, INCIDENT_STATUS.RCA_REVIEW],
+  'CAPA 진행 중': [INCIDENT_STATUS.CAPA_RUNNING],
+  'CAPA 보고서 검토 중': [INCIDENT_STATUS.CAPA_WRITING],
+  '완료 보고서 검토 중': [INCIDENT_STATUS.COMPLETION],
+  '완료': [INCIDENT_STATUS.CLOSED],
+}
 export const INCIDENT_TYPES = [{ value: '수율 이상', label: '이상 추세' }, { value: '수율 일탈', label: '수율 일탈' }]
 export const INCIDENT_SORTS = ['incident_type', 'product', 'batch', 'status', 'assignee', 'updated_at']
 export const REPORT_TITLES = { incident: '발생 보고서', rca: 'RCA 보고서', capa: 'CAPA 보고서', completion: '완료 보고서' }
@@ -16,7 +25,7 @@ export const REPORT_QUERY_STATE = { IDLE: 'idle', LOADING: 'loading', READY: 're
 const list = value => [...new Set((Array.isArray(value) ? value : value == null ? [] : [value]).filter(item => typeof item === 'string' && item))]
 const integer = (value, fallback, min, max = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(Number(value)) && Number(value) >= min && Number(value) <= max ? Number(value) : fallback
 export function readIncidentQuery(value = {}) {
-  return { status: list(value.status), incident_type: list(value.incident_type), product_code: list(value.product_code),
+  return { status: list(value.status), display_status: list(value.display_status), incident_type: list(value.incident_type), product_code: list(value.product_code),
     pending_only: value.pending_only === true || value.pending_only === 'true', q: typeof value.q === 'string' ? value.q : '',
     sort: typeof value.sort === 'string' ? value.sort : 'updated_at', order: value.order === 'asc' ? 'asc' : 'desc',
     limit: integer(value.limit, 20, 1, 100), offset: integer(value.offset, 0, 0) }
@@ -30,7 +39,7 @@ export function changeIncidentQuery(current, change) {
   return { ...query, offset: Object.keys(change).some(key => key !== 'offset') ? 0 : query.offset }
 }
 export function incidentRouteQuery(query, opened = []) {
-  return { ...readIncidentQuery(query), status: [...query.status], incident_type: [...query.incident_type], product_code: [...query.product_code],
+  return { ...readIncidentQuery(query), status: [...query.status], display_status: [...query.display_status], incident_type: [...query.incident_type], product_code: [...query.product_code],
     pending_only: query.pending_only ? 'true' : undefined, q: query.q || undefined, limit: String(query.limit), offset: String(query.offset),
     opened: [...opened].filter(id => /^incident:[1-9][0-9]*$/.test(id)) }
 }

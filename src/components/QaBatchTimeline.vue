@@ -14,13 +14,16 @@ import Sk from './Sk.vue'
 import currentIcon from '../assets/qa-stage-current.svg'
 import doneIcon from '../assets/qa-stage-done.svg'
 import waitIcon from '../assets/qa-stage-wait.svg'
+import { unknownQaStages, unavailableYieldAction } from '../yieldBatchCard'
+import LoadFail from './LoadFail.vue'
 import { reportEntryState } from '../qaReportNavigation'
 
-const props = defineProps({ batch: { type: Object, required: true }, code: String, request: Object, capa: { type: Object, required: true }, loading: Boolean, failed: Boolean, focusRequest: Number })
+const props = defineProps({ batch: { type: Object, required: true }, code: String, request: Object, capa: { type: Object, required: true }, loading: Boolean, failed: Boolean, focusRequest: Number, recordState: Object })
 const route = useRoute(), router = useRouter()
 const capa = props.capa, root = ref(null)
 const analysis = computed(() => monitoringAnalysis(props.request, capa.state.record))
-const stages = computed(() => dashboardStages(props.request, capa.state.record))
+const stages = computed(() => props.recordState ? props.recordState.data?.workflow?.stages ?? unknownQaStages() : dashboardStages(props.request, capa.state.record))
+const displayCapaState = computed(() => props.recordState ? { ...capa.state, unavailableReason: '연결된 CAPA 분석 자료가 없습니다.' } : capa.state)
 const progress = computed(() => qaReportProgress(capa.state.record))
 const rcaPrimary = computed(() => rcaReportPrimary(props.request, capa.state.record))
 const stageStatus = { [QA_STAGE.CURRENT]: '진행 중', [QA_STAGE.DONE]: '완료', [QA_STAGE.WAIT]: '예정' }
@@ -62,12 +65,13 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
         </span>
         <div class="qbatch-labels">
           <b>{{ stage.label }}</b>
-          <small>{{ stageStatus[stage.state] }}</small>
+          <small>{{ stageStatus[stage.state] ?? '기록 없음' }}</small>
         </div>
       </div>
       <div :id="stage.id === 'complete' ? 'qa-deviation-complete' : stage.id === 'incident' ? 'qa-incident-stage' : undefined" class="qbatch-content" :tabindex="['complete', 'incident'].includes(stage.id) ? -1 : undefined" :aria-label="stage.id === 'complete' ? '일탈 완료' : undefined">
         <template v-if="stage.id === 'incident'">
           <slot />
+          <LoadFail v-if="recordState?.data?.workflowError" :error="recordState.data.workflowError" @retry="recordState.reload" />
           <SimilarTable v-if="comparable && comparable.kind !== 'capa' && similar.no != null" :data="comparable" />
         </template>
         <template v-else-if="stage.id === 'rca'">
@@ -76,10 +80,10 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
             <template #actions><div class="qbatch-actions"><button class="btn" type="button" :aria-expanded="expanded" @click="toggleDetails">{{ expanded ? '상세 접기' : '자세히 보기' }}</button><RouterLink class="btn btn-lg" :class="{ primary: rcaPrimary }" :to="target()">RCA 보고서 보기</RouterLink></div></template>
           </RcaPanel>
           <p v-if="analysis && expanded && !whys.length" class="qbatch-note">선택한 후보의 추가 분석 자료가 연결되지 않았습니다.</p>
-          <div v-if="!analysis" class="qbatch-note"><p>{{ request ? '제출본에 연결된 RCA 분석 자료가 없습니다.' : '이 제품과 배치에 연결된 품질 담당자 검토 요청이 없습니다.' }}</p><RouterLink v-if="request" class="btn btn-lg" :class="{ primary: rcaPrimary }" :to="target()">RCA 보고서 보기</RouterLink></div>
+          <div v-if="!analysis" class="qbatch-note"><p>{{ recordState ? '연결된 RCA 분석 자료가 없습니다.' : request ? '제출본에 연결된 RCA 분석 자료가 없습니다.' : '이 제품과 배치에 연결된 품질 담당자 검토 요청이 없습니다.' }}</p><RouterLink v-if="request" class="btn btn-lg" :class="{ primary: rcaPrimary }" :to="target()">RCA 보고서 보기</RouterLink><button v-else-if="recordState" type="button" class="btn btn-lg" disabled :title="unavailableYieldAction">RCA 보고서 보기</button></div>
         </template>
-        <QaCapaSummary v-else-if="stage.id === 'capa'" :request="request" :state="capa.state" @action="capa.perform" @reload="capa.load()" />
-        <div v-else class="qbatch-complete-actions"><QaCompletionReportLink v-if="stage.state !== QA_STAGE.WAIT" :record="capa.state.record" :request="request" :loading="capa.state.loading" /></div>
+        <QaCapaSummary v-else-if="stage.id === 'capa'" :request="request" :state="displayCapaState" @action="capa.perform" @reload="capa.load()" />
+        <div v-else class="qbatch-complete-actions"><button v-if="recordState && !request" type="button" class="btn btn-lg" disabled :title="unavailableYieldAction">완료 보고서 보기</button><QaCompletionReportLink v-else-if="stage.state !== QA_STAGE.WAIT" :record="capa.state.record" :request="request" :loading="capa.state.loading" /></div>
       </div>
     </section>
     </template>

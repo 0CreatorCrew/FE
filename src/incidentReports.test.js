@@ -2,9 +2,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { readIncidentPage, readIncidentSummary, incidentReportRows, reportProductCatalog } from './incidentReports'
 import { incidentFilterChange } from './incidentStatusFilter'
 import { readIncidentQuery } from './incidentQuery'
+import { INCIDENT_DISPLAY_STATUSES } from './incidentQuery'
 
 const item = (overrides = {}) => ({ incident_id: 2, incident_no: 'INC-server', incident_type: '수율 이상', incident_type_label: '이상 추세',
-  product_code: '013', product_name: '제품', batch_no: '00851', order_id: 9001, step_no: 3, process_name: '타정', status: 'RCA 보고서 작성 중',
+  product_code: '013', product_name: '제품', batch_no: '00851', order_id: 9001, step_no: 3, process_name: '타정', status: 'RCA 보고서 작성 중', display_status: 'RCA 보고서 검토 중',
   assignee: { role: '공정 엔지니어', person_id: 7, person_name: null }, updated_at: '2026-12-08T09:00:00', pending: true,
   documents: [{ kind: 'incident', title: '발생 보고서', document_no: 'INC-server', status_label: '공정 엔지니어 확인 완료', available: true },
     { kind: 'capa', title: 'CAPA 보고서', document_no: null, status_label: '작성 전', available: false }], ...overrides })
@@ -17,7 +18,8 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.resetModules() }
 it('사건·배치·문서·order·step을 혼용하지 않고 서버 담당자/문서 상태만 표시한다', () => {
   const mapped = readIncidentPage(page()), [row] = incidentReportRows(mapped, { offset: '20' }, 7)
   expect(mapped.items[0]).toMatchObject({ incidentId: 2, batchNo: '00851', orderId: 9001, stepNo: 3, pending: true })
-  expect(row.values).toMatchObject({ incident_type: '이상 추세', batch: '00851', assignee: '기록 없음', status: 'RCA 보고서 작성 중' })
+  expect(row.values).toMatchObject({ incident_type: '이상 추세', batch: '00851', assignee: '기록 없음', status: 'RCA 보고서 검토 중' })
+  expect(mapped.items[0].status).toBe('RCA 보고서 작성 중')
   expect(row.documents[0].status).toBe('공정 엔지니어 확인 완료')
   expect(row.documents[0].action.to).toMatchObject({ path: '/reports/incidents/2/incident', state: { reportQueryTarget: { incidentId: 2, documentNo: 'INC-server', orderId: 9001, batchNo: '00851', personId: 7 } } })
   expect(row.documents[0]).not.toHaveProperty('changed')
@@ -25,13 +27,21 @@ it('사건·배치·문서·order·step을 혼용하지 않고 서버 담당자/
   expect(row.documents[1]).toMatchObject({ number: '발급 전', action: null })
   expect(incidentReportRows(mapped, {}, 7, true)[0].documents[0].action.to.path).toBe('/qa/reports/incidents/2/incident')
 })
-it.each([item({ incident_id: null }), item({ batch_no: 851 }), item({ documents: [{ kind: 'incident' }] })])('잘못된 계약은 배치로 사건을 추측하거나 정상 빈 값으로 바꾸지 않는다', value => {
+it.each([item({ incident_id: null }), item({ batch_no: 851 }), item({ display_status: undefined }), item({ display_status: '임의 상태' }), item({ documents: [{ kind: 'incident' }] })])('잘못된 계약은 배치로 사건을 추측하거나 정상 빈 값으로 바꾸지 않는다', value => {
   expect(() => readIncidentPage(page([value]))).toThrow('응답 형식')
 })
 it('전체 요약은 현재 페이지 건수에서 만들지 않으며 빈 목록도 정상 반환한다', () => {
   expect(readIncidentPage(page([]))).toEqual({ items: [], total: 0, limit: 20, offset: 0 })
   expect(readIncidentSummary(summary()).cards[0]).toMatchObject({ count: 42, total: 100 })
   expect(() => readIncidentSummary({ ...summary(), cards: [{ key: 'invented', pending: 1, total: 1 }] })).toThrow('응답 형식')
+})
+it.each(Object.entries(INCIDENT_DISPLAY_STATUSES).flatMap(([display, statuses]) => statuses.map(status => [status, display])))('업무 상태 %s는 표시 상태 %s와 분리해 보존한다', (status, display) => {
+  const mapped = readIncidentPage(page([item({ status, display_status: display, pending: false })]))
+  const [row] = incidentReportRows(mapped, {}, 7)
+  expect(mapped.items[0]).toMatchObject({ status, displayStatus: display, pending: false })
+  expect(row.values.status).toBe(display)
+  expect(row.documents[0].status).toBe('공정 엔지니어 확인 완료')
+  expect(mapped.items[0]).not.toHaveProperty('canEdit')
 })
 it('제품 선택지는 현재 사건 페이지가 아니라 전체 제품 페이지를 순회한다', async () => {
   const first = Array.from({ length: 100 }, (_, index) => ({ code: String(index) }))
@@ -78,25 +88,31 @@ it('실제 보호 목록 401은 기존 인증 관찰자에 요청 당시 세대�
 
 it('BE 문서 5종과 미지원 종류에서 허용된 4종만 표시·이동하고 원본·사건 total·상태는 보존한다', () => {
   const kinds = ['incident', 'rca', 'capa', 'effectiveness', 'completion', 'future']
-  const source = page([item({ status: 'CAPA 진행 중', documents: kinds.map(kind => ({ kind, title: '서버 제목', document_no: 'DOC-' + kind, status_label: '서버 문서 상태', available: true })) })], { total: 25 })
+  const source = page([item({ status: 'CAPA 진행 중', display_status: 'CAPA 진행 중', documents: kinds.map(kind => ({ kind, title: '서버 제목', document_no: 'DOC-' + kind, status_label: '서버 문서 상태', available: true })) })], { total: 25 })
   const before = structuredClone(source), mapped = readIncidentPage(source)
   for (const quality of [false, true]) {
     const [row] = incidentReportRows(mapped, {}, 7, quality)
     expect(row.documents.map(document => document.kindLabel)).toEqual(['발생 보고서', 'RCA 보고서', 'CAPA 보고서', '완료 보고서'])
     expect(row.documents.map(document => document.reference.kind)).toEqual(['incident', 'rca', 'capa', 'completion'])
-    expect(row.documents.every(document => !document.action.to.path.includes('effectiveness'))).toBe(true)
+    expect(row.documents.filter(document => document.action).map(document => document.reference.kind)).toEqual(['incident'])
+    expect(row.documents.slice(1).every(document => document.action === null)).toBe(true)
     expect(row.documents[2].reference).toMatchObject({ incidentId: 2, kind: 'capa', documentNo: 'DOC-capa', status: '서버 문서 상태' })
     expect(row.values.status).toBe('CAPA 진행 중')
   }
   expect(mapped.total).toBe(25)
   expect(source).toEqual(before)
 })
-it('기존 UI RCA 검토 다중 선택이 실제 api.incidents 요청에서 두 status로 전송된다', async () => {
+it('기존 UI 다중 선택은 실제 API에 반복 display_status로 보내며 요약에는 필터를 보내지 않는다', async () => {
   const fetch = vi.fn(async () => reply(page()))
   vi.stubGlobal('fetch', fetch)
   const { api } = await import('./api')
   await api.incidents(readIncidentQuery(incidentFilterChange({ key: 'status', values: ['RCA 보고서 검토 중', '완료'] })))
-  expect(new URL('http://test' + fetch.mock.calls[0][0]).searchParams.getAll('status')).toEqual(['RCA 보고서 작성 중', 'RCA 보고서 검토 중', '완료'])
+  const params = new URL('http://test' + fetch.mock.calls[0][0]).searchParams
+  expect(params.getAll('display_status')).toEqual(['RCA 보고서 검토 중', '완료'])
+  expect(params.has('status')).toBe(false)
+  fetch.mockResolvedValueOnce(reply(summary()))
+  await api.incidentSummary()
+  expect(fetch.mock.calls[1][0]).toBe('/api/v1/incidents/summary')
 })
 it('Batch 851 mock 승인은 로컬 저장과 갱신 신호만 만들고 실제 목록에는 합치지 않는다', async () => {
   vi.stubEnv('VITE_AUTH_MODE', 'real'); vi.stubEnv('VITE_API_REAL', ''); vi.resetModules()

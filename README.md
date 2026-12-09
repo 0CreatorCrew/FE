@@ -39,9 +39,9 @@ npm run dev    # http://127.0.0.1:5173
 
 로그인 401은 계정 불일치로, 보호 API의 401은 로그인 만료로 안내한다. `authenticated=false`와 서버·통신·내 정보 조회 실패를 구분한다. 창으로 돌아오면 로그인 중인 사용자의 세션을 다시 확인한다. 로그아웃은 `POST /api/v1/auth/logout`의 204를 확인하고 FE 사용자 상태를 해제한다. 실패하면 성공으로 처리하지 않고 재시도할 수 있게 안내한다. 비밀번호나 별도 토큰은 저장하지 않는다.
 
-인증 네 API는 `VITE_API_REAL`과 독립적으로 선택한다. 이번 #38 인증 1단계는 **`VITE_API_REAL`을 비워 둔 채** 사용한다. 인증 1단계 당시에는 업무 화면을 mock으로 유지했다. 현재 보고서 목록·요약 조회 단계의 선택과 제한은 아래 별도 절을 따른다. 본문·저장·승인, RCA/CAPA, 알림, 대시보드, 과거 이력과 채팅은 계속 mock이다. 실제 인증 성공이 업무 API의 실제 연동을 뜻하지 않는다. 로그인 UI만 임시 계정으로 확인할 때는 `VITE_AUTH_MODE=mock`을 명시한다. 이때만 기존 임시 계정과 탭 역할 복원이 동작한다. 자동 테스트의 기본 환경도 mock으로 고정하며 실제 인증 경계 테스트는 real을 명시한다.
+인증 네 API는 `VITE_API_REAL`과 독립적으로 선택한다. 수율도 실제로 조회할 때는 `VITE_API_REAL=monitoring,yieldHistory`를 지정하고, 그 외에는 비워 둔다. 알림 센터·배지만 실제로 연결할 때는 `VITE_AUTH_MODE=real`, `VITE_NOTIFICATION_API=real`을 함께 쓴다. 발생보고서 상세 GET·PATCH는 `VITE_API_REAL=incidentReport`로 함께 전환한다. 보고서 목록·요약은 `VITE_REPORT_QUERY_MODE=real`(기본)에서 실제 조회하며 RCA/CAPA 본문과 채팅은 계속 mock이다. real 발생보고서 승인은 후속 범위이며 비활성화한다. 대시보드·과거 이력의 real 설정은 아래 수율 절을 따른다. 로그인 UI와 기존 mock 알림을 확인할 때는 `VITE_AUTH_MODE=mock`, `VITE_NOTIFICATION_API=mock`을 명시한다. 자동 테스트의 기본 인증 환경은 mock이며 실제 인증 경계 테스트는 real을 명시한다.
 
-실제 인증에서는 업무 mock 저장소를 `yield-user:{person_id}:기존키`로 분리한다. 로그인·로그아웃과 서버 사용자 변경 시 앱을 다시 불러와 메모리 캐시와 실행 중 작업을 이전 사용자로부터 분리한다. 이전 사용자 조회는 취소하고 늦은 응답은 버린다. 기존 소유자 없는 mock 키와 다른 사용자의 저장본은 읽어 오거나 옮기거나 지우지 않는다. 실제 서버로 업로드하지 않는다. 따라서 실제 인증 모드에서 계정을 바꾸어 로컬 mock 제출본을 전달하는 흐름은 지원하지 않는다. 서버 보고서 본문·쓰기 연동은 후속 단계다. `resetBusinessState`는 명시적 업무 초기화에만 사용한다.
+실제 인증에서는 업무 mock 저장소를 `yield-user:{person_id}:기존키`로 분리한다. 로그인·로그아웃과 서버 사용자 변경 시 앱을 다시 불러와 메모리 캐시와 실행 중 작업을 이전 사용자로부터 분리한다. 이전 사용자 조회는 취소하고 늦은 응답은 버린다. 기존 소유자 없는 mock 키와 다른 사용자의 저장본은 읽어 오거나 옮기거나 지우지 않는다. 실제 서버로 업로드하지 않는다. 따라서 실제 인증 모드에서 계정을 바꾸어 로컬 mock 제출본을 전달하는 흐름은 지원하지 않는다. 서버 발생보고서 상세·임시저장은 아래 #38 부분 작업을 따르며 로컬 mock 저장본을 업로드하지 않는다. `resetBusinessState`는 명시적 업무 초기화에만 사용한다.
 
 최신 develop 통합에서 발생보고서(`yield-incident-reports`), 보고서 원문(`yield-report-draft-sources`), 항목 검토·버전(`yield-report-field-reviews`, `yield-report-field-versions`)과 초안의 직접 저장도 같은 사용자별 영역에 연결했다. CAPA·완료보고서의 작성 시작 기록(`yield-qa-report-starts`)도 같은 영역에 보관한다. 시작 시에는 본문을 저장하지 않고, 성공 후 목록 갱신과 같은 사용자 재로그인 복원을 유지한다. 원래 키 이름과 레코드 형식은 유지한다. 채팅은 여러 대화·출처·이전 단일 대화 복원과 기존 대화 수·말 수·용량 제한을 유지하고 `yield-rca-chats`를 사용자별로 저장한다. 소유자를 알 수 없는 기존 공용 키를 새 사용자에게 귀속시키지 않는다. 창 크기와 오류 재로딩 간격은 업무 자료가 아닌 공통 UI 설정으로 유지한다. 인증 확인 화면이 끝난 뒤에는 develop의 ViewCrash 안내 또는 현재 경로 화면을 표시하며, 로그인 이동 후에는 기존 오류 안내를 해제한다.
 
@@ -51,11 +51,13 @@ npm run dev    # http://127.0.0.1:5173
 
 ## #38 보고서 목록·요약 실제 조회
 
-공정 `/reports`와 QA `/qa/reports`는 기본 `VITE_REPORT_QUERY_MODE=real`에서 `IncidentReportList`와 공통 `ReportListPanel`을 사용한다. `api.incidents`는 `GET /api/v1/incidents`, `api.incidentSummary`는 `GET /api/v1/incidents/summary`를 호출한다. 제품 선택지는 공통 `api.products`의 `GET /api/v1/products` 전체 페이지에서 받는다. `VITE_API_REAL`은 비워 두며 다른 업무 API를 전환하지 않는다. 기존 mock 목록·편집 흐름만 확인하려면 `VITE_REPORT_QUERY_MODE=mock`을 지정한다. 인증 선택은 별도다.
+공정 `/reports`와 QA `/qa/reports`는 기본 `VITE_REPORT_QUERY_MODE=real`에서 `IncidentReportList`와 공통 `ReportListPanel`을 사용한다. `api.incidents`는 `GET /api/v1/incidents`, `api.incidentSummary`는 `GET /api/v1/incidents/summary`, `api.products`는 전체 제품 페이지를 조회한다. 인증 real·목록 real과 `VITE_API_REAL=incidentReport`를 함께 사용하면 #73의 실제 발생보고서를 연다. 기존 mock 목록은 `VITE_REPORT_QUERY_MODE=mock`으로 선택한다.
 
-서버의 반복 상태·유형·제품 쿼리, 처리 필요, 문서번호·배치번호 검색, 여섯 정렬 기준, 페이지 크기·위치를 적용한다. 상태 필터는 기준 UI의 7개 명칭·순서·3열을 유지하며 RCA 검토 항목은 서버 작성/검토 두 상태로 변환한다. 사건 원본 상태·권한은 유지한다. 펼친 문서는 발생·RCA·CAPA·완료 보고서 4종만 표시하고 유효성 평가는 제외한다. 요약은 필터와 독립된 서버 담당 업무 집계이며 현재 페이지로 건수를 만들지 않는다. 상태·담당자·문서 상태에 로컬 작성·승인 기록을 합치지 않는다. 조건 변경 시 첫 페이지로 이동하고 빠른 변경·화면 이탈·인증 세대 변경 시 이전 요청을 취소하거나 응답을 버린다. 창 복귀는 진행 중 인증 확인을 기다린 뒤 조용히 다시 조회하여 표·실패 안내와 초점을 유지한다. 일시 실패는 마지막 서버 자료와 별도 오류로 표시하고 401/403은 자료를 해제한다. 동일 사용자 세션 재확인은 화면을 다시 만들지 않으며 사용자/역할 변경·만료·인증 확인 실패는 기존 차단과 정리를 유지한다. 오류는 빈 목록과 구분해 재시도를 제공한다.
+상태 UI는 기존 7개 명칭·순서·3열을 유지한다. 일반 필터는 반복 `display_status`를 보내며 ‘발생 보고서 검토 중’은 서버의 작성 중·확인 중을 포함한다. 원시 `status`는 별도로 보존하고 요약 카드의 정확한 업무 상태 부분집합에 사용한다. 상태 필터 적용은 이전 카드의 status를 해제하며 카드 선택은 display_status를 해제한다. 표시 상태로 편집·승인 권한을 추론하지 않는다. 요약은 목록 필터와 독립된 역할별 전체 집계다.
 
-서버 사건 ID·문서 종류·문서번호와 배치·작업 식별자를 구분해 보존한다. 실제 문서 열기는 `/reports/incidents/:incidentId/:kind` 또는 QA 경로의 미연동 안내로 연결하며 기존 Batch 851 mock 본문을 열거나 작성 시작을 기록하지 않는다. 목록 복귀는 검색·필터·정렬·페이지·펼친 행과 해당 행 위치를 복원한다. 기존 mock 저장본을 읽어 섞거나 삭제·업로드하지 않는다. 계약 대응표·지원 차이·검증 환경은 [보고서 조회 연결 문서](docs/report-query-api.md)를 따른다.
+검색·복수 유형/제품·처리 필요·정렬·페이지와 행 펼침을 URL에 보존한다. 조용한 재조회·입력·초점·취소·늦은 응답 차단과 사용자 격리는 기존 query 구현을 유지한다. 문서 4종 중 발생보고서만 `/reports/incidents/:incidentId/incident` 또는 QA 대응 경로의 기존 `IncidentReport`로 연결한다. 서버 사건 ID·제품·배치·문서를 대조하며 #73의 GET·PATCH·권한 처리와 real 승인 차단을 보존한다. 이번 검증은 GET만 사용한다. RCA·CAPA·완료는 메타데이터만 표시하고 C·D의 실제 경로 확정 전에는 링크하지 않는다. 기존 직접 안내 경로는 본문 연동으로 간주하지 않는다. 유효성 평가를 다섯 번째 문서로 추가하지 않는다.
+
+발생보고서에서 목록으로 복귀하면 검색·복수 상태/유형/제품·처리 필요·정렬·페이지 크기/offset·펼침과 기존 행 복귀 정보를 복원한다. 문자열 배열을 문자열 하나로 축소하거나 제거하지 않으며 다른 사용자/역할의 복귀 문맥은 받지 않는다. 실행·검증 기록과 미커밋 통합 상태는 [보고서 조회 연결 문서](docs/report-query-api.md)를 따른다.
 
 ## #38 인증 API 대응과 후속 연결 경계
 
@@ -97,7 +99,7 @@ npm run dev    # http://127.0.0.1:5173
 | 이전 삭제·미지원 판단과 최신 차이 | 사용자 전달의 Notion 확인 내용에서는 평가 PATCH·승인 POST가 삭제됐고, 이전 BE `b07e106`의 저장 OpenAPI도 조회만 제공했다. 최신 `dae5673`의 README·라우터·실행 중 `/openapi.json`에는 PATCH `/capa/{incident_id}/effectiveness`, POST `/capa/{incident_id}/effectiveness/approve`, POST `/demo/batches/{batch_no}/actions/{action_type}`(CA/PA)가 존재한다. 반면 저장된 `openapi.json`은 이전 GET 전용 내용이 남아 있다. 현재 Notion 원문은 미확인이므로 후속 연결 전에 문서 간 차이를 확인해야 한다. 이번에는 이 경로를 호출하거나 FE에 연결하지 않았다. |
 | 기존 FE와의 차이 | 기존 `sse.js`는 일반 Agent POST 스트림용이며 event id·이름을 보존하지 않고 `[DONE]`을 스트림 종료로 읽는다. 실제 RCA/알림의 GET·전체 스냅샷·notification_id cursor 계약과 다르므로 후속 연결에서 그대로 호출해 완료 처리하지 않는다. 이전 AGENTS의 `/runs/{run_id}/events`, seq 사건 모양과 queued/succeeded/partial 상태는 현재 BE 계약이 아니다. |
 
-위 SSE·보고서·분석·알림·평가·과거 이력 호출은 모두 후속 범위다. 이번에는 실제 연결·구독 관리 프레임워크를 추가하지 않았다. 새 전용 DB의 seed 1만 추가 허가에 따라 실행했다. 기존 DB 초기화·볼륨 삭제, seed 2·3, 추가 과거 배치, 배치 적재·삭제 API, 조치 수행 SQL은 실행하지 않는다.
+이 절의 인증 1단계 당시 SSE·보고서·분석·알림·평가·과거 이력 호출은 후속 범위였다. 현재 수율 조회 연동은 아래 #39 절에 적었다. 이번에는 실제 연결·구독 관리 프레임워크를 추가하지 않았다. 새 전용 DB의 seed 1만 추가 허가에 따라 실행했다. 기존 DB 초기화·볼륨 삭제, seed 2·3, 추가 과거 배치, 배치 적재·삭제 API, 조치 수행 SQL은 실행하지 않는다.
 
 
 ### 인증 검증용 로컬 환경 (2026-12-08)
@@ -303,13 +305,66 @@ CAPA 결과 수신 후 현재 사건·실행의 후속 배치 수율은 `api.mon
 - 화면과 백엔드는 같은 주소를 쓴다. `/`는 화면, `/api`는 백엔드다. 그래서 주소는 `/api/v1/...`처럼 상대 경로로만 적는다.
 - 개발할 때는 백엔드를 `127.0.0.1:8000`에 띄워 두면 개발 서버가 `/api`를 그리로 넘긴다.
 - 모든 요청에 `X-Request-ID`를 붙인다. 실패하면 `ApiError`에 상태 번호, 서버가 준 글, 요청 번호가 담긴다. 백엔드 로그는 이 번호로 찾는다.
+- 요청은 `credentials: 'include'`로 세션 쿠키를 전달한다. 화면의 mock 로그인은 실제 서버 세션을 만들지 않는다.
 - VS Code로 열면 추천 확장(Vue, ESLint, Prettier)을 설치하라고 뜬다.
+
+### 알림 HTTP API와 센터 연결
+
+#39 첫 API 구현과 #59의 인증을 이 UI 브랜치에 통합했다. `VITE_NOTIFICATION_API=real`이면 공정·QA가 같은 서버 알림 상태로 센터·종 배지·읽음을 처리한다. `api.notifications`, `api.qaNotifications`와 기존 mock Alarm은 이 모드에서 화면에 연결하지 않는다. 빈 값이나 mock은 기존 두 역할의 mock 알림·팝업을 유지한다. `VITE_API_REAL=all`로 새 알림 함수를 켜거나 실패를 mock으로 바꾸지 않는다. SSE와 새 주기적 polling은 추가하지 않았다.
+
+| 함수 | 실제 method/path (`/api/v1` 포함) | 인수와 반환 |
+|---|---|---|
+| `api.notificationPage(query, options)` | GET `/api/v1/notifications` | `query={limit, beforeId}`를 `limit, before_id`로 전달. `{items, unreadCount, nextBeforeId}` 반환 |
+| `api.notificationUnreadCount(options)` | GET `/api/v1/notifications/unread-count` | 서버 전체 건수인 숫자 반환. 현재 페이지에서 다시 세지 않음 |
+| `api.readNotification(id, options)` | POST `/api/v1/notifications/{id}/read` | 본문 없음. `{notification, unreadCount}` 반환. 실제 기록을 바꾸므로 조회 검증에서 호출하지 않음 |
+| `api.notificationBatch(batchNo, options)` | GET `/api/v1/batches/{batch_no}/card` | 읽음 응답에도 사건 ID가 null일 때만 배치를 확인. orderId·문자열 batchNo·productCode만 사용 |
+
+`options.signal`로 취소한다. PR #72에서 최신 develop `a509956870d1d3cd78451dbd8b85c8a35052cff2`을 일반 merge했다. #59 인증·첫 API #70·보완 요청 #68과 develop의 쿠키·요청 번호·ApiError·401 처리·사용자별 저장소·보고서 작성 시작·목록 갱신을 함께 보존한다. 새 알림 상태는 App의 확정 사용자와 인증 세대에 연결한다. 다른 작업본의 미커밋 파일은 가져오지 않았다.
+
+`notificationData.js`는 ID를 `id/recipientId`, 시각을 `createdAt/readAt`, 배치를 문자열 `batch/target.batchNo`, target을 `orderId/stepNo/incidentId/processName/report`로 변환한다. `type_label`은 `typeLabel`, `summary`는 기존 FE의 `text`이며 제목과 `popupTitle`은 서버 문자열 그대로다. 수율 일탈/이상은 기존 deviation/trend, 다른 유형은 kind=null이다. 알 수 없는 유형·report 값도 보존하지만 `to`·문서번호·사건번호를 만들지 않는다. 센터는 일반 텍스트로 그리고 서버 createdAt을 기존 `reportListDate`로 표시한다. mock의 방금·현재 시각을 넣지 않는다.
+
+감지 당시 `yield_detail`은 `yieldDetail`로 Decimal 문자열을 숫자로 바꾸되 null과 단위를 보존한다. real 센터는 서버 summary를 사용하며 임의로 하한 미달 문장을 다시 만들거나 현재 배치 값·mock 그래프·최근 배치로 채우지 않는다.
+
+요청 상태는 영구 저장 없이 아래처럼 만든다. `personId`는 서버 숫자 ID이며 역할명이 아니다. 앱은 `notificationUi.js`의 세션 watch를 통해 이 요청 상태를 사용한다.
+
+```js
+const notifications = createNotificationState(api) // src/notificationState.js
+notifications.setUser(personId, sessionVersion)
+await notifications.load({ limit: 50 })
+await notifications.loadMore()
+await notifications.refreshUnread()
+// 사람이 선택한 항목을 읽을 때만 await notifications.markRead(id)
+notifications.setUser(null) // 로그아웃/인증 확인/만료 시작 시 즉시 정리
+notifications.dispose() // 명시적 폐기
+```
+
+#59의 사용자 확정 뒤 personId와 `auth.version()`을 넣고, 로그인 미확정·재확인·로그아웃·만료·pending/reloading이면 동기적으로 null로 바꾼다. 같은 ID의 세션 세대 변경도 초기화하며 A→B→A의 첫 A 응답과 AbortSignal을 무시한 응답도 버린다. 이전 사용자의 목록·읽음 오류·진입 안내는 남기지 않는다.
+
+`load`는 첫 쪽을 대체하고 `loadMore`는 ID 중복을 제거해 붙인다. 같은 조회와 같은 항목의 진행 중 읽음은 Promise를 공유한다. 다른 조회 조건은 앞 조회를 취소한다. 서로 다른 읽음은 순서대로 보내고 그동안 요청한 조회는 쓰기 뒤에 실행한다. 읽음 전에 시작한 조회는 취소·폐기하고, 병렬 목록/건수는 나중에 시작한 요청의 건수를 우선한다. 서버 응답에 전역 버전이 없어 다른 탭의 변경까지 실시간으로 보장하지는 않는다.
+
+`unreadCount=null`은 아직 확인하지 않은 상태다. 실패는 `error/unreadError/readErrors[id]`에 남고 함수는 null을 반환하므로 같은 메서드로 재시도할 수 있다. 취소는 오류로 표시하지 않는다. 읽음 성공은 항목을 지우지 않고 최신 notification과 target을 반환하며, 미읽음 수를 -1 하지 않는다. 현재 사용자의 목록에 없는 ID는 읽지 않는다. 읽음은 업무 승인·완료를 처리하지 않는다.
+
+초기 UI 기준은 FE develop `8a6fa984ebdb289c285f9fbda4705f1b0f265f88`, 첫 API `7fb97a99b8ea3401f406fce60e647fc8685474e5`, 인증 #59 `4a98f24f1e82d19134db27dd8f8b84322e1cf8ae`다. BE 원격 develop `147b903240bbc0d9de195cc1593aca5baae3abad`까지 알림·배치 카드 계약이 기존 기준과 같음을 확인했다. 실행 중 BE는 `dae5673`이며 재시작하지 않았다.
+
+배지는 서버 전체 unread_count만 쓰며 0이면 숨긴다. 초기 미조회는 ?, 조회 실패는 !과 오류 안내로 구분한다. 센터를 열 때와 인증 재확인 후 조회하고, 다음 페이지는 `이전 알림 더 보기`를 누를 때만 받는다. 읽은 항목도 읽음 표시와 함께 남는다. 센터 닫기·Esc는 읽음과 무관하다. real 모드에서는 mock 자동 팝업을 띄우지 않는다.
+
+초기 API `7fb97a9`의 64파일·627개와 PR #70 통합본의 81파일·827개 테스트는 각 과거 검증본의 기록이다. 아래 PR #72의 과거 통합본 기록과 구분한다.
+
+알림 UI PR #72의 통합 당시에는 Node22.23.5에서 관련 회귀13파일·109개와 전체83파일·845개 테스트가 통과했다. lint 오류·경고0, 기본 build·real 설정 build·stage 후 diff 검사를 통과했다. api.js의 정적·동적 import 병용에 관한 기존 Vite 청크 안내는 남고 빌드는 성공한다. 브라우저·Safari·실제 읽음 POST와 통합 화면은 새로 검증하지 않았다.
+
+`지금 확인하기`는 실제 읽음 성공 응답의 최신 target을 사용한다. PR #72 구현 당시 커밋된 라우터에는 실제 사건·문서 화면이 없고 다른 worktree의 #38 경로는 미통합이었으므로 **센터 안에 정확한 배치·보고서의 미연결 안내를 표시한다**. mock 문서·대시보드로 보내지 않는다. 사건 ID가 null이면 실제 배치 card에서 order_id와 문자열 배치 일치를 확인하고 제품 코드를 받는다. 그 응답으로 사건 ID나 문서·제출·실행 번호를 만들지 않는다. 미지원 report는 조회·이동을 확장하지 않고 안내한다. 알림의 실제 문서 진입과 기존 목록 복귀 연결은 #38의 커밋된 경로를 재사용하는 후속 범위다. 아래 발생보고서 부분 작업은 상세 경로를 추가하지만 알림의 진입 동작은 변경하지 않는다.
+
+첫 API 커밋 `7fb97a9`의 검증 기록은64파일·627개 테스트와 lint/build 성공이다. 초기 UI 구현본은 Node22에서 새로 설치하고 **76파일·792개 테스트 통과**, lint 오류·경고0, build 성공을 확인했다. 임시 세션으로 이번5190 프록시의 로그인·내 정보·알림 목록·전체 건수·다음 쪽·배치 card GET을 확인하고 로그아웃했다. 실제 읽음 POST·승인·분석·demo는 호출하지 않았다. HTTP200과 자동 검사로 브라우저 표시나 실제 클릭 검증을 완료했다고 판단하지 않는다.
+
+초기 UI 확인 서버는 `/private/tmp/fe-notification-ui-api`, 브랜치 `feat/SCRUM-92-notification-ui-api`, 당시 바인딩 `127.0.0.1:5190`이다. 로그인·공정·QA 조작, 캡처와 검증 한계는 [알림 UI 확인 절차](docs/notification-ui-api.md)를 따른다. 기존5181은 인증 worktree이며 이번 실행본이 아니다. 사용자는 2026-12-08 이5190 서버에서 안내된 알림 화면 흐름을 직접 확인했고 정상 작동한다고 전달했다. 에이전트의 브라우저·Safari 검증 결과가 아니다. 미읽음 자료가 없어 읽음 전후 전체 미읽음 건수 감소는 미검증으로 유지하며 자료 생성 요청을 하지 않았다. 콘솔·접근성·세부 오류 시나리오를 확인했다고 확대하지 않는다.
+
+부분 PR 본문은 독립된 `Refs #39` 줄과 `Jira: SCRUM-92`를 쓴다. 실제 base `a509956`에는 #59와 첫 API PR #70, 부분 참조 보존 예외가 포함돼 있다. PR #72의 충돌 해결은 이 develop을 일반 merge하며 이력을 재작성하지 않는다. 실제 알림과 mock 보완 요청을 함께 보존하고 SSE·실제 사건 경로는 추가하지 않는다. PR 병합·본문 변경·댓글·이슈 종료는 하지 않는다. 자세한 통합 기록과 사용자 확인 한계는 [알림 UI 확인 절차](docs/notification-ui-api.md)를 따른다.
 
 ## 같이 일하는 법
 
 - 규칙은 `AGENTS.md`에 있다. 사람과 AI 에이전트가 같이 읽는다. 일을 시작하기 전에 읽는다.
 - 깃허브 이슈를 먼저 만든다(`[FE/Feat] 한 줄`). 이슈를 만들면 지라 티켓과 브랜치(`feat/SCRUM-12-하는-일`)가 저절로 생긴다. 그 브랜치에서 일하고 `develop`으로 PR을 연다. 커밋은 `feat(SCRUM-12) : 한 일`로 적는다. 이슈 전체 완료 PR은 `Closes #이슈번호`, 부분 PR은 독립된 `Refs #이슈번호` 줄과 다음 줄의 `Jira: SCRUM-번호`를 사용한다. 부분 PR은 제목·본문을 보존하며, 코드 예시는 선언으로 보지 않고 실제 종료 키워드가 함께 있으면 종료 의도를 우선한다.
-- PR 전에 `npm run lint`, `npm test`, `npm run build`를 돌리고 고친 화면을 직접 열어 본다.
+- PR 전에 `npm run lint`, `npm test`, `npm run build`를 돌린다. 브라우저 검증은 사용자가 요청할 때만 한다.
 
 부분 PR 예외는 `link-pr-issue.yml`의 `pull_request` opened/reopened/edited에 적용한다. GitHub는 [이벤트 ref의 워크플로 버전](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflows#workflow-triggers)을 사용하며, 이 이벤트의 ref는 [PR merge ref](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)다. 같은 저장소의 병합 가능한 PR이라면 수정본을 포함한 브랜치를 먼저 push하고, 실제 종료 선언 없이 독립된 Refs 줄을 넣어 PR을 생성한다. 이 조건에서는 develop 선행 반영이 필요하지 않다. merge 충돌이나 실행 승인·권한 제한이 있으면 실행 여부를 따로 확인해야 한다. 이번에는 실제 PR을 만들지 않았으므로 자동화 이벤트 성공은 미검증이다.
 
@@ -323,9 +378,48 @@ CAPA 결과 수신 후 현재 사건·실행의 후속 배치 수율은 `api.mon
 
 ## 아직 안 된 것
 
-물어보기의 답은 서버가 아니라 화면 안의 가짜 응답이다(배치 번호와 제품은 레크 자료, 그 밖은 Batch 851에 대해 적어 둔 답). 보고서에서 고친 칸은 서버가 아니라 이 탭의 저장소(`src/drafts.js`)에 남는다.
+물어보기의 답은 서버가 아니라 화면 안의 가짜 응답이다(배치 번호와 제품은 레크 자료, 그 밖은 Batch 851에 대해 적어 둔 답). mock 보고서에서 고친 칸은 이 탭의 저장소에 남는다. real 발생보고서의 한 편집 항목은 아래 GET·PATCH 연결을 사용한다.
 
-자료는 전부 `src/api.js`로 받는다. 인증 네 API는 실제 서버 세션을 사용하며 보고서 목록·요약과 제품 선택지는 실제 GET을 사용한다. 나머지 업무 함수는 가짜 응답(`src/data`)을 유지한다. 승인과 분석 진행도 브라우저 안에서만 돈다. 후속 업무 API는 계약을 대조한 뒤 `VITE_API_REAL`로 하나씩 전환한다. `AGENTS.md`에는 RCA Agent 연결까지 포함한 규칙이 미리 적혀 있다.
+자료는 전부 `src/api.js`로 받는다. 인증 네 API는 실제 서버 세션을 사용하며 보고서 목록·요약·제품 선택지는 실제 GET을 사용한다. 수율 조회는 아래 설정에서 실제 응답을 쓰며, 별도 real 설정에서 알림 센터·배지·읽음을 서버에 연결한다. 알림에서 실제 문서로 진입하는 연결·SSE와 그 밖의 업무 화면·승인·분석 진행은 후속 범위이며 기존 mock을 유지한다.
+
+### 수율 그래프·과거 이력 조회 API (#39 부분 작업)
+
+인증 #59의 head `4a98f24`에서 시작했으며 #59 병합 뒤 `develop`의 `d11393b`에 이어 알림 HTTP API가 병합된 `a509956`, 알림 UI PR #72가 병합된 `974bcf8`을 순서대로 통합했다. 이 수율 부분 PR의 base는 `develop`, compare는 `feat/SCRUM-92-yield-history-api`다. 기존 인증·RCA 보완·알림·오류 안내와 수율 실제 조회를 함께 유지한다.
+
+```dotenv
+VITE_AUTH_MODE=real
+VITE_API_REAL=monitoring,yieldHistory
+```
+
+`monitoring`, `yieldHistory`, `yieldDashboard` 중 하나를 지정하면 제품·운영 중·과거 이력을 같은 실제 출처로 전환한다. 수율 mock은 이 모드를 지정하지 않을 때 유지한다. `all`은 다른 미연동 업무도 전환하므로 사용하지 않는다. API 오류를 mock 성공으로 대체하지 않는다.
+
+- 제품은 `GET /products`의 limit·offset 페이지를 끝까지 읽는다. `product_code`는 BE가 지원하는 정확 일치 필터이며, 제품 선택 목록은 필터 없이 전체를 받는다.
+- 운영 중은 `GET /campaigns/active?product_code=...`를 쓴다. 타정 수율이 모두 측정돼도 서버가 운영 중으로 준 연속 생산은 실시간에 남긴다. 숫자 문자열은 숫자로 바꾸고 null 수율은 빈 점으로 두며 연결선도 끊는다. 기존 그래프의 크기·간격·점·색·하한선·툴팁을 재사용하고 상한 때문에 선이나 축을 추가하지 않는다. 연속 생산 하한선과 배치별 기준은 구분한다. 사건 조치·종결 상태는 수율 개선·시간 경과로 추정하지 않는다.
+- 이력은 `GET /campaigns/history`의 `period=3m/6m/1y/all` 또는 `date_from/date_to`를 보낸다. 프리셋은 제품의 최신 타정 완료일에서 91·182·365일 전이며 현재 화면 시계나 달력 달을 사용하지 않는다. 직접 날짜는 한쪽만 입력해도 열린 범위로 전송한다. 전체는 날짜 없이 `period=all`이다. 날짜 칸은 서버가 돌려준 적용 범위를 표시한다.
+- 범위에 걸친 연속 생산의 완료 배치 전체가 집계 대상이다. 운영 중 연속 생산도 이력에 포함될 수 있고, 범위 밖 완료 배치가 같은 카드에 보일 수 있다. 이력의 하한 아래 집계는 서버가 제공한 연속 생산 하한에 대한 비교다. 이력 DTO에는 배치별 기준·시작 시각·order_id·incident_id·사건 상태가 없어 복제·추정하지 않는다.
+- 제품·기간·인증 세대·화면 해제 시 요청을 취소하고 취소를 무시한 늦은 응답도 배제한다. 공정·QA가 같은 그래프를 사용하며 제품·배치·기간 query와 역할별 보고서 복귀 경로를 보존한다. 기준 인증 커밋 `4a98f24`의 선택·펼침·공정 띠·상세 카드·QA 단계 구조를 함께 사용한다. 별도 요약 카드를 만들지 않는다. 실제 배치의 상세를 다른 배치의 mock으로 채우지 않는다.
+- 기존 배치 카드는 `GET /batches/{batch_no}/card`의 공정 상태·측정값·양품 수·설비·시각·로트·로트 평균으로 연결한다. 기존 `BatchCase`와 공정·QA 공통 상세를 재사용한다. QA의 네 단계는 카드의 실제 `incident_id`로 `GET /incidents/{incident_id}/lifecycle`를 읽어 `QaBatchTimeline`에 전달한다. 보고서·RCA/CAPA 결과·SSE는 수율 실연동 범위 밖이며, 알림 센터 연결은 위의 별도 설정을 따른다. 기존 업무 mock은 그대로 남지만 수율 real 응답에 CAPA mock 후속 수율을 덮어쓰지 않는다. 그래프 이력에 없는 배치별 기준·시작 시각·사건 상태는 선택 시 같은 배치 카드에서 제공되는 것만 상세에 표시한다. 카드도 미제공이면 기존 칸에 기록 없음으로 둔다. 이력 측정값은 카드의 현재 값으로 덮지 않는다. 보고서 경로·쓰기 권한·분석 연결이 없는 동작은 기존 버튼 모양을 유지하고 비활성 사유를 title로 제공한다.
+
+검증은 Node 22에서 `npm ci`, `npm run lint`, `npm test`, `npm run build`로 수행한다. 터미널 실제 API 확인은 기존 로컬 BE 8000과 전용 FE 프록시 5186에서 기존 pro·qa 계정의 로그인·조회·로그아웃만 사용했으며 DB·업무 데이터를 초기화하거나 수정하지 않았다. 사용자 지시에 따라 브라우저 검증 미수행. 화면 동작·레이아웃·콘솔·Safari 일치 여부를 검증한 결과가 아니다.
+
+
+수율 UI 복원은 `1fdb48d`를 기준으로 수정했다. 기존 API·페이지·기간·인증 세대·취소 처리는 유지하면서 `4a98f24`의 template·CSS·공통 컴포넌트를 기준으로 별도 요약 카드, 추가 상한선·라벨, 추가 재조회 버튼과 제품 탭을 제거했다. 재시도는 기존 `LoadFail`만 사용한다. `1666c4a`에서 여섯 컴포넌트의 scoped CSS가 기준 커밋과 같았어도, 기존 배치당 최대 240px 계산 때문에 한두 배치 응답의 그래프는 카드 폭을 채우지 못했다. 이후 수정은 기존 `Monitoring` 안에서 canvas·SVG·하한선·배경의 폭과 배치별 중심 좌표를 `yieldPresentation`의 같은 계산으로 통일한다. 최소 칸 폭 76px과 미측정 구간의 끊김은 유지하며 한 점에 가짜 연결선을 만들지 않는다. 초기 응답·기간 전환 후 표시 폭도 다시 읽는다. 툴팁은 배치 번호 순서 대신 점 위치와 현재 스크롤 표시 영역에 맞춰 배치하며, 기존 208px 폭보다 표시 영역이 좁을 때만 줄인다. `Monitoring`의 툴팁 폭·좌우 반전 규칙 외에 기존 컴포넌트의 색·글꼴·여백·계층·조작 구조를 유지한다. 소스 대조와 함수 테스트는 실제 화면 일치 검증을 뜻하지 않는다.
+
+사용자 확인 주소(실제 로그인 계정의 역할에 따라 접근):
+
+- http://127.0.0.1:5186/#/monitoring : 제품 선택, 한 배치도 기존 그래프로 표시되는지, 배치·연속 생산 펼침/접기, 공정 띠와 기존 상세 카드, 툴팁, 미제공 값·비활성 사유.
+- http://127.0.0.1:5186/#/monitoring/history : 실시간에서 고른 제품 유지, 프리셋·직접 날짜·전체, 이력 배치 펼침, 기존 하한선·선택 표시·툴팁. 실제 Code 17은 운영 중이 없고 이력에 716·717·718이 있다.
+- http://127.0.0.1:5186/#/qa/monitoring : 같은 그래프·공정 띠·상세와 기존 QA 네 영역, 미제공 분석/보고서의 기존 위치 및 비활성 버튼. 사건이 없는 배치는 업무 단계를 완료·예정으로 만들지 않는다.
+- http://127.0.0.1:5186/#/qa/monitoring/history : 제품·기간 유지, Code 17 Batch 717 선택 시 사건 1의 실제 네 완료 단계, QA 기록 미제공 표시와 접기/재선택.
+
+사용자 지시에 따라 브라우저 검증 미수행. 실제 화면 조작·크기·자리·콘솔·브라우저별 UI 일치는 사용자가 확인한다. 터미널 API 검증과 함수 테스트 결과를 화면 검증으로 대신하지 않는다.
+
+사용자는 그래프 폭 보정 `34a699b`의 develop 통합 전 수정본 정상 동작을 확인했다. `d11393b` 통합본은 전체 84개 파일·851개 테스트, 린트, 기본·real 빌드와 diff 검사를 새로 통과했다. 기존 pro·qa 계정으로 BE 직접·5186 프록시의 제품·운영 중·이력·배치 카드·실제 사건 단계 GET을 확인했다. 통합된 오류 코드별 안내와 RCA 보완 표시의 브라우저 동작은 아직 재확인하지 않았다. 해당 수율 검증에서는 알림·보고서·분석 API를 추가 연결하지 않았다.
+
+PR #71 충돌 해결에서는 이어서 최신 develop `a509956`의 알림 HTTP API를 통합했다. 수율 API·알림 API·RCA 보완의 모드와 상태를 분리하고, 수율/알림 동시 활성화와 독립 비활성화 회귀를 추가했다. `a509956` 통합 당시에는 전체 87개 파일·898개 테스트, 린트 오류·경고 0, 기본·real 빌드, diff 검사를 통과했다. Vite의 기존 정적·동적 import 청크 분리 안내는 남으며 빌드는 성공한다. 실제 수율 모듈로 BE8000·FE5186에서 pro·qa의 124개 요청을 재검증했고, 알림 읽음 POST나 업무 쓰기는 호출하지 않았다. 해당 통합본은 사용자 지시에 따라 브라우저 검증 미수행이다.
+
+
+PR #71의 다음 통합에서는 알림 UI PR #72를 포함한 develop `974bcf8ecfb9988035e08ffdce10846357d7ce1c`를 merge했다. 수율 그래프·폭 보정·툴팁·공정 띠·상세 카드·QA 영역·RCA 보완을 유지하고, 알림 센터·배지·읽음·인증 세대 연결을 함께 보존했다. Node 22.23.5에서 이번 통합본의 전체 89개 파일·916개 테스트, 린트 오류·경고 0, 기본 빌드와 인증·수율·알림을 함께 켠 real 빌드를 새로 통과했다. 기존 Vite 청크 분리 안내 외 빌드 실패는 없었다. 실제 서버 API·읽음 POST는 이번 통합에서 재검증하지 않았다. 사용자 지시에 따라 브라우저 검증 미수행. 앞선 사용자 정상 동작 확인은 이번 통합본의 화면·조작·UI 일치 검증 결과가 아니다.
 
 ## RCA 보완과 재제출 (#53)
 
@@ -340,3 +434,17 @@ API 대조, 테스트 범위와 역할별 화면 확인·캡처 경로는 [RCA �
 RCA 보완 요청은 공정 로그인 시 기존 전면 `Alarm`·`AlarmMail`의 문서 알림으로도 표시한다. 발생보고서 승인 여부로 차단하지 않으며 QA 의견·제품·배치·문서와 수정 초안만 연결한다. 나중에 보기·Esc·배경 닫음은 요청별 `yield-rca-revision-front-closed`에 보관하고 읽음·업무 상태는 바꾸지 않는다. 알림센터 카드는 남으며 보고서 열기로 읽음을 저장한다. 새 제출 건의 보완 요청은 새 팝업 대상이다. actor 전환은 조회·타이머·열기 응답을 무효화한다. 알림센터는 문서·일탈·이상 추세의 유형별 토큰과 공통 카드·버튼 구조를 사용한다. 새 mock 검토 결정의 실제 기록 시각만 표시하고, 시각 없는 과거 저장본은 일시 기록 없음으로 표시한다. 대시보드 상단 중복 보고서 버튼은 제거했고 하단 RCA 보고서 열기는 유지한다.
 
 PR #68의 develop 통합은 공통 보고서 목록·창 초점 복귀 시 백그라운드 갱신·오류 코드별 안내를 유지한다. 공정 목록의 보완 초안 링크는 요청 식별자를 보존하고 목록 검색·필터·정렬·펼침 문맥을 복귀 정보로 전달한다. 보완 실행·저장·재제출 성공도 공통 목록 갱신에 연결하며, 이전 제출본과 수정 중 문서 상태를 구분한다. 보완 필요·수정 중·재검토 중은 두 역할의 mock 목록 공통 상태 선택지에 포함한다. 실제 서버 목록은 지원하는 7개 필터만 유지하며 서버에 없는 보완 상태를 쿼리로 보내지 않는다. 알림에서 연 QA 제출본은 develop의 보고서 관리 복귀 규칙을 따른다. 이번 통합에서 알림센터 디자인과 보완 업무의 mock 범위는 바꾸지 않는다. 인증은 최신 develop의 기본 real 모드와 명시적 mock 모드를 유지하며 보완 초안·알림 확인도 같은 businessStorage를 사용한다.
+
+
+
+## 발생보고서 상세 조회·임시저장 (#38 부분 작업)
+
+기준은 FE develop `fb2db89fa736bd9946ab38ebc9eb68420d9cdaf9`, BE develop `b545028a2bfb020e4b821d40552f3b8942a2ed44`다. `VITE_AUTH_MODE=real`, `VITE_API_REAL=incidentReport`에서 실제 GET·PATCH를 함께 사용한다. 수율도 연결할 때는 `VITE_API_REAL=monitoring,yieldHistory,incidentReport`를 지정한다. 알림 설정은 독립적이며 이번에 알림·SSE 코드는 변경하지 않는다.
+
+기존 `IncidentReport.vue`와 `ReportEditor`의 다섯 절·행 순서·목차·보기 탭·표·행 편집·오류 UI를 재사용한다. 4절 ‘초기 원인 추정 및 공정 영향’만 서버 `initial_assessment`에 대응한다. 공정 담당자의 can_edit·업무 상태·승인 일시를 함께 확인하며 QA는 읽기 전용이다. 변경하지 않은 항목·losses·서버 메타데이터·로컬 revision은 전송하지 않는다. 저장 성공 뒤 GET으로 값·상태·권한을 다시 확인하며 저장 중 추가 입력을 보존한다. real 승인은 기존 버튼을 비활성화하고 안내하며 mock 승인·RCA 보완 흐름은 유지한다.
+
+전용 확인 서버는 `/private/tmp/fe-incident-report-api`, 브랜치 `feat/SCRUM-91-incident-report-api`, 주소 `http://127.0.0.1:5211/#/login`이다. 기존 pro·qa 계정으로 직접 BE와 이 프록시에서 실제 조회한 자료는 Code 17, Batch 717, 사건 1, `INC-SIM-17-717`이다. 공정은 `http://127.0.0.1:5211/#/reports/incidents/1/incident`, QA는 `http://127.0.0.1:5211/#/qa/reports/incidents/1/incident`에서 확인한다. 두 계정 모두 이 완료 사건은 can_edit=false이므로 읽기 전용이다. 실제 편집 가능한 사건은 현재 검증 자료에 없다. 자료를 임의 생성·변경·승인하지 않았다.
+
+이 발생보고서 부분 작업 당시 보고서 목록 브랜치 `feat/SCRUM-91-report-query-api`는 미병합이었다. 현재 목록 작업본의 로컬 결합 상태는 위 목록 절과 조회 연결 문서를 따른다. 그 브랜치의 `/reports/incidents/{incident_id}/incident` 경로와 `reportQueryTarget` 식별자·목록 복귀 형식을 받되 목록 자체를 가져오거나 다시 구현하지 않았다. 실제 수율 카드의 incident_id로 같은 상세 경로에 연결하며 새로고침·직접 진입도 GET으로 재확인한다. 구 `/reports/{batch}` 경로는 실제 batch card에서 사건을 해결하며 배치 번호를 사건 ID로 쓰지 않는다.
+
+저장 방식·오류·동시 수정 계약의 한계와 사용자 확인 절차는 [발생보고서 연동 기록](docs/incident-report-api.md)을 따른다. 사용자 지시에 따라 브라우저 검증 미수행. 터미널 HTTP와 함수 테스트는 UI 일치·화면 동작 검증 결과가 아니다.

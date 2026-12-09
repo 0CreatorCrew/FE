@@ -7,7 +7,7 @@
 
 고형제(정제) 수율 분석 화면이다. 수율 일탈이 나면 공정 엔지니어가 알림을 받고, 발생 보고서를 승인하고, RCA Agent가 원인을 분석하고, 조사 보고서 초안을 검토해 품질 담당자에게 보낸다.
 
-- 인증은 `src/api.js`의 네 API로 서버 세션에 연결한다. 보고서 목록·요약과 제품 선택지는 실제 조회하며 나머지 업무 화면은 가짜 응답으로 돈다. 인증 모드와 보고서 조회 모드, 기존 업무 API 모드는 별개다.
+- 인증은 `src/api.js`의 네 API로 서버 세션에 연결한다. 보고서 목록·요약·제품 선택지는 기본 real 조회 모드로 연결하며 인증·목록·업무 모드는 독립적이다. 수율 조회는 `VITE_API_REAL=monitoring,yieldHistory`에서 실제 응답을 쓴다. `VITE_NOTIFICATION_API=real`에서 공정·QA 알림 센터·종 배지·읽음을 서버에 연결한다. 인증·업무·알림 API 모드는 별개이며 설정은 README를 따른다. `VITE_API_REAL=incidentReport`에서 발생보고서 GET·PATCH를 기존 편집기에 연결한다. 발생보고서 승인·다른 문서 경로·SSE와 나머지 업무 화면은 후속 범위다.
 - 백엔드는 따로 있는 서비스들(MSA)이고 이 저장소는 게이트웨이 하나만 부른다.
 - 화면 속 "지금"은 2021-01-22 04:12이다. 그때 끝난 배치는 Batch 851까지다.
 
@@ -53,11 +53,18 @@ src/
   auth.js authConfig.js   실제 세션 확인과 사용자 상태, 인증 모드
   businessStorage.js   실제 인증에서 사용자별 mock 저장 영역
   api.js            화면이 자료를 받는 유일한 곳
+  yieldDashboardApi.js yieldConfig.js useYieldDashboard.js   수율 응답 변환·모드·조회 상태
+  yieldBatchCard.js   기존 배치 카드·공정 띠·QA 단계의 서버 응답 변환
+  yieldRequest.js yieldSelection.js yieldPresentation.js   수율 요청 취소·조건 복원·그래프 계산
   data/             가짜 응답으로 쓰는 자료. api.js만 읽는다
   flow.js notify.js alarm.js similar.js   화면끼리 같이 보는 상태
   agent.js runs.js capa.js   RCA Agent 실행 상태, 분석 기록, CAPA 요청 상태
   chat.js chatData.js   물어보기에서 나눈 말, 가짜 응답이 레크 자료에서 배치를 찾는 곳(api.js만 읽는다)
   http.js sse.js    서버를 부르는 한 곳, Agent 진행 스트림 읽기
+  incidentReportData.js incidentReportApi.js incidentReportState.js useServerIncidentReport.js   실제 발생보고서 변환·조회·임시저장·요청 경합 처리
+  incidentReportNavigation.js incidentReportConfig.js   사건 식별자 진입·복귀와 모드 설정
+  notificationData.js notificationState.js   실제 알림 응답 변환과 사용자별 요청 상태
+  notificationCenter.js notificationUi.js notificationPresentation.js notificationConfig.js   공통 알림 UI와 인증 연결
   clock.js toast.js 화면 시계, 알림 띠
   views/            주소 하나에 화면 하나
   components/       화면 조각
@@ -195,7 +202,7 @@ README.md           시작하는 법과 화면 주소
 
 ## 8. RCA Agent와 맞닿는 곳
 
-지금 Agent는 `src/agent.js`가 여섯 단계를 타이머로 흉내 낸다(서버 호출 없음). 인증과 보고서 목록·요약·제품 선택지 외의 실제 연결은 후속 범위다. 계약·식별자·후속 SSE 기준은 README의 “#38 인증 API 대응과 후속 연결 경계”를 따른다. Notion 원문은 접근하지 못했으며 사용자 전달 확인 내용, 이전 BE `b07e106` 대조와 최신 로컬 BE `dae5673bfa1f7499e03dc4498eea5c2a3864e98a` 실행 검증을 구분해 기록했다. 아래 근거·출처 관련 화면 원칙을 이유로 서버에 없는 필드를 만들어 보내지 않는다.
+지금 Agent는 `src/agent.js`가 여섯 단계를 타이머로 흉내 낸다(서버 호출 없음). 인증 네 API·보고서 목록·요약·제품 선택지와 선택한 수율·배치 상세·사건 단계 조회, 별도 real 알림 센터·배지·읽음과 발생보고서 GET·PATCH 외의 실제 연결은 후속 범위다. 계약·식별자·후속 SSE 기준은 README의 “#38 인증 API 대응과 후속 연결 경계”를 따른다. Notion 원문은 접근하지 못했으며 사용자 전달 확인 내용, 이전 BE `b07e106` 대조와 최신 로컬 BE `dae5673bfa1f7499e03dc4498eea5c2a3864e98a` 실행 검증을 구분해 기록했다. 아래 근거·출처 관련 화면 원칙을 이유로 서버에 없는 필드를 만들어 보내지 않는다.
 
 ### 8.1 시작과 중복 실행
 
@@ -279,9 +286,12 @@ README.md           시작하는 법과 화면 주소
 지금 저장소에 있는 코드 기준이다. 화면이 올라올 때마다 이 장을 고친다.
 
 **자료와 값**
-- 인증·사용자 정보와 보고서 목록·요약·제품 선택지는 실제 서버에 연결하며 나머지 업무 화면 값은 가짜 응답이다. 실제 목록은 `VITE_REPORT_QUERY_MODE=real`(기본), 기존 mock 목록은 `mock`으로 선택한다. `/incidents`와 `/incidents/summary`를 쓰며 본문 미연동 문서는 서버 식별자를 보존한 안내 화면만 연다. `api.js`의 업무 주소(`/yield/overview`, `/batches/{n}`, `/notifications`)는 아직 BE 계약과 맞추지 않은 제안이다. 주소와 응답 모양, Agent 사건 모양(8.2)을 팀과 정해야 한다.
-- 발생 보고서와 RCA 제출·QA 검토·보완 초안 저장은 `api.js`의 mock 쓰기로 처리한다. 이 업무의 실제 서버 연결은 아직 없다. 최초 분석 완료 표시는 `flow.js`에 남고 배치 구분이 없다.
-- 로그인·로그아웃 쓰기는 `api.js`에 있다. 업무 쓰기는 아직 서버에 연결하지 않았다. 발생 보고서는 사건별 저장·승인 사본과 검토 상태를 탭에 보관하며, 실제 인증에서는 `businessStorage`의 사용자별 영역을 사용한다. 보고서 원문·항목 검토 버전·초안 직접 저장·CAPA 및 완료보고서 작성 시작 기록도 같은 영역이다. 작성 시작만으로 본문을 저장하지 않는다. 공정 분석 흐름은 기존 `flow.js`의 탭 상태를 유지한다.
+- 실제 보고서 목록은 `VITE_REPORT_QUERY_MODE=real`(기본)에서 `/incidents`와 `/incidents/summary`를 사용한다. `display_status` 7개는 표시·필터용이며 업무 상태·권한과 분리한다. 발생보고서는 #73의 실제 사건 경로를 열고 RCA·CAPA·완료 문서는 메타데이터만 표시한다. 유효성 평가를 다섯 번째 문서로 추가하지 않는다.
+- 인증·사용자 정보와 선택한 실제 수율 조회는 서버에 연결한다. 수율은 `/products`, `/campaigns/active`, `/campaigns/history`를 쓰며 배치별 기준·미측정 null·서버 상태를 보존한다. 과거 이력에는 시작 시각·배치 기준·사건 상태가 없어 만들지 않는다. real 수율도 기존 BatchCase·공정 띠·QA 단계 구조를 사용한다. 상세는 `/batches/{batch_no}/card`, QA 단계는 실제 사건의 `/incidents/{incident_id}/lifecycle`로 받고 다른 배치의 mock을 연결하지 않는다. 미제공 값은 기존 칸에서 기록 없음으로 표시하고 미연결 동작은 기존 버튼을 비활성화한다. 나머지 보고서·분석 업무 주소는 아직 BE 계약과 맞추지 않은 제안이다. 주소와 응답 모양, Agent 사건 모양(8.2)을 팀과 정해야 한다.
+- 인증·사용자 정보와 real 알림 센터·배지·읽음은 서버에 연결한다. real에서 mock 팝업과 QA polling을 사용하지 않는다. 서버의 사건·문서 경로가 미통합이므로 읽음 후 mock 문서로 보내지 않고 미연결 안내를 표시한다. null 사건은 실제 배치 조회로 식별자를 대조한다. `VITE_NOTIFICATION_API=real`에서만 호출하며 `VITE_API_REAL=all`로 알림을 켜지 않는다. 그 밖의 업무 API 대조·SSE는 후속 범위다.
+- real 발생보고서는 `GET/PATCH /incidents/{incident_id}/report`를 사용한다. 기존 다섯 절과 편집기·행 배치를 유지하며 기존 4절 편집 항목만 `initial_assessment`로 저장한다. can_edit·업무 상태·승인 시각과 공정 역할이 모두 허용해야 편집한다. GET 기준 변경분만 보내고 재조회 실패 시 PATCH를 자동 반복하지 않는다. 승인·RCA 시작·버전 필드는 보내지 않는다. 자세한 계약·경합·검증 한계는 `docs/incident-report-api.md`를 따른다.
+- mock 발생 보고서와 RCA 제출·QA 검토·보완 초안 저장은 `api.js`의 mock 쓰기로 처리한다. 이 업무의 실제 서버 연결은 아직 없다. 최초 분석 완료 표시는 `flow.js`에 남고 배치 구분이 없다.
+- 로그인·로그아웃 쓰기는 `api.js`에 있다. 발생보고서 임시저장 외의 업무 쓰기는 아직 서버에 연결하지 않았다. 발생 보고서는 사건별 저장·승인 사본과 검토 상태를 탭에 보관하며, 실제 인증에서는 `businessStorage`의 사용자별 영역을 사용한다. 보고서 원문·항목 검토 버전·초안 직접 저장·CAPA 및 완료보고서 작성 시작 기록도 같은 영역이다. 작성 시작만으로 본문을 저장하지 않는다. 공정 분석 흐름은 기존 `flow.js`의 탭 상태를 유지한다.
 - RCA 분석은 가짜 실행이다(`agent.js`). 진행 기록은 메모리에만 있어서 새로 고치면 사라지고, 분석 중에 새로 고치면 "RCA 분석하기" 단추로 다시 돌린다(RCA 분석 화면에도 같은 단추가 나온다). CAPA 요청(`capa.js`)도 화면 안에서만 바뀐다.
 - 분석 자료가 있는 배치는 851 하나다(`src/data/rca.js`). 다른 배치는 승인 단추가 나오지 않는다. Batch 850은 분석 기록만 있다(`src/data/rcaRuns.js`).
 - 분석 기록 지우기는 화면 안에서만 지운다(`runs.js`). 새로 고치거나 처음으로 되돌리면 다시 나온다. Batch 851의 기록을 지워도 결과 화면은 남고 목록과 옆 메뉴에서만 빠진다.
@@ -289,8 +299,8 @@ README.md           시작하는 법과 화면 주소
 - RCA 보완 요청은 제출본별 QA 검토에 연결한다. `rcaRevision.js`와 `rcaRevisionApi.js`가 원본과 분리된 초안·실행 상태를 탭 저장소에 보존하고, `submissions.js`가 재제출 당시 본문과 이전 제출본을 보관한다. Agent 보완은 기존 본문을 인용하는 mock이며 LLM 호출이 아니다. 서버의 보완 요청·의견·부분 보완·재제출 버전 API는 미지원이다. Notion 명세는 접근 권한 부족으로 확인하지 못했다.
 - 보고서 화면이 있는 배치는 851 하나다(`src/data/reports.js`). 최초 흐름은 `flow.js`와 `drafts.js`, 보완 초안은 별도 `yield-rca-revisions` 탭 저장소를 사용한다. 문서번호, 상태, 담당자, 시각, 초기 조치는 만든 값이다. 줄의 구분은 아직 `record`와 그 밖(Agent 초안) 둘뿐이고 8장의 `agent`, `human` 구분은 서버가 붙을 때 맞춘다.
 - 물어보기의 답은 가짜 응답이다(`api.ask`). 배치 번호와 제품은 레크 자료에서 찾고(`src/chatData.js`), 그 밖은 질문에 든 낱말로 Batch 851에 대해 적어 둔 답을 고른다(`src/data/chat.js`). 출처 이름은 만든 값이다. 8.4의 `work`(살펴본 일)는 아직 받지도 보이지도 않는다. 여러 대화·출처·복원·용량 제한은 `chat.js`에서 관리한다. 실제 인증에서는 같은 사용자의 탭 저장 영역에만 남으며 늦은 답도 이전 사용자 영역에 보관한다.
-- 배치 카드에 올릴 값이 있는 배치는 851 하나다(`src/data/batchCase.js`). 다른 끝난 배치는 수율, 평소 수율, 원료 번호, 생산 기간만 보인다.
-- 배치 카드 값은 `BatchCase.vue`가 한 번 받아 화면(`Monitoring.vue`)에 올려 준다. 값이 있는 배치가 늘면 받는 곳을 화면 쪽으로 옮기는 편이 낫다.
+- mock 배치 카드에 올릴 상세 값은 851 하나다(`src/data/batchCase.js`). 실제 수율 모드에서는 선택한 배치의 기존 card API를 읽고 공정 띠·수율·양품 수·설비·시각·로트를 같은 기존 영역에 표시한다. 미제공 값은 기록 없음이다.
+- mock 배치 카드는 `BatchCase.vue`가 받고, 실제 수율 모드에서는 `Monitoring.vue`의 `useYieldBatchCard`가 선택 배치별로 받아 `BatchCase`와 공정 띠·QA 타임라인에 전달한다. 같은 카드가 중복 요청되지 않으며 접기·선택·계정 전환에 앞 요청을 취소한다.
 - 화면 한가운데의 알림 창은 수율 일탈과 RCA 보완 요청에 뜬다. 이상 추세는 알림 센터에만 나온다. 보완 요청의 팝업 닫음·읽음·보고서 처리는 별도이며 요청별 닫음은 탭 저장소에 보관한다.
 - `Alarm.vue`는 알림에 배치 번호가 없으면 제목 글자에서 숫자를 뜯어 쓴다.
 - `sse.js`를 부르는 화면은 아직 없다. 테스트로만 확인했다.
