@@ -40,8 +40,10 @@ it('CAPA 행 검토 표시는 편집기에 전달하고 미리보기에서는 �
   expect(capa).toContain('actual.disabled.value || loading.value || !!error.value')
   expect(capa).toContain('loading.value || state.value.processing || readOnly.value')
   expect(capa).toContain('realQuery.value ? actual.complete() : actions?.complete()')
-  expect(completion).toContain('@click="!realQuery && actions?.complete()">작성 완료</button>')
-  expect(completion).toContain(':disabled="loading || state.processing || readOnly"')
+  expect(completion).toContain(':disabled="completeDisabled" @click="complete">작성 완료</button>')
+  expect(completion).toContain('realQuery.value ? actual.complete() : actions?.complete()')
+  expect(completion).toContain('loading.value || state.value.processing || readOnly.value')
+  expect(completion).toContain(':busy="editorBusy"')
 })
 
 it('근거가 미확인인 표는 값과 개별 셀 확인이 있어도 채움으로 축소하지 않는다', () => {
