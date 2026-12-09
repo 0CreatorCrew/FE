@@ -41,7 +41,9 @@ import { REAL_INCIDENT_REPORT } from './incidentReportConfig'
 import { createIncidentReportApi } from './incidentReportApi'
 import { readNotificationPage, readNotificationCount, readNotificationReceipt, requireNotificationId, readNotificationBatch, readNotificationEvent, requireNotificationCursor } from './notificationData'
 import { REAL_NOTIFICATIONS } from './notificationConfig'
-import { notificationStream } from './sse'
+import { notificationStream, reportEventsStream } from './sse'
+import { readReportSignal } from './reportEvents'
+import { REAL_REPORT_EVENTS } from './reportQueryConfig'
 import { NotificationStreamError } from './notificationFrames'
 
 const SERVER_ROLES = { '공정 엔지니어': ROLE.PROCESS, '품질 담당자': ROLE.QUALITY }
@@ -556,6 +558,10 @@ api.logout = real.logout
 api.incidents = (query, options) => http.get('/incidents', incidentRequestQuery(query), { ...options, expectedStatus: 200 }).then(readIncidentPage)
 api.incidentSummary = (options) => http.get('/incidents/summary', undefined, { ...options, expectedStatus: 200 }).then(readIncidentSummary)
 api.products = (query, options) => http.get('/products', query, { ...options, expectedStatus: 200 }).then(readProductsPage)
+api.incidentEvents = (handlers, options = {}) => REAL_REPORT_EVENTS ? reportEventsStream('/incidents/events', frame => {
+  readReportSignal(frame)
+  handlers.onChange()
+}, { signal: options.signal, onOpen: handlers.onOpen, onRetry: handlers.onRetry }) : unavailable()
 api.reportQuery = async (query, options) => {
   const [page, summary, products] = await Promise.all([api.incidents(query, options), api.incidentSummary(options), reportProductCatalog(api.products, options)])
   return { ...page, summary, products }

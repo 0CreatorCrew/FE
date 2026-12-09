@@ -30,3 +30,17 @@ it('비활성 화면과 해제한 화면은 창 복귀로 재조회하지 않는
   vi.setSystemTime(12000); events.dispatchEvent(new Event('focus')); expect(refresh).toHaveBeenCalledTimes(1)
   hooks.unmount.forEach(fn => fn()); events.dispatchEvent(new Event('focus')); expect(refresh).toHaveBeenCalledTimes(1)
 })
+
+it('#79 업무 갱신·focus·목록 SSE가 겹쳐도 현재 조회 뒤 한 번만 조용히 갱신한다', async () => {
+  const { createReportQueryRefresh } = await import('./reportQueryRefresh')
+  const pending = Promise.withResolvers(), load = vi.fn().mockReturnValueOnce(pending.promise).mockResolvedValue(undefined)
+  const refreshes = createReportQueryRefresh(load, () => ({ personId: 7, role: 'process', version: 1 }), () => ({ q: '717' }))
+  scope.run(() => useReportListRefresh(refreshes.refresh)); hooks.mount.forEach(fn => fn())
+  const initial = refreshes.load()
+  reportListChanges.invalidate(); events.dispatchEvent(new Event('focus')); refreshes.refresh()
+  await nextTick(); await vi.advanceTimersByTimeAsync(50)
+  expect(load).toHaveBeenCalledTimes(1)
+  pending.resolve(); await initial; await vi.advanceTimersByTimeAsync(50)
+  expect(load.mock.calls).toEqual([[false], [true]])
+  refreshes.dispose()
+})
