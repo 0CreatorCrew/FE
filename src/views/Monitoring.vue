@@ -284,12 +284,18 @@ const cardSelection = computed(() => {
   return batch && (open.value != null || batch.state !== 'done') ? { code: code.value, batch: batch.no } : null
 })
 const selectedCard = useYieldBatchCard(cardSelection)
-const selectedCardState = computed(() => REAL_YIELD ? { data: selectedCard.data.value, loading: selectedCard.loading.value, error: selectedCard.error.value, reload: selectedCard.reload } : undefined)
+const selectedCardState = computed(() => REAL_YIELD ? { data: selectedCard.data.value, loading: selectedCard.loading.value, error: selectedCard.error.value, current: selectedCard.current.value, refreshing: selectedCard.refreshing.value, reload: selectedCard.reload } : undefined)
 const detailGap = computed(() => detail.value?.yield == null || detailLimit.value == null ? null : Math.abs(detail.value.yield - detailLimit.value).toFixed(3))
 const detailLimit = computed(() => selectedCardState.value?.data?.steps.find(step => step.name === '타정')?.limit ?? (detail.value ? lowerOf(detail.value) : null))
 const usualYield = computed(() => detail.value?.real ? detail.value.usual?.value ?? null : product.value?.median)
 const usualLabel = computed(() => detail.value?.real ? '같은 로트 평균 수율' : '평소 수율')
 const usualDifference = computed(() => usualYield.value == null || detail.value?.yield == null ? null : Math.abs(usualYield.value - detail.value.yield).toFixed(2))
+const summaryInfo = computed(() => [
+  { label: usualLabel.value, value: fx(usualYield.value, 2) + (usualYield.value == null ? '' : '%'),
+    title: detail.value?.usual ? '이번 배치를 제외한 ' + detail.value.usual.count + '배치 평균' : undefined,
+    note: usualDifference.value == null ? null : usualDifference.value + (usualYield.value > detail.value.yield ? ' 낮음' : ' 높음') },
+  { label: '생산 기간', value: shortDate(detail.value?.start) + ' ~ ' + shortDate(detail.value?.end) },
+])
 
 // 달 보기에서 배치를 고르지 않았을 때는 묶음 줄들을 한 화면 높이에 맞춰 줄인다
 const fitScale = ref(1)
@@ -710,7 +716,7 @@ class="tip btip"
                   <div class="step" :class="st.tone">
                     <span class="mark">
                       <i v-if="st.tone === 'alert'" class="ping" aria-hidden="true"></i>
-                      <svg v-if="st.tone === 'done'" width="12" height="10" viewBox="0 0 12 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 5.2l3 3 6-6.4" /></svg>
+                      <svg v-if="st.tone === 'done' || st.tone === 'low'" width="12" height="10" viewBox="0 0 12 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 5.2l3 3 6-6.4" /></svg>
                       <template v-else-if="st.tone === 'alert'">!</template>
                       <span v-else-if="st.tone === 'going'" class="spin"></span>
                     </span>
@@ -750,7 +756,7 @@ class="tip btip"
                   <div class="step" :class="st.tone">
                     <span class="mark">
                       <i v-if="st.tone === 'alert'" class="ping" aria-hidden="true"></i>
-                      <svg v-if="st.tone === 'done'" width="12" height="10" viewBox="0 0 12 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 5.2l3 3 6-6.4" /></svg>
+                      <svg v-if="st.tone === 'done' || st.tone === 'low'" width="12" height="10" viewBox="0 0 12 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 5.2l3 3 6-6.4" /></svg>
                       <template v-else-if="st.tone === 'alert'">!</template>
                       <span v-else-if="st.tone === 'going'" class="spin"></span>
                     </span>
@@ -758,7 +764,7 @@ class="tip btip"
                   </div>
                 </template>
               </div>
-              <div v-if="detail.kind !== 'active'" class="sum">
+              <div v-if="!detail.real && detail.kind !== 'active'" class="sum">
                 <p class="big num">{{ fx(detail.yield) }}<small>%</small></p>
                 <p class="line kw"><span>하한 {{ fx(detailLimit, 3) }}</span><b :class="{ bad: detail.yield != null && detailLimit != null && detail.yield < detailLimit }"><svg v-if="detailGap != null" width="9" height="8" viewBox="0 0 10 8" :class="{ dn: detail.yield < detailLimit }"><path d="M5 0l5 8H0z" fill="currentColor" /></svg>{{ detailGap == null ? '기록 없음' : detailGap + '%p' }}</b></p>
                 <dl>
@@ -767,7 +773,7 @@ class="tip btip"
                   <dt>생산 기간</dt><dd class="num">{{ shortDate(detail.start) }} ~ {{ shortDate(detail.end) }}</dd>
                 </dl>
               </div>
-              <BatchCase v-if="detail.kind === 'active'" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase" />
+              <BatchCase v-if="detail.real || detail.kind === 'active'" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :summary="detail.kind === 'active' ? undefined : detail" :extra-info="detail.kind === 'active' ? undefined : summaryInfo" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase" />
               </component>
             </div>
           </Transition>
@@ -808,7 +814,7 @@ class="tip btip"
 .step.going strong { font-size: 17px; }
 .step.going small { color: var(--accent-ink); }
 .step.low { border: 1.5px solid var(--danger); }
-.step.low .mark { box-shadow: inset 0 0 0 2.5px var(--danger); }
+.step.low .mark { box-shadow: inset 0 0 0 2.5px var(--danger); background: var(--danger); color: #fff; }
 .step.low strong { color: var(--danger); }
 .step.alert { height: 64px; padding: 0 26px 0 16px; border-radius: 32px; border: 2px solid var(--danger); box-shadow: 0 12px 24px -10px rgba(240, 68, 82, 0.45); }
 .step.alert .mark { width: 34px; height: 34px; background: var(--danger); color: #fff; font-size: 18px; }

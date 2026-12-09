@@ -46,6 +46,19 @@ function readBasic(steps, current, comparison) {
     usual: usual ? { value: yieldNumber(usual.average), count: usual.n_used, batches: comparison.batch_nos } : null,
   }
 }
+// 이력의 타정 측정값은 유지하고, 수량·설비는 같은 공정의 실제 카드 값만 쓴다.
+export function yieldSummaryGlance(card, summary) {
+  const current = card?.glance ?? readGlance(null)
+  if (!summary) return current
+  const tableting = card?.steps.find(step => step.name === '타정')
+  return {
+    ...(current.process === '타정' ? current : readGlance(null)),
+    process: '타정', y: summary.yield ?? null,
+    limit: tableting?.limit ?? summary.limit ?? summary.campaignLimit ?? null,
+    start: dateParts(tableting?.start ?? summary.start),
+    end: dateParts(tableting?.end ?? summary.end),
+  }
+}
 const unavailableActions = () => ({ reportTo: null, approve: false, analyze: false, reason: unavailableYieldAction })
 export function readYieldBatchCard(body, { code, batch }) {
   if (String(body?.product_code) !== String(code) || String(body?.batch_no) !== String(batch) || !Array.isArray(body.steps))
@@ -95,7 +108,8 @@ export function yieldProcessSteps(card) {
   }))
 }
 export function yieldBatchDetail(batch, card) {
-  const state = batch.serverState ?? (card?.incident ? (card.incident.status === '완료' ? YIELD_STATE.CLOSED : YIELD_STATE.ACTION) : null)
+  const incidentState = card?.incident ? (card.incident.status === '완료' ? YIELD_STATE.CLOSED : YIELD_STATE.ACTION) : null
+  const state = card?.incident?.status ? incidentState : batch.serverState ?? incidentState
   const kind = state === YIELD_STATE.ACTION ? 'active' : state === YIELD_STATE.CLOSED ? 'closed' : state === YIELD_STATE.NORMAL ? 'ok' : 'unknown'
   const deviated = belowYieldLimit(batch) || (card?.glance?.y != null && card.glance.limit != null && card.glance.y < card.glance.limit)
     || card?.steps.some((step) => step.current && ['하한 미달', '상한 초과'].includes(step.judgment))
@@ -119,10 +133,13 @@ export function createYieldBatchCardApi(transport = http) {
       if (error.status === 404) return null
       throw error
     }
+    signal?.throwIfAborted()
     const card = readYieldBatchCard(body, { code, batch })
     if (card.incident?.incident_id != null) {
       try {
-        card.workflow = readYieldLifecycle(await transport.get(`/incidents/${card.incident.incident_id}/lifecycle`, undefined, { signal }), card)
+        const workflow = await transport.get(`/incidents/${card.incident.incident_id}/lifecycle`, undefined, { signal })
+        signal?.throwIfAborted()
+        card.workflow = readYieldLifecycle(workflow, card)
       } catch (error) {
         if (signal?.aborted || error.status === 401) throw error
         card.workflowError = error
