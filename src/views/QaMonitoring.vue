@@ -3,7 +3,6 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Monitoring from './Monitoring.vue'
 import QaBatchTimeline from '../components/QaBatchTimeline.vue'
-import SimilarPick from '../components/SimilarPick.vue'
 import LoadFail from '../components/LoadFail.vue'
 import { REAL_YIELD } from '../yieldConfig'
 import { api, useLoad } from '../api'
@@ -29,9 +28,6 @@ const capaStarted = computed(() => hasStartedCapa(request.value, capa.state.reco
 const reportProgress = computed(() => qaReportProgress(sameCapaCase(request.value, capa.state.record) ? capa.state.record : null))
 const monitoringContext = computed(() => monitoringResultContext(monitoringRequest.value, capa.state.record, route.query))
 const analysis = computed(() => monitoringAnalysis(request.value, capa.state.record))
-const similar = computed(() => analysis.value?.result.similar)
-const selectedSimilar = computed(() => similar.value?.cases.some(c => String(c.no) === route.query.capaSimilar) ? Number(route.query.capaSimilar) : null)
-function chooseSimilar(no) { router.replace({ query: { ...route.query, capaSimilar: no == null ? undefined : String(no), capaSimilarShut: undefined } }) }
 const incident = computed(() => ({ path: submissionPath(request.value) + '/incident', query: route.query, state: reportEntryState(capaIdentity(request.value), route) }))
 async function showAnalysis() {
   const current = request.value
@@ -59,7 +55,6 @@ watch([data, () => route.query.batch], ([requests, batch], [previousRequests]) =
       <p v-else-if="!loading && data === null" class="qamon-state" role="status">연결된 품질 담당자 검토 기록이 없습니다.</p>
       <p v-else-if="!loading && data && !data.length" class="qamon-state" role="status">품질 담당자 검토 요청이 없습니다.</p>
     </template>
-    <template #batch-comparison><SimilarPick v-if="similar" :cases="similar.cases" :selected="selectedSimilar" @select="chooseSimilar" /></template>
     <template #batch-actions="{ detail }">
       <RouterLink v-if="request?.incident" class="btn btn-lg" :to="incident">발생 보고서 보기</RouterLink>
       <button v-if="!request && detail.actions" class="btn btn-lg" type="button" disabled title="연결된 발생 보고서 경로가 없습니다.">발생 보고서 보기</button>

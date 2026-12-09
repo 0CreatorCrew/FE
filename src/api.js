@@ -1,3 +1,6 @@
+import { createRcaReadApi } from './rcaReadApi'
+import { REAL_RCA_READ } from './rcaReadContract'
+import { streamRcaProgress } from './rcaProgressApi'
 import { RCA_REVISION_STATUS } from './status'
 import { createRcaRevisionApi } from './rcaRevisionApi'
 import { createRevisionStore, revisionIdentity, revisionTarget, revisionStatus } from './rcaRevision'
@@ -526,6 +529,10 @@ const unavailable = async () => {
   throw new Error('이 기능의 실제 서버 연결은 준비되지 않았습니다')
 }
 export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REAL.has('all') || REAL.has(name) ? (real[name] ?? unavailable) : mock[name]]))
+const rcaRead = createRcaReadApi()
+api.rcaResult = (...args) => REAL_RCA_READ ? rcaRead.result(...args) : unavailable()
+api.rcaEvidence = (...args) => REAL_RCA_READ ? rcaRead.evidence(...args) : unavailable()
+api.rcaEvents = (...args) => REAL_RCA_READ ? streamRcaProgress(...args) : unavailable()
 if (REAL_YIELD) Object.assign(api, { yieldBatchCard: yieldBatchCardApi, yieldProducts: yieldDashboardApi.products, monitoring: real.monitoring, yieldHistory: real.yieldHistory })
 // 배열을 쓰는 기존 화면과 분리한다. all이나 화면의 로그인 역할로 실제 알림을 켜지 않는다.
 const notificationRequest = (request) => REAL_NOTIFICATIONS ? request() : unavailable()

@@ -1,10 +1,12 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { rcaReadRoutes } from './rcaReadRoutes'
 import { createRouteGuard, finalRoleGuard } from './routeGuard'
 import { flow } from './flow'
 import { auth } from './auth'
 import { role, LOGIN_PATH, ROLE_SELECTION } from './role'
 
 const routes = [
+  ...rcaReadRoutes,
   { path: LOGIN_PATH, component: () => import('./views/RoleSelection.vue') },
   { path: ROLE_SELECTION, redirect: LOGIN_PATH },
   { path: '/', redirect: '/monitoring' },

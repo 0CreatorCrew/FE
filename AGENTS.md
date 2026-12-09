@@ -56,6 +56,9 @@ src/
   yieldDashboardApi.js yieldConfig.js useYieldDashboard.js   수율 응답 변환·모드·조회 상태
   yieldBatchCard.js   기존 배치 카드·공정 띠·QA 단계의 서버 응답 변환
   yieldRequest.js yieldSelection.js yieldPresentation.js   수율 요청 취소·조건 복원·그래프 계산
+  rcaReadApi.js rcaReadContract.js rcaReadRoutes.js   사건 기반 RCA 결과·6M 근거 GET 변환과 별도 경로
+  rcaReadState.js rcaReadQuery.js useRcaRead.js rcaSeries.js   인증 세대·취소·실행 대조·기존 SVG 좌표
+  rcaProgressApi.js rcaProgressContract.js rcaProgressState.js   RCA GET SSE·전체 스냅샷·제한 재연결
   data/             가짜 응답으로 쓰는 자료. api.js만 읽는다
   flow.js notify.js alarm.js similar.js   화면끼리 같이 보는 상태
   agent.js runs.js capa.js   RCA Agent 실행 상태, 분석 기록, CAPA 요청 상태
@@ -200,7 +203,7 @@ README.md           시작하는 법과 화면 주소
 
 ## 8. RCA Agent와 맞닿는 곳
 
-지금 Agent는 `src/agent.js`가 여섯 단계를 타이머로 흉내 낸다(서버 호출 없음). 인증 네 API와 선택한 수율·배치 상세·사건 단계 조회, 별도 real 알림 센터·배지·읽음 외의 실제 연결은 후속 범위다. 계약·식별자·후속 SSE 기준은 README의 “#38 인증 API 대응과 후속 연결 경계”를 따른다. Notion 원문은 접근하지 못했으며 사용자 전달 확인 내용, 이전 BE `b07e106` 대조와 최신 로컬 BE `dae5673bfa1f7499e03dc4498eea5c2a3864e98a` 실행 검증을 구분해 기록했다. 아래 근거·출처 관련 화면 원칙을 이유로 서버에 없는 필드를 만들어 보내지 않는다.
+지금 Agent는 `src/agent.js`가 여섯 단계를 타이머로 흉내 낸다(서버 호출 없음). 인증 네 API와 선택한 수율·배치 상세·사건 단계 조회, 별도 real 알림 센터·배지·읽음과 선택한 RCA 결과·6M 근거 GET 외의 실제 연결은 후속 범위다. RCA 읽기는 `VITE_RCA_READ_API=real`에서 사건 전용 경로를 사용하며 기존 batch 경로와 mock 분석 타이머를 실행하지 않는다. 상세 계약과 한계는 `docs/rca-result-api.md`를 따른다. 계약·식별자·후속 SSE 기준은 README의 “#38 인증 API 대응과 후속 연결 경계”를 따른다. Notion 원문은 접근하지 못했으며 사용자 전달 확인 내용, 이전 BE `b07e106` 대조와 최신 로컬 BE `dae5673bfa1f7499e03dc4498eea5c2a3864e98a` 실행 검증을 구분해 기록했다. 아래 근거·출처 관련 화면 원칙을 이유로 서버에 없는 필드를 만들어 보내지 않는다.
 
 ### 8.1 시작과 중복 실행
 
@@ -214,9 +217,9 @@ README.md           시작하는 법과 화면 주소
 - 현재 BE run.status는 `running`, `done`, `failed`, `cancelled`다. 예전에 적었던 queued/succeeded/partial이나 `/runs/{run_id}/events`, seq 사건 모양을 현재 계약으로 사용하지 않는다.
 - RCA는 GET `/api/v1/rca/{incident_id}/events`에서 전체 진행 스냅샷을 받고 마지막에 `[DONE]`을 받는다. `[DONE]`과 연결 종료는 성공 판정이 아니다. 마지막 run.status로 완료·실패·취소를 구분한다. 스냅샷의 run_id·run_no와 incident_id도 구분한다.
 - 알림은 GET `/api/v1/notifications/events`를 인증 사용자 기준으로 앱에서 하나 유지한다. cursor가 없으면 연결 후 생성분부터 받고, 최초·재접속에는 알림 목록과 미읽음 수를 다시 읽는다. Last-Event-ID/after_id는 notification_id이며 incident_id가 아니다. 알림 SSE와 RCA 진행 SSE는 목적이 달라 서로 대체하지 않는다.
-- `auth.user`, status/pending/reloading과 `auth.version()`이 후속 정리의 기준이다. 인증 확인 전·로그아웃·계정 변경·만료 시 이전 연결·요청·타이머·cursor를 정리하고 이전 세대 응답을 버린다. 현 인증 구현의 AbortController는 사용자 조회만 취소한다. 실제 후속 구독 코드는 아직 없다.
+- `auth.user`, status/pending/reloading과 `auth.version()`이 후속 정리의 기준이다. 인증 확인 전·로그아웃·계정 변경·만료 시 이전 연결·요청·타이머·cursor를 정리하고 이전 세대 응답을 버린다. 인증 구현의 AbortController는 사용자 조회를 취소한다. RCA 사건 화면의 `useRcaRead`·`rcaProgressState`는 별도로 자신의 스트림·결과·근거·재연결 예약을 정리하며 알림 구독과 공유하지 않는다.
 - CAPA 진행 SSE는 실제 확인한 계약을 따라 후속 작업에서 판단한다. 이전 BE의 평가 GET 전용·CA/PA 조치 미지원 판단은 최신 `dae5673`의 라우터·실행 OpenAPI와 다르다. 현재 실행 계약에는 평가 PATCH·승인 POST와 시연 조치 POST가 있고, 저장된 openapi.json은 갱신되지 않았다. 사용자 전달의 Notion 삭제 내용과 차이가 있어 후속 확인이 필요하다. 이번 인증 단계에서는 연결하지 않는다. 서버 조회·알림·상태로 완료를 판단하며 고정 타이머로 완료 처리하지 않는다.
-- `src/sse.js`는 아직 화면에서 부르지 않는 일반 Agent POST 스트림 도우미다. 실제 GET RCA·알림 계약을 지원한다고 간주하지 않는다. 사용자 요청 전에는 새 SSE 프레임워크를 미리 추가하지 않는다.
+- `src/sse.js`의 일반 Agent POST 스트림 도우미는 기존 동작을 유지한다. RCA GET 스트림은 `rcaProgressApi.js`에서 기존 `http.open`과 `sse.parseEvents`를 재사용한다. 200·Content-Type·인증 쿠키를 확인하고 HTTP 오류와 payload 오류를 구분한다. 진행은 전체 스냅샷으로 교체하고 run.status만으로 종료를 판단한다. 일시 오류의 재연결은 3·6·12초 각 1회이며 401·403·404는 자동 반복하지 않는다. 새 범용 SSE 프레임워크나 분석 시작·취소·재시도 쓰기는 추가하지 않는다.
 
 ### 8.3 근거와 출처
 
@@ -284,12 +287,13 @@ README.md           시작하는 법과 화면 주소
 지금 저장소에 있는 코드 기준이다. 화면이 올라올 때마다 이 장을 고친다.
 
 **자료와 값**
+- 실제 RCA 읽기는 `/rca/{incident_id}`·범주별 `/rca/{incident_id}/evidence`와 기존 실행의 `/rca/{incident_id}/events`에 연결한다. 기존 Rca·RcaSources·RcaPanel과 진행 카드·SVG·유사 사례 표를 재사용한다. 서버의 채택·보류·기각·미확인과 수치·빈 값을 보존하고 보고서·분석 실행으로 우회하지 않는다. 717의 events 404는 실행 기록 없음으로 분리해 run=null인 저장 결과를 유지한다. done 후 결과의 run_id·run_no·status를 대조하며 없는 실행 메타데이터를 생성하지 않는다. as_of·근거 버전 부재와 BE 읽기 라우터의 인증 의존성 부재는 FE에서 보완했다고 간주하지 않는다.
 - 인증·사용자 정보와 선택한 실제 수율 조회는 서버에 연결한다. 수율은 `/products`, `/campaigns/active`, `/campaigns/history`를 쓰며 배치별 기준·미측정 null·서버 상태를 보존한다. 과거 이력에는 시작 시각·배치 기준·사건 상태가 없어 만들지 않는다. real 수율도 기존 BatchCase·공정 띠·QA 단계 구조를 사용한다. 상세는 `/batches/{batch_no}/card`, QA 단계는 실제 사건의 `/incidents/{incident_id}/lifecycle`로 받고 다른 배치의 mock을 연결하지 않는다. 미제공 값은 기존 칸에서 기록 없음으로 표시하고 미연결 동작은 기존 버튼을 비활성화한다. 나머지 보고서·분석 업무 주소는 아직 BE 계약과 맞추지 않은 제안이다. 주소와 응답 모양, Agent 사건 모양(8.2)을 팀과 정해야 한다.
 - 인증·사용자 정보와 real 알림 센터·배지·읽음은 서버에 연결한다. real에서 mock 팝업과 QA polling을 사용하지 않는다. 서버의 사건·문서 경로가 미통합이므로 읽음 후 mock 문서로 보내지 않고 미연결 안내를 표시한다. null 사건은 실제 배치 조회로 식별자를 대조한다. `VITE_NOTIFICATION_API=real`에서만 호출하며 `VITE_API_REAL=all`로 알림을 켜지 않는다. 그 밖의 업무 API 대조·SSE는 후속 범위다.
 - 발생 보고서와 RCA 제출·QA 검토·보완 초안 저장은 `api.js`의 mock 쓰기로 처리한다. 이 업무의 실제 서버 연결은 아직 없다. 최초 분석 완료 표시는 `flow.js`에 남고 배치 구분이 없다.
 - 로그인·로그아웃 쓰기는 `api.js`에 있다. 업무 쓰기는 아직 서버에 연결하지 않았다. 발생 보고서는 사건별 저장·승인 사본과 검토 상태를 탭에 보관하며, 실제 인증에서는 `businessStorage`의 사용자별 영역을 사용한다. 보고서 원문·항목 검토 버전·초안 직접 저장·CAPA 및 완료보고서 작성 시작 기록도 같은 영역이다. 작성 시작만으로 본문을 저장하지 않는다. 공정 분석 흐름은 기존 `flow.js`의 탭 상태를 유지한다.
-- RCA 분석은 가짜 실행이다(`agent.js`). 진행 기록은 메모리에만 있어서 새로 고치면 사라지고, 분석 중에 새로 고치면 "RCA 분석하기" 단추로 다시 돌린다(RCA 분석 화면에도 같은 단추가 나온다). CAPA 요청(`capa.js`)도 화면 안에서만 바뀐다.
-- 분석 자료가 있는 배치는 851 하나다(`src/data/rca.js`). 다른 배치는 승인 단추가 나오지 않는다. Batch 850은 분석 기록만 있다(`src/data/rcaRuns.js`).
+- 기존 batch/mock 경로의 RCA 분석은 가짜 실행이다(`agent.js`). 그 진행 기록은 메모리에만 있어서 새로 고치면 사라지고, 분석 중에 새로 고치면 "RCA 분석하기" 단추로 다시 돌린다. 별도 실제 incident 경로는 승인·시작 POST 없이 기존 events GET의 전체 스냅샷으로 복원한다. CAPA 요청(`capa.js`)도 화면 안에서만 바뀐다.
+- mock 분석 자료가 있는 배치는 851 하나다(`src/data/rca.js`). 다른 배치는 승인 단추가 나오지 않는다. Batch 850은 분석 기록만 있다(`src/data/rcaRuns.js`).
 - 분석 기록 지우기는 화면 안에서만 지운다(`runs.js`). 새로 고치거나 처음으로 되돌리면 다시 나온다. Batch 851의 기록을 지워도 결과 화면은 남고 목록과 옆 메뉴에서만 빠진다.
 - 근거 자료에서 레크에 없는 값(작업자, 작업실 온습도)은 만들지 않고 "확인할 것"으로 둔다. 저울과 설비 번호, 교정과 세척 날짜는 만든 값이다(`src/data/sources.js`의 `source: 'mock'`).
 - RCA 보완 요청은 제출본별 QA 검토에 연결한다. `rcaRevision.js`와 `rcaRevisionApi.js`가 원본과 분리된 초안·실행 상태를 탭 저장소에 보존하고, `submissions.js`가 재제출 당시 본문과 이전 제출본을 보관한다. Agent 보완은 기존 본문을 인용하는 mock이며 LLM 호출이 아니다. 서버의 보완 요청·의견·부분 보완·재제출 버전 API는 미지원이다. Notion 명세는 접근 권한 부족으로 확인하지 못했다.
