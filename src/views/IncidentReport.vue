@@ -7,8 +7,9 @@ import { agent } from '../agent'
 import { ROLE, role } from '../role'
 import { toast } from '../toast'
 import { createIncidentActions } from '../incidentReport'
-import { REAL_INCIDENT_REPORT, INCIDENT_APPROVAL_UNAVAILABLE } from '../incidentReportConfig'
-import { canEditServerIncident } from '../incidentReportData'
+import { REAL_INCIDENT_REPORT } from '../incidentReportConfig'
+import { canApproveServerIncident, canEditServerIncident } from '../incidentReportData'
+import { incidentApprovalNotice } from '../incidentApproval'
 import { useServerIncidentReport } from '../useServerIncidentReport'
 import { serverIncidentBack, serverIncidentDashboard } from '../incidentReportNavigation'
 import { auth } from '../auth'
@@ -45,6 +46,9 @@ const back = computed(() => realMode ? serverIncidentBack(state.report, route, w
 const fromDashboard = computed(() => realMode ? back.value.to.path.includes('monitoring') : processReportFromDashboard(state.report, window.history.state))
 const dashboard = computed(() => realMode ? state.report && serverIncidentDashboard(state.report, route.meta.qa) : processDashboardTarget(state.report, 'incident', route.query))
 const readOnly = computed(() => realMode ? !canEditServerIncident(state.report, role.value) : !!state.report?.incidentApproved || role.value !== ROLE.PROCESS)
+const canApprove = computed(() => !realMode || (!state.approvalBlocked && canApproveServerIncident(state.report, role.value)))
+const approvalNotice = computed(() => realMode ? incidentApprovalNotice(state) : '')
+const retryRead = computed(() => state.approvalBlocked || state.needsRefresh || readOnly.value || (state.approvalFailed && !state.dirty))
 async function save() {
   try { await actions?.save() } catch { /* 입력과 저장 오류를 남겨 재시도한다. */ }
 }
@@ -59,12 +63,13 @@ onBeforeRouteUpdate(leaveReport)
 
 <template>
   <TopBar :crumbs="[back, { label: 'Batch ' + batch }, { label: '발생 보고서' }]"><RouterLink v-if="state.report && !fromDashboard" class="btn btn-lg" :to="dashboard">수율 대시보드에서 보기</RouterLink></TopBar>
-  <ReportEditor :key="realMode ? route.params.incidentId ?? route.params.batch : batch" :report="state.report" :actor="realMode ? role.value : ROLE.PROCESS" review-type="incident" managed :read-only="readOnly" :status-label="realMode ? state.report?.status : undefined" :busy="!realMode && state.processing" :failed="Boolean(error) || (!loading && !data)" :error="error" @retry="reload" @edit-row="actions?.edit($event)" @save-row="save">
+  <ReportEditor :key="realMode ? route.params.incidentId ?? route.params.batch : batch" :report="state.report" :actor="realMode ? role.value : ROLE.PROCESS" review-type="incident" managed :read-only="readOnly" :status-label="realMode ? state.report?.status : undefined" :busy="realMode ? state.approvalPosting || state.approvalBlocked : state.processing" :failed="Boolean(error) || (!loading && !data)" :error="error" @retry="reload" @edit-row="actions?.edit($event)" @save-row="save">
     <template #header-actions>
-      <button v-if="state.report && !state.report.incidentApproved && role.value === ROLE.PROCESS" class="btn primary" type="button" :disabled="realMode || state.processing" :title="realMode ? INCIDENT_APPROVAL_UNAVAILABLE : undefined" @click="actions?.approve()">{{ !realMode && state.processing ? '승인 중' : '승인하기' }}</button>
+      <button v-if="state.report && !state.report.incidentApproved && role.value === ROLE.PROCESS" class="btn primary" type="button" :disabled="!canApprove || state.approving || (!realMode && state.processing)" :title="realMode && !canApprove ? '서버의 최초 승인 권한이 필요합니다. 승인된 사건의 RCA 재시작은 지원하지 않습니다.' : undefined" @click="actions?.approve()">{{ state.approving || (!realMode && state.processing) ? '승인 중' : '승인하기' }}</button>
     </template>
     <template #feedback>
-      <p v-if="state.error" class="incident-save-error" role="alert">{{ state.error }} <button class="btn" type="button" :disabled="state.processing" @click="state.needsRefresh || readOnly ? reload() : save()">{{ state.needsRefresh || readOnly ? '다시 불러오기' : '다시 저장' }}</button></p>
+      <p v-if="approvalNotice" role="status">{{ approvalNotice }}</p>
+      <p v-if="state.error" class="incident-save-error" role="alert">{{ state.error }} <button class="btn" type="button" :disabled="state.processing || state.approving" @click="retryRead ? reload() : save()">{{ retryRead ? '다시 불러오기' : '다시 저장' }}</button></p>
     </template>
   </ReportEditor>
 </template>

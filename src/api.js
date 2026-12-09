@@ -37,7 +37,7 @@ import { pickHistory } from './yieldHistory'
 import { yieldBatchCardApi } from './yieldBatchCard'
 import { yieldDashboardApi } from './yieldDashboardApi'
 import { REAL_YIELD } from './yieldConfig'
-import { REAL_INCIDENT_REPORT, INCIDENT_APPROVAL_UNAVAILABLE } from './incidentReportConfig'
+import { REAL_INCIDENT_REPORT } from './incidentReportConfig'
 import { createIncidentReportApi } from './incidentReportApi'
 import { readNotificationPage, readNotificationCount, readNotificationReceipt, requireNotificationId, readNotificationBatch, readNotificationEvent, requireNotificationCursor } from './notificationData'
 import { REAL_NOTIFICATIONS } from './notificationConfig'
@@ -579,7 +579,7 @@ if (REAL_INCIDENT_REPORT) {
   const incident = createIncidentReportApi(http, () => role.value)
   api.incidentReport = incident.read
   api.saveIncidentReport = incident.save
-  api.approveIncidentReport = async () => { throw new Error(INCIDENT_APPROVAL_UNAVAILABLE) }
+  api.approveIncidentReport = incident.approve
 }
 const saveRca = api.submitRcaReport
 api.submitRcaReport = (report) => saveAndMarkSent(report, saveRca, flow)
@@ -600,7 +600,11 @@ api.decideQaReview = (identity, comment, status) => reviewWithCapa(identity, com
 const reportMutations = ['beginQaCapaReport', 'beginQaCompletionReport', 'saveQaCapaReport', 'completeQaCapaReport',
   'saveQaCompletionReport', 'completeQaCompletionReport', 'saveProcessReportField', 'saveIncidentReport', 'approveIncidentReport', 'submitRcaReport',
   'runRcaRevision', 'saveRcaRevision', 'resubmitRcaRevision', 'saveQaReviewComment', 'decideQaReview', 'saveQaCapaEvaluation', 'completeQaCapaEvaluation', 'startQaCapa', 'reanalyzeQaCapa', 'approveQaCapa']
-for (const name of reportMutations) api[name] = reportListChanges.after(api[name])
+for (const name of reportMutations) {
+  // 실제 승인은 화면의 사용자·사건 세대 확인 뒤에만 목록을 무효화한다.
+  if (REAL_INCIDENT_REPORT && name === 'approveIncidentReport') continue
+  api[name] = reportListChanges.after(api[name])
+}
 const resetReports = api.resetQaSubmissions
 api.resetQaSubmissions = (...args) => { const result = resetReports(...args); reportListChanges.invalidate(); return result }
 
