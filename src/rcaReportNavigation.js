@@ -1,0 +1,41 @@
+import { rcaReportIncidentId } from './rcaReportData'
+import { reportQueryBack, reportQueryReference } from './reportQueryNavigation'
+import { REAL_RCA_REPORT } from './rcaReportConfig'
+
+export function rcaReportRouteIdentity(route, history, personId) {
+  const identity = { incidentId: rcaReportIncidentId(route.params.incidentId), code: route.query?.code, batch: route.query?.batch, docNo: route.query?.docNo, rcaId: route.query?.rcaId }
+  const raw = history?.reportQueryTarget
+  const reference = reportQueryReference(raw, personId, { ...route.params, kind: 'rca' })
+  if (raw && !reference) throw new Error('현재 계정과 사건의 보고서 진입 정보를 확인해 주세요')
+  if (reference) {
+    const expected = { code: reference.productCode, batch: reference.batchNo, docNo: reference.documentNo, incidentNo: reference.incidentNo }
+    for (const [key, value] of Object.entries(expected)) {
+      if (identity[key] != null && value != null && String(identity[key]) !== String(value)) throw new Error('보고서 진입 경로의 식별자가 일치하지 않습니다')
+      if (value != null) identity[key] = value
+    }
+  }
+  const origin = history?.rcaReportOrigin
+  if (origin) {
+    const expectedPath = `${route.meta?.qa ? '/qa' : ''}/rca/incidents/${identity.incidentId}`
+    if (origin.personId !== personId || origin.incidentId !== identity.incidentId || origin.path !== expectedPath) throw new Error('현재 계정과 사건의 RCA 복귀 정보를 확인해 주세요')
+    for (const key of ['code', 'batch', 'docNo', 'rcaId']) if (origin[key] != null) {
+      if (identity[key] != null && String(identity[key]) !== String(origin[key])) throw new Error('RCA 보고서 진입 식별자가 일치하지 않습니다')
+      identity[key] = origin[key]
+    }
+  }
+  return identity
+}
+export function serverRcaReportTarget(result, quality, personId, route) {
+  if (!REAL_RCA_REPORT || !result?.incident_id || !result.rca_id) return null
+  const id = rcaReportIncidentId(result.incident_id)
+  return { path: `${quality ? '/qa' : ''}/reports/incidents/${id}/rca`,
+    query: { ...(result.focus?.product_code != null ? { code: String(result.focus.product_code) } : {}), batch: String(result.batch), rcaId: String(result.rca_id), ...(result.rca_no ? { docNo: result.rca_no } : {}) },
+    state: { rcaReportOrigin: { personId, incidentId: id, batch: result.batch, rcaId: result.rca_id, docNo: result.rca_no, path: route.path, query: { ...route.query } } } }
+}
+export function serverRcaReportBack(report, route, history, personId) {
+  const quality = route.meta.qa === true, origin = history?.rcaReportOrigin
+  const expected = `${quality ? '/qa' : ''}/rca/incidents/${report?.incidentId}`
+  if (report && origin?.personId === personId && origin.incidentId === report.incidentId && origin.path === expected) return { label: 'RCA 분석', to: { path: origin.path, query: origin.query } }
+  const reference = reportQueryReference(history?.reportQueryTarget, personId, { ...route.params, kind: 'rca' })
+  return { label: '보고서 관리', to: reportQueryBack(reference, quality) }
+}

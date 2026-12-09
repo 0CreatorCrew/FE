@@ -16,6 +16,8 @@ import { runs } from '../runs'
 import { useRcaRead } from '../useRcaRead'
 import { rcaResultNotice, RCA_RUN_STATUS } from '../rcaReadContract'
 import { RCA_CONNECTION, rcaProgressTitle, rcaProgressMessage } from '../rcaProgressContract'
+import { serverRcaReportTarget } from '../rcaReportNavigation'
+import { auth } from '../auth'
 
 // 구슬은 그릴 때 받는다(엔진이 따로 떨어진 묶음이다). 받는 동안에도 자리는 잡아 둔다
 const AgentOrb = defineAsyncComponent(() => import('../components/AgentOrb.vue'))
@@ -25,6 +27,7 @@ const router = useRouter()
 const realRoute = !!route.meta.rcaIncident
 const remote = useRcaRead(() => realRoute ? route.params.incidentId : null)
 const result = computed(() => remote.data?.result)
+const realReportTarget = computed(() => !remote.loading && !remote.error && serverRcaReportTarget(result.value, !!route.meta.qa, auth.user?.personId, route))
 const notice = computed(() => rcaResultNotice(result.value))
 const progress = remote.progress
 const progressMessage = computed(() => rcaProgressMessage(progress))
@@ -63,7 +66,8 @@ const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes
   <TopBar :crumbs="crumbs">
     <template v-if="realRoute">
       <button class="btn btn-lg" type="button" disabled title="분석 실행은 후속 연결 범위입니다.">다시 분석</button>
-      <button class="btn btn-lg primary" type="button" disabled title="RCA 보고서 조회는 후속 연결 범위입니다.">RCA 보고서 열기</button>
+      <RouterLink v-if="realReportTarget" class="btn btn-lg primary" :to="realReportTarget">RCA 보고서 열기</RouterLink>
+      <button v-else class="btn btn-lg primary" type="button" disabled title="연결된 실제 RCA 보고서 조회를 확인해 주세요.">RCA 보고서 열기</button>
     </template>
     <template v-else-if="data && bc && flow.analysed && !analysing">
       <button v-if="!flow.sent" class="btn btn-lg" type="button" @click="startRun">다시 분석</button>

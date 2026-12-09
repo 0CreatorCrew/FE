@@ -74,7 +74,7 @@ watch(
     for (const s of r.sections) {
       for (const row of s.rows) {
         row.displayLabel = reportFieldLabel(props.rowLabels?.[s.no]?.[row.k] ?? row.label ?? row.k)
-        row.first = r.realIncident && row.serverField === 'initial_assessment'
+        row.first = r.realRcaReport && row.serverField ? row.serverField.value ?? '' : r.realIncident && row.serverField === 'initial_assessment'
           ? r.serverIncident.sections.quality_impact.initial_assessment ?? '' : row.v
         const mine = props.managed ? undefined : drafts.get(r.docNo, row.k)
         if (!props.readOnly && mine !== undefined) editReportRow(row, mine, true)
@@ -191,7 +191,7 @@ const raw = computed(() => {
 })
 
 // 지금 절에서 사람이 고친 칸의 이름
-const edited = computed(() => new Set(section.value?.rows.filter((row) => props.managed ? row.v !== row.first : drafts.get(doc.value.docNo, row.k) !== undefined).map((row) => row.k)))
+const edited = computed(() => new Set(section.value?.rows.filter((row) => props.managed ? row.v !== row.first || doc.value.realRcaReport && row.serverField?.state === 'edited' : drafts.get(doc.value.docNo, row.k) !== undefined).map((row) => row.k)))
 // 목차의 체크: 자료가 미확인 항목이 남았다고 적지 않은 절
 const reviewVisible = computed(() => reportReviewVisible(actor.value, reviewType.value, finished.value, props.showCompleteness))
 const bodyReviewVisible = computed(() => reviewVisible.value && mode.value !== 'preview')
@@ -219,6 +219,7 @@ function saveRow(row) {
 }
 
 async function submit() {
+  if (props.managed) return
   const r = doc.value
   if (!r || reviewType.value === 'incident' || finished.value || submitting.value || actor.value !== ROLE.PROCESS || !['incident', 'rca'].includes(reviewType.value)) return
   submitting.value = true
