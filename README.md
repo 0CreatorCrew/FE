@@ -861,6 +861,67 @@ npm run dev -- --host 127.0.0.1 --port 5198 --strictPort
 공통 접점은 `api.js`, `capaQueryApi.js`, 공유 평가 폼, README·AGENTS다. 공통 인증·HTTP·router·QA 9 구현은 변경하지 않았다. 실제 쓰기 검증에는 컨트롤타워가 확인한 실제 incident_id, 담당 QA, `CAPA 진행 중`, can_edit=true(저장 시), can_approve=true, actions_done=true, pending_actions=[], capa_running=false, 필수 입력 충족, approved_at=null 및 다음 CAPA 보고서 GET 가능 조건이 필요하다. 이를 만들기 위한 851/852·DB·업무 승인·Agent 조작은 하지 않는다. FE/BE 동시 반영과 실제 쓰기는 별도 확인 사항이며 로컬 fixture 통과는 배포 완료가 아니다.
 
 
+## SCRUM-91 후속: 완료보고서 QA 검토 저장·사건 종결 승인
+
+2026-12-09, #38 / SCRUM-91의 별도 후속 단위다. 새 worktree `/private/tmp/fe-completion-report-write-api`, 브랜치 `feat/SCRUM-91-completion-report-write-api`는 고정 커밋 `8db2a528da275c77471d3494191e375edeed9404`에서 시작했다. #77 조회·화면·QA 9 및 평가 쓰기는 조상 변경으로 이어받았다. 복사·재구현하거나 이번 추가 변경에 합산하지 않는다. 기존 #77/평가 작업본과 5194/5198 서버는 유지한다.
+
+### 확인한 완료보고서 계약
+
+BE 고정 SHA `936af649a7b40f2f65002f72a5e4ebcd58899e9c`의 `app/api/v1/completion.py`, `app/schemas/completion.py`, `app/services/completion_service.py`, report_workflow·권한·오류 규칙과 실행 OpenAPI를 읽었다. 계약을 바꾸지 않았다.
+
+| FE 함수 | 최종 경로·본문 |
+|---|---|
+| 기존 `api.completionReport(id, options)` | GET `/api/v1/completion/{incident_id}` |
+| `api.saveCompletionReport(id, patch, options)` | PATCH 같은 경로, 변경한 `final_disposition`, `qa_review_comment`만 |
+| `api.approveCompletionReport(id, options)` | POST `/api/v1/completion/{incident_id}/approve`, 본문·Content-Type 없음 |
+
+처분은 `출하 승인`, `폐기`, `재가공`이다. 누락된 처분은 null로 유지하고 임의로 출하 승인 등을 선택하지 않는다. DTO는 nullable이나 실제 저장 서비스는 명시한 null을 422로 거부한다. FE는 변경 없는 null을 보내지 않고, null PATCH·빈/잘못된 처분을 전송 전에 차단한다. 검토 의견의 빈 문자열/공백은 임시저장할 수 있으나 null·빈 문자열·공백뿐인 값은 승인 필수값 누락이다. 서비스는 빈 의견을 저장한 뒤 응답에서 null로 표시하므로 이 응답을 저장 baseline에 반영한다. 계산값·권한·다른 절·문서 전체를 보내지 않는다.
+
+편집은 실제 담당 QA 및 `완료보고서 작성 중`의 can_edit, 승인은 별도의 can_approve를 따른다. can_approve에는 선행 최종 CAPA 보고서 승인 여부가 포함된다. can_edit와 can_approve는 필수값과 별개이므로 로컬 필수값과 저장 응답 missing_fields를 추가 확인한다. 409 `capa_report_pending`은 선행 최종 CAPA 보고서 승인이 필요하다는 뜻이다. 422 missing_fields·401/403·통신/기타 상태 충돌은 기존 오류 위치에서 구분한다. 오류 해결을 위해 다른 승인 API를 호출하거나 real 실패를 mock 성공으로 바꾸지 않는다.
+
+### 편집기·저장·인증·종결 처리
+
+기존 `QaCompletionReport.vue`, `ReportEditor.vue`, 임시저장/작성 완료 버튼·피드백·복귀 helper를 사용한다. 실제 GET의 표시용 문서에만 completionQaOnly 표식을 두고 5절의 ‘최종 처분 상태’와 ‘QA 최종 검토 의견’만 허용한다. 기존 4절의 처분 표시는 이 실제 문서에서 5절로 옮겼다. 1~4절·다른 QA 필드·표 셀은 잠근다. 기존 mock 완료보고서의 절·편집 범위는 유지한다. Raw는 기존 읽기 전용 줄 표시이며 미리보기는 읽기 전용 표다. 전체 원문 편집을 여는 기능은 추가하지 않았다. 화면 이벤트와 HTTP payload의 허용 목록을 모두 제한했다. 공통 편집기 및 CSS는 변경하지 않았다.
+
+completionWriteData/Actions와 useCompletionWrite가 두 필드의 baseline·요청 snapshot·편집 세대·GET 버전을 관리한다. 저장 중 추가 입력을 허용하고 늦은 PATCH/GET이 새 입력을 덮거나 저장 완료로 간주하지 않게 한다. dirty QA 값만 최신 서버 문서에 얹으므로 미저장 의견 때문에 1~4절을 고정하지 않는다. 필요한 PATCH 성공 후 현재 입력 일치·남은 dirty·필수값·권한을 확인한 뒤 승인 POST를 보낸다. 저장 실패·새 편집/되돌림·권한 상실이면 입력을 보존하고 승인하지 않는다. 저장/승인 중복은 막고 승인 전송부터 결과 확인까지 입력을 잠근다.
+
+현재 기반의 auth user/status/pending/reloading/세대와 요청 계층을 재사용하며 공통 인증/HTTP를 변경하거나 B 코드를 가져오지 않았다. 사용자별 businessStorage·기존 입력 보관 factory로 `yield-user:{personId}:yield-completion-input:{incidentId}`에 미저장 QA 값·승인 확인 필요만 보관한다. 기존 평가/mock 자료는 이동·업로드·삭제하지 않는다. 인증 중단·계정/사건 전환·로그아웃·이탈 시 요청을 취소하고 늦은 응답·복귀·toast를 차단한다. 같은 사용자/사건의 복구·문서 재로딩은 입력을 복원하지만 자동 저장/승인하지 않는다. 저장소 장애는 현재 메모리 입력을 보존하고 재로딩 복원 한계를 알린다. 탭 삭제까지의 영구 보관은 아니다. 취소는 서버 rollback이 아니다. 고정 기반에는 사전 중단 callback이 없으므로 이후 B 통합 때 중단 순서·owner·세대·재로딩 접점을 재확인해야 한다.
+
+승인 응답만으로 종결을 만들지 않고 GET의 승인 시각·승인자·status=완료·can_edit=false·can_approve=false를 확인한다. 사건/제품/배치/완료문서/RCA/CAPA/연결 문서 식별자를 대조한다. 로컬 flow를 변경하지 않는다. 신규 승인 응답과 기존 종결 기록 확인을 구분하며 단순 재진입은 성공 알림·복귀를 실행하지 않는다. 불명확 결과·승인 후 GET/복귀 실패는 입력과 승인 확인 필요를 보존하고 다음 시도에 GET만 한다. POST를 자동 재시도하지 않는다. GET 확인 후 기존 capaIncidentBack으로 목록/대시보드 복귀 문맥을 사용하며 새로운 B/C 경로를 만들지 않는다. 평가/계획/QA 9 승인·Agent는 연쇄 호출하지 않는다.
+
+### 이번 검사·실제 실행 범위
+
+Node 22.16.0 / npm 10.9.2에서 실제 package scripts를 새로 실행한다. 이전 1,059개 결과는 이번 결과로 재사용하지 않는다. 신규 completionWrite/useCompletionWrite 테스트는 순수 함수·Vue 반응성/인증·fetch/transport 대역이며 브라우저/DOM을 실행하지 않는다. 관련 회귀에는 기존 QA 9·평가 쓰기·조회·완료보고서 표시·필드 정책을 포함한다.
+
+초기 린트에서 신규 테스트의 미사용 import 1건을 확인해 미변경 PATCH 검사를 추가했고 최종 린트는 오류·경고 0이다. 기존 reportTableReview의 완료보고서 조회 전용 버튼 문자열 고정 검사 1건은 새 권한 분기 검사로 갱신했다. 본문 배지·미리보기·기존 mock 잠금 검사는 유지했다. 검증 기준을 낮추거나 테스트를 비활성화하지 않았다. 기존 api.js 동적/정적 import 동시 사용 청크 경고는 유지된다. 새 의존성·package/lock 변경은 없다. 최종 전체 테스트는 96파일 1,133개, 관련 12파일 262개, 신규 쓰기/인증 74개가 통과했다. 관련/신규 수는 전체에 포함되므로 합산하지 않는다. 마지막 오류 문구·테스트 보완 뒤 관련 262개를 다시 확인했다. lint 오류·경고 0, 기본/해당 real 빌드·diff/공백 검사는 통과했다. 결과와 파일 해시는 외부 verification.json에도 기록한다.
+
+실제 BE8000 및 새 FE5199 프록시에서 pro/qa 인증·GET `/completion/1`은 모두 200이다. Code 17 / Batch 717 / CR-SIM-17-717, status=완료, can_edit=false, can_approve=false, qa_approved_at=`2020-09-08T11:00:00+09:00`다. 두 실응답의 FE 변환·5절·종결/읽기 전용 상태를 터미널 코드 검사로 확인했다. 717은 실제 종결 성공 검증 자료가 아니다. 실제 업무 PATCH/승인 POST·성공 후 실제 재조회/복귀는 미검증이다. 성공·실패·경합·종결 후 처리는 격리된 fixture incident29/CAPA84/Batch851에서만 검사했으며 실제 851 자료 존재나 상태 진행을 뜻하지 않는다.
+
+5199가 비어 있는 것을 확인하고 새 worktree에서 다음 공개 런타임 환경으로만 실행했다. 기존 FE/BE 설정 파일·프로세스는 변경하지 않았다. 루트와 제공 소스의 모드·라우트도 터미널 GET으로 확인했다.
+
+```bash
+VITE_AUTH_MODE=real
+VITE_API_REAL=capaEffectiveness,capaActions,capaAction,capaReport,approveCapaReport,completionReport,saveCapaEffectiveness,approveCapaEffectiveness,saveCompletionReport,approveCompletionReport
+VITE_NOTIFICATION_API=mock
+npm run dev -- --host 127.0.0.1 --port 5199 --strictPort
+```
+
+기존 여덟 real 키에 saveCompletionReport/approveCompletionReport 두 키만 추가했다. all은 사용하지 않는다. 수율·알림·기존 미연동 업무/목록은 mock이다. 로컬 기록/fixture 검증은 배포 완료가 아니며 FE/BE 동시 반영도 별도 확인 사항이다.
+
+### 새 브랜치 사용자 조회 확인 대기
+
+1. `http://127.0.0.1:5199/#/login`에서 qa로 로그인한다.
+2. `http://127.0.0.1:5199/#/qa/capa/incidents/1/completion`에 직접 진입·새로고침한다.
+3. Code 17 / Batch 717 / CR-SIM-17-717 일치, 기존 1~5절 표시를 확인한다.
+4. 편집기·원문(Raw)·미리보기에서 모든 절이 읽기 전용이고 임시저장·작성 완료가 비활성인지 확인한다. 공유 사건 저장·승인은 클릭하지 않는다.
+5. 기존 배치·스타일·목록/대시보드 복귀 문맥을 확인한다.
+
+브라우저·Safari·Playwright·촬영과 실제 CSS/UI/UX 검증은 에이전트가 수행하지 않았다. 이전 사용자 확인은 이번 새 브랜치 확인으로 재사용하지 않는다. 현재 단계에서는 stage/commit/push하지 않고 사용자 조회 확인을 기다린다.
+
+실제 종결 검증에는 실제 incident_id·완료보고서 초안 GET, 해당 사건 담당 QA, status=완료보고서 작성 중, can_edit=true(저장 필요 시), 선행 CAPA의 report_approved_at 존재 및 can_approve=true, 필수 두 값 충족/missing_fields=[], qa_approved_at=null이 필요하다. 종결 시 서버가 QA 승인자/시각을 기록하고 사건을 완료로 바꾸며 공정 엔지니어에게 알린다. 이를 만들기 위한 실제 851/852 적재·DB 수정·업무 승인·Agent·BE 재시작은 하지 않는다.
+
+통합 순서는 C #76 → D #77 → 평가 후속 → 완료보고서 후속이다. 각 고정 develop SHA는 선행 병합 후 컨트롤타워가 지정한다. 이번 시작점을 바꾸거나 움직이는 develop·다른 브랜치를 merge/rebase/cherry-pick하지 않는다. 지정 기준 통합 후 이번 추가 변경만 보이는지 확인하기 전 중복 PR/초안을 준비하지 않는다. PR 생성·수정·병합·이슈/댓글/Notion 수정·배포는 하지 않는다. 이후 초안의 참조는 독립된 줄의 Refs #38 및 Jira: SCRUM-91이며 전체 이슈 종료 표현은 쓰지 않는다.
+
 ## 평가 후속 고정 develop 통합 (현재 확인 단위)
 
 위 #77·평가 후속의 대기 문구는 당시 기록이다. #77 병합 뒤 평가 HEAD 8db2a528에 고정 `4b1fa6180a8bb1b48550d4927ed75ebb66878edf`를 통합한 현재 결과·2파일 4블록 해결·인증 owner 호환 보정·새 통합본 검사·5198 모드·사용자 확인 절차는 [평가 통합 기록](docs/capa-effectiveness-integration.md)을 따른다. 이번 통합본 사용자 확인 전 merge commit/push하지 않는다. 완료보고서·계획 후속은 가져오지 않는다.
@@ -868,3 +929,28 @@ npm run dev -- --host 127.0.0.1 --port 5198 --strictPort
 ## 보고서 날짜·시간 표시 보완 (5198 재확인)
 
 평가 통합본 확인 중 발견한 ISO 원문 노출은 공통 `Asia/Seoul` / `YYYY-MM-DD HH:mm` 표시로 보완한다. 발생·RCA·CAPA·완료보고서의 기존 본문/표/원문/미리보기와 목록에 적용하며 API 원본·입력·저장·승인·정렬 값은 유지한다. 파싱 계약·한계·공유 파일·이번 검증·717 날짜 대조와 재확인 URL은 [날짜 표시 기록](docs/report-date-display.md)을 따른다. 이전 tree 712a1f43은 수정 전 기준이며 새 해시/tree로 다시 확인한다. 사용자 확인은 보완 필요 상태이고 수정본 재확인 전 merge commit/push하지 않는다.
+
+
+## B 완료보고서 비임시 인수·85d4254 통합 검증 (현재)
+
+앞선 완료보고서/PR 통합 절은 당시 기록이다. 현재 작업본은 `/Users/kyj/Documents/skala-worktrees/fe-completion-report-write-recovery`, 브랜치는 `feat/SCRUM-91-completion-report-recovery`다. 완료보고서 commit `acd2020025da462dcdc7c6745d0badf3d31a09a4`의 tree `135b448f6009d578542bf2038348fa19bf979b55` 추적 424항목을 복구하고 고정 develop `85d425483cf15a9b47c390f4ecac835ccc544c4b`만 no-commit/no-ff 통합했다. 이는 커밋된 구현의 복구이며 사라진 옛 작업 디스크 전체 동일성을 뜻하지 않는다. 원본 D 등록·계획·공정 조회 후속과 B5236은 보존한다.
+
+실제 충돌은 AGENTS.md 2블록·README.md 1블록·QaCompletionReport.vue import 1블록이다. 문서 양쪽 이력과 현재 API/인증/알림 기능, B 알림 복귀와 D 완료보고서 쓰기 import를 결합했다. 자동 병합된 API 입력 prefix/쓰기 alias와 completionQaOnly의 5절 두 필드, 공통 한국시간 표시를 함께 보존했다. completionWriteData/Actions·HTTP·공통 인증·날짜 formatter·목록 action·화면 CSS는 변경하지 않았다.
+
+호환 보정은 QA 경로/역할 및 auth.recoverable/owner 생성 세대 검사, 종결 GET 확인 후 notificationCapaBack 우선 복귀다. 사용자·사건·제품·배치 대조와 배열 query·행 초점을 그대로 소비한다. 직접 진입은 기존 capaIncidentBack을 사용한다. 기존 회귀 파일에 역할/경로·알림 소유자·복구 중 늦은 POST/이동·KST 표시와 원본 PATCH 분리를 추가했다. 옛 완료보고서 테스트 대역은 #83과 같은 지연 인증 대역 등록, 동일 사용자 조용한 재확인·계정 변경 문서 재로딩 계약에 맞췄다. 새 공통 인증 구조나 계획/공정 조회 구현은 추가하지 않았다.
+
+현재 소스로 새 검사를 수행했다: 관련 6파일 135개, 전체 135파일 1,756개, lint 오류/경고0, 기본/개별 real 빌드 통과. 포함 관계인 수는 합산하지 않는다. 초기 옛 인증 fixture의 순환 초기화 대기와 구 계약 기대 4건을 수정한 뒤 재검사했다. 기존 api.js 정적/동적 import 청크 안내는 남는다. D 원본의 과거 1,133개 결과를 이번 결과로 재사용하지 않았다.
+
+전용 FE는 5246(PID55311), /api proxy는 공유 BE8000이다. 인증·알림·목록 real, 기존 B5236 개별 업무 키에 saveCompletionReport/approveCompletionReport 두 키를 더해 명시했고 all은 사용하지 않는다. 2026-12-09 19:08:17 KST 분리 진단 세션에서 pro(person7/공정)·qa(person8/품질) 인증 및 GET /api/v1/completion/1이 모두200이었다. 사건1/Code17/Batch717/CR-SIM-17-717 및 INC/RCA/CAPA 연결 번호가 일치하며 status=완료, can_edit/can_approve=false, missing_fields=[], qa_approved_at=2020-09-08T11:00:00+09:00이다. pro의 GET 허용은 QA 화면/쓰기 권한 부여가 아니다. 진단 인증 세션만 종료했다.
+
+**미커밋 통합 검증본·사용자 확인 대기**다. 실제 저장·종결 승인·그 뒤 이동과 실제 QA 알림 클릭/읽음/이동 결합은 미검증이다. 해당 업무 PATCH/POST·851 평가 GET·Agent·진단 SSE·BE/DB 변경·브라우저 조작을 하지 않았다. 활성 쓰기·실패·경합·알림 출발 복귀는 fixture다.
+
+쓰기 없는 사용자 확인(기존 공유 qa 계정/기존 비밀번호):
+1. http://127.0.0.1:5246/#/login 에서 qa 로그인.
+2. http://127.0.0.1:5246/#/qa/capa/incidents/1/completion?code=17&batch=717&docNo=CR-SIM-17-717 직접 조회·새로고침.
+3. 본문1~5절·제품/배치/문서·종결·Raw/미리보기 읽기 전용 및 임시저장/작성 완료 비활성을 확인한다. 5절에 최종 처분과 QA 의견이 한 번씩 표시돼야 한다.
+4. 발생 기간2020-08-26 10:08 ~ 2020-08-26 17:12, 최초 발견17:12, 보고17:30의 한국시간 표시와 본문 수치/조치 ID 보존을 확인한다.
+5. 상단 기존 복귀와 보고서 목록 http://127.0.0.1:5246/#/qa/reports?code=17&batch=717&docNo=CR-SIM-17-717 을 확인한다. 기존 CAPA http://127.0.0.1:5246/#/qa/capa/incidents/1/report?code=17&batch=717&docNo=CAPA-SIM-17-717 과 평가 http://127.0.0.1:5246/#/qa/capa/incidents/1/evaluation?code=17&batch=717&docNo=CAPA-SIM-17-717 은 직접 조회 회귀용이다.
+6. 알림 지금 확인하기/읽음·저장·승인·작성 완료·종결·Agent는 조작하지 않는다. 직접 진입 확인을 실제 알림 클릭이나 종결 성공으로 기록하지 않는다. A의 새 목록 action과 공정 조회 후속은 이번에 포함하지 않았다.
+
+이번 통합본 사용자 확인 전 merge commit/push하지 않는다. D/A/C 후속 병합 시점·고정 SHA는 컨트롤타워 지시를 따른다. 검증 tree·전체 mode/blob·변경 patch·검사/실제 GET 근거는 저장소 밖 비임시 recovery 증거 디렉터리에 보존하며 비밀값·진단 자료를 제품 커밋에 넣지 않는다.
