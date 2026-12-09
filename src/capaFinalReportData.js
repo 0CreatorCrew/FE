@@ -56,7 +56,7 @@ export function readCapaCompletion(value, id) {
 function completionDocument(value) {
   const { basic: b, yield_detail: y, causes: c, actions: a, qa_review: q } = value.sections
   const percent = n => n == null ? '기록 없음' : `${n}%`
-  return { id: `completion-incident:${value.incident_id}`, title: '완료보고서', docNo: value.completion_no, code: b.product_code, batch: b.batch_no,
+  return { id: `completion-incident:${value.incident_id}`, completionQaOnly: true, title: '완료보고서', docNo: value.completion_no, code: b.product_code, batch: b.batch_no,
     sections: [section(1, '발생 및 보고 정보', [
       ['발생 일시', `${shown(b.occurred_from)} ~ ${shown(b.occurred_to)}`], ['최초 발견 일시', b.discovered_at], ['보고 일시', b.reported_at], ['보고자', person(b.reporter)],
       ['대상 제품', `Code ${b.product_code}, ${shown(b.product_name)}`], ['배치 번호', b.batch_no], ['발생 공정', b.process_name], ['설비명 (번호)', b.equipment_name], ['발생 유형', b.incident_type_label], ['관할 부서', b.department],
@@ -68,8 +68,7 @@ function completionDocument(value) {
       ['데이터/기록 근거', [c.observed_problem, c.limitations].filter(Boolean).join('\n')],
     ]), section(4, '조치 및 효과 확인', [
       ['시정 및 예방조치 (CAPA)', a.actions.map(item => `${item.action_id}: ${item.action_desc} (${item.status}, ${shown(item.actual_done_date)})`).join('\n')],
-      ['최종 처분 상태', q.final_disposition],
-    ]), section(5, 'QA 검토 및 종결 상태', [['QA 최종 검토 의견', q.qa_review_comment]])] }
+    ]), section(5, 'QA 검토 및 종결 상태', [['최종 처분 상태', q.final_disposition], ['QA 최종 검토 의견', q.qa_review_comment]])] }
 }
 export function matchFinalReport(before, after) {
   if (before.incident_id !== after.incident_id || before.capa_id !== after.capa_id || before.capa_no !== after.capa_no ||

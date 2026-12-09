@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { beginReportVisit } from '../reportStarts'
 import { api, useLoad } from '../api'
-import { useCapaQueryLoad } from '../useCapaQuery'
+import { useCompletionWrite } from '../useCompletionWrite'
 import { capaIncidentBack, capaIncidentTarget } from '../capaFinalReportNavigation'
 import { capaReportTarget, CAPA_REPORT_LABEL } from '../qaCapaReport'
 import { reviewLabel } from '../reviews'
@@ -26,13 +26,13 @@ const route = useRoute(), router = useRouter(), viewKey = qaViewKey(route)
 const identity = { ...route.params }
 const scope = [identity, identity.runId, identity.resultId, identity.evaluationRevision, identity.capaRevision]
 const realQuery = computed(() => !!route.meta.capaCompletionQuery)
-const actual = useCapaQueryLoad(computed(() => realQuery.value ? route.params.incidentId : null), signal => api.completionReport(route.params.incidentId, { signal }))
+const actual = useCompletionWrite(route, router)
 const mockLoad = useLoad(() => realQuery.value ? null : api.qaCompletionReport(...scope))
 const load = computed(() => realQuery.value ? actual : mockLoad)
 const data = computed(() => load.value.data.value), loading = computed(() => load.value.loading.value), error = computed(() => load.value.error.value)
 const reload = () => load.value.reload()
 const mockState = reactive({ report: null, source: null, status: COMPLETION_REPORT_STATE.DRAFT, revision: 0, processing: false, error: '' })
-const state = computed(() => realQuery.value ? { report: data.value?.report, source: null, status: data.value?.status, processing: false, error: '' } : mockState)
+const state = computed(() => realQuery.value ? actual.form.value : mockState)
 const editor = ref(null), validation = ref(null)
 function showError(error) {
   validation.value = error.section ? { section: error.section, key: error.key, message: error.message } : null
@@ -52,7 +52,12 @@ watch(data, draft => {
 onBeforeUnmount(() => { active = false; actions?.dispose() })
 const completed = computed(() => realQuery.value ? data.value?.status === '완료' : state.value.status === COMPLETION_REPORT_STATE.COMPLETED)
 const rowLabels = computed(() => realQuery.value ? undefined : completionReportLabels(state.value.report, state.value.source))
-const readOnly = computed(() => realQuery.value || !!data.value?.readOnly || completed.value)
+const readOnly = computed(() => realQuery.value ? actual.readOnly.value : !!data.value?.readOnly || completed.value)
+const editorBusy = computed(() => realQuery.value ? actual.inputLocked.value : state.value.processing)
+const saveDisabled = computed(() => realQuery.value ? actual.saveDisabled.value : loading.value || state.value.processing)
+const completeDisabled = computed(() => realQuery.value ? actual.completeDisabled.value : loading.value || state.value.processing || readOnly.value)
+function save() { return realQuery.value ? actual.save() : actions?.save() }
+function complete() { return realQuery.value ? actual.complete() : actions?.complete() }
 const list = computed(() => ({ path: '/qa/reports', query: { code: String(identity.code), batch: String(identity.batch), submission: identity.submission } }))
 const back = computed(() => realQuery.value ? capaIncidentTarget(route.params.incidentId, 'report', route.query, window.history.state) : state.value.source ? capaReportTarget(state.value.source.source, route.query, window.history.state) : list.value)
 const fromDashboard = computed(() => realQuery.value ? capaIncidentBack(data.value, route.query, window.history.state).to.path.startsWith('/qa/monitoring') : reportFromDashboard(identity, window.history.state))
@@ -81,18 +86,20 @@ function closePreview() {
   if (previous) router.replace({ query: { ...route.query, capaDocSection: previous.documentSection } })
 }
 function editRow({ section, key, value }) {
+  if (realQuery.value) return actual.editRow({ section, key, value })
   if (readOnly.value || state.value.processing) return
   const row = state.value.report.sections.find(item => item.no === section)?.rows.find(item => item.k === key)
   if (row && canEditReportField(ROLE.QUALITY, 'completion', readOnly.value, policyRowReview(row, section, reportFieldPolicy(state.value.report, ROLE.QUALITY, 'completion', state.value.source), fieldReviewScope(state.value.report, ROLE.QUALITY, 'completion')))) editReportRow(row, value, true)
   state.value.error = ''; validation.value = null
 }
 function editCell({ section, table, row, column, value }) {
+  if (realQuery.value) return
   const policy = reportFieldPolicy(state.value.report, ROLE.QUALITY, 'completion', state.value.source)
   if (state.value.processing || !canEditReportField(ROLE.QUALITY, 'completion', readOnly.value, policyCellReview(state.value.report, section, table, row, column, policy, fieldReviewScope(state.value.report, ROLE.QUALITY, 'completion')))) return
   editTableField(state.value.report, { section, table, row, column, value })
 }
 
-const statusLabel = computed(() => realQuery.value ? data.value?.status_label : completionReportLabel(state.value))
+const statusLabel = computed(() => realQuery.value ? [data.value?.status_label, actual.dirty.value ? '미저장 입력 있음' : ''].filter(Boolean).join(' / ') : completionReportLabel(state.value))
 const batchLabel = computed(() => realQuery.value ? data.value?.report.batch ?? '' : identity.batch)
 </script>
 
@@ -102,9 +109,9 @@ const batchLabel = computed(() => realQuery.value ? data.value?.report.batch ?? 
     <LoadFail v-if="error" :error="error" @retry="reload" />
     <section v-else class="card qcompletion-state" role="status"><h2>작성 완료된 CAPA 보고서가 없습니다</h2><RouterLink class="btn" :to="back">보고서 관리</RouterLink></section>
   </div>
-  <ReportEditor v-else ref="editor" :actor="ROLE.QUALITY" :review-source="state.source" :report="state.report" :row-labels="rowLabels" :table-labels="COMPLETION_LINK_LABELS" :validation-error="validation" :end-actions-section="1" managed :read-only="readOnly" :busy="state.processing" review-type="completion" :status-label="statusLabel" @edit-row="editRow" @edit-cell="editCell" @open-document="openDocument($event.id, $event.section)">
-    <template #header-actions><button v-if="!readOnly" class="btn" type="button" :disabled="loading || state.processing" @click="actions?.save()">{{ state.processing ? '저장 중' : '임시저장' }}</button><button v-if="realQuery || !readOnly || completed" class="btn" :class="{ primary: !completed }" type="button" :disabled="loading || state.processing || readOnly" @click="!realQuery && actions?.complete()">작성 완료</button></template>
-    <template #feedback><div v-if="state.error && !validation" class="qcompletion-error" role="alert">{{ state.error }}<button class="btn" type="button" :disabled="state.processing" @click="!realQuery && actions?.complete()">다시 시도</button></div></template>
+  <ReportEditor v-else ref="editor" :actor="ROLE.QUALITY" :review-source="state.source" :report="state.report" :row-labels="rowLabels" :table-labels="COMPLETION_LINK_LABELS" :validation-error="validation" :end-actions-section="1" managed :read-only="readOnly" :busy="editorBusy" review-type="completion" :status-label="statusLabel" @edit-row="editRow" @edit-cell="editCell" @open-document="openDocument($event.id, $event.section)">
+    <template #header-actions><button v-if="realQuery || !readOnly" class="btn" type="button" :disabled="saveDisabled" @click="save">{{ state.processing ? '저장 중' : '임시저장' }}</button><button v-if="realQuery || !readOnly || completed" class="btn" :class="{ primary: !completed }" type="button" :title="realQuery ? actual.reason.value : undefined" :disabled="completeDisabled" @click="complete">작성 완료</button></template>
+    <template #feedback><div v-if="state.error && !validation" class="qcompletion-error" role="alert">{{ state.error }}<button v-if="!realQuery || actual.state.value.needsApprovalCheck" class="btn" type="button" :disabled="state.processing" @click="complete">다시 시도</button></div></template>
   </ReportEditor>
   <QaCapaPreview v-if="document || linkedReport" :key="sourceKey" :document="document" :report="linkedReport" :report-section="sourceSection" :report-status="linkedStatus" report-notice="" approved-rca @select-report-section="sourceSection = $event" @open-document="openDocument($event.id, $event.section)" @close="closePreview" />
 </template>
