@@ -9,13 +9,13 @@ import { agent } from '../agent'
 import { flow } from '../flow'
 import RcaPanel from './RcaPanel.vue'
 import SimilarTable from './SimilarTable.vue'
-import { yieldGaugePosition } from '../yieldBatchCard'
+import { yieldGaugePosition, yieldSummaryGlance } from '../yieldBatchCard'
 import { yieldAnalysisState } from '../yieldPresentation'
 import { similar } from '../similar'
 
 // 구슬을 그리는 엔진(13 kB)은 분석이 시작될 때 받는다. 승인하지 않는 사람은 받지 않는다
 const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
-const props = defineProps({ readOnly: Boolean, code: String, reportTo: [String, Object], analysisTo: [String, Object], recordState: Object, no: { type: [Number, String], required: true } })
+const props = defineProps({ readOnly: Boolean, code: String, reportTo: [String, Object], analysisTo: [String, Object], recordState: Object, summary: Object, extraInfo: { type: Array, default: () => [] }, no: { type: [Number, String], required: true } })
 // 배치 카드의 값은 api로 받는다. 받는 동안에는 같은 자리에 같은 모양의 스켈레톤을 보여 준다
 const emit = defineEmits(['loaded', 'rca-ready', 'incident-ready'])
 const local = useLoad(() => props.recordState ? Promise.resolve(null) : props.readOnly ? api.qaBatchCase(props.code, props.no) : api.batchCase(props.no))
@@ -52,7 +52,7 @@ const lines = computed(() => (Number(agent.batch) === props.no ? [...agent.log].
 // 도는 동안에는 방금 한 일 네 줄만, 끝난 뒤 펼치면 전부
 const shown = computed(() => (running.value ? lines.value.slice(-4) : lines.value))
 const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-const g = computed(() => c.value?.glance ?? { y: null, limit: null, process: null, minGoodQty: null, shortQty: null, qtyUnit: null, press: null, lot: null, start: ['기록 없음', ''], end: ['기록 없음', ''] })
+const g = computed(() => yieldSummaryGlance(c.value, props.summary))
 const valueText = value => value == null ? '기록 없음' : value.toFixed(3)
 const quantityText = value => value == null ? '기록 없음' : fmt(value) + (g.value.qtyUnit === undefined ? '정' : g.value.qtyUnit ?? '')
 const measured = computed(() => g.value?.y != null && g.value?.limit != null)
@@ -88,11 +88,11 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
   <template v-else>
     <p v-if="!c" class="bcase-empty" role="status">연결된 수율 상세 기록이 없습니다.</p>
     <!-- 알람 직후: 얼마나 낮은가, 얼마나 잃었나, 어느 설비에서 언제 어떤 원료로 찍었나 -->
-    <h3 v-if="!readOnly" ref="incidentTitle" class="bcase-incident-title" tabindex="-1">일탈 발생</h3>
+    <h3 v-if="!readOnly && (!summary || summary.verdict)" ref="incidentTitle" class="bcase-incident-title" tabindex="-1">일탈 발생</h3>
     <div class="glance">
       <div class="bcase-now">
         <p class="q">{{ processName }} 수율</p>
-        <strong class="num red">{{ valueText(g.y) }}<i v-if="g.y != null">%</i></strong>
+        <strong class="num" :class="{ red: !summary || measured && g.y < g.limit }">{{ valueText(g.y) }}<i v-if="g.y != null">%</i></strong>
         <div class="gauge" role="img" :aria-label="processName + ' 수율 ' + valueText(g.y) + ', 하한 ' + valueText(g.limit) + ', ' + differenceText">
           <p v-if="!measured">기록 없음</p>
           <template v-else>
@@ -105,11 +105,14 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       <div class="side2 num">
         <dl class="kv">
           <dt>최소 양품 수</dt><dd><b>{{ quantityText(need) }}</b></dd>
-          <dt>부족한 양품 수</dt><dd><b class="red">{{ quantityText(short) }}</b></dd>
+          <dt>부족한 양품 수</dt><dd><b :class="{ red: !summary || short > 0 }">{{ quantityText(short) }}</b></dd>
           <dt>설비</dt><dd>{{ g.press ?? '기록 없음' }}</dd>
           <dt>{{ processName }} 시작</dt><dd>{{ g.start[0] }}<i>{{ g.start[1] }}</i></dd>
           <dt>{{ processName }} 종료</dt><dd>{{ g.end[0] }}<i>{{ g.end[1] }}</i></dd>
           <dt>원료 번호</dt><dd>{{ g.lot ?? '기록 없음' }}</dd>
+          <template v-for="item in extraInfo" :key="item.label">
+            <dt>{{ item.label }}</dt><dd :title="item.title">{{ item.value }}<i v-if="item.note">{{ item.note }}</i></dd>
+          </template>
         </dl>
       </div>
     </div>
@@ -117,7 +120,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
     <SimilarTable v-if="!readOnly && c?.result?.similar && similar.no != null" class="simrow" :data="c.result.similar" />
 
     <!-- 승인하면 Agent가 돈다. 6M 여섯 칸이 차례로 채워지고, 끝나면 그 아래에 원인 후보와 조치가 붙는다 -->
-    <section v-if="!readOnly && (running || done || analysisMissing)" class="bcase-rca" :class="{ 'bcase-run': running }">
+    <section v-if="!summary && !readOnly && (running || done || analysisMissing)" class="bcase-rca" :class="{ 'bcase-run': running }">
       <div class="bcase-think" :class="{ 'bcase-think-run': running }">
         <button class="bcase-th" type="button" :disabled="running || !lines.length" :aria-expanded="running || openLog" @click="openLog = !openLog">
           <span v-if="!analysisMissing" class="bcase-orb"><AgentOrb :size="32" :state="running ? agent.orb : 'working'" :still="!running" /></span>

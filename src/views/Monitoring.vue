@@ -285,12 +285,18 @@ const cardSelection = computed(() => {
   return batch && (open.value != null || batch.state !== 'done') ? { code: code.value, batch: batch.no } : null
 })
 const selectedCard = useYieldBatchCard(cardSelection)
-const selectedCardState = computed(() => REAL_YIELD ? { data: selectedCard.data.value, loading: selectedCard.loading.value, error: selectedCard.error.value, reload: selectedCard.reload } : undefined)
+const selectedCardState = computed(() => REAL_YIELD ? { data: selectedCard.data.value, loading: selectedCard.loading.value, error: selectedCard.error.value, current: selectedCard.current.value, refreshing: selectedCard.refreshing.value, reload: selectedCard.reload } : undefined)
 const detailGap = computed(() => detail.value?.yield == null || detailLimit.value == null ? null : Math.abs(detail.value.yield - detailLimit.value).toFixed(3))
 const detailLimit = computed(() => selectedCardState.value?.data?.steps.find(step => step.name === '타정')?.limit ?? (detail.value ? lowerOf(detail.value) : null))
 const usualYield = computed(() => detail.value?.real ? detail.value.usual?.value ?? null : product.value?.median)
 const usualLabel = computed(() => detail.value?.real ? '같은 로트 평균 수율' : '평소 수율')
 const usualDifference = computed(() => usualYield.value == null || detail.value?.yield == null ? null : Math.abs(usualYield.value - detail.value.yield).toFixed(2))
+const summaryInfo = computed(() => [
+  { label: usualLabel.value, value: fx(usualYield.value, 2) + (usualYield.value == null ? '' : '%'),
+    title: detail.value?.usual ? '이번 배치를 제외한 ' + detail.value.usual.count + '배치 평균' : undefined,
+    note: usualDifference.value == null ? null : usualDifference.value + (usualYield.value > detail.value.yield ? ' 낮음' : ' 높음') },
+  { label: '생산 기간', value: shortDate(detail.value?.start) + ' ~ ' + shortDate(detail.value?.end) },
+])
 
 // 달 보기에서 배치를 고르지 않았을 때는 묶음 줄들을 한 화면 높이에 맞춰 줄인다
 const fitScale = ref(1)
@@ -759,7 +765,7 @@ class="tip btip"
                   </div>
                 </template>
               </div>
-              <div v-if="detail.kind !== 'active'" class="sum">
+              <div v-if="!detail.real && detail.kind !== 'active'" class="sum">
                 <p class="big num">{{ fx(detail.yield) }}<small>%</small></p>
                 <p class="line kw"><span>하한 {{ fx(detailLimit, 3) }}</span><b :class="{ bad: detail.yield != null && detailLimit != null && detail.yield < detailLimit }"><svg v-if="detailGap != null" width="9" height="8" viewBox="0 0 10 8" :class="{ dn: detail.yield < detailLimit }"><path d="M5 0l5 8H0z" fill="currentColor" /></svg>{{ detailGap == null ? '기록 없음' : detailGap + '%p' }}</b></p>
                 <dl>
@@ -768,7 +774,7 @@ class="tip btip"
                   <dt>생산 기간</dt><dd class="num">{{ shortDate(detail.start) }} ~ {{ shortDate(detail.end) }}</dd>
                 </dl>
               </div>
-              <BatchCase v-if="detail.kind === 'active'" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase" />
+              <BatchCase v-if="detail.real || detail.kind === 'active'" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :summary="detail.kind === 'active' ? undefined : detail" :extra-info="detail.kind === 'active' ? undefined : summaryInfo" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase" />
               </component>
             </div>
           </Transition>
