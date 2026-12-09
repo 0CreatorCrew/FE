@@ -3,6 +3,8 @@
 Refs #39
 Jira: SCRUM-92
 
+> 이 문서는 B 단독 브랜치의 구현·원복본 검증 기록이다. 고정 develop 통합본의 현재 상태·새 검증·사용자 확인 조건은 [PR84 통합 기록](notification-capa-pr84-integration.md)을 따른다.
+
 ## 기준과 범위
 
 - worktree `/private/tmp/fe-notification-capa-links-api`, branch `feat/SCRUM-92-notification-capa-links-api`, 고정 시작 HEAD `4b1fa6180a8bb1b48550d4927ed75ebb66878edf` (#77 병합).
