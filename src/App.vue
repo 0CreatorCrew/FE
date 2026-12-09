@@ -59,9 +59,10 @@ watch(() => role.value, (value) => {
   if (value) logoutState.error = ''
   notify.deactivate()
   if (!value) toast.items = []
-  qaNotify.activate(!REAL_NOTIFICATIONS && value === ROLE.QUALITY)
   alarm.activate(!REAL_NOTIFICATIONS && value === ROLE.PROCESS)
 }, { immediate: true, flush: 'sync' })
+// 실제 사건 조회 위에 다른 mock 사건의 알림과 결과가 겹치지 않게 한다.
+watch([() => role.value, () => route.meta.capaQuery], ([value, query]) => { qaNotify.activate(!REAL_NOTIFICATIONS && !query && value === ROLE.QUALITY) }, { immediate: true, flush: 'sync' })
 watch(() => notify.items, items => { if (!REAL_NOTIFICATIONS && role.value === ROLE.PROCESS) alarm.receive(items) })
 const index = computed(() => Math.max(0, ['monitoring', 'reports', qa.value ? 'capa' : 'rca'].indexOf(menu.value)))
 const capaMenu = computed(() => {

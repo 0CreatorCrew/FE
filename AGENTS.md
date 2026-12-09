@@ -7,7 +7,7 @@
 
 고형제(정제) 수율 분석 화면이다. 수율 일탈이 나면 공정 엔지니어가 알림을 받고, 발생 보고서를 승인하고, RCA Agent가 원인을 분석하고, 조사 보고서 초안을 검토해 품질 담당자에게 보낸다.
 
-- 인증은 `src/api.js`의 네 API로 서버 세션에 연결한다. 보고서 목록·요약·제품 선택지는 기본 real 조회 모드로 연결하며 인증·목록·업무 모드는 독립적이다. 인증 real·목록 real의 실제 목록 화면에서만 별도 incidents SSE로 현재 조건 목록·역할별 전체 요약을 조용히 재조회한다. 수율 조회는 `VITE_API_REAL=monitoring,yieldHistory`에서 실제 응답을 쓴다. `VITE_NOTIFICATION_API=real`에서 공정·QA 알림 센터·종 배지·읽음과 알림 SSE를 서버에 연결한다. 인증·업무·알림 API 모드는 별개이며 설정은 README를 따른다. `VITE_API_REAL=incidentReport`에서 발생보고서 GET·PATCH·최초 승인 POST를 기존 편집기에 연결한다. 승인 뒤 RCA는 서버가 시작한다. C 사건 경로의 결과·6M·기존 실행 진행 SSE는 별도 real 설정을 따르며 재시작·나머지 업무 쓰기는 후속 범위다.
+- 인증은 `src/api.js`의 네 API로 서버 세션에 연결한다. 보고서 목록·요약·제품 선택지는 기본 real 조회 모드로 연결하며 인증·목록·업무 모드는 독립적이다. 인증 real·목록 real의 실제 목록 화면에서만 별도 incidents SSE로 현재 조건 목록·역할별 전체 요약을 조용히 재조회한다. 수율 조회는 `VITE_API_REAL=monitoring,yieldHistory`에서 실제 응답을 쓴다. `VITE_NOTIFICATION_API=real`에서 공정·QA 알림 센터·종 배지·읽음과 알림 SSE를 서버에 연결한다. 인증·업무·알림 API 모드는 별개이며 설정은 README를 따른다. `VITE_API_REAL=incidentReport`에서 발생보고서 GET·PATCH·최초 승인 POST를 기존 편집기에 연결한다. 승인 뒤 RCA는 서버가 시작한다. C 사건 경로의 결과·6M·기존 실행 진행 SSE는 별도 real 설정을 따르며 재시작·나머지 업무 쓰기는 후속 범위다. CAPA 평가·조치 목록/상세는 capaEffectiveness·capaActions·capaAction, 최종 CAPA 승인·완료보고서 조회는 capaReport·approveCapaReport·completionReport 개별 real 키로 연결한다. 평가·계획·완료보고서 후속 쓰기는 이 통합 범위가 아니다.
 - 백엔드는 따로 있는 서비스들(MSA)이고 이 저장소는 게이트웨이 하나만 부른다.
 - 화면 속 "지금"은 2021-01-22 04:12이다. 그때 끝난 배치는 Batch 851까지다.
 
@@ -59,6 +59,8 @@ src/
   rcaReadApi.js rcaReadContract.js rcaReadRoutes.js   사건 기반 RCA 결과·6M 근거 GET 변환과 별도 경로
   rcaReadState.js rcaReadQuery.js useRcaRead.js rcaSeries.js   인증 세대·취소·실행 대조·기존 SVG 좌표
   rcaProgressApi.js rcaProgressContract.js rcaProgressState.js   RCA GET SSE·전체 스냅샷·제한 재연결
+  capaQueryApi.js capaQueryData.js capaQueryChart.js capaQueryPresentation.js   실제 CAPA 읽기 전용 조회·변환·표시
+  capaQueryRequest.js useCapaQuery.js   사건·조치·인증 세대별 취소·조회 상태
   data/             가짜 응답으로 쓰는 자료. api.js만 읽는다
   flow.js notify.js alarm.js similar.js   화면끼리 같이 보는 상태
   agent.js runs.js capa.js   RCA Agent 실행 상태, 분석 기록, CAPA 요청 상태
@@ -298,6 +300,7 @@ README.md           시작하는 법과 화면 주소
 **자료와 값**
 - 실제 RCA 읽기는 `/rca/{incident_id}`·범주별 `/rca/{incident_id}/evidence`와 기존 실행의 `/rca/{incident_id}/events`에 연결한다. 기존 Rca·RcaSources·RcaPanel과 진행 카드·SVG·유사 사례 표를 재사용한다. 서버의 채택·보류·기각·미확인과 수치·빈 값을 보존하고 보고서·분석 실행으로 우회하지 않는다. 717의 events 404는 실행 기록 없음으로 분리해 run=null인 저장 결과를 유지한다. done 후 결과의 run_id·run_no·status를 대조하며 없는 실행 메타데이터를 생성하지 않는다. as_of·근거 버전 부재와 BE 읽기 라우터의 인증 의존성 부재는 FE에서 보완했다고 간주하지 않는다.
 - 실제 보고서 목록은 `VITE_REPORT_QUERY_MODE=real`(기본)에서 `/incidents`와 `/incidents/summary`를 사용한다. `display_status` 7개는 표시·필터용이며 업무 상태·권한과 분리한다. 발생보고서는 #73의 실제 사건 경로를 열고 RCA·CAPA·완료 문서는 메타데이터만 표시한다. 유효성 평가를 다섯 번째 문서로 추가하지 않는다. 목록 변경 신호는 status 문자열과 무관하게 기존 목록·역할별 전체 요약을 재조회하며 docs/report-events-api.md를 따른다.
+- 실제 CAPA 결과·유효성 평가는 `/qa/capa/incidents/:incidentId/evaluation`에서 전용 세 GET으로 조회한다. 기존 폼·비교 그래프·목차·표·기록 모달을 재사용하고 모든 배치·서버 평균·개별값·null·미판정을 보존한다. 미완료 조치도 열람 가능하다. 승인 여부는 review.approved_at과 구분하며 이번 쓰기는 모두 비활성이다. 근거 원문·다운로드·문서 연결은 미지원이다. 실제 경로에서 QA mock 알림 활성화를 막고 기존 mock 경로·저장본은 보존한다. Notion은 접근하지 못했고 BE 최신 b545028 및 실행 dae5673의 조회 계약을 대조했다. 2026-12-09 앱 D는 기존 미커밋 구현을 인계받아 Code 17 / Batch 717 / incident_id=1을 검증했다. FE5194→BE8000(936af649)→skala_verify_a:54339에서 pro·qa의 평가·목록·각 상세 GET 200 및 FE 매핑을 확인했다. 차트 714~718 전체 순서와 CA 단계 1의 null, PA 빈 후속 배치를 보존하며 종결 사건은 읽기 전용이다. 여러 배치·빈 결과·실패·계정/사건/조치 전환·늦은 응답은 비브라우저 테스트로 보강했다. 브라우저 시각적 확인은 미수행이며 수율·알림은 mock이다. 과거 851 부재는 이전 DB 환경의 기록으로 현재 결과와 혼동하지 않는다. 조회 단위 이후 QA 9 기존 [작성 완료]의 최종 CAPA 보고서 승인을 실제 사건 경로에 연결했다. can_edit와 can_approve_report를 분리하고 최종 단계는 본문 읽기 전용·선행 PATCH 없음으로 처리한다. capaReport·approveCapaReport·completionReport를 명시해야 활성화되며 기존 mock 경로·저장본은 유지한다. 승인 후 보고서 재조회·기존 완료보고서 읽기 전용 이동, 중복·409·불확실 결과·늦은 응답 차단은 fixture 검증이다. 실제 승인 POST/업무 PATCH·851 진행·배포는 수행하지 않았으며 FE·BE 동시 배포 확인이 필요하다. 설정·정확한 주소·미표시 필드·검증 한계는 README의 CAPA 조회 절을 따른다.
 - 인증·사용자 정보와 선택한 실제 수율 조회는 서버에 연결한다. 수율은 `/products`, `/campaigns/active`, `/campaigns/history`를 쓰며 배치별 기준·미측정 null·서버 상태를 보존한다. 과거 이력에는 시작 시각·배치 기준·사건 상태가 없어 만들지 않는다. real 수율도 기존 BatchCase·공정 띠·QA 단계 구조를 사용한다. 상세는 `/batches/{batch_no}/card`, QA 단계는 실제 사건의 `/incidents/{incident_id}/lifecycle`로 받고 다른 배치의 mock을 연결하지 않는다. 미제공 값은 기존 칸에서 기록 없음으로 표시하고 미연결 동작은 기존 버튼을 비활성화한다. 나머지 보고서·분석 업무 주소는 아직 BE 계약과 맞추지 않은 제안이다. 주소와 응답 모양, Agent 사건 모양(8.2)을 팀과 정해야 한다.
 - 인증·사용자 정보와 real 알림 센터·배지·읽음은 서버에 연결한다. real에서 mock 팝업과 QA polling을 사용하지 않는다. 알림 방문은 미읽음이면 기존 읽음 POST 응답, 이미 읽음이면 최신 알림 GET의 target을 사용한다. 실제 발생보고서만 배치·제품·공정·담당 사건·본문을 대조해 기존 역할별 경로로 이동한다. null 사건은 대표 card ID를 대신 쓰지 않고 담당 사건 목록에서 단일 관계를 확인한다. RCA 보고서·CAPA·평가·완료는 실제 문서 화면이 없어 기존 안내를 유지하며 결과/진행/mock 화면으로 우회하지 않는다. 자세한 경계는 docs/notification-navigation-api.md를 따른다. `VITE_NOTIFICATION_API=real`에서만 호출하며 `VITE_API_REAL=all`로 알림을 켜지 않는다. 알림 SSE를 같은 사용자 상태에 병합한다. 목록 변경 SSE는 별도 실제 목록 화면에서 현재 query의 조용한 GET으로 연결하며 진행 SSE와 발생보고서 외 실제 알림 문서 이동은 후속 범위다.
 - real 발생보고서는 `GET/PATCH /incidents/{incident_id}/report`를 사용한다. 기존 다섯 절과 편집기·행 배치를 유지하며 기존 4절 편집 항목만 `initial_assessment`로 저장한다. can_edit·업무 상태·승인 시각과 공정 역할이 모두 허용해야 편집한다. GET 기준 변경분만 보내고 재조회 실패 시 PATCH를 자동 반복하지 않는다. PATCH에 승인·RCA 시작·버전 필드는 보내지 않는다. 최초 승인은 공정 역할·서버 can_approve·승인 시각 없음을 별도로 확인하고, 저장 완료와 직전 GET 후 본문 없는 승인 POST만 보낸다. 202의 승인 유지와 RCA 시작 결과를 구분하며 통신 불확실·이미 승인된 사건을 재시작하지 않는다. 자세한 계약·경합·검증 한계는 `docs/incident-report-api.md`, `docs/incident-approval-api.md`를 따른다.
@@ -335,3 +338,8 @@ README.md           시작하는 법과 화면 주소
 
 **배포**
 - `Dockerfile`과 nginx 설정이 아직 없다. 10장은 정해 둔 방향이다.
+
+
+## 13. PR #77 고정 기준 통합 경계
+
+D #77은 `59dddfce3da1eb426cc0f7f324bc7755ea3a07da`에 고정 develop `a705bdaf252bac4987ee13b688b25966dcb0efd6`를 no-commit/no-ff로 통합한다. 이전 efa2 또는 이동하는 develop을 추가 통합하지 않는다. 실제 충돌은 AGENTS/README/api 3파일 6블록이며 고정 선행 기능과 D 범위를 함께 보존한다. CAPA real 조회는 인증 READY/복구 완료 뒤 실행한다. 후속 쓰기·다른 worktree를 가져오지 않는다. 검사·실제 GET/fixture 구분·index tree·실행 모드·사용자 확인 및 commit/push 조건은 docs/capa-pr77-integration.md를 따른다. 사용자 통합본 확인 전 merge commit/push를 하지 않는다.
