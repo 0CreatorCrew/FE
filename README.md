@@ -724,3 +724,65 @@ CAPA GET의 missing_fields를 최종 승인에 임의 추가 조건으로 사용
 B는 실제 사건을 새 report 경로에 연결하고 필요한 복귀 query/state를 전달해야 한다. C의 RCA·평가 후 연결도 서버 incident_id를 보존해야 한다. 실제 목록·알림·RCA 통합은 해당 담당 작업과 별도 대조가 필요하다.
 QA 9 연결은 **FE·BE 동시 배포 확인 항목으로 유지**한다. 로컬 구현·fixture 통과는 실제 승인 성공·배포 완료가 아니다.
 stage·commit·push·merge·rebase·cherry-pick·reset·브랜치 전환·PR/이슈/댓글/Notion/외부 게시·다른 작업본 수정·BE/DB 변경·실제 승인/업무 PATCH·Agent/demo·배포는 수행하지 않았다. 계획 승인·평가 저장/승인·완료보고서 쓰기는 다음 별도 단위다.
+
+
+## SCRUM-92 후속: CAPA 유효성 평가 임시저장·승인 (새 전용 작업본)
+
+2026-12-09, PR #77 통합과 별개의 후속 단위다. 시작 커밋은 `59dddfce3da1eb426cc0f7f324bc7755ea3a07da`, 작업본은 `/private/tmp/fe-capa-effectiveness-write-api`, 브랜치는 `feat/SCRUM-92-capa-effectiveness-write-api`다. #77의 조회·카드 배치·완료 본문 자연 높이·제목·QA 9 기능은 이 커밋의 조상으로 이어받았다. 위의 999개 검사·이전 5194 실행 기록은 이전 단위이며 이번 신규 구현·검사 수로 합산하지 않는다. 기존 작업본과 5194 서버는 수정·전환·종료하지 않았다.
+
+### 확인한 계약과 함수
+
+BE `936af649a7b40f2f65002f72a5e4ebcd58899e9c`의 `app/api/v1/capa.py`, effectiveness 스키마·서비스, 권한·보고서 워크플로와 실행 OpenAPI를 읽었다. 계약 변경은 없다.
+
+| FE 함수 | 최종 요청 | 처리 |
+|---|---|---|
+| `api.capaEffectiveness(id, options)` | GET `/api/v1/capa/{incident_id}/effectiveness` | 원본 review·권한·조치·실행 상태 사용 |
+| `api.saveCapaEffectiveness(id, patch, options)` | PATCH 같은 경로 | 변경한 `evidence_summary`, `review_opinion`, `overall_judgment`만 전송 |
+| `api.approveCapaEffectiveness(id, options)` | POST `/api/v1/capa/{incident_id}/effectiveness/approve` | 본문·Content-Type 없음 |
+
+요약·의견은 문자열 또는 null, 판정은 `효과적`·`미흡`·`추가 관찰` 또는 null이다. 빈 문자열은 요약·의견의 임시저장에 허용하며 판정 빈 문자열은 거부한다. 원본 null은 화면의 빈 표시와 분리해 미변경 시 전송하지 않는다. 승인에 필요한 의견·판정의 null·공백은 누락이다. 지표·차트·후속 배치·계산값·권한은 PATCH 대상이 아니다.
+
+`can_edit`와 `can_approve`를 분리하고 상태 `CAPA 진행 중`, `actions_done`, `pending_actions`, `capa_running`, `missing_fields`, `review.approved_at`을 사용한다. UI 역할이나 수치로 권한·승인을 만들지 않는다. 승인 POST 직전에 필요한 PATCH의 성공·현재 입력 일치·필수값을 확인한다. 승인되면 서버는 `완료보고서 작성 중`으로 전환하고 완료보고서 초안을 만든다. 사건 종결과 구분한다.
+
+### 입력·오류·인증 경계
+
+기존 평가 폼·임시저장·완료 버튼·오류 위치·toast·자동 높이 표시와 `businessStorage`의 사용자별 탭 저장 방식을 재사용한다. 쓰기 상태만 별도 파일에서 필드별 baseline·요청 snapshot·편집 세대·GET 버전을 추적한다. 저장 중 입력을 허용하고, 늦은 응답은 새 입력을 덮거나 저장 완료로 간주하지 않는다. 승인 전송부터 결과 확인까지는 입력을 잠근다. 저장 실패·새 편집·남은 dirty 입력·편집 권한 상실 시 승인을 보내지 않는다. 한 번에 하나의 저장/승인만 실행한다.
+
+409 `capa_actions_pending`·`capa_running`, 422 `missing_fields`, 인증·권한·통신 실패를 기존 폼에 구분해 표시한다. real 실패를 mock 성공으로 바꾸지 않는다. 승인 결과 불명확·승인 후 GET/이동 실패는 승인 재POST 없이 GET 승인 기록을 확인한다. 확인 실패 시 다음 완료 버튼도 조회만 수행한다. 기존 승인 기록과 이번 승인 응답을 구분하며 단순 재진입은 이동·성공 toast를 실행하지 않는다. 다음 CAPA 보고서 GET의 사건·CAPA·제품·배치·상태를 대조한 후 기존 `/qa/capa/incidents/:incidentId/report`로 query와 허용된 복귀 state를 전달한다. QA 9 최종 승인·계획/완료보고서 승인·Agent를 연쇄 호출하지 않는다.
+
+고정 FE 인증에는 화면의 사전 중단 callback이 없다. 공통 인증·HTTP를 바꾸거나 B 코드를 가져오지 않고 현재 user/pending/reloading/status·인증 세대와 화면 이탈을 관찰해 요청을 취소하고 늦은 상태·이동·toast를 차단했다. 취소는 서버 rollback이 아니다. `yield-user:{personId}:yield-capa-evaluation-input:{incidentId}`에 이 사용자·사건의 미저장 입력/승인 확인 필요만 남긴다. 서버 저장 완료 자료나 과거 mock 자료를 옮기거나 자동 업로드하지 않는다. 같은 사용자의 인증 복구·문서 재로딩 때만 복원하며 다른 계정·사건에는 노출하지 않는다. 저장소 실패는 현재 메모리 입력을 유지하고 재로딩 복원 한계를 기존 오류 위치에 알린다. 탭 삭제까지의 영구 보관은 아니다. 추후 B 인증 통합 시 중단 순서·owner·세대·재로딩 접점을 다시 대조해야 한다.
+
+### 이번 실행 검사와 한계
+
+Node 22.16.0 / npm 10.9.2, 실제 package scripts를 사용했다. 처음 셸 기본 Node 26에서 실행한 결과는 아래 최종 결과와 구분하고 Node 22로 다시 검사했다. 테스트 대역은 공유 서버와 분리되어 있다.
+
+- 관련 12파일: **234개 통과**. 신규 쓰기·인증 접점 60개를 포함한다.
+- 전체 `npm test -- --maxWorkers=2`: **94파일 1,059개 통과**. 관련/신규 개수는 포함 관계이므로 합산하지 않는다.
+- `npm run lint`: 오류·경고 0. 기본 및 아래 real 환경의 `npm run build`: 모두 통과. `git diff --check`·신규 파일 공백·민감값 패턴 검사 통과. 평가 화면 CSS 전체·완료 자연 높이 규칙·제목, 공통 인증/HTTP/router·QA 9 소스·package/lock이 시작 커밋과 동일함을 대조했다.
+- 새 의존성·package/lock 변경은 없다. 기존 `api.js` 동적/정적 import 동시 사용 청크 경고는 유지된다.
+- 실제 BE 직접 및 새 FE 5198 프록시의 pro·qa 인증/717 평가 GET은 200이다. Code 17 / Batch 717 / incident_id=1은 `완료`, can_edit=false, can_approve=false, approved_at=`2020-09-07T14:00:00+09:00`다. 쓰기 불가 상태만 확인했다.
+- 변경 필드/본문 없는 POST·저장/승인 순서·필드/세대/GET 경합·실패·중복·권한·인증 복구·계정/사건/이탈·불명확 결과·재조회/이동 실패는 fixture/테스트 transport로 검증했다. fixture incident 29 / CAPA 84 / Batch 851은 실제 쓰기 검증 자료가 아니다.
+- 실제 저장·승인 성공 및 성공 후 실제 재조회/이동은 **미검증**이다. 공유 서버 업무 PATCH·승인 POST·브라우저·Safari·Playwright·촬영은 수행하지 않았다. CSS 배치·실제 높이·UI/UX는 사용자 확인 대기다.
+
+### 전용 FE와 조회 확인
+
+5198이 비어 있는 것을 확인하고 새 worktree에서만 다음 환경으로 실행했다. 루트와 실제 제공 소스의 모드·라우트를 터미널 GET으로 확인했다. 기존 5194 및 BE 서버는 변경하지 않았다.
+
+```bash
+VITE_AUTH_MODE=real
+VITE_API_REAL=capaEffectiveness,capaActions,capaAction,capaReport,approveCapaReport,completionReport,saveCapaEffectiveness,approveCapaEffectiveness
+VITE_NOTIFICATION_API=mock
+npm run dev -- --host 127.0.0.1 --port 5198 --strictPort
+```
+
+기존 여섯 CAPA/QA 9 real 키에 `saveCapaEffectiveness`·`approveCapaEffectiveness`만 추가했다. `all`은 쓰지 않는다. 수율·알림·기존 미연동 업무/목록은 mock이다. 실행 환경은 명령에 주입하며 다른 작업본 설정 파일은 바꾸지 않는다.
+
+1. `http://127.0.0.1:5198/#/login`에서 qa로 로그인한다.
+2. `http://127.0.0.1:5198/#/qa/capa/incidents/1/evaluation`에 진입하고 새로고침한다.
+3. 717 자료, 지표 카드 너비 분배·근거 자료 오른쪽 배치, 완료 본문 자연 높이, ‘품질 담당자 유효성 평가’ 제목을 확인한다.
+4. 완료 평가의 읽기 전용·임시저장/평가 완료 버튼 비활성 상태를 확인한다. 공유 사건의 저장·승인은 클릭하지 않는다.
+5. 창 너비 변경 시 잘림·겹침이 없는지 확인한다.
+
+이번 새 브랜치 화면 확인은 대기다. 이전 #77 화면 확인을 재사용하지 않는다. 사용자 확인 전 stage·commit·push하지 않는다. #77은 C #76 이후 컨트롤타워 고정 SHA 통합을 기다리며 이번 후속 구현과 분리한다. 임의 develop/B/C 통합이나 #77 충돌 해결·중복 PR 초안/생성은 하지 않는다. 현재는 최신 develop 통합본 검증이 아니다.
+
+공통 접점은 `api.js`, `capaQueryApi.js`, 공유 평가 폼, README·AGENTS다. 공통 인증·HTTP·router·QA 9 구현은 변경하지 않았다. 실제 쓰기 검증에는 컨트롤타워가 확인한 실제 incident_id, 담당 QA, `CAPA 진행 중`, can_edit=true(저장 시), can_approve=true, actions_done=true, pending_actions=[], capa_running=false, 필수 입력 충족, approved_at=null 및 다음 CAPA 보고서 GET 가능 조건이 필요하다. 이를 만들기 위한 851/852·DB·업무 승인·Agent 조작은 하지 않는다. FE/BE 동시 반영과 실제 쓰기는 별도 확인 사항이며 로컬 fixture 통과는 배포 완료가 아니다.
