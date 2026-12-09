@@ -225,8 +225,8 @@ describe('PR84 QA 알림 출발과 평가 쓰기·문서 복귀의 통합 접점
     expect(await page.save()).toBe(false)
     expect(page.form.value.opinion).toBe('실패 후 보존할 입력'); expect(router.push).not.toHaveBeenCalled()
     expect(window.history.state.notificationDocumentOrigin).toEqual(context)
-    const direct = { qaIncidentOrigin: { incidentId: 29, path: '/qa/monitoring/history', query: { code: '0013', batch: '851', span: '0' } } }
+    const direct = { qaIncidentOrigin: { personId: 8, incidentId: 29, path: '/qa/monitoring/history', query: { code: '0013', batch: '851', span: '0' } } }
     expect(notificationCapaBack(nextCapaReport(), direct, auth.user)).toBeNull()
-    expect(capaIncidentBack(nextCapaReport(), {}, direct).to).toEqual({ path: '/qa/monitoring/history', query: direct.qaIncidentOrigin.query })
+    expect(capaIncidentBack(nextCapaReport(), {}, direct, auth.user).to).toEqual({ path: '/qa/monitoring/history', query: direct.qaIncidentOrigin.query })
   })
 })

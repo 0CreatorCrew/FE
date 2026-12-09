@@ -97,7 +97,7 @@ it('입력 행·문서·배열 query를 변경하지 않고 기존 소비자로 
   for (const kind of ['capa', 'completion']) {
     const target = document(result[0], kind).action.to
     const loaded = { incident_id: 27, report: { code: '0017', batch: '00717' } }
-    const back = capaIncidentBack(loaded, target.query, target.state)
+    const back = capaIncidentBack(loaded, target.query, target.state, owner)
     expect(back.to).toEqual({ path: '/qa/reports', query })
     expect(incidentOpened(back.to.query)).toEqual(new Set(['incident:27', 'incident:31']))
     expect(back.to.query.product_code).not.toBe(query.product_code)
@@ -112,8 +112,8 @@ it('기존 history origin을 받지 않고 현재 사건·사용자의 새 origi
   expect(target.state.qaReportOrigin).toMatchObject({ personId: 8, incidentId: 27 })
   expect(target.state.qaReportOrigin.query).not.toHaveProperty('qaReportOrigin')
   expect(target.state.qaReportOrigin.query).not.toHaveProperty('notificationDocumentOrigin')
-  const wrong = capaIncidentBack({ incident_id: 31, report: { code: '13', batch: '851' } }, target.query, target.state)
-  expect(wrong.to.query).not.toHaveProperty('opened')
+  const wrong = capaIncidentBack({ incident_id: 31, report: { code: '13', batch: '851' } }, target.query, target.state, owner)
+  expect(wrong.to).toEqual({ path: '/qa/reports' })
 })
 it('사용자 전환 중 늦은 목록은 기존 loader가 버리며 새 목적지의 입력으로 남지 않는다', async () => {
   let current = owner, finish
@@ -150,7 +150,7 @@ it.each([['capa', 'capaFinalReport', 'CapaDocument'], ['completion', 'capaComple
   expect(router.currentRoute.value.meta).toMatchObject({ qa: true, capaQuery: true, [flag]: true })
   expect(router.currentRoute.value.matched[0].components.default.name).toBe(component)
   expect(router.currentRoute.value.query).toEqual(target.query)
-  const back = capaIncidentBack({ incident_id: 27, report: { code: '0017', batch: '00717' } }, target.query, target.state)
+  const back = capaIncidentBack({ incident_id: 27, report: { code: '0017', batch: '00717' } }, target.query, target.state, owner)
   await router.push(back.to)
   expect(router.currentRoute.value.path).toBe('/qa/reports')
   expect(readIncidentQuery(router.currentRoute.value.query)).toEqual(readIncidentQuery(query))
