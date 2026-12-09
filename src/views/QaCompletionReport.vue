@@ -6,6 +6,7 @@ import { api, useLoad } from '../api'
 import { useProcessCapaQuery } from '../useProcessCapaQuery'
 import { auth } from '../auth'
 import { capaQualityWriteAllowed } from '../capaProcessQuery'
+import { notificationCapaBack } from '../notificationCapaNavigation'
 import { useCapaQueryLoad } from '../useCapaQuery'
 import { capaIncidentBack, capaIncidentTarget } from '../capaFinalReportNavigation'
 import { capaReportTarget, CAPA_REPORT_LABEL } from '../qaCapaReport'
@@ -61,9 +62,9 @@ const rowLabels = computed(() => realQuery.value ? undefined : completionReportL
 const readOnly = computed(() => realQuery.value || !!data.value?.readOnly || completed.value)
 const list = computed(() => ({ path: '/qa/reports', query: { code: String(identity.code), batch: String(identity.batch), submission: identity.submission } }))
 const back = computed(() => processMode.value ? process.back.value.to : realQuery.value ? capaIncidentTarget(route.params.incidentId, 'report', route.query, window.history.state) : state.value.source ? capaReportTarget(state.value.source.source, route.query, window.history.state) : list.value)
-const fromDashboard = computed(() => processMode.value ? process.back.value.to.path.startsWith('/monitoring') : realQuery.value ? capaIncidentBack(data.value, route.query, window.history.state).to.path.startsWith('/qa/monitoring') : reportFromDashboard(identity, window.history.state))
+const fromDashboard = computed(() => processMode.value ? process.back.value.to.path.startsWith('/monitoring') : realQuery.value ? (notificationCapaBack(data.value, window.history.state, auth.user) ?? capaIncidentBack(data.value, route.query, window.history.state)).to.path.startsWith('/qa/monitoring') : reportFromDashboard(identity, window.history.state))
 const dashboard = computed(() => processMode.value ? process.dashboard.value : realQuery.value ? { path: '/qa/monitoring', query: { ...route.query, code: data.value?.report.code, batch: data.value?.report.batch } } : reportDashboardTarget(identity, QA_FOCUS_STAGE.COMPLETE, route.query, { key: state.value.key, revision: state.value.revision }))
-const entryBack = computed(() => processMode.value ? process.back.value : realQuery.value ? capaIncidentBack(data.value, route.query, window.history.state) : reportBackLink(identity, QA_FOCUS_STAGE.COMPLETE, window.history.state, { label: '보고서 관리', to: list.value }, { key: state.value.key, revision: state.value.revision }))
+const entryBack = computed(() => processMode.value ? process.back.value : realQuery.value ? (notificationCapaBack(data.value, window.history.state, auth.user) ?? capaIncidentBack(data.value, route.query, window.history.state)) : reportBackLink(identity, QA_FOCUS_STAGE.COMPLETE, window.history.state, { label: '보고서 관리', to: list.value }, { key: state.value.key, revision: state.value.revision }))
 const sourceKey = ref(''), sourceSection = ref(1), previewHistory = ref([])
 const documents = computed(() => realQuery.value ? [] : capaResultDocuments(state.value.source?.source))
 const document = computed(() => documents.value.find(item => item.id === sourceKey.value))

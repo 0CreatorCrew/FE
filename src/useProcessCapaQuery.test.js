@@ -111,4 +111,36 @@ describe('공정 문서 조회는 모든 쓰기 진입과 QA 초안을 격리한
   expect(emit).not.toHaveBeenCalled();expect(life.router.push).not.toHaveBeenCalled();expect(sessionStorage.setItem).not.toHaveBeenCalled()
  })
 
+ it.each([['capa','QaCapaReport'],['effectiveness','QaCapaEvaluation'],['completion','QaCompletionReport']])('%s 공정 화면은 QA 알림 출발 문맥을 사용하지 않고 읽기 전용을 유지한다',async(kind,file)=>{
+  window.history.state={notificationDocumentOrigin:{personId:8,role:'quality',incidentId:29,productCode:'0013',batchNo:'851',kind,returnTo:{path:'/qa/reports',query:{product_code:['0013','17']}}}}
+  life.route=routeFor(kind);life.router={push:vi.fn(),replace:vi.fn(async()=>{}),currentRoute:{value:life.route}}
+  const component=(await import(`./views/${file}.vue`)).default,scope=vue.effectScope();scopes.push(scope)
+  const view=scope.run(()=>component.setup({}, {expose:()=>{}}));await flush()
+  const back=kind==='effectiveness'?view.back.value:view.entryBack.value
+  expect(view.data.value.incident_id).toBe(29);expect(back.to).toEqual({path:'/reports'})
+  expect(view.canWrite.value).toBe(false);expect((view.inputReadOnly??view.readOnly).value).toBe(true)
+  await view.complete?.();await view.save?.();expect(fetch.mock.calls.every(([,request])=>request.method==='GET')).toBe(true)
+  expect(sessionStorage.setItem).not.toHaveBeenCalled();expect(life.router.push).not.toHaveBeenCalled()
+ })
+ it.each(['capa','effectiveness','completion'].flatMap(kind=>[8,9].map(originPerson=>[kind,originPerson])))('%s QA 화면의 #84 복귀는 현재 사용자 %s·배열 query·행 초점을 검증한다',async(kind,originPerson)=>{
+  life.profile={personId:8,role:'quality'};life.owner='8'
+  const {createAuthSession}=await vi.importActual('./auth'),{role}=await import('./role')
+  auth=createAuthSession({real:true,transport,roles:role,owner:()=>life.owner,selectOwner:v=>{life.owner=String(v)},reload:vi.fn()})
+  vi.doMock('./auth',()=>({auth}));(await import('./http')).observeAuthentication(auth);await auth.ensure()
+  const query={product_code:['0013','17'],display_status:['완료','CAPA 진행 중'],opened:['incident:29'],limit:'20',offset:'0'}
+  window.history.state={notificationDocumentOrigin:{personId:originPerson,role:'quality',incidentId:29,productCode:'0013',batchNo:'851',kind,returnTo:{path:'/qa/reports',query}}}
+  life.route=routeFor(kind);life.route.meta.qa=true;delete life.route.meta.processCapaQuery
+  life.route.path='/qa/capa/incidents/29/'+({capa:'report',effectiveness:'evaluation',completion:'completion'}[kind])
+  life.router={push:vi.fn(),replace:vi.fn(async()=>{}),currentRoute:{value:life.route}}
+  const file={capa:'QaCapaReport',effectiveness:'QaCapaEvaluation',completion:'QaCompletionReport'}[kind],component=(await import(`./views/${file}.vue`)).default,scope=vue.effectScope();scopes.push(scope)
+  const view=scope.run(()=>component.setup({}, {expose:()=>{}}));await flush()
+  const back=kind==='effectiveness'?view.back.value:view.entryBack.value
+  expect(view.data.value.incident_id).toBe(29);expect(view.canWrite.value).toBe(true)
+  expect(back.to).toEqual(originPerson===8?{path:'/qa/reports',query,state:{reportQueryListFocus:{personId:8,incidentId:29}}}:{path:'/qa/reports'})
+  if(kind==='capa')expect(view.completeDisabled.value).toBe(false)
+  if(kind==='effectiveness')expect(view.inputReadOnly.value).toBe(false)
+  if(kind==='completion')expect(view.readOnly.value).toBe(true)
+  expect(fetch.mock.calls.every(([,request])=>request.method==='GET')).toBe(true);expect(life.router.push).not.toHaveBeenCalled()
+ })
+
 })

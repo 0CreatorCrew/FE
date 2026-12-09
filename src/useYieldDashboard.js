@@ -1,13 +1,16 @@
 import { computed, onBeforeUnmount, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, useLoad } from './api'
-import { auth } from './auth'
+import { auth, AUTH_STATE } from './auth'
 import { REAL_AUTH } from './authConfig'
 import { REAL_YIELD } from './yieldConfig'
 import { createYieldRequest } from './yieldRequest'
+import { useYieldCardRefresh } from './useYieldCardRefresh'
+import { role } from './role'
 
 export function useYieldSession() {
-  return computed(() => (REAL_AUTH && (!auth.user || auth.pending) ? '' : JSON.stringify([auth.user?.personId, auth.status, auth.pending, auth.version()])))
+  return computed(() => (REAL_AUTH && (!auth.user || auth.status !== AUTH_STATE.READY || auth.pending || auth.reloading || auth.recoverable)
+    ? '' : JSON.stringify([auth.user?.personId, role.value, auth.status, auth.pending, auth.version()])))
 }
 export function useYieldLoad(key, fetch) {
   const request = createYieldRequest()
@@ -47,7 +50,7 @@ export function useYieldDashboard(code, context) {
   if (!REAL_YIELD) return useLoad(() => api.monitoring(context()))
   const route = useRoute()
   const session = useYieldSession()
-  const allowed = computed(() => !REAL_AUTH || (!!auth.user && !auth.pending))
+  const allowed = computed(() => !!session.value)
   const catalog = useYieldLoad(
     computed(() => (allowed.value ? session.value : '')),
     (signal) => api.yieldProducts({ signal }),
@@ -77,7 +80,10 @@ export function useYieldDashboard(code, context) {
 }
 
 export function useYieldBatchCard(selection) {
-  const session = useYieldSession()
-  const key = computed(() => REAL_YIELD && session.value && selection.value?.batch != null ? JSON.stringify([session.value, selection.value.code, selection.value.batch]) : '')
-  return useYieldLoad(key, signal => api.yieldBatchCard({ ...selection.value, signal }))
+  const session = useYieldSession(), route = useRoute()
+  const owner = computed(() => REAL_YIELD && session.value
+    ? { personId: auth.user?.personId ?? null, role: role.value, version: session.value } : null)
+  return useYieldCardRefresh(selection, owner, computed(() => route.path),
+    (source, signal) => api.yieldBatchCard({ code: source.code, batch: source.batch, signal }),
+    () => REAL_AUTH ? auth.ensure(true) : Promise.resolve())
 }
