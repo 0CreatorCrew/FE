@@ -1,3 +1,4 @@
+import { reportRowDisplayValue, reportTableDisplayRows } from './reportDatePresentation'
 import { FIELD_REVIEW, policyRowReview, policyCellReview } from './reportFieldPolicy'
 import { capaTableRowStates } from './capaReportPresentation'
 
@@ -96,11 +97,11 @@ export function capaReportRaw(report, notice = report.notice) {
     for (const item of section.items) {
       const content = []
       for (const entry of item.entries) {
-        if (entry.kind === 'row') content.push(`${entry.label === item.label ? '' : entry.label + ': '}${entry.row.v}`)
+        if (entry.kind === 'row') content.push(`${entry.label === item.label ? '' : entry.label + ': '}${reportRowDisplayValue(entry.row)}`)
         else {
           if (entry.table.title) content.push(entry.table.title)
           content.push(entry.table.columns.join(' | '))
-          for (const cells of entry.table.rows) content.push(cells.map(cell => cell && typeof cell === 'object' ? `${cell.text ?? '기록 보기'}${cell.documentId ? ' [' + cell.documentId + (cell.section ? ':' + cell.section : '') + ']' : ''}` : String(cell ?? '')).join(' | '))
+          for (const cells of reportTableDisplayRows(entry.table)) content.push(cells.map(cell => cell && typeof cell === 'object' ? `${cell.text ?? '기록 보기'}${cell.documentId ? ' [' + cell.documentId + (cell.section ? ':' + cell.section : '') + ']' : ''}` : String(cell ?? '')).join(' | '))
         }
       }
       lines.push(`| ${item.label} | ${content.join('\n    ')} |`)

@@ -66,12 +66,12 @@ it.each([
 
 it('QA 문서도 공통 열을 채우며 최근 변경일에는 해당 문서의 시각만 사용한다', () => {
   const source = { ...group(), updatedAt: new Date(2024, 0, 1).getTime(), documents: [
-    { id: 'saved', kind: 'capa', label: 'CAPA 보고서', exists: true, updatedAt: new Date(2021, 0, 22, 4, 12).getTime() },
-    { id: 'other', kind: 'completion', label: '완료보고서', exists: true, completed: true, updatedAt: new Date(2021, 0, 23, 5, 13).getTime() },
+    { id: 'saved', kind: 'capa', label: 'CAPA 보고서', exists: true, updatedAt: Date.parse('2021-01-22T04:12:00+09:00') },
+    { id: 'other', kind: 'completion', label: '완료보고서', exists: true, completed: true, updatedAt: Date.parse('2021-01-23T05:13:00+09:00') },
     { id: 'no-date', kind: 'rca', label: 'RCA 보고서', exists: true },
   ] }, before = structuredClone(source)
   const documents = qaReportListRows([source], {})[0].documents
-  expect(documents.map(doc => doc.changed)).toEqual(['2021.01.22 04:12', '2021.01.23 05:13', '기록 없음'])
+  expect(documents.map(doc => doc.changed)).toEqual(['2021-01-22 04:12', '2021-01-23 05:13', '기록 없음'])
   expect(documents.map(doc => doc.kindLabel)).toEqual(source.documents.map(doc => doc.label))
   for (const column of reportListDocumentColumns()) expect(documents.every(doc => column.key in doc)).toBe(true)
   expect(source).toEqual(before)

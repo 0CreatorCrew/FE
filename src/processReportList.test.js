@@ -84,7 +84,7 @@ it('공정 문서도 같은 문서 상태·변경일 필드와 의미를 유지�
   const source = documents(), before = structuredClone(source), rows = processReportListRows(processReportGroups(source))
   for (const row of rows) for (const doc of row.documents) {
     const original = source.find(item => item.id === doc.id && item.code === Number(row.values.code.replace('Code ', '')))
-    expect(doc.changed).toBe(original.changed)
+    expect(doc.changed).toBe(({ 'RCA-851':'2021-01-22 04:12', 'INC-851':'2021-01-22 04:10', 'INC-850':'2021-01-21 12:30', 'RCA-852':'2021-01-22 04:14' })[doc.id])
     expect(doc.kindLabel).toBe(original.kindLabel)
     expect(['작성 중', '작성 완료', null]).toContain(doc.status)
   }

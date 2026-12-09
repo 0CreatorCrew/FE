@@ -1,4 +1,5 @@
 <script setup>
+import { reportRowDisplayValue, reportTableDisplayRows } from '../reportDatePresentation'
 import { isAiRevision } from '../rcaRevision'
 import sixFigure from '../assets/report/rca-sim02-six.png'
 import { computed, ref, watch, nextTick } from 'vue'
@@ -141,7 +142,7 @@ const leadingFigures = computed(() => section.value?.figures?.filter(figure => f
 const trailingFigures = computed(() => section.value?.figures?.filter(figure => !figure.beforeRows) ?? [])
 const rowPresentation = computed(() => Object.fromEntries((doc.value?.sections ?? []).map(s => [s.no, reportRowPresentation(doc.value, s, reviewType.value)])))
 const rowGroups = computed(() => completionSections.value ? [] : rowPresentation.value[current.value] ?? [])
-const displayRowValue = row => row.v === '' ? row.emptyText ?? '' : row.v
+const displayRowValue = reportRowDisplayValue
 const rowTables = computed(() => reportRowTables(rowGroups.value).map(table => ({
   ...table,
   entries: table.rows.map(item => ({ ...item, row: section.value.rows[item.index] })),
@@ -154,7 +155,7 @@ const linkedTables = computed(() => (section.value?.tables ?? []).map((table, in
     ? states.map(row => row.map(state => canEditReportField(actor.value, reviewType.value, finished.value, state))) : undefined
   return { table, index, states, editable }
 }))
-const following = computed(() => props.readOnly && !completionSections.value ? (doc.value?.sections.filter(s => doc.value.followingSections?.[current.value]?.includes(s.no)) ?? []).map(s => ({ ...s, tableRows: s.rows.map(row => [row.displayLabel ?? row.k, row.v]) })) : [])
+const following = computed(() => props.readOnly && !completionSections.value ? (doc.value?.sections.filter(s => doc.value.followingSections?.[current.value]?.includes(s.no)) ?? []).map(s => ({ ...s, tableRows: s.rows.map(row => [row.displayLabel ?? row.k, displayRowValue(row)]) })) : [])
 // 승인했거나 보낸 보고서는 더 고치지 못한다
 const finished = computed(() => props.readOnly || !(props.managed && props.report?.revisionRequest) && Boolean(reviewType.value === 'incident' ? doc.value?.incidentApproved : doc.value?.flow && flow[doc.value.flow]))
 // 승인했거나 보낸 보고서는 초안이 아니다
@@ -182,7 +183,7 @@ const raw = computed(() => {
     for (const table of s.tables ?? []) {
       if (table.title) lines.push('', `### ${table.title}`)
       lines.push(`| ${table.columns.join(' | ')} |`, `| ${table.columns.map(() => '---').join(' | ')} |`)
-      for (const cells of table.rows) lines.push(`| ${cells.map((cell, i) => typeof cell === 'object' ? cell.text ?? '기록 보기' : i === 0 ? props.tableLabels?.[cell] ?? cell : cell).join(' | ')} |`)
+      for (const cells of reportTableDisplayRows(table)) lines.push(`| ${cells.map((cell, i) => typeof cell === 'object' ? cell.text ?? '기록 보기' : i === 0 ? props.tableLabels?.[cell] ?? cell : cell).join(' | ')} |`)
     }
     for (const figure of s.figures?.filter(item => !item.beforeRows) ?? []) lines.push('', figure.alt)
     lines.push('')
@@ -331,7 +332,7 @@ async function submit() {
                       <small v-if="validationError?.section === part.section && validationError?.key === part.key" class="redit-row-error" role="alert">{{ validationError.message }}</small>
                       <small v-if="part.row.v !== part.row.first" class="redit-by">고침</small>
                     </template>
-                    <ReportLockedValue v-else>{{ part.row ? (entry.parts.length > 1 ? part.label + ': ' : '') + part.row.v : part.value }}</ReportLockedValue>
+                    <ReportLockedValue v-else>{{ part.row ? (entry.parts.length > 1 ? part.label + ': ' : '') + displayRowValue(part.row) : part.value }}</ReportLockedValue>
                   </div></div></td>
                 </tr></tbody>
               </table>
