@@ -84,7 +84,7 @@ it('QA RCA는 공통 읽기 전용 본문을 직접 표시하고 안내·관련 
   expect(modes.props.find(prop => prop.name === 'else-if').exp.content).toBe('!previewOnly && !editingLocked')
   const process = nodes('../views/IncidentReport').find(({ node }) => node.tag === 'ReportEditor').node
   expect(process.props.some(prop => prop.name === 'preview-only' || prop.arg?.content === 'preview-only')).toBe(false)
-  expect(binding(process, 'actor')).toBe('ROLE.PROCESS')
+  expect(binding(process, 'actor')).toBe('realMode ? role.value : ROLE.PROCESS')
   expect(qa.some(({ node }) => node.tag === 'QaReviewPanel')).toBe(true)
   expect(source('../views/QaReport')).toContain('performReview(QA_REVIEW.APPROVED)')
   expect(source('../views/QaReport')).toContain('performReview(QA_REVIEW.CHANGES)')
