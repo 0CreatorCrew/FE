@@ -24,7 +24,9 @@ export function serverIncidentTarget(card, route, quality = false) {
     state: { incidentReportOrigin: { path: route.path, query: { ...route.query }, incidentId: id, code: card.code, batch: card.no, docNo } } }
 }
 const origins = ['/reports', '/qa/reports', '/monitoring', '/monitoring/history', '/qa/monitoring', '/qa/monitoring/history']
-const originQuery = query => Object.fromEntries(Object.entries(query ?? {}).filter(([, value]) => typeof value === 'string'))
+const originQuery = query => Object.fromEntries(Object.entries(query ?? {})
+  .filter(([, value]) => typeof value === 'string' || (Array.isArray(value) && value.every(item => typeof item === 'string')))
+  .map(([key, value]) => [key, Array.isArray(value) ? [...value] : value]))
 export function serverIncidentBack(report, route, history = {}, personId) {
   const quality = route.meta?.qa === true, list = quality ? '/qa/reports' : '/reports'
   const reference = history.reportQueryTarget

@@ -7,7 +7,7 @@ const reactStub = fileURLToPath(new URL('./src/shims/react-stub.js', import.meta
 export default defineConfig({
   // 상대 주소로 내서 하위 주소(/yield/ 등)에 올려도 깨지지 않게 한다. 해시 라우터라 안전하다
   base: './',
-  test: { env: { VITE_AUTH_MODE: 'mock' } },
+  test: { env: { VITE_AUTH_MODE: 'mock', VITE_REPORT_QUERY_MODE: 'mock' } },
   plugins: [vue()],
   // bot-avatars의 그리기 함수만 쓴다. React가 묶음에 들어오지 않게 빈 껍데기로 돌린다(src/shims/react-stub.js)
   resolve: {

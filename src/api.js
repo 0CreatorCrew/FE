@@ -1,3 +1,5 @@
+import { readIncidentPage, readIncidentSummary, readProductsPage, reportProductCatalog } from './incidentReports'
+import { incidentRequestQuery } from './incidentQuery'
 import { RCA_REVISION_STATUS } from './status'
 import { createRcaRevisionApi } from './rcaRevisionApi'
 import { createRevisionStore, revisionIdentity, revisionTarget, revisionStatus } from './rcaRevision'
@@ -542,6 +544,14 @@ api.login = REAL_AUTH ? real.login : mock.login
 api.authStatus = real.authStatus
 api.currentUser = real.currentUser
 api.logout = real.logout
+// 실제 보고서 목록은 기존 mock 보고서 함수와 분리해 본문·업무 상태를 섞지 않는다.
+api.incidents = (query, options) => http.get('/incidents', incidentRequestQuery(query), { ...options, expectedStatus: 200 }).then(readIncidentPage)
+api.incidentSummary = (options) => http.get('/incidents/summary', undefined, { ...options, expectedStatus: 200 }).then(readIncidentSummary)
+api.products = (query, options) => http.get('/products', query, { ...options, expectedStatus: 200 }).then(readProductsPage)
+api.reportQuery = async (query, options) => {
+  const [page, summary, products] = await Promise.all([api.incidents(query, options), api.incidentSummary(options), reportProductCatalog(api.products, options)])
+  return { ...page, summary, products }
+}
 if (!revisionMockEnabled) {
   for (const name of ['processRcaAccess', 'runRcaRevision', 'saveRcaRevision', 'resubmitRcaRevision', 'readRcaRevisionNotice', 'closeRcaRevisionNotice', 'rcaRevisionNotices']) api[name] = unavailable
   api.processRcaReport = async (batch, query = {}) => {

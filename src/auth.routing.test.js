@@ -109,7 +109,8 @@ it.each(['unauthenticated', 'failure'])('화면 오류 후 %s 세션 확인도 �
   let finish
   api.authStatus.mockImplementationOnce(() => new Promise((resolve, reject) => { finish = () => mode === 'failure' ? reject(new Error('통신 실패')) : resolve({ authenticated: false }) }))
   const checking = auth.ensure(true)
-  expect(auth.status).toBe('checking')
+  expect(auth.status).toBe('ready')
+  expect(auth.user.personId).toBe(7)
   expect(crash.broken).toBe(true)
   finish()
   await checking
