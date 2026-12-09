@@ -5,7 +5,7 @@ import { REAL_AUTH } from './authConfig'
 import { createCapaQueryRequest } from './capaQueryRequest'
 
 export function useCapaQueryLoad(selection, fetch) {
-  const key = computed(() => selection.value && (!REAL_AUTH || (auth.user && !auth.pending && !auth.reloading))
+  const key = computed(() => selection.value && (!REAL_AUTH || (auth.user && auth.status === 'ready' && !auth.recoverable && !auth.pending && !auth.reloading))
     ? JSON.stringify([selection.value, auth.user?.personId, auth.status, auth.version()]) : '')
   const request = createCapaQueryRequest()
   let disposed = false

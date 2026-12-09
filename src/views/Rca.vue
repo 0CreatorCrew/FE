@@ -13,16 +13,27 @@ import RcaThread from '../components/RcaThread.vue'
 import LoadFail from '../components/LoadFail.vue'
 import { processReportTarget } from '../processReportNavigation'
 import { runs } from '../runs'
+import { useRcaRead } from '../useRcaRead'
+import { rcaResultNotice, RCA_RUN_STATUS } from '../rcaReadContract'
+import { RCA_CONNECTION, rcaProgressTitle, rcaProgressMessage } from '../rcaProgressContract'
 
 // 구슬은 그릴 때 받는다(엔진이 따로 떨어진 묶음이다). 받는 동안에도 자리는 잡아 둔다
 const AgentOrb = defineAsyncComponent(() => import('../components/AgentOrb.vue'))
 
 const route = useRoute()
 const router = useRouter()
+const realRoute = !!route.meta.rcaIncident
+const remote = useRcaRead(() => realRoute ? route.params.incidentId : null)
+const result = computed(() => remote.data?.result)
+const notice = computed(() => rcaResultNotice(result.value))
+const progress = remote.progress
+const progressMessage = computed(() => rcaProgressMessage(progress))
+const showResult = computed(() => !progress.snapshot || progress.snapshot.run.status === RCA_RUN_STATUS.DONE)
+const crumbs = computed(() => realRoute ? [{ label: 'RCA 분석' }, { label: result.value ? 'Batch ' + result.value.batch : '사건 ' + route.params.incidentId }] : [{ label: 'RCA 분석', to: '/rca' }, { label: 'Batch ' + batch }])
 const batch = Number(route.params.batch)
-const { data: bc, loading: bcLoading, error: bcError, reload: reloadBc } = useLoad(() => api.batchCase(batch))
-const { data, loading, error, reload } = useLoad(() => api.rca(batch))
-runs.load()
+const { data: bc, loading: bcLoading, error: bcError, reload: reloadBc } = useLoad(() => realRoute ? Promise.resolve(null) : api.batchCase(batch))
+const { data, loading, error, reload } = useLoad(() => realRoute ? Promise.resolve(null) : api.rca(batch))
+if (!realRoute) runs.load()
 const run = computed(() => runs.of(batch)[0])
 const reportTarget = computed(() => processReportTarget(bc.value?.reportIdentity, '/reports/' + batch + '/rca', route, window.history.state))
 const busy = computed(() => loading.value || bcLoading.value || runs.loading)
@@ -30,31 +41,65 @@ const failed = computed(() => error.value || bcError.value)
 // 결과 화면은 없고 기록만 남은 배치. 기록도 없으면 목록으로 돌려보낸다
 const recordOnly = computed(() => !busy.value && !failed.value && !data.value && Boolean(run.value))
 watch([busy, failed, data, run, () => runs.loaded], () => {
+  if (realRoute) return
   if (!busy.value && !failed.value && runs.loaded && !data.value && !run.value) router.replace('/rca')
 })
 
 // 분석은 사람이 단추를 눌렀을 때만 시작한다. 누른 단추는 사라지므로 초점을 분석 중 제목으로 옮긴다
 const runTitle = ref(null)
 async function startRun() {
+  if (realRoute) return
   agent.start(batch)
   await nextTick()
   runTitle.value?.focus()
 }
-const analysing = computed(() => agent.running && Number(agent.batch) === batch)
+const analysing = computed(() => !realRoute && agent.running && Number(agent.batch) === batch)
 // 끝난 단계 옆에 붙는 결과 한 줄. 개수는 Agent가 가진 값을 쓴다(이 화면의 자료가 아직 안 왔어도 맞게)
 const notes = computed(() => [data.value?.compare ?? '', agent.total ? `${agent.total}개 남김` : '', `${agent.whyDone} / ${agent.total}`, '', '', ''])
 const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes.value[i] : '')
 </script>
 
 <template>
-  <TopBar :crumbs="[{ label: 'RCA 분석', to: '/rca' }, { label: 'Batch ' + batch }]">
-    <template v-if="data && bc && flow.analysed && !analysing">
+  <TopBar :crumbs="crumbs">
+    <template v-if="realRoute">
+      <button class="btn btn-lg" type="button" disabled title="분석 실행은 후속 연결 범위입니다.">다시 분석</button>
+      <button class="btn btn-lg primary" type="button" disabled title="RCA 보고서 조회는 후속 연결 범위입니다.">RCA 보고서 열기</button>
+    </template>
+    <template v-else-if="data && bc && flow.analysed && !analysing">
       <button v-if="!flow.sent" class="btn btn-lg" type="button" @click="startRun">다시 분석</button>
       <RouterLink class="btn btn-lg primary" :to="reportTarget">RCA 보고서 열기</RouterLink>
     </template>
   </TopBar>
 
   <div class="body">
+    <template v-if="realRoute">
+      <section v-if="progress.snapshot" class="card rca-run" aria-label="RCA 실행 진행">
+        <header><h2>{{ rcaProgressTitle(progress.snapshot) }}</h2></header>
+        <p class="rca-closed">실행 {{ progress.snapshot.run.run_no }} / {{ progress.snapshot.stage_label }}</p>
+        <p class="rca-closed">5 Why {{ progress.snapshot.five_why_done }} / {{ progress.snapshot.five_why_total }}</p>
+        <ol class="rca-steps">
+          <li v-for="(step, i) in progress.snapshot.steps" :key="i">
+            <span class="rca-state">{{ step.stage }}</span><p class="rca-what"><b>{{ step.text }}</b></p>
+          </li>
+        </ol>
+        <dl class="rca-progress-six">
+          <div v-for="cell in progress.snapshot.six_m" :key="cell.category_6m"><dt>{{ cell.category_6m }}</dt><dd>{{ cell.status }}<template v-if="cell.title"> / {{ cell.title }}</template><template v-if="cell.detail"> / {{ cell.detail }}</template></dd></div>
+        </dl>
+      </section>
+      <p v-if="progressMessage" :class="progress.connection === RCA_CONNECTION.MISSING ? 'rca-closed' : 'rca-idle'" role="status">{{ progressMessage }}<button v-if="progress.connection === RCA_CONNECTION.ERROR" type="button" class="btn small" @click="progress.reconnect">진행 다시 연결</button></p>
+      <template v-if="showResult">
+      <p v-if="remote.error && progress.snapshot" class="rca-closed">분석은 완료됐지만 결과를 불러오지 못했습니다.</p>
+      <LoadFail v-if="remote.error" :error="remote.error" @retry="remote.reload" />
+      <RcaSk v-else-if="remote.loading" />
+      <p v-else-if="notice" class="rca-idle">{{ notice }}<button type="button" class="btn small" @click="remote.reload">다시 불러오기</button></p>
+      <template v-else-if="result">
+        <RcaPanel detail :no="result.batch" :data="result" :whys="result.whys" :six="result.six" :quality="!!route.meta.qa" />
+        <p v-if="!result.run && progress.connection !== RCA_CONNECTION.MISSING" class="rca-closed">실행 기록 없음</p>
+        <p v-if="result.limitations" class="rca-closed">{{ result.limitations }}</p>
+      </template>
+      </template>
+    </template>
+    <template v-else>
     <!-- 분석 중: 여섯 단계가 어디까지 갔는지 -->
     <template v-if="analysing">
       <section class="card rca-run">
@@ -86,10 +131,14 @@ const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes
     <RcaPanel v-else-if="data && bc && flow.analysed" detail :no="batch" :data="bc.result" :whys="data.causes" :six="bc.six" />
     <!-- 승인은 했는데 분석이 끝나지 않았을 때(분석 중에 새로 고침 등): 사람이 눌러서 돌린다 -->
     <p v-else-if="data && bc && flow.confirmed" class="rca-idle">분석이 끝나지 않았습니다<button type="button" class="btn small" @click="startRun">RCA 분석하기</button></p>
+    </template>
   </div>
 </template>
 
 <style scoped>
+.rca-progress-six { margin: 0; padding: var(--space-16) var(--space-24); display: grid; gap: var(--space-8); font-size: var(--font-14); color: var(--text-secondary); }
+.rca-progress-six > div { display: flex; gap: var(--space-12); }
+.rca-progress-six dd { margin: 0; }
 .rca-run header { padding-bottom: 4px; }
 .rca-orb { flex: none; width: 32px; height: 32px; }
 .rca-steps { list-style: none; margin: 0; padding: 8px 24px 24px; display: grid; gap: 6px; }

@@ -1,3 +1,4 @@
+import { reportRowDisplayValue } from './reportDatePresentation'
 import { RCA_FIELD } from './reportFields'
 
 const empty = '기록 없음'
@@ -9,7 +10,7 @@ const fieldOf = row => row.sourceRef?.field ?? row.k
 const item = (section, row) => ({ section, key: row.k, row, label: fieldOf(row) })
 const find = (report, no, field) => (report.sections.find(s => s.no === no)?.rows ?? []).filter(r => r.k === field || fieldOf(r) === field).map(r => item(no, r))
 function entry(k, parts, fallback = empty) {
-  return { k, parts: parts.length ? parts : [{ value: fallback }], v: parts.length ? parts.map(p => parts.length > 1 ? `${p.label}: ${p.row.v}` : p.row.v).join('\n') : fallback }
+  return { k, parts: parts.length ? parts : [{ value: fallback }], v: parts.length ? parts.map(p => parts.length > 1 ? `${p.label}: ${reportRowDisplayValue(p.row)}` : reportRowDisplayValue(p.row)).join('\n') : fallback }
 }
 function sourceValue(capa, key, fallback) {
   return capa?.source?.source?.incident?.sections.flatMap(s => s.rows).find(row => row.k === key)?.v ?? fallback

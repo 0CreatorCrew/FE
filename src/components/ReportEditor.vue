@@ -1,4 +1,5 @@
 <script setup>
+import { reportRowDisplayValue, reportTableDisplayRows } from '../reportDatePresentation'
 import { isAiRevision } from '../rcaRevision'
 import sixFigure from '../assets/report/rca-sim02-six.png'
 import { computed, ref, watch, nextTick } from 'vue'
@@ -74,7 +75,8 @@ watch(
     for (const s of r.sections) {
       for (const row of s.rows) {
         row.displayLabel = reportFieldLabel(props.rowLabels?.[s.no]?.[row.k] ?? row.label ?? row.k)
-        row.first = row.v // 받은 값. 칸을 비우면 이 값으로 되돌린다
+        row.first = r.realIncident && row.serverField === 'initial_assessment'
+          ? r.serverIncident.sections.quality_impact.initial_assessment ?? '' : row.v
         const mine = props.managed ? undefined : drafts.get(r.docNo, row.k)
         if (!props.readOnly && mine !== undefined) editReportRow(row, mine, true)
       }
@@ -140,10 +142,11 @@ const leadingFigures = computed(() => section.value?.figures?.filter(figure => f
 const trailingFigures = computed(() => section.value?.figures?.filter(figure => !figure.beforeRows) ?? [])
 const rowPresentation = computed(() => Object.fromEntries((doc.value?.sections ?? []).map(s => [s.no, reportRowPresentation(doc.value, s, reviewType.value)])))
 const rowGroups = computed(() => completionSections.value ? [] : rowPresentation.value[current.value] ?? [])
+const displayRowValue = reportRowDisplayValue
 const rowTables = computed(() => reportRowTables(rowGroups.value).map(table => ({
   ...table,
   entries: table.rows.map(item => ({ ...item, row: section.value.rows[item.index] })),
-  previewRows: table.rows.map(item => [item.label, section.value.rows[item.index].v]),
+  previewRows: table.rows.map(item => [item.label, displayRowValue(section.value.rows[item.index])]),
   rowStates: reviewVisible.value ? table.rows.map(item => policyRowReview(section.value.rows[item.index], current.value, reviewPolicy.value, reviewScope.value)) : undefined,
 })))
 const linkedTables = computed(() => (section.value?.tables ?? []).map((table, index) => {
@@ -152,7 +155,7 @@ const linkedTables = computed(() => (section.value?.tables ?? []).map((table, in
     ? states.map(row => row.map(state => canEditReportField(actor.value, reviewType.value, finished.value, state))) : undefined
   return { table, index, states, editable }
 }))
-const following = computed(() => props.readOnly && !completionSections.value ? (doc.value?.sections.filter(s => doc.value.followingSections?.[current.value]?.includes(s.no)) ?? []).map(s => ({ ...s, tableRows: s.rows.map(row => [row.displayLabel ?? row.k, row.v]) })) : [])
+const following = computed(() => props.readOnly && !completionSections.value ? (doc.value?.sections.filter(s => doc.value.followingSections?.[current.value]?.includes(s.no)) ?? []).map(s => ({ ...s, tableRows: s.rows.map(row => [row.displayLabel ?? row.k, displayRowValue(row)]) })) : [])
 // 승인했거나 보낸 보고서는 더 고치지 못한다
 const finished = computed(() => props.readOnly || !(props.managed && props.report?.revisionRequest) && Boolean(reviewType.value === 'incident' ? doc.value?.incidentApproved : doc.value?.flow && flow[doc.value.flow]))
 // 승인했거나 보낸 보고서는 초안이 아니다
@@ -173,14 +176,14 @@ const raw = computed(() => {
     for (const table of reportRowTables(rowPresentation.value[s.no])) {
       lines.push(`| ${table.columns.join(' | ')} |`, `| ${table.columns.map(() => '---').join(' | ')} |`)
       for (const item of table.rows) {
-        const value = s.rows[item.index].v
+        const value = displayRowValue(s.rows[item.index])
         lines.push(table.grouped ? `| ${item.groupLabel ?? ''} | ${item.label} | ${value} |` : `| ${item.label} | ${value} |`)
       }
     }
     for (const table of s.tables ?? []) {
       if (table.title) lines.push('', `### ${table.title}`)
       lines.push(`| ${table.columns.join(' | ')} |`, `| ${table.columns.map(() => '---').join(' | ')} |`)
-      for (const cells of table.rows) lines.push(`| ${cells.map((cell, i) => typeof cell === 'object' ? cell.text ?? '기록 보기' : i === 0 ? props.tableLabels?.[cell] ?? cell : cell).join(' | ')} |`)
+      for (const cells of reportTableDisplayRows(table)) lines.push(`| ${cells.map((cell, i) => typeof cell === 'object' ? cell.text ?? '기록 보기' : i === 0 ? props.tableLabels?.[cell] ?? cell : cell).join(' | ')} |`)
     }
     for (const figure of s.figures?.filter(item => !item.beforeRows) ?? []) lines.push('', figure.alt)
     lines.push('')
@@ -194,6 +197,7 @@ const edited = computed(() => new Set(section.value?.rows.filter((row) => props.
 const reviewVisible = computed(() => reportReviewVisible(actor.value, reviewType.value, finished.value, props.showCompleteness))
 const bodyReviewVisible = computed(() => reviewVisible.value && mode.value !== 'preview')
 function sectionFilled(s) {
+  if (props.report?.realIncident) return s.filled === true
   if (reviewType.value === 'capa') return s.items.every(item => capaItemReview(item, doc.value, reviewPolicy.value, reviewScope.value) === FIELD_REVIEW.FILLED)
   return completionSections.value ? s.rows.every(row => completionRowState(row) === FIELD_REVIEW.FILLED) : policySectionFilled(doc.value, s, reviewPolicy.value, reviewScope.value)
 }
@@ -328,7 +332,7 @@ async function submit() {
                       <small v-if="validationError?.section === part.section && validationError?.key === part.key" class="redit-row-error" role="alert">{{ validationError.message }}</small>
                       <small v-if="part.row.v !== part.row.first" class="redit-by">고침</small>
                     </template>
-                    <ReportLockedValue v-else>{{ part.row ? (entry.parts.length > 1 ? part.label + ': ' : '') + part.row.v : part.value }}</ReportLockedValue>
+                    <ReportLockedValue v-else>{{ part.row ? (entry.parts.length > 1 ? part.label + ': ' : '') + displayRowValue(part.row) : part.value }}</ReportLockedValue>
                   </div></div></td>
                 </tr></tbody>
               </table>
@@ -345,7 +349,7 @@ async function submit() {
                       <th scope="row"><span class="redit-row-label">{{ item.label }}<span v-if="bodyReviewVisible" class="redit-row-review"><ReportReviewMark :label="policyRowReview(item.row, current, reviewPolicy, reviewScope)" /></span></span></th>
                       <td>
                         <template v-if="!canEditRow(item.row)">
-                          <ReportLockedValue>{{ item.row.v }}</ReportLockedValue>
+                          <ReportLockedValue>{{ displayRowValue(item.row) }}</ReportLockedValue>
                           <span v-if="mode === 'edit' && !editingLocked" class="redit-hide">잠김</span>
                         </template>
                         <template v-else>

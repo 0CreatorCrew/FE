@@ -11,24 +11,25 @@ import { rcaTrends } from '../qaDashboard'
 import QaCapaPlot from './QaCapaPlot.vue'
 import RcaCauseBadge from './RcaCauseBadge.vue'
 import '../styles/rcaAnalysis.css'
+import RcaSeriesPlot from './RcaSeriesPlot.vue'
+import { rcaEvidencePath } from '../rcaReadContract'
 
-const props = defineProps({ no: { type: Number, required: true }, data: { type: Object, required: true }, reportTo: [String, Object], analysisTo: [String, Object], actions: { type: Array, default: () => [] }, whys: { type: Array, default: () => [] }, six: { type: Array, default: () => [] }, detail: Boolean, selectable: Boolean, selected: String, showWhys: Boolean, comparison: Object })
+const props = defineProps({ no: { type: [Number, String], required: true }, quality: Boolean, data: { type: Object, required: true }, reportTo: [String, Object], analysisTo: [String, Object], actions: { type: Array, default: () => [] }, whys: { type: Array, default: () => [] }, six: { type: Array, default: () => [] }, detail: Boolean, selectable: Boolean, selected: String, showWhys: Boolean, comparison: Object })
 const emit = defineEmits(['select'])
 const titleElement = ref(null)
+const selectedSimilar = ref(null)
 defineExpose({ titleElement })
 
-const X0 = 44, STEP = 52, TOP = 62, BOTTOM = 124
-const fmt = (v) => (typeof v === 'number' && v >= 1000 ? v.toLocaleString('ko-KR') : v)
-const charts = computed(() => props.data.reference?.charts ?? rcaTrends(props.data, props.selectable ? props.selected : '').map((t) => {
-  const lo = Math.min(...t.values), hi = Math.max(...t.values)
-  const span = hi - lo || 1
-  const pts = t.values.map((v, i) => ({ x: X0 + i * STEP, y: hi === lo ? (TOP + BOTTOM) / 2 : BOTTOM - ((v - lo) / span) * (BOTTOM - TOP) }))
-  const path = (a) => a.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y.toFixed(1)}`).join(' ')
-  return { ...t, pts, base: path(pts.slice(0, -1)), last: path(pts.slice(-2)), now: fmt(t.values.at(-1)) }
-}))
-// 6M은 원인 후보로 남은 것만 보여 준다
+const charts = computed(() => {
+  const source = props.data.real ? props.data.charts : props.data.reference?.charts ?? rcaTrends(props.data, props.selectable ? props.selected : '')
+  return source.map(chart => {
+    const last = chart.values?.at(-1)
+    return { ...chart, batches: chart.batches ?? props.data.batches, now: chart.now ?? (typeof last === 'number' && last >= 1000 ? last.toLocaleString('ko-KR') : last) }
+  })
+})
+// 실제 결과는 기각·보류도 서버 판정 그대로 표시한다. mock은 기존 원인 후보만 표시한다.
 const causeTags = computed(() => [...new Set(charts.value.flatMap(chart => chart.tags ?? []).filter(id => props.data.cards.some(cause => cause.id === id)))])
-const picked6 = computed(() => props.six.filter((h) => /^R\d/.test(h.result)))
+const picked6 = computed(() => props.data.real ? props.six : props.six.filter((h) => /^R\d/.test(h.result)))
 const picked = computed(() => props.actions.filter((a) => !capa.off.has(a.text)))
 function toggle(a) { if (capa.sent) return; capa.off.has(a.text) ? capa.off.delete(a.text) : capa.off.add(a.text) }
 function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${picked.value.length}건을 요청했습니다`) }
@@ -44,56 +45,56 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
     <h4>{{ data.causeHeading ?? '원인 후보' }}</h4>
     <p v-if="!data.cards.length" class="rp-comparison-empty">연결된 원인 자료가 없습니다.</p>
     <div class="rp-causes">
-      <component :is="selectable ? 'button' : 'article'" v-for="k in data.cards" :key="k.id" class="rp-cause" :class="{ open: k.open }" :type="selectable ? 'button' : undefined" :aria-pressed="selectable ? selected === k.id : undefined" @click="selectable && emit('select', selected === k.id ? '' : k.id)">
+      <component :is="selectable ? 'button' : 'article'" v-for="k in data.cards" :key="k.key ?? k.id" class="rp-cause" :class="{ open: k.open }" :type="selectable ? 'button' : undefined" :aria-pressed="selectable ? selected === k.id : undefined" @click="selectable && emit('select', selected === k.id ? '' : k.id)">
         <RcaCauseBadge :label="k.id" :muted="!!k.open" />
         <div class="rp-tx"><b>{{ k.name }}<em v-if="k.stage">{{ k.stage }}</em></b><small class="num">{{ k.sub }}</small><small v-if="comparison?.causes?.some(c => c.id === k.id)" class="rp-similar-cause">유사 사례 · {{ k.name }}<br />{{ comparison.causes.find(c => c.id === k.id).text }}</small></div>
         <p v-if="k.value != null || k.unit" class="rp-val"><strong class="num">{{ k.value }}</strong><span>{{ k.unit }}</span></p>
       </component>
     </div>
 
-    <header class="rp-top gap"><h4>{{ data.reference ? '타정 공정 인자 · IPC 비교' : '영향을 준 인자' }}</h4><p v-if="data.reference" class="rp-lg"><span v-if="comparison?.comparison || causeTags.length">{{ comparison?.comparison ? '기준 배치(0) 대비 최근 5개 배치 추이' : causeTags.join('·') + ' 배지: 해당 원인 후보와 관련된 지표' }}</span><span v-if="comparison?.comparison">현재 배치 {{ no }} · 유사 사례 {{ comparison.no }}</span></p><p v-else class="rp-lg"><span><i class="rp-lg-now"></i>이번 배치</span><span><i class="rp-lg-prev"></i>앞 배치</span></p></header>
+    <header class="rp-top gap"><h4>{{ data.reference ? '타정 공정 인자 · IPC 비교' : '영향을 준 인자' }}</h4><p v-if="data.reference" class="rp-lg"><span v-if="comparison?.comparison || causeTags.length">{{ comparison?.comparison ? '기준 배치(0) 대비 최근 5개 배치 추이' : causeTags.join('·') + ' 배지: 해당 원인 후보와 관련된 지표' }}</span><span v-if="comparison?.comparison">현재 배치 {{ no }} · 유사 사례 {{ comparison.no }}</span></p><p v-else-if="!data.real" class="rp-lg"><span><i class="rp-lg-now"></i>이번 배치</span><span><i class="rp-lg-prev"></i>앞 배치</span></p></header>
+    <p v-if="data.real && !charts.length" class="rp-comparison-empty">연결된 인자 자료가 없습니다.</p>
     <div class="rp-charts">
-      <figure v-for="t in charts" :key="t.name" class="rp-chart" :class="{ 'rp-related': data.reference && selected && t.tags.includes(selected), 'rp-unrelated': data.reference && selected && causeTags.length && !t.tags.includes(selected) }">
-        <figcaption><b>{{ t.name }}<i v-for="g in t.tags" :key="g" :class="{ hold: g === '보류' }">{{ g }}</i></b><span class="rp-now num">{{ t.current ?? t.now }} {{ t.unit }}</span></figcaption>
-        <QaCapaPlot v-if="t.plot" :plot="t.plot" :symbols="data.reference.symbols" :comparison="!!comparison?.comparison" :name="t.name" />
-        <svg v-else viewBox="0 0 352 136" preserveAspectRatio="xMidYMid meet" role="img" :aria-label="`${t.name} ${data.batches.join(', ')} 배치 값 ${t.values.join(', ')} ${t.unit}`">
-          <text x="16" y="14" class="rp-unit">{{ t.unit }}</text>
-          <g class="rp-grid"><line x1="39" x2="319" y1="22" y2="22" /><line x1="39" x2="319" y1="61" y2="61" /><line x1="39" x2="319" y1="100" y2="100" /></g>
-          <g transform="translate(0 -32)">
-            <path :d="t.base" class="rp-line" />
-            <path :d="t.last" class="rp-line hot" />
-            <circle v-for="(p, i) in t.pts" :key="i" class="rp-dot" :cx="p.x" :cy="p.y" :r="i === t.pts.length - 1 ? 4 : 3.5" :class="{ hot: i === t.pts.length - 1 }"><title>Batch {{ data.batches[i] }}: {{ fmt(t.values[i]) }} {{ t.unit }}</title></circle>
-          </g>
-          <text v-for="(b, i) in data.batches" :key="b" :x="44 + i * 52" y="124" text-anchor="middle" class="rp-bx" :class="{ hot: i === data.batches.length - 1 }">{{ b }}</text>
-        </svg>
+      <figure v-for="t in charts" :key="t.key ?? t.name" class="rp-chart" :class="{ 'rp-chart-neutral': data.real && !t.used.length, 'rp-related': data.reference && selected && t.tags.includes(selected), 'rp-unrelated': data.reference && selected && causeTags.length && !t.tags.includes(selected) }">
+        <figcaption><b>{{ t.name }}<i v-for="g in t.tags" :key="g" :class="{ hold: g === '보류' }">{{ g }}</i></b><span class="rp-now num">{{ t.current ?? t.now }}<template v-if="!data.real"> {{ t.unit }}</template></span></figcaption>
+        <QaCapaPlot v-if="!data.real && t.plot" :plot="t.plot" :symbols="data.reference.symbols" :comparison="!!comparison?.comparison" :name="t.name" />
+        <RcaSeriesPlot v-else :chart="t" />
+        <p v-if="data.real && t.used.length" class="rp-chart-evidence">원인 후보 {{ t.used.join(', ') }}의 근거</p>
       </figure>
     </div>
     <p v-if="data.reference && comparison && !comparison.comparison" class="rp-comparison-empty">선택한 유사 사례의 연결된 비교 자료가 없습니다.</p>
 
     <template v-if="detail && data.similar">
-      <header class="rp-top gap"><h4>유사 사례</h4><SimilarPick :cases="data.similar.cases" /></header>
-      <SimilarTable :data="data.similar" />
+      <header class="rp-top gap"><h4>유사 사례</h4><SimilarPick :cases="data.similar.cases" :selected="data.real ? selectedSimilar : undefined" @select="selectedSimilar = $event" /></header>
+      <p v-if="data.real && !data.similar.cases.length" class="rp-comparison-empty">연결된 유사 사례가 없습니다.</p>
+      <SimilarTable :key="data.real ? selectedSimilar : 'mock'" :data="data.similar" :selected="data.real ? selectedSimilar : undefined" />
     </template>
 
     <template v-if="detail">
       <h4 class="gap">6M</h4>
+      <p v-if="data.real && !picked6.length" class="rp-comparison-empty">연결된 6M 자료가 없습니다.</p>
       <div class="rp-six">
         <article v-for="h in picked6" :key="h.m" class="rp-box rca-analysis-card">
-          <header><b>{{ h.m }}</b><span class="rp-id">{{ h.result }}</span></header>
+          <header><b>{{ h.m }}</b><span class="rp-id" :class="{ q: data.real && !h.cause_label }">{{ h.result }}</span></header>
           <p class="num">{{ h.v }}</p>
           <small v-if="h.sub" class="num">{{ h.sub }}</small>
-          <RouterLink v-if="h.tab" class="rp-src" :to="`/rca/${no}/sources/${h.tab}`">근거 자료 보기</RouterLink>
+          <small v-if="data.real && h.review_status">{{ h.review_status }}</small>
+          <RouterLink v-if="h.tab" class="rp-src" :to="data.real ? rcaEvidencePath(data.incident_id, h.tab, quality) : `/rca/${no}/sources/${h.tab}`">근거 자료 보기</RouterLink>
         </article>
       </div>
     </template>
     <template v-if="detail || showWhys">
       <h4 class="gap">5 Whys</h4>
+      <p v-if="data.real && !whys.length" class="rp-comparison-empty">연결된 5 Why 자료가 없습니다.</p>
       <div class="rp-whys">
-        <article v-for="k in whys" :key="k.id" class="rp-box rca-analysis-card">
-          <header><RcaCauseBadge :label="k.id" /><b>{{ k.short }}</b></header>
+        <article v-for="k in whys" :key="k.key ?? k.id" class="rp-box rca-analysis-card">
+          <header><RcaCauseBadge :label="k.id" :muted="data.real && k.reviewStatus !== '채택'" /><b>{{ k.short }}</b></header>
+          <small v-if="data.real">{{ k.reviewStatus }}</small>
+          <p v-if="data.real && !k.whys.length" class="rp-comparison-empty">연결된 5 Why 자료가 없습니다.</p>
           <ol>
-            <li v-for="(w, i) in k.whys" :key="w.q"><span class="rp-n num">{{ i + 1 }}</span><p><b>{{ w.q }}</b><span v-if="w.confirmed ? w.a : w.k" class="num">{{ w.confirmed ? w.a : w.k }}</span></p><em v-if="!w.confirmed">{{ w.a }}</em></li>
+            <li v-for="(w, i) in k.whys" :key="w.seq ?? w.q"><span class="rp-n num">{{ i + 1 }}</span><p><b>{{ w.q }}</b><span v-if="data.real ? w.a : w.confirmed ? w.a : w.k" class="num">{{ data.real ? w.a : w.confirmed ? w.a : w.k }}</span><span v-if="data.real && w.evidenceText" class="num">{{ w.evidenceText }}</span></p><em v-if="data.real">{{ w.confirmation }}</em><em v-else-if="!w.confirmed">{{ w.a }}</em></li>
           </ol>
+          <p v-if="data.real && k.stopReason" class="rp-comparison-empty">{{ k.stopReason }}</p>
         </article>
       </div>
 
@@ -160,16 +161,9 @@ button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-chart figcaption b { display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 500; color: #191f28; }
 .rp-chart figcaption i { background: #e8f3ff; color: #1b64da; }
 .rp-chart figcaption i.hold { background: #fff9e7; color: #8f4a00; }
+.rp-chart-evidence { padding: var(--space-8) var(--space-16); font-size: var(--font-12); color: var(--text-secondary); }
+.rp-chart-neutral .rp-now { color: var(--text-primary); }
 .rp-now { font-size: 16px; font-weight: 500; color: #d22030; }
-.rp-chart svg { display: block; width: 100%; height: auto; margin-top: 6px; }
-.rp-unit { font-size: 13px; fill: #6b7684; }
-.rp-grid line { stroke: #e7e9ed; stroke-width: 1; }
-.rp-line { fill: none; stroke: #3182f6; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.rp-line.hot { stroke: #f04452; }
-.rp-dot { fill: #fff; stroke: #3182f6; stroke-width: 2; }
-.rp-dot.hot { fill: #f04452; stroke: rgba(240, 68, 82, 0.18); stroke-width: 9; paint-order: stroke; }
-.rp-bx { font-size: 13px; fill: #6b7684; }
-.rp-bx.hot { fill: #d22030; }
 /* RCA 분석 화면(detail)에서만 보이는 것: 6M, 5 Whys, CAPA */
 .rp-box header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 16px; }
 .rp-six { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }

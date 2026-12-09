@@ -292,3 +292,18 @@ describe('실제 요청 계층 계약 — fetch는 모두 테스트 대역', () 
     await expect(api.approveCompletionReport(29)).rejects.toMatchObject({ status, code: 'capa_report_pending', missingFields: ['qa_review_comment'] })
   })
 })
+
+
+it('통합된 KST 표시는 두 QA 입력·baseline·PATCH 원본을 바꾸지 않는다', () => {
+  const raw = rawCompletion(), stamp = '2020-08-26T08:12:59.999Z'
+  Object.assign(raw.sections.basic, { occurred_from: '2020-08-26T10:08:00+09:00', occurred_to: stamp, reported_at: stamp })
+  raw.sections.qa_review.qa_review_comment = '원문 시각 ' + stamp
+  const before = structuredClone(raw), { state, actions } = setup(completion(raw))
+  const shown = completionReportPresentation(completionDraftReport(state))
+  expect(shown[0].rows.find(row => row.k === '발생 일시').v).toBe('2020-08-26 10:08 ~ 2020-08-26 17:12')
+  expect(shown[4].rows.map(row => row.k)).toEqual(['최종 처분 상태', 'QA 검토 의견 및 종결 승인'])
+  expect(state.baseline.qa_review_comment).toBe('원문 시각 ' + stamp)
+  actions.edit('qa_review_comment', '검토 ' + stamp)
+  expect(completionPatch(state)).toEqual({ qa_review_comment: '검토 ' + stamp })
+  expect(raw).toEqual(before)
+})
