@@ -164,3 +164,46 @@ it('공정 역할은 실제 라우터 가드에서 QA 문서 경로로 진입하
     expect(router.currentRoute.value.path).toBe('/monitoring')
   }
 })
+
+const normalReturnCases = ['capa', 'completion'].flatMap(kind => [false, true].flatMap(pending => ['', '717 검색'].flatMap(q => [false, true].map(selected => [kind, pending, q, selected]))))
+it.each(normalReturnCases)('%s 실제 생성 query 왕복: pending=%s q=%j 선택필터=%s', (kind, pending, q, selected) => {
+  const query = freeze(incidentRouteQuery(readIncidentQuery({ pending_only: pending, q,
+    status: selected ? ['완료', 'CAPA 진행 중'] : [], display_status: selected ? ['완료'] : [],
+    product_code: selected ? ['0017', '0013'] : [], incident_type: selected ? ['수율 일탈'] : [],
+    sort: 'batch', order: 'asc', limit: '50', offset: '100' }), ['incident:27', 'incident:31']))
+  const target = document(supplement(rows(query), options({ query }))[0], kind).action.to
+  const history = freeze(target.state), original = structuredClone({ query, history })
+  // 실제 생성기는 미선택/빈 검색을 own undefined 항목으로 보존한다. 반환 URL에서는 그 항목만 생략한다.
+  expect(Object.hasOwn(history.qaReportOrigin.query, 'pending_only')).toBe(true)
+  expect(history.qaReportOrigin.query.pending_only).toBe(pending ? 'true' : undefined)
+  expect(history.qaReportOrigin.query.q).toBe(q || undefined)
+  const back = capaIncidentBack({ incident_id: 27, report: { code: '0017', batch: '00717' } }, target.query, history, owner)
+  const expected = Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined))
+  expect(back.to).toEqual({ path: '/qa/reports', query: expected })
+  if (!pending) expect(back.to.query).not.toHaveProperty('pending_only')
+  if (!q) expect(back.to.query).not.toHaveProperty('q')
+  expect(readIncidentQuery(back.to.query)).toEqual(readIncidentQuery(query))
+  expect(incidentOpened(back.to.query)).toEqual(incidentOpened(query))
+  expect(back.to.query.product_code).not.toBe(history.qaReportOrigin.query.product_code)
+  expect(back.to.query.opened).not.toBe(history.qaReportOrigin.query.opened)
+  back.to.query.product_code.push('9999'); back.to.query.opened.push('incident:99')
+  expect({ query, history }).toEqual(original)
+})
+
+it.each(['capa', 'completion'])('%s 실제 생성 origin도 #90 사용자·역할·사건·제품/배치·경로 차단을 유지한다', kind => {
+  const query = incidentRouteQuery(readIncidentQuery({ q: '', pending_only: false, product_code: ['0017'], offset: '100' }), ['incident:27'])
+  const target = document(supplement(rows(query), options({ query }))[0], kind).action.to
+  const response = { incident_id: 27, report: { code: '0017', batch: '00717' } }
+  for (const [current, data, change] of [
+    [{ ...owner, personId: 9 }, response, () => {}], [{ ...owner, role: 'process' }, response, () => {}],
+    [owner, { ...response, incident_id: 28 }, () => {}],
+    [owner, response, origin => { origin.role = 'process' }],
+    [owner, response, origin => { origin.identity = { code: '17' } }],
+    [owner, response, origin => { origin.identity = { batch: '717' } }],
+    [owner, response, origin => { origin.path = '/qa/reports?old=1' }],
+    [owner, response, origin => { origin.query.bad = { nested: 'value' } }],
+  ]) {
+    const history = structuredClone(target.state); change(history.qaReportOrigin)
+    expect(capaIncidentBack(data, target.query, history, current).to).toEqual({ path: '/qa/reports' })
+  }
+})
