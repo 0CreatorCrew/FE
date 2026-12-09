@@ -53,9 +53,9 @@ Node 22.16.0 / npm 10.9.2, lockfile 기준 npm ci를 사용했다. 관련 8파�
 
 ## C 연결 조건
 
-고정 기준의 `/reports/incidents/:incidentId/rca`는 미연결 안내이며 `/rca/:batch`는 mock 화면이다. 승인 뒤 mock 경로로 보내지 않는다. C가 실제 사건 기반 화면 경로를 확정하고 통합한 뒤 연결한다.
+B 단위의 고정 기준에서 `/reports/incidents/:incidentId/rca`는 미연결 안내이며 `/rca/:batch`는 mock 화면이다. 현재 C 통합본에는 `/rca/incidents/:incidentId`와 QA 대응 경로의 결과·6M·기존 실행 조회가 함께 있다. 승인 후 자동 이동을 새로 추가하지 않으며 mock 경로로 보내지 않는다.
 
-전달 식별자는 실제 incident_id와 승인 응답의 rca.run.run_id(UUID)·run_no·status·started_at이다. run_no·배치 번호·알림 ID는 incident_id가 아니다. rca_error 또는 rca=null이면 실행 식별자를 만들지 않는다. 상태 재확인은 확인된 BE GET `/api/v1/rca/{incident_id}/progress`, 진행 구독은 GET `/api/v1/rca/{incident_id}/events` 계약을 C가 담당한다. 보고서 GET·승인 응답 당시 상태로 최신 진행을 단정하지 않는다. 이번 B 구현은 진행 구독이나 실제 C 라우팅을 추가하지 않는다.
+전달 식별자는 실제 incident_id와 승인 응답의 rca.run.run_id(UUID)·run_no·status·started_at이다. run_no·배치 번호·알림 ID는 incident_id가 아니다. rca_error 또는 rca=null이면 실행 식별자를 만들지 않는다. 현재 C 통합본은 결과 GET `/api/v1/rca/{incident_id}`와 기존 실행 GET `/api/v1/rca/{incident_id}/events`를 유지하며 `/progress` 호출을 추가하지 않는다. 보고서 GET·승인 응답 당시 상태로 최신 진행을 단정하지 않는다. 이번 B 구현은 진행 구독이나 실제 C 라우팅을 추가하지 않는다.
 
 
 ## 사용자 조회 화면 확인 기록

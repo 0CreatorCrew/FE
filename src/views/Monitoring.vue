@@ -8,7 +8,6 @@ import LoadFail from '../components/LoadFail.vue'
 import TopBar from '../components/TopBar.vue'
 import { processReportTarget as reportNavigationTarget } from '../processReportNavigation'
 import BatchCase from '../components/BatchCase.vue'
-import SimilarPick from '../components/SimilarPick.vue'
 import { agent } from '../agent'
 import { flow } from '../flow'
 import { toast } from '../toast'
@@ -732,7 +731,7 @@ class="tip btip"
             <div v-if="detail" class="detail" :class="[detail.kind, { 'monitoring-qa-detail': readOnly && batchLayout }]">
               <!-- 펼친 칸의 맨 윗줄: 왼쪽에 배치와 판정, 오른쪽에 단추. 내리지 않아도 단추가 보인다 -->
               <div class="dhead">
-                <p class="who"><b>Batch {{ detail.no }}</b><span v-if="detail.verdict" class="chip" :class="{ danger: detail.kind === 'active', ok: detail.kind === 'ok' }">{{ detail.verdict }}</span><slot name="batch-comparison" :detail="detail" :code="code"><SimilarPick v-if="!readOnly && detail.kind === 'active' && batchCase[detail.no]?.result?.similar" :cases="batchCase[detail.no].result.similar.cases" /></slot></p>
+                <p class="who"><b>Batch {{ detail.no }}</b><span v-if="detail.verdict" class="chip" :class="{ danger: detail.kind === 'active', ok: detail.kind === 'ok' }">{{ detail.verdict }}</span></p>
                 <span class="sp"></span>
                 <slot name="batch-actions" :detail="detail" :code="code" :record-state="selectedCardState" :incident-report-to="incidentReportTarget">
                 <template v-if="!readOnly && (detail.kind === 'active' || detail.real && incidentReportTarget)">

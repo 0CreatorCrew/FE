@@ -1,15 +1,18 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import LoadFail from './LoadFail.vue'
+import Sk from './Sk.vue'
 import ReportEditor from './ReportEditor.vue'
 import { COMPLETION_PDF_TITLE } from '../completionReportPresentation'
 import { reportDisplayTitle, reportDisplayType } from '../reportRowPresentation'
 import ReportReadOnlyTable from './ReportReadOnlyTable.vue'
 import { capaDocumentSection } from '../qaCapaView'
-const props = defineProps({ report: Object, document: Object, approvedRca: Boolean, compact: Boolean, subtitle: String, reportStatus: String, reportNotice: String, reportSection: Number })
-const emit = defineEmits(['close', 'open-document', 'select-report-section'])
+const props = defineProps({ report: Object, document: Object, approvedRca: Boolean, compact: Boolean, subtitle: String, reportStatus: String, reportNotice: String, reportSection: Number, queryLoading: Boolean, queryError: Object, querySection: { type: Number, default: 0 } })
+const emit = defineEmits(['close', 'open-document', 'select-report-section', 'retry'])
 const root = ref(null), closeButton = ref(null), route = useRoute(), router = useRouter()
 const section = computed(() => capaDocumentSection(props.document, route.query.capaDocSection))
+const queryActive = computed(() => (section.value?.no ?? 0) >= props.querySection)
 const completionReport = computed(() => props.report?.title === '완료보고서')
 const capaReport = computed(() => props.report?.title === 'CAPA 보고서')
 const reviewType = computed(() => completionReport.value ? 'completion' : capaReport.value ? 'capa' : reportDisplayType(props.report, props.approvedRca ? 'rca' : undefined))
@@ -38,7 +41,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', key); previous?.fo
         <div v-if="report" class="cpv-report"><ReportEditor :report="report" :review-type="reviewType" read-only preview-only :show-completeness="!approvedRca" :initial-section="reportSection" :status-label="reportStatus ?? 'RCA 승인 완료'" :notice="reportNotice ?? '승인된 조사 내용을 읽기 전용으로 확인합니다.'" @select-section="emit('select-report-section', $event)" @open-document="emit('open-document', $event)" /></div>
         <div v-else-if="document" class="cpv-document">
           <nav aria-label="목차"><p>목차</p><button v-for="(item, index) in document.sections" :key="item.title" type="button" :class="{ 'cpv-selected': section === item }" :aria-current="section === item ? 'true' : undefined" @click="select(item.no ?? index)"><span>{{ item.no ?? index + 1 }}</span><span>{{ item.title }}</span></button></nav>
-          <article v-if="section"><header class="cpv-section-header"><h3>{{ section.no }}. {{ section.title }}</h3><p v-if="section.description">{{ section.description }}</p></header><div class="cpv-content"><template v-if="body.length"><section v-for="(part, index) in body" :key="index" :class="{ 'cpv-highlight': part.highlight }"><h4 v-if="part.title">{{ part.title }}</h4><p v-if="part.text">{{ part.text }}</p><ReportReadOnlyTable v-if="part.rows" :show-review="false" :columns="['항목', '내용']" :rows="part.rows.map(row => [row.label, row.value])" /><ReportReadOnlyTable v-if="part.table" v-bind="part.table" :show-review="false" @open-document="emit('open-document', $event)" /></section></template><p v-else>연결된 본문 자료가 없습니다.</p></div></article>
+          <article v-if="section"><header class="cpv-section-header"><h3>{{ section.no }}. {{ section.title }}</h3><p v-if="section.description">{{ section.description }}</p></header><div class="cpv-content"><LoadFail v-if="queryActive && queryError" :error="queryError" @retry="emit('retry')" /><Sk v-else-if="queryActive && queryLoading" h="300px" /><template v-else-if="body.length"><section v-for="(part, index) in body" :key="index" :class="{ 'cpv-highlight': part.highlight }"><h4 v-if="part.title">{{ part.title }}</h4><p v-if="part.text">{{ part.text }}</p><ReportReadOnlyTable v-if="part.rows" :show-review="false" :columns="['항목', '내용']" :rows="part.rows.map(row => [row.label, row.value])" /><ReportReadOnlyTable v-if="part.table" v-bind="part.table" :show-review="false" @open-document="emit('open-document', $event)" /></section></template><p v-else>연결된 본문 자료가 없습니다.</p></div></article>
         </div>
       </section>
     </div>

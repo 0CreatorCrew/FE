@@ -1,5 +1,6 @@
 import { REAL_REPORT_QUERY } from './reportQueryConfig'
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { rcaReadRoutes } from './rcaReadRoutes'
 import { createRouteGuard, finalRoleGuard } from './routeGuard'
 import { flow } from './flow'
 import { REAL_INCIDENT_REPORT } from './incidentReportConfig'
@@ -7,6 +8,7 @@ import { auth, authRouteBlocked } from './auth'
 import { role, LOGIN_PATH, ROLE_SELECTION } from './role'
 
 const routes = [
+  ...rcaReadRoutes,
   ...['/reports', '/qa/reports'].map(path => ({ path: path + '/incidents/:incidentId(\\d+)/incident', component: () => import('./views/IncidentReport.vue'), meta: { menu: 'reports', qa: path.startsWith('/qa/'), serverIncident: true } })),
   ...['/reports', '/qa/reports'].map(path => ({ path: path + '/incidents/:incidentId(\\d+)/:kind(rca|capa|completion)', component: () => import('./views/ReportQueryBoundary.vue'), meta: { menu: 'reports', qa: path.startsWith('/qa/'), serverReport: true } })),
   { path: LOGIN_PATH, component: () => import('./views/RoleSelection.vue') },
@@ -28,6 +30,9 @@ const routes = [
   })),
   { path: '/qa/monitoring', component: () => import('./views/QaMonitoring.vue'), meta: { menu: 'monitoring', qa: true } },
   { path: '/qa/monitoring/history', component: () => import('./views/QaMonitoring.vue'), meta: { menu: 'monitoring', qa: true } },
+  { path: '/qa/capa/incidents/:incidentId(\\d+)/evaluation', component: () => import('./views/QaCapaEvaluation.vue'), meta: { menu: 'capa', qa: true, capaQuery: true } },
+  { path: '/qa/capa/incidents/:incidentId(\\d+)/report', component: () => import('./views/QaCapaReport.vue'), meta: { menu: 'reports', qa: true, capaQuery: true, capaFinalReport: true } },
+  { path: '/qa/capa/incidents/:incidentId(\\d+)/completion', component: () => import('./views/QaCompletionReport.vue'), meta: { menu: 'reports', qa: true, capaQuery: true, capaCompletionQuery: true } },
   { path: '/qa/capa', component: () => import('./views/QaCapa.vue'), meta: { menu: 'capa', qa: true } },
   { path: '/qa/capa/:code(\\d+)/:batch(\\d+)/:docNo/:submission', component: () => import('./views/QaCapa.vue'), meta: { menu: 'capa', qa: true } },
   { path: '/qa/capa/:code(\\d+)/:batch(\\d+)/:docNo/:submission/evaluation/:runId', component: () => import('./views/QaCapaEvaluation.vue'), meta: { menu: 'capa', qa: true } },

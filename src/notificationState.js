@@ -125,7 +125,7 @@ function markRead(session, id) {
   if (session.writes.has(id)) return session.writes.get(id).promise
   if (!session.state.items.some((item) => item.id === id && item.recipientId === session.state.personId)) return Promise.resolve(null)
   cancelReads(session)
-  const call = { epoch: session.epoch, controller: new AbortController() }
+  const call = { epoch: session.epoch, controller: new AbortController(), alreadyRead: session.state.items.find(item => item.id === id).read }
   session.writes.set(id, call)
   session.state.readingIds = [...session.writes.keys()]
   delete session.state.readErrors[id]
@@ -140,7 +140,8 @@ async function receiveRead(session, id, call) {
     if (!current(session, call)) return null
     call.sequence = ++session.sequence
     call.liveVersion = session.liveVersion
-    const result = await session.transport.readNotification(id, { signal: call.controller.signal })
+    const result = call.alreadyRead ? await refreshReadItem(session, id, call)
+      : await session.transport.readNotification(id, { signal: call.controller.signal })
     if (!current(session, call)) return null
     owned(session, [result.notification])
     if (result.notification.id !== id || !result.notification.read) throw new Error('알림 읽음 응답을 확인해 주세요')
@@ -157,6 +158,22 @@ async function receiveRead(session, id, call) {
       session.state.readingIds = [...session.writes.keys()]
     }
   }
+}
+
+async function refreshReadItem(session, id, call) {
+  let beforeId
+  const seen = new Set()
+  while (current(session, call)) {
+    const page = await session.transport.notificationPage({ limit: 200, beforeId }, { signal: call.controller.signal })
+    if (!current(session, call)) return null
+    owned(session, page.items)
+    const notification = page.items.find(item => item.id === id)
+    if (notification) return { notification, unreadCount: page.unreadCount }
+    const next = page.nextBeforeId
+    if (next === null || seen.has(next)) break
+    seen.add(next); beforeId = next
+  }
+  throw new Error('방문할 알림을 다시 확인하지 못했습니다. 목록을 확인해 주세요')
 }
 
 function receiveNotification(session, event) {
