@@ -30,7 +30,7 @@ beforeEach(async () => {
   const { createAuthSession } = await vi.importActual('./auth'); vue = await import('vue')
   lifecycle.transport = { authStatus: vi.fn(async () => ({ authenticated: true })), currentUser: vi.fn(async () => ({ personId: lifecycle.person, role: 'quality' })),
     login: vi.fn(async () => null), logout: vi.fn(async () => { throw new Error('로그아웃 실패') }) }
-  auth = createAuthSession({ real: true, transport: lifecycle.transport, roles: vue.reactive({ value: null, login(v) { this.value = v }, clear() { this.value = null } }),
+  auth = createAuthSession({ real: true, transport: lifecycle.transport, roles: (await import('./role')).role,
     owner: () => lifecycle.owner, selectOwner: v => { lifecycle.owner = String(v) }, reload: vi.fn() })
   vi.doMock('./auth', () => ({ auth }))
   ;({ api } = await import('./api')); ({ toast } = await import('./toast'))
@@ -44,7 +44,7 @@ afterEach(() => {
 })
 async function pageFor() {
   const { useCapaFinalReport } = await import('./useCapaFinalReport')
-  const route = vue.reactive({ meta: { capaFinalReport: true }, params: { incidentId: '29' }, query: { code: '0013', batch: '851' } })
+  const route = vue.reactive({ meta: { qa: true, capaFinalReport: true }, params: { incidentId: '29' }, query: { code: '0013', batch: '851' } })
   const router = { push: vi.fn(async () => undefined) }, scope = vue.effectScope(); scopes.push(scope)
   const page = scope.run(() => useCapaFinalReport(route, router)); await flush()
   return { page, route, router }

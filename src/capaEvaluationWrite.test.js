@@ -268,9 +268,12 @@ describe('사용자별 미저장 입력 보관', () => {
 
 describe('실제 평가 API 계약 (모든 fetch는 테스트 대역)', () => {
   async function apiFor(mode) {
+    vi.stubEnv('VITE_AUTH_MODE', 'real')
     vi.stubEnv('VITE_API_REAL', mode)
     vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() })
-    return (await import('./api')).api
+    const api = (await import('./api')).api
+    ;(await import('./role')).role.login('quality')
+    return api
   }
   it('정확한 incident_id·PATCH 세 필드·승인 POST 본문 없음과 취소 신호를 지킨다', async () => {
     const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(rawEffectiveness()), { status: 200 }))

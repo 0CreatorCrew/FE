@@ -26,7 +26,7 @@ beforeEach(async () => {
     login: vi.fn(async () => null), logout: vi.fn(async () => { throw new Error('로그아웃 통신 실패') }),
   }
   auth = createAuthSession({ transport: lifecycle.transport, real: true,
-    roles: vue.reactive({ value: null, login(value) { this.value = value }, clear() { this.value = null } }),
+    roles: (await import('./role')).role,
     owner: () => lifecycle.owner, selectOwner: value => { lifecycle.owner = String(value) }, reload: vi.fn() })
   vi.doMock('./auth', () => ({ auth })); ({ api } = await import('./api'))
   ;({ toast } = await import('./toast')); vi.spyOn(toast, 'show').mockImplementation(() => {})
@@ -41,7 +41,7 @@ afterEach(() => {
 })
 async function pageFor() {
   const { useCapaEvaluationWrite } = await import('./useCapaEvaluationWrite')
-  const route = vue.reactive({ meta: { capaQuery: true }, params: { incidentId: '29' }, query: { code: '0013', batch: '851', span: '0' } })
+  const route = vue.reactive({ meta: { qa: true, capaQuery: true }, params: { incidentId: '29' }, query: { code: '0013', batch: '851', span: '0' } })
   const router = { currentRoute: { value: { path: '/qa/capa/incidents/29/evaluation' } } }
   router.push = vi.fn(async target => { router.currentRoute.value = target })
   const scope = vue.effectScope(); scopes.push(scope)

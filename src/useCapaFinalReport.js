@@ -1,4 +1,5 @@
 import { computed, onBeforeUnmount, reactive, watch } from 'vue'
+import { capaQualityWriteAllowed } from './capaProcessQuery'
 import { api } from './api'
 import { auth } from './auth'
 import { useCapaQueryLoad } from './useCapaQuery'
@@ -9,7 +10,8 @@ import { toast } from './toast'
 
 export function useCapaFinalReport(route, router) {
   const real = computed(() => !!route.meta.capaFinalReport)
-  const selection = computed(() => real.value ? route.params.incidentId : null)
+  const allowed = computed(() => capaQualityWriteAllowed(route, auth))
+  const selection = computed(() => real.value && allowed.value ? route.params.incidentId : null)
   const load = useCapaQueryLoad(selection, signal => api.capaReport(selection.value, { signal }))
   const state = reactive(finalReportState())
   let actions = null
@@ -20,7 +22,7 @@ export function useCapaFinalReport(route, router) {
     receiveFinalReport(state, data)
     const id = selection.value, user = auth.user?.personId, version = auth.version()
     actions = createFinalReportActions(state, { report: api.capaReport, approve: api.approveCapaReport, completion: api.completionReport }, {
-      isCurrent: () => real.value && selection.value === id && auth.user?.personId === user && auth.version() === version && !auth.pending && !auth.reloading,
+      isCurrent: () => allowed.value && real.value && selection.value === id && auth.user?.personId === user && auth.version() === version && !auth.pending && !auth.reloading,
       context: () => ({ query: { ...route.query }, state: { ...window.history.state } }),
       onConfirmed: () => reportListChanges.invalidate(),
       onCompleted: async ({ capa, origin }) => {
@@ -32,5 +34,5 @@ export function useCapaFinalReport(route, router) {
     })
   }, { flush: 'sync' })
   onBeforeUnmount(() => actions?.dispose())
-  return { ...load, real, state, complete: () => actions?.complete(), disabled: computed(() => finalApprovalDisabled(state)) }
+  return { ...load, real, state, complete: () => allowed.value ? actions?.complete() : false, disabled: computed(() => !allowed.value || finalApprovalDisabled(state)) }
 }

@@ -200,9 +200,12 @@ describe('최종 CAPA 승인 상태 처리 (실제 네트워크 없음)', () => 
 
 describe('선택적 실제 API와 정확한 HTTP 계약 (fetch 전부 대역)', () => {
   async function apiFor(mode) {
+    vi.stubEnv('VITE_AUTH_MODE', 'real')
     vi.stubEnv('VITE_API_REAL', mode)
     vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() })
-    return (await import('./api')).api
+    const api = (await import('./api')).api
+    ;(await import('./role')).role.login('quality')
+    return api
   }
   it('실제 사건 경로·GET/POST·본문 없음과 취소 신호를 지키며 다른 승인/PATCH를 호출하지 않는다', async () => {
     const fetch = vi.fn().mockImplementation(async (url, request) => new Response(JSON.stringify(url.includes('/completion/') ? rawCompletion() : raw(request.method === 'POST')), { status: 200 }))
@@ -238,7 +241,7 @@ describe('실제 composable의 계정·사건 요청 경계 (브라우저 없음
     const original = await vi.importActual('vue'), disposals = [], scope = original.effectScope()
     vi.doMock('vue', () => ({ ...original, onBeforeUnmount: fn => disposals.push(fn) }))
     let version = 1
-    const auth = original.reactive({ user: { personId: 8 }, pending: false, reloading: false, status: 'ready', version: () => version })
+    const auth = original.reactive({ user: { personId: 8, role: 'quality' }, pending: false, reloading: false, status: 'ready', version: () => version })
     vi.doMock('./auth', () => ({ auth }))
     vi.stubEnv('VITE_AUTH_MODE', 'real'); vi.stubEnv('VITE_API_REAL', 'capaReport,approveCapaReport,completionReport')
     vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() })
@@ -248,7 +251,8 @@ describe('실제 composable의 계정·사건 요청 경계 (브라우저 없음
     })
     vi.stubGlobal('fetch', fetch)
     const { useCapaFinalReport } = await import('./useCapaFinalReport')
-    const route = original.reactive({ meta: { capaFinalReport: true }, params: { incidentId: '29' }, query: { batch: '851' } }), router = { push: vi.fn() }
+    ;(await import('./role')).role.login('quality')
+    const route = original.reactive({ meta: { qa: true, capaFinalReport: true }, params: { incidentId: '29' }, query: { batch: '851' } }), router = { push: vi.fn() }
     const page = scope.run(() => useCapaFinalReport(route, router))
     const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve() }
     const respond = (pending, input) => pending.resolve(new Response(JSON.stringify(input), { status: 200 }))
@@ -263,7 +267,7 @@ describe('실제 composable의 계정·사건 요청 경계 (브라우저 없음
       expect(page.state.server).toBeNull()
       respond(reads[1], raw(true)); expect(await posted).toBe(false)
       expect(router.push).not.toHaveBeenCalled()
-      auth.user = { personId: 9 }; auth.pending = false
+      auth.user = { personId: 9, role: 'quality' }; auth.pending = false
       const oldRead = reads.at(-1)
       route.params.incidentId = '31'
       expect(oldRead.request.signal.aborted).toBe(true)

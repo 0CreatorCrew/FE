@@ -37,10 +37,10 @@ it('CAPA 행 검토 표시는 편집기에 전달하고 미리보기에서는 �
   const capa = read('./views/QaCapaReport.vue'), completion = read('./views/QaCompletionReport.vue')
   expect(capa).toContain(':read-only="readOnly"')
   expect(capa).toContain(':disabled="completeDisabled" @click="complete">작성 완료</button>')
-  expect(capa).toContain('actual.disabled.value || loading.value || !!error.value')
+  expect(capa).toContain('processMode.value || qaActual.disabled.value || loading.value || !!error.value')
   expect(capa).toContain('loading.value || state.value.processing || readOnly.value')
-  expect(capa).toContain('realQuery.value ? actual.complete() : actions?.complete()')
-  expect(completion).toContain('@click="!realQuery && actions?.complete()">작성 완료</button>')
+  expect(capa).toContain('!canWrite.value ? false : realQuery.value ? qaActual.complete() : actions?.complete()')
+  expect(completion).toContain('@click="canWrite && !realQuery && actions?.complete()">작성 완료</button>')
   expect(completion).toContain(':disabled="loading || state.processing || readOnly"')
 })
 

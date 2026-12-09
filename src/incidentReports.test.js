@@ -96,8 +96,8 @@ it('BE 문서 5종과 미지원 종류에서 허용된 4종만 표시·이동하
     const [row] = incidentReportRows(mapped, {}, 7, quality)
     expect(row.documents.map(document => document.kindLabel)).toEqual(['발생 보고서', 'RCA 보고서', 'CAPA 보고서', '완료 보고서'])
     expect(row.documents.map(document => document.reference.kind)).toEqual(['incident', 'rca', 'capa', 'completion'])
-    expect(row.documents.filter(document => document.action).map(document => document.reference.kind)).toEqual(['incident'])
-    expect(row.documents.slice(1).every(document => document.action === null)).toBe(true)
+    expect(row.documents.filter(document => document.action).map(document => document.reference.kind)).toEqual(quality ? ['incident'] : ['incident', 'capa', 'completion'])
+    expect(row.documents.slice(1).filter(document => document.action).length).toBe(quality ? 0 : 2)
     expect(row.documents[2].reference).toMatchObject({ incidentId: 2, kind: 'capa', documentNo: 'DOC-capa', status: '서버 문서 상태' })
     expect(row.values.status).toBe('CAPA 진행 중')
   }
