@@ -9,6 +9,8 @@ import { extendCapaReportDraft } from './qaCapaReportForm'
 //   VITE_API_REAL=all                     전부 서버에서 받는다
 // 가짜 응답도 서버처럼 늦게 오고, 서버가 줄 모양 그대로 준다. 화면은 둘을 구분하지 못한다.
 import { ref } from 'vue'
+import { capaQueryApi } from './capaQueryApi'
+import { capaFinalReportApi } from './capaFinalReportApi'
 import { http } from './http'
 import { REAL_AUTH } from './authConfig'
 import { flow } from './flow'
@@ -535,6 +537,13 @@ api.notificationPage = (query = {}, options) => notificationRequest(async () => 
 api.notificationUnreadCount = (options) => notificationRequest(async () => readNotificationCount(await http.get('/notifications/unread-count', undefined, options)))
 api.readNotification = (id, options) => notificationRequest(async () => readNotificationReceipt(await http.post(`/notifications/${requireNotificationId(id)}/read`, undefined, options)))
 api.notificationBatch = (batchNo, options) => notificationRequest(async () => readNotificationBatch(await http.get(`/batches/${encodeURIComponent(batchNo)}/card`, undefined, options)))
+// CAPA 실제 사건 조회만 선택적으로 연결하며 mock 업무로 대체하지 않는다.
+for (const [name, read] of Object.entries({ capaEffectiveness: capaQueryApi.effectiveness, capaActions: capaQueryApi.actions, capaAction: capaQueryApi.action })) {
+  api[name] = REAL.has(name) ? read : unavailable
+}
+for (const [name, call] of Object.entries({ capaReport: capaFinalReportApi.report, approveCapaReport: capaFinalReportApi.approve, completionReport: capaFinalReportApi.completion })) {
+  api[name] = REAL.has(name) ? call : unavailable
+}
 // 네 인증 API는 업무 API 선택과 독립적이다. 실제 실패를 mock으로 바꾸지 않는다.
 api.login = REAL_AUTH ? real.login : mock.login
 api.authStatus = real.authStatus

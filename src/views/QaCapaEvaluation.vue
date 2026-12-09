@@ -2,6 +2,9 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, useLoad } from '../api'
+import { useCapaEffectiveness } from '../useCapaQuery'
+import { CAPA_QUERY_REASON } from '../capaQueryData'
+import QaCapaActionPreview from '../components/QaCapaActionPreview.vue'
 import { capaPath, CAPA_MENU_LABEL } from '../qaCapa'
 import { capaCorrectivePoints, capaResultDocuments } from '../qaCapaResult'
 import { capaEvaluationBackLink } from '../qaDashboard'
@@ -18,14 +21,22 @@ import QaCapaEvaluationForm from '../components/QaCapaEvaluationForm.vue'
 import { qaViewKey } from '../qaReportNavigation'
 
 const route = useRoute(), router = useRouter()
-const { data, loading, error, reload } = useLoad(async () => {
+const realQuery = computed(() => !!route.meta.capaQuery)
+const actual = useCapaEffectiveness(route)
+const mockLoad = useLoad(async () => {
+  if (realQuery.value) return null
   const record = await api.qaCapaResult(route.params, route.params.runId)
   return record ? { ...record, evaluation: await api.qaCapaEvaluation(record.identity, record.runId, record.actionResult.id) } : null
 })
+const currentLoad = computed(() => realQuery.value ? actual : mockLoad)
+const data = computed(() => currentLoad.value.data.value)
+const loading = computed(() => currentLoad.value.loading.value)
+const error = computed(() => currentLoad.value.error.value)
+const reload = () => currentLoad.value.reload()
 const evaluation = reactive({ summary: '', opinion: '', opinionEdited: false, decision: null, status: EVALUATION_STATE.DRAFT, revision: 0, processing: false, generating: false, error: '' })
 let actions = null
 watch(data, record => {
-  if (!record || actions) return
+  if (!record || realQuery.value || actions) return
   Object.assign(evaluation, record.evaluation)
   const scope = [record.identity, record.runId, record.actionResult.id], viewKey = qaViewKey(route)
   actions = createEvaluationActions(evaluation, form => api.saveQaCapaEvaluation(...scope, form), form => api.completeQaCapaEvaluation(...scope, form), () => api.generateQaCapaEvaluation(...scope), (kind, message) => toast.show(kind, message), {
@@ -38,29 +49,39 @@ watch(data, record => {
   })
 })
 onBeforeUnmount(() => actions?.dispose())
-const completed = computed(() => isCapaEvaluationCompleted(data.value))
+const completed = computed(() => realQuery.value ? !!data.value?.review.approved_at : isCapaEvaluationCompleted(data.value))
+const formState = computed(() => realQuery.value ? data.value?.evaluation : evaluation)
 watch(completed, done => {
-  if (done) Object.assign(evaluation, capaEvaluations.get(data.value) ?? data.value.evaluation)
+  if (done && !realQuery.value) Object.assign(evaluation, capaEvaluations.get(data.value) ?? data.value.evaluation)
 })
-const busy = computed(() => loading.value || !!error.value || !data.value || !actions || evaluation.processing || evaluation.generating || completed.value)
-const correctivePoints = computed(() => capaCorrectivePoints(data.value))
-const comparison = computed(() => data.value?.actionResult.comparison)
-const documents = computed(() => comparison.value ? capaResultDocuments(data.value) : [])
+const busy = computed(() => realQuery.value || loading.value || !!error.value || !data.value || !actions || evaluation.processing || evaluation.generating || completed.value)
+const correctivePoints = computed(() => realQuery.value ? data.value?.correctivePoints ?? [] : capaCorrectivePoints(data.value))
+const comparison = computed(() => realQuery.value ? data.value?.comparison : data.value?.actionResult.comparison)
+const documents = computed(() => realQuery.value ? [] : comparison.value ? capaResultDocuments(data.value) : [])
 const previewKey = ref(null)
 const preview = computed(() => documents.value.find(document => document.id === previewKey.value))
-const report = computed(() => previewKey.value === 'rca' ? data.value?.source?.report : null)
-const plan = computed(() => ({ path: capaPath(route.params), query: route.query }))
-const back = computed(() => capaEvaluationBackLink(data.value?.identity ?? route.params, route.query, window.history.state))
-function editOpinion(value) { evaluation.opinion = value; evaluation.opinionEdited = true; evaluation.error = '' }
-function editDecision(value) { evaluation.decision = value; evaluation.error = '' }
+const recordsOpen = computed(() => realQuery.value && route.query.capaRecords === '1')
+watch(() => route.params.incidentId, () => { previewKey.value = null }, { flush: 'sync' })
+const report = computed(() => !realQuery.value && previewKey.value === 'rca' ? data.value?.source?.report : null)
+const plan = computed(() => ({ path: realQuery.value ? '/qa/capa' : capaPath(route.params), query: route.query }))
+const back = computed(() => realQuery.value ? { label: 'CAPA', to: '/qa/capa' } : capaEvaluationBackLink(data.value?.identity ?? route.params, route.query, window.history.state))
+const batchLabel = computed(() => realQuery.value ? data.value ? `Code ${data.value.product_code}, Batch ${data.value.batch_no}` : '유효성 평가' : 'Batch ' + route.params.batch)
+function editOpinion(value) { if (realQuery.value) return; evaluation.opinion = value; evaluation.opinionEdited = true; evaluation.error = '' }
+function editDecision(value) { if (realQuery.value) return; evaluation.decision = value; evaluation.error = '' }
 async function openDocument(key, section) {
+  if (realQuery.value && key === 'records') {
+    await router.replace({ query: { ...route.query, capaRecords: '1', capaAction: undefined, capaDocSection: '1' } })
+    return
+  }
+  if (realQuery.value) return
   await router.replace({ query: { ...route.query, capaDocSection: section?.toString() } })
   previewKey.value = key
 }
+function closeRecords() { router.replace({ query: { ...route.query, capaRecords: undefined, capaAction: undefined, capaDocSection: undefined } }) }
 </script>
 
 <template>
-  <TopBar :crumbs="[back, { label: 'Batch ' + route.params.batch }]"><template v-if="!completed"><button class="btn primary" type="button" :disabled="busy" @click="actions?.complete()">유효성 평가 완료</button></template></TopBar>
+  <TopBar :crumbs="[back, { label: batchLabel }]"><template v-if="realQuery || !completed"><button class="btn primary" type="button" :disabled="busy" :title="realQuery ? CAPA_QUERY_REASON : undefined" @click="actions?.complete()">유효성 평가 완료</button></template></TopBar>
   <div class="body qceval-body">
     <LoadFail v-if="error" :error="error" @retry="reload" />
     <div v-else-if="loading" class="qceval-loading" aria-label="조치 결과 불러오는 중"><div class="qceval-main"><Sk h="290px" /><Sk h="290px" /></div><div class="qceval-metrics"><Sk v-for="i in 4" :key="i" h="180px" /></div><Sk h="300px" /></div>
@@ -72,10 +93,11 @@ async function openDocument(key, section) {
         <section class="card qceval-actions"><h2>적용한 시정조치</h2><div class="qceval-action-body"><ul><li v-for="point in correctivePoints" :key="point.key">{{ point.text }}</li></ul><button v-if="comparison" class="btn qceval-record-button" type="button" @click="openDocument('records')"><span>조치 이행 기록 보기</span><svg width="6" height="10" viewBox="0 0 6 10" fill="none" aria-hidden="true"><path d="m1 1 4 4-4 4" stroke="currentColor" stroke-width="1.5" /></svg></button></div></section>
       </div>
       <div v-if="comparison" class="qceval-metrics">
-        <QaCapaMetricComparison v-for="metric in comparison.metrics" :key="metric.id + metric.causeId" :metric="metric" :comparison="comparison" />
-        <section class="card qceval-evidence"><h3>근거 자료</h3><button v-for="document in comparison.evidence" :key="document.id" class="btn small qceval-evidence-button" type="button" @click="openDocument(document.id)"><span>{{ document.label }}</span><svg width="6" height="10" viewBox="0 0 6 10" fill="none" aria-hidden="true"><path d="m1 1 4 4-4 4" stroke="currentColor" stroke-width="1.5" /></svg></button></section>
+        <div v-if="comparison.metrics.length" class="qceval-metric-cards"><QaCapaMetricComparison v-for="metric in comparison.metrics" :key="metric.id + metric.causeId" :metric="metric" :comparison="comparison" /></div>
+        <section class="card qceval-evidence"><h3>근거 자료</h3><button v-for="document in comparison.evidence" :key="realQuery ? document.ref : document.id" class="btn small qceval-evidence-button" type="button" :disabled="realQuery" :title="realQuery ? [document.detail ?? '기록 없음', '문서 본문·다운로드는 연결되지 않았습니다.'].join(' / ') : undefined" @click="openDocument(realQuery ? document.ref : document.id)"><span>{{ document.label }}</span><svg width="6" height="10" viewBox="0 0 6 10" fill="none" aria-hidden="true"><path d="m1 1 4 4-4 4" stroke="currentColor" stroke-width="1.5" /></svg></button></section>
       </div>
-      <QaCapaEvaluationForm :state="evaluation" :save-disabled="busy" :show-save="!completed" @save="actions?.save()" @edit-opinion="editOpinion" @edit-decision="editDecision" @regenerate="actions?.regenerate()" />
+      <QaCapaEvaluationForm :state="formState" :read-only="realQuery" :save-disabled="busy" :show-save="realQuery || !completed" @save="actions?.save()" @edit-opinion="editOpinion" @edit-decision="editDecision" @regenerate="actions?.regenerate()" />
+      <QaCapaActionPreview v-if="recordsOpen" :key="data.incident_id" :result="data" @close="closeRecords" />
       <QaCapaPreview v-if="preview || report" :document="preview" :report="report" :subtitle="preview?.subtitle" :compact="!!preview" approved-rca @open-document="openDocument($event.id, $event.section)" @close="previewKey = null" />
     </template>
   </div>
@@ -94,13 +116,17 @@ async function openDocument(key, section) {
 .qceval-record-button.btn { flex-shrink: 0; margin-top: auto; width: 100%; height: var(--btn-h-md); padding-inline: var(--space-12); border: 0; border-radius: var(--radius-8); background: color-mix(in srgb, var(--action-primary-tint) 50%, var(--surface-card)); color: var(--action-primary-pressed); font-size: var(--font-13); font-weight: 500; }
 .qceval-record-button.btn:hover { background: var(--action-primary-tint); }
 .qceval-record-button svg { flex: none; }
-.qceval-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.13fr); gap: var(--space-12); align-items: stretch; }
+.qceval-metrics { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1.13fr); gap: var(--space-12); align-items: stretch; }
+.qceval-metric-cards { min-width: 0; display: flex; flex-wrap: wrap; gap: var(--space-12); }
+.qceval-metric-cards > * { flex: 1 1 calc(var(--space-24) * 10); }
+.qceval-metrics > .qceval-evidence { grid-column: 2; }
 .qceval-evidence { min-width: 0; padding: var(--space-16); border-radius: var(--radius-16); display: flex; flex-direction: column; gap: var(--space-8); }
 .qceval-evidence h3 { margin: 0 0 var(--space-4); font-size: var(--font-15); font-weight: 700; line-height: 1.5; }
-.qceval-evidence-button { width: 100%; justify-content: space-between; font-size: var(--font-12); padding-inline: var(--space-12); }
+.qceval-evidence-button { width: 100%; min-width: 0; height: auto; min-height: var(--btn-h-sm); white-space: normal; justify-content: space-between; font-size: var(--font-12); padding-inline: var(--space-12); }
+.qceval-evidence-button span { min-width: 0; overflow-wrap: anywhere; text-align: left; }
 .qceval-evidence-button svg { color: var(--action-primary); flex: none; }
 .qceval-loading { display: grid; gap: var(--space-12); }
 .qceval-empty p { margin: 0; color: var(--text-secondary); font-size: var(--font-14); }
-@media (max-width: 1100px) { .qceval-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .qceval-main, .qceval-metrics { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { .qceval-metrics { grid-template-columns: minmax(0, 1fr); } .qceval-metrics > .qceval-evidence { grid-column: 1; } }
+@media (max-width: 760px) { .qceval-main { grid-template-columns: minmax(0, 1fr); } .qceval-metric-cards > * { flex-basis: 100%; } }
 </style>

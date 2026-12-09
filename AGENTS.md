@@ -7,7 +7,7 @@
 
 고형제(정제) 수율 분석 화면이다. 수율 일탈이 나면 공정 엔지니어가 알림을 받고, 발생 보고서를 승인하고, RCA Agent가 원인을 분석하고, 조사 보고서 초안을 검토해 품질 담당자에게 보낸다.
 
-- 인증은 `src/api.js`의 네 API로 서버 세션에 연결한다. 수율 조회는 `VITE_API_REAL=monitoring,yieldHistory`에서 실제 응답을 쓴다. `VITE_NOTIFICATION_API=real`에서 공정·QA 알림 센터·종 배지·읽음을 서버에 연결한다. 인증·업무·알림 API 모드는 별개이며 설정은 README를 따른다. 실제 문서 경로·SSE와 나머지 업무 화면은 후속 범위다.
+- 인증은 `src/api.js`의 네 API로 서버 세션에 연결한다. 수율 조회는 `VITE_API_REAL=monitoring,yieldHistory`에서 실제 응답을 쓴다. `VITE_NOTIFICATION_API=real`에서 공정·QA 알림 센터·종 배지·읽음을 서버에 연결한다. 인증·업무·알림 API 모드는 별개이며 설정은 README를 따른다. CAPA 조치 결과·평가 조회는 `VITE_API_REAL=capaEffectiveness,capaActions,capaAction`에서 실제 사건 경로에 읽기 전용으로 연결한다. 그 밖의 실제 문서 경로·SSE와 나머지 업무 화면은 후속 범위다.
 - 백엔드는 따로 있는 서비스들(MSA)이고 이 저장소는 게이트웨이 하나만 부른다.
 - 화면 속 "지금"은 2021-01-22 04:12이다. 그때 끝난 배치는 Batch 851까지다.
 
@@ -56,6 +56,8 @@ src/
   yieldDashboardApi.js yieldConfig.js useYieldDashboard.js   수율 응답 변환·모드·조회 상태
   yieldBatchCard.js   기존 배치 카드·공정 띠·QA 단계의 서버 응답 변환
   yieldRequest.js yieldSelection.js yieldPresentation.js   수율 요청 취소·조건 복원·그래프 계산
+  capaQueryApi.js capaQueryData.js capaQueryChart.js capaQueryPresentation.js   실제 CAPA 읽기 전용 조회·변환·표시
+  capaQueryRequest.js useCapaQuery.js   사건·조치·인증 세대별 취소·조회 상태
   data/             가짜 응답으로 쓰는 자료. api.js만 읽는다
   flow.js notify.js alarm.js similar.js   화면끼리 같이 보는 상태
   agent.js runs.js capa.js   RCA Agent 실행 상태, 분석 기록, CAPA 요청 상태
@@ -284,6 +286,7 @@ README.md           시작하는 법과 화면 주소
 지금 저장소에 있는 코드 기준이다. 화면이 올라올 때마다 이 장을 고친다.
 
 **자료와 값**
+- 실제 CAPA 결과·유효성 평가는 `/qa/capa/incidents/:incidentId/evaluation`에서 전용 세 GET으로 조회한다. 기존 폼·비교 그래프·목차·표·기록 모달을 재사용하고 모든 배치·서버 평균·개별값·null·미판정을 보존한다. 미완료 조치도 열람 가능하다. 승인 여부는 review.approved_at과 구분하며 이번 쓰기는 모두 비활성이다. 근거 원문·다운로드·문서 연결은 미지원이다. 실제 경로에서 QA mock 알림 활성화를 막고 기존 mock 경로·저장본은 보존한다. Notion은 접근하지 못했고 BE 최신 b545028 및 실행 dae5673의 조회 계약을 대조했다. 2026-12-09 앱 D는 기존 미커밋 구현을 인계받아 Code 17 / Batch 717 / incident_id=1을 검증했다. FE5194→BE8000(936af649)→skala_verify_a:54339에서 pro·qa의 평가·목록·각 상세 GET 200 및 FE 매핑을 확인했다. 차트 714~718 전체 순서와 CA 단계 1의 null, PA 빈 후속 배치를 보존하며 종결 사건은 읽기 전용이다. 여러 배치·빈 결과·실패·계정/사건/조치 전환·늦은 응답은 비브라우저 테스트로 보강했다. 브라우저 시각적 확인은 미수행이며 수율·알림은 mock이다. 과거 851 부재는 이전 DB 환경의 기록으로 현재 결과와 혼동하지 않는다. 조회 단위 이후 QA 9 기존 [작성 완료]의 최종 CAPA 보고서 승인을 실제 사건 경로에 연결했다. can_edit와 can_approve_report를 분리하고 최종 단계는 본문 읽기 전용·선행 PATCH 없음으로 처리한다. capaReport·approveCapaReport·completionReport를 명시해야 활성화되며 기존 mock 경로·저장본은 유지한다. 승인 후 보고서 재조회·기존 완료보고서 읽기 전용 이동, 중복·409·불확실 결과·늦은 응답 차단은 fixture 검증이다. 실제 승인 POST/업무 PATCH·851 진행·배포는 수행하지 않았으며 FE·BE 동시 배포 확인이 필요하다. 설정·정확한 주소·미표시 필드·검증 한계는 README의 CAPA 조회 절을 따른다.
 - 인증·사용자 정보와 선택한 실제 수율 조회는 서버에 연결한다. 수율은 `/products`, `/campaigns/active`, `/campaigns/history`를 쓰며 배치별 기준·미측정 null·서버 상태를 보존한다. 과거 이력에는 시작 시각·배치 기준·사건 상태가 없어 만들지 않는다. real 수율도 기존 BatchCase·공정 띠·QA 단계 구조를 사용한다. 상세는 `/batches/{batch_no}/card`, QA 단계는 실제 사건의 `/incidents/{incident_id}/lifecycle`로 받고 다른 배치의 mock을 연결하지 않는다. 미제공 값은 기존 칸에서 기록 없음으로 표시하고 미연결 동작은 기존 버튼을 비활성화한다. 나머지 보고서·분석 업무 주소는 아직 BE 계약과 맞추지 않은 제안이다. 주소와 응답 모양, Agent 사건 모양(8.2)을 팀과 정해야 한다.
 - 인증·사용자 정보와 real 알림 센터·배지·읽음은 서버에 연결한다. real에서 mock 팝업과 QA polling을 사용하지 않는다. 서버의 사건·문서 경로가 미통합이므로 읽음 후 mock 문서로 보내지 않고 미연결 안내를 표시한다. null 사건은 실제 배치 조회로 식별자를 대조한다. `VITE_NOTIFICATION_API=real`에서만 호출하며 `VITE_API_REAL=all`로 알림을 켜지 않는다. 그 밖의 업무 API 대조·SSE는 후속 범위다.
 - 발생 보고서와 RCA 제출·QA 검토·보완 초안 저장은 `api.js`의 mock 쓰기로 처리한다. 이 업무의 실제 서버 연결은 아직 없다. 최초 분석 완료 표시는 `flow.js`에 남고 배치 구분이 없다.
