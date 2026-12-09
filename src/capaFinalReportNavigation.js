@@ -12,8 +12,10 @@ const validId = value => Number.isSafeInteger(value) && value > 0
 const queryValue = value => value === null || typeof value === 'string'
 function originQuery(value) {
   if (value === undefined) return {}
-  if (!record(value) || !Object.values(value).every(item => queryValue(item) || Array.isArray(item) && item.every(queryValue))) return null
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, Array.isArray(item) ? [...item] : item]))
+  if (!record(value)) return null
+  const entries = Object.entries(value).filter(([, item]) => item !== undefined)
+  if (!entries.every(([, item]) => queryValue(item) || Array.isArray(item) && item.every(queryValue))) return null
+  return Object.fromEntries(entries.map(([key, item]) => [key, Array.isArray(item) ? [...item] : item]))
 }
 function originMatches(origin, data, user) {
   if (!record(origin) || !validId(user?.personId) || user.role !== ROLE.QUALITY || origin.personId !== user.personId ||
