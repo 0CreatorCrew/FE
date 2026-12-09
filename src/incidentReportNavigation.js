@@ -3,6 +3,7 @@ import { requireIncidentId } from './incidentReportData'
 
 export function incidentRouteIdentity(route, history = {}, personId) {
   const query = route.query ?? {}, reference = history.reportQueryTarget
+  if (history.incidentReportOrigin?.personId != null && history.incidentReportOrigin.personId !== personId) throw new Error('현재 계정의 보고서 복귀 정보를 확인해 주세요')
   const identity = { incidentId: route.params.incidentId ?? query.incidentId, batch: route.params.batch ?? query.batch, code: query.code, docNo: query.docNo }
   if (reference && route.params.incidentId) {
     if (reference.personId !== personId || String(reference.incidentId) !== route.params.incidentId || reference.kind !== 'incident') throw new Error('현재 계정과 사건의 보고서 진입 정보를 확인해 주세요')
@@ -34,7 +35,7 @@ export function serverIncidentBack(report, route, history = {}, personId) {
     return { label: '보고서 관리', to: { path: list, query: originQuery(reference.returnTo.query), state: { reportQueryListFocus: { personId, incidentId: report.incidentId } } } }
   }
   const origin = history.incidentReportOrigin
-  if (report && origins.includes(origin?.path) && origin.path.startsWith('/qa/') === quality && origin.incidentId === report.incidentId &&
+  if (report && (origin?.personId == null || origin.personId === personId) && origins.includes(origin?.path) && origin.path.startsWith('/qa/') === quality && origin.incidentId === report.incidentId &&
       String(origin.code) === String(report.code) && String(origin.batch) === String(report.batch) && (origin.docNo == null || origin.docNo === report.docNo)) {
     return { label: origin.path.includes('monitoring') ? '수율 대시보드' : '보고서 관리', to: { path: origin.path,
       query: { ...originQuery(origin.query), code: String(report.code), batch: String(report.batch) },

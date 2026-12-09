@@ -59,3 +59,14 @@ it('언마운트 정리는 요청을 취소하고 이후 인증 상태 변경으
   expect(api.notificationPage).toHaveBeenCalledTimes(1)
   expect(center.items).toEqual([])
 })
+
+it('동일 person·version에서도 역할 전환은 이전 방문과 알림 상태를 정리한다', async () => {
+  const pending=Promise.withResolvers()
+  const session=reactive({status:'ready',user:{personId:42,role:'process'},pending:false,reloading:false,version:()=>1})
+  const api={notificationPage:vi.fn(async()=>page(42)),readNotification:vi.fn(()=>pending.promise)}
+  const center=createNotificationCenter(api),stop=useNotificationSession(session,center,'ready')
+  await center.load();center.toggle();await center.load()
+  session.user.role='quality'
+  expect(center.open).toBe(false);expect(center.processing).toBe(false)
+  stop()
+})

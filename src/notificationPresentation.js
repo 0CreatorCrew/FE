@@ -24,7 +24,7 @@ export function notificationEntryMessage(item, batch = null) {
   if (!supportedNotificationReport(item)) return '이 알림의 이동 대상은 지원하지 않습니다'
   if (batch && (batch.orderId !== item.target.orderId || batch.batchNo !== item.target.batchNo)) throw new Error('알림과 배치 식별자가 일치하지 않습니다')
   const label = batch ? `Code ${batch.productCode}, Batch ${batch.batchNo}` : `Batch ${item.target.batchNo}`
-  // 현재 커밋된 라우터는 mock 문서만 연다. 다른 작업본의 진행 중 경로를 복제하지 않는다.
+  // 실제 문서 경로·식별자가 확인되지 않은 경우 기존 안내를 유지한다.
   return `${label}의 실제 ${batch ? '배치' : REPORT_NAMES.get(item.target.report)} 화면은 아직 연결되지 않았습니다`
 }
 
@@ -44,3 +44,5 @@ export function notificationRows(items) {
 }
 export const notificationLine = (n, server = false) => !server && !n.revision && n.yield != null && n.limit != null
   ? `타정 수율 ${n.yield.toFixed(3)}, 하한 ${n.limit.toFixed(3)} ${n.kind === INCIDENT_KIND.DEVIATION ? '아래' : '가까움'}` : n.text
+
+export const notificationReturnFocus = (previous, trigger) => previous?.isConnected ? previous : trigger?.isConnected ? trigger : null

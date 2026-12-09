@@ -78,6 +78,7 @@ it('읽음 실패 후 재시도와 중복 클릭에서 최신 notification·targ
 
 it('null 사건과 문자열 배치에서는 실제 배치만 조회하고 다른 mock 경로를 생성하지 않는다', async () => {
   const { api, center } = setup()
+  api.notificationPage.mockResolvedValue(page([notice(91, 42, false)]))
   api.readNotification.mockResolvedValue({ notification: notice(91, 42, true, null), unreadCount: 0 })
   await login(center)
   const latest = await center.visit(center.items[0])
@@ -89,6 +90,7 @@ it('null 사건과 문자열 배치에서는 실제 배치만 조회하고 다�
 
 it('미지원 대상은 배치 조회·외부 주소·mock 문서 이동을 하지 않는다', async () => {
   const { api, center } = setup()
+  api.notificationPage.mockResolvedValue(page([notice(91, 42, false)]))
   api.readNotification.mockResolvedValue({ notification: notice(91, 42, true, null, 'unknown'), unreadCount: 0 })
   await login(center)
   await center.visit(center.items[0])
@@ -98,6 +100,7 @@ it('미지원 대상은 배치 조회·외부 주소·mock 문서 이동을 하�
 
 it('닫기만 해서는 읽지 않으며 진행 중 배치 조회의 이전 계정 메시지도 버린다', async () => {
   const { api, center } = setup(), pending = Promise.withResolvers()
+  api.notificationPage.mockResolvedValue(page([notice(91, 42, false)]))
   api.readNotification.mockResolvedValue({ notification: notice(91, 42, true, null), unreadCount: 0 })
   api.notificationBatch.mockReturnValueOnce(pending.promise)
   await login(center)
