@@ -33,8 +33,8 @@ it('두 역할은 같은 순서·필드·정렬 방식의 문서 열을 공유�
   expect(reportListColumns('changed').map(column => column.label)).toEqual(reportListColumns('updatedAt').map(column => column.label))
 })
 it('실제 저장 시각은 공정과 같은 표시로 변환하고 없거나 잘못된 값은 기록 없음으로 둔다', () => {
-  const savedAt = new Date(2021, 0, 22, 4, 12).getTime()
-  expect(reportListDate(savedAt)).toBe('2021.01.22 04:12')
-  expect(reportListDate('2021.01.22 04:10')).toBe('2021.01.22 04:10')
+  const savedAt = Date.parse('2021-01-22T04:12:00+09:00')
+  expect(reportListDate(savedAt)).toBe('2021-01-22 04:12')
+  expect(reportListDate('2021.01.22 04:10')).toBe('2021-01-22 04:10')
   for (const value of [undefined, null, '', ' ', NaN, Infinity, 1e30]) expect(reportListDate(value)).toBe('기록 없음')
 })

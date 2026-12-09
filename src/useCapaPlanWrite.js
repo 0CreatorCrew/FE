@@ -1,6 +1,7 @@
 import { computed, onBeforeUnmount, reactive, shallowRef, watch } from 'vue'
 import { api } from './api'
 import { auth } from './auth'
+import { ROLE } from './role'
 import { useCapaQueryLoad } from './useCapaQuery'
 import { planWriteState, planCanEdit, planInputLocked, planDirty, planApprovalReason, planApproved, isPlanPhase, planInputRecord, restorePlanInput } from './capaPlanWriteData'
 import { planDraftReport } from './capaPlanPresentation'
@@ -10,13 +11,14 @@ import { toast } from './toast'
 
 export function useCapaPlanWrite(route) {
   const state = shallowRef(reactive(planWriteState()))
-  const owner = computed(() => route.meta.capaFinalReport && auth.user && !auth.pending && !auth.reloading && auth.status === 'ready'
+  const owner = computed(() => route.meta.capaFinalReport && route.meta.qa === true && route.path.startsWith('/qa/') && auth.user?.role === ROLE.QUALITY && !auth.recoverable && !auth.pending && !auth.reloading && auth.status === 'ready'
     ? JSON.stringify([route.params.incidentId, auth.user.personId, auth.version()]) : '')
-  let actions = null
+  let actions = null, ownerTurn = 0
   watch(owner, key => {
+    const mine = ++ownerTurn
     actions?.dispose(); actions = null; state.value = reactive(planWriteState())
     if (!key) return
-    const [id, personId] = JSON.parse(key), input = state.value, current = () => owner.value === key
+    const [id, personId] = JSON.parse(key), input = state.value, current = () => owner.value === key && ownerTurn === mine
     const keep = () => {
       try { if (!input.cacheError) api.keepCapaPlanInput(personId, id, planInputRecord(input)) }
       catch { input.cacheError = '이 탭에 미저장 계획 입력을 보존하지 못했습니다. 현재 입력은 유지되지만 재로딩 시 복원할 수 없습니다.' }

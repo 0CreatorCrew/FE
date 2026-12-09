@@ -1,4 +1,5 @@
 <script setup>
+import { reportCellDisplayValue } from '../reportDatePresentation'
 import { computed } from 'vue'
 import { WHY_TABLE_COLUMNS, ROOT_TABLE_COLUMNS, reportTableReviewMarks } from '../reportRowPresentation'
 import { useTextareaFit } from '../useTextareaFit'
@@ -7,6 +8,10 @@ import ReportLockedValue from './ReportLockedValue.vue'
 import ReportReviewMark from './ReportReviewMark.vue'
 const props = defineProps({ columns: { type: Array, required: true }, rows: { type: Array, required: true }, cellLabels: Object, showReview: { type: Boolean, default: true }, evidenceTable: Boolean, rowStates: Array, rowGroups: Array, whyTable: Boolean, rootTable: Boolean, causeTable: Boolean, rowReviewOnly: Boolean, cellStates: Array, cellEditable: Array, reviewBusy: Boolean, highlightColumn: { type: Number, default: -1 }, actionColumn: { type: Number, default: -1 }, endActions: Boolean, emptyText: String })
 defineEmits(['open-document', 'edit-cell'])
+function displayCell(cell, row, column) {
+  const value = reportCellDisplayValue(cell, row, column, props.columns)
+  return (column === 0 ? props.cellLabels?.[cell] : undefined) ?? value?.text ?? value
+}
 const grouped = computed(() => props.whyTable || props.rootTable || props.causeTable)
 const headings = computed(() => props.whyTable ? WHY_TABLE_COLUMNS : props.rootTable ? ROOT_TABLE_COLUMNS : props.causeTable ? ['원인', ...props.columns] : props.columns)
 const displayStates = computed(() => reportTableReviewMarks(props.rows, props.rowStates, props.cellStates, props.rowReviewOnly, props.showReview))
@@ -26,8 +31,8 @@ const displayStates = computed(() => reportTableReviewMarks(props.rows, props.ro
             <th v-if="index === 0" scope="row">
               <span class="rreadonly-label">
                 <textarea v-if="cellEditable?.[rowIndex]?.[index]" v-fit :value="cell" rows="1" :disabled="reviewBusy" :aria-label="columns[index] + ' ' + (rowIndex + 1)" @input="fit($event.target); $emit('edit-cell', { row: rowIndex, column: index, value: $event.target.value })"></textarea>
-                <ReportLockedValue v-else-if="cellEditable">{{ cellLabels?.[cell] ?? cell?.text ?? cell }}</ReportLockedValue>
-                <span v-else>{{ cellLabels?.[cell] ?? cell?.text ?? cell }}</span>
+                <ReportLockedValue v-else-if="cellEditable">{{ displayCell(cell, row, index) }}</ReportLockedValue>
+                <span v-else>{{ displayCell(cell, row, index) }}</span>
                 <span v-if="showReview && displayStates[rowIndex]?.[index]" class="rreadonly-review">
                   <ReportReviewMark :label="displayStates[rowIndex][index]" />
                 </span>
@@ -36,8 +41,8 @@ const displayStates = computed(() => reportTableReviewMarks(props.rows, props.ro
             <td v-else :class="{ 'rreadonly-emphasis': index === highlightColumn, 'rreadonly-action-cell': index === actionColumn }">
               <button v-if="index === actionColumn && cell?.documentId" class="btn small rreadonly-link" type="button" @click="$emit('open-document', { id: cell.documentId, section: cell.section })">기록 보기</button>
               <textarea v-else-if="cellEditable?.[rowIndex]?.[index]" v-fit :value="cell" rows="1" :disabled="reviewBusy" :aria-label="columns[index] + ' ' + row[0]" @input="fit($event.target); $emit('edit-cell', { row: rowIndex, column: index, value: $event.target.value })"></textarea>
-              <ReportLockedValue v-else-if="cellEditable">{{ cell?.text ?? cell }}</ReportLockedValue>
-              <span v-else>{{ cell?.text ?? cell }}</span>
+              <ReportLockedValue v-else-if="cellEditable">{{ displayCell(cell, row, index) }}</ReportLockedValue>
+              <span v-else>{{ displayCell(cell, row, index) }}</span>
               <span v-if="showReview && displayStates[rowIndex]?.[index]" class="rreadonly-review">
                 <ReportReviewMark :label="displayStates[rowIndex][index]" />
               </span>

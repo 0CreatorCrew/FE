@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { beginReportVisit } from '../reportStarts'
 import { api, useLoad } from '../api'
+import { auth } from '../auth'
+import { notificationCapaBack } from '../notificationCapaNavigation'
 import { useCapaFinalReport } from '../useCapaFinalReport'
 import { useCapaPlanWrite } from '../useCapaPlanWrite'
 import { capaIncidentBack } from '../capaFinalReportNavigation'
@@ -61,9 +63,9 @@ const save = () => planStage.value ? planActual.save() : actions?.save()
 const label = computed(() => realQuery.value ? planStage.value ? planActual.label.value : state.value.server?.status_label : reportLabel(state.value))
 const back = computed(() => capaEvaluationBackLink(state.value.source?.identity ?? route.params, route.query, window.history.state))
 const list = computed(() => ({ path: '/qa/reports', query: { code: String(route.params.code), batch: String(route.params.batch), submission: route.params.submission } }))
-const fromDashboard = computed(() => realQuery.value ? capaIncidentBack(data.value, route.query, window.history.state).to.path.startsWith('/qa/monitoring') : reportFromDashboard(identity, window.history.state))
+const fromDashboard = computed(() => realQuery.value ? (notificationCapaBack(data.value, window.history.state, auth.user) ?? capaIncidentBack(data.value, route.query, window.history.state)).to.path.startsWith('/qa/monitoring') : reportFromDashboard(identity, window.history.state))
 const dashboard = computed(() => realQuery.value ? { path: '/qa/monitoring', query: { ...route.query, code: data.value?.report.code, batch: data.value?.report.batch } } : reportDashboardTarget(identity, QA_FOCUS_STAGE.CAPA, route.query))
-const entryBack = computed(() => realQuery.value ? capaIncidentBack(data.value, route.query, window.history.state) : reportBackLink(identity, QA_FOCUS_STAGE.CAPA, window.history.state, { label: '보고서 관리', to: list.value }))
+const entryBack = computed(() => realQuery.value ? (notificationCapaBack(data.value, window.history.state, auth.user) ?? capaIncidentBack(data.value, route.query, window.history.state)) : reportBackLink(identity, QA_FOCUS_STAGE.CAPA, window.history.state, { label: '보고서 관리', to: list.value }))
 const batchLabel = computed(() => realQuery.value ? data.value?.report.batch ?? '' : route.params.batch)
 const sourceKey = ref('')
 const documents = computed(() => realQuery.value ? [] : capaResultDocuments(state.value.source))

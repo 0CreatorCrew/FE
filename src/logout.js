@@ -38,7 +38,7 @@ export function createAuthenticatedLogout(state, session, auth, navigate) {
     state.error = ''
     let version
     try {
-      if (session.value) {
+      if (session.value || auth.recoverable) {
         const ending = auth.logout()
         version = auth.version()
         await ending

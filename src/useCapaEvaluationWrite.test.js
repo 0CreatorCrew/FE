@@ -3,19 +3,6 @@ import { rawEffectiveness, nextCapaReport, APPROVED_AT } from '../tools/fixtures
 
 const lifecycle = vi.hoisted(() => ({ dispose: [], owner: '8', profileId: 8, transport: null }))
 vi.mock('vue', async original => ({ ...await original(), onBeforeUnmount: callback => lifecycle.dispose.push(callback) }))
-vi.mock('./auth', async () => {
-  const { createAuthSession } = await vi.importActual('./auth')
-  const { reactive } = await import('vue')
-  const roles = reactive({ value: null, login(value) { this.value = value }, clear() { this.value = null } })
-  lifecycle.transport = {
-    authStatus: vi.fn(async () => ({ authenticated: true })),
-    currentUser: vi.fn(async () => ({ personId: lifecycle.profileId, role: 'quality' })),
-    login: vi.fn(async () => null), logout: vi.fn(async () => { throw new Error('로그아웃 통신 실패') }),
-  }
-  const auth = createAuthSession({ transport: lifecycle.transport, roles, real: true,
-    owner: () => lifecycle.owner, selectOwner: value => { lifecycle.owner = String(value) }, reload: vi.fn() })
-  return { auth, createAuthSession }
-})
 const flush = async () => { for (let i = 0; i < 50; i++) await Promise.resolve() }
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no }); return { promise, resolve, reject } }
 let auth, api, vue, toast, storage, scopes, server, fetch
@@ -32,7 +19,16 @@ beforeEach(async () => {
     return new Response(JSON.stringify(server), { status: 200 })
   })
   vi.stubGlobal('fetch', fetch)
-  ;({ auth } = await import('./auth')); ({ api } = await import('./api')); vue = await import('vue')
+  const { createAuthSession } = await vi.importActual('./auth'); vue = await import('vue')
+  lifecycle.transport = {
+    authStatus: vi.fn(async () => ({ authenticated: true })),
+    currentUser: vi.fn(async () => ({ personId: lifecycle.profileId, role: 'quality' })),
+    login: vi.fn(async () => null), logout: vi.fn(async () => { throw new Error('로그아웃 통신 실패') }),
+  }
+  auth = createAuthSession({ transport: lifecycle.transport, real: true,
+    roles: vue.reactive({ value: null, login(value) { this.value = value }, clear() { this.value = null } }),
+    owner: () => lifecycle.owner, selectOwner: value => { lifecycle.owner = String(value) }, reload: vi.fn() })
+  vi.doMock('./auth', () => ({ auth })); ({ api } = await import('./api'))
   ;({ toast } = await import('./toast')); vi.spyOn(toast, 'show').mockImplementation(() => {})
   ;(await import('./http')).observeAuthentication(auth)
   vi.spyOn(api, 'capaReport').mockImplementation(async () => nextCapaReport())
@@ -41,7 +37,7 @@ beforeEach(async () => {
 afterEach(() => {
   for (const dispose of lifecycle.dispose.splice(0)) dispose()
   for (const scope of scopes) scope.stop()
-  vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.resetModules()
+  vi.doUnmock('./auth'); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.resetModules()
 })
 async function pageFor() {
   const { useCapaEvaluationWrite } = await import('./useCapaEvaluationWrite')
@@ -66,13 +62,13 @@ describe('실제 인증 상태와 평가 입력 보존의 접점 (DOM·브라우
     expect(page.form.value.status).toBe('completed')
     expect(page.approveDisabled.value).toBe(true)
   })
-  it('인증 확인 중 입력은 감추고 같은 사용자 복구 시 미저장 입력만 복원한다', async () => {
+  it('동일 사용자 재확인 동안 세대·입력을 유지하고 추가 저장·승인하지 않는다', async () => {
     const { page } = await pageFor(), wait = deferred()
     page.edit('review_opinion', '복원할 입력')
     lifecycle.transport.currentUser.mockReturnValueOnce(wait.promise)
     const checking = auth.ensure(true)
-    expect(page.data.value).toBeNull()
-    expect(page.readOnly.value).toBe(true)
+    expect(page.data.value.incident_id).toBe(29)
+    expect(page.form.value.opinion).toBe('복원할 입력')
     expect([...storage.keys()]).toContain('yield-user:8:yield-capa-evaluation-input:29')
     wait.resolve({ personId: 8, role: 'quality' }); await checking; await flush()
     expect(page.form.value.opinion).toBe('복원할 입력')
@@ -100,18 +96,16 @@ describe('실제 인증 상태와 평가 입력 보존의 접점 (DOM·브라우
     expect(fetch.mock.calls.filter(([, request]) => request.method === 'POST')).toHaveLength(0)
     expect(router.push).not.toHaveBeenCalled()
   })
-  it('다른 계정·다른 사건은 이전 입력을 공유하지 않으며 원래 계정 재진입 때만 복원한다', async () => {
-    const { page, route } = await pageFor()
+  it('다른 계정 확인은 문서 재로딩까지 이전 입력을 감추고 사용자별 저장을 격리한다', async () => {
+    const { page } = await pageFor()
     page.edit('review_opinion', '사용자 8의 사건 29')
     lifecycle.profileId = 9; lifecycle.owner = '9'
     await auth.ensure(true); await flush()
-    expect(page.form.value.opinion).toBe('서버 의견')
-    lifecycle.profileId = 8; lifecycle.owner = '8'
-    await auth.ensure(true); await flush()
-    expect(page.form.value.opinion).toBe('사용자 8의 사건 29')
-    server = rawEffectiveness({ incident_id: 31 }); route.params.incidentId = '31'
-    await flush()
-    expect(page.form.value.opinion).toBe('서버 의견')
+    expect(auth.reloading).toBe(true); expect(page.data.value).toBeNull()
+    expect(page.readOnly.value).toBe(true); expect(page.approveDisabled.value).toBe(true)
+    expect(api.capaEvaluationInput(8,29).values.review_opinion).toBe('사용자 8의 사건 29')
+    expect(api.capaEvaluationInput(9,29)).toBeNull()
+    expect(api.capaEvaluationInput(8,31)).toBeNull()
   })
   it('계정 전환 중 늦은 PATCH 성공은 새 계정 상태·입력·토스트에 반영하지 않는다', async () => {
     const { page } = await pageFor(), wait = deferred()
@@ -121,7 +115,7 @@ describe('실제 인증 상태와 평가 입력 보존의 접점 (DOM·브라우
     await auth.ensure(true); await flush()
     wait.resolve(new Response(JSON.stringify(rawEffectiveness()), { status: 200 }))
     expect(await saving).toBe(false); expect(signal.aborted).toBe(true)
-    expect(page.form.value.opinion).toBe('서버 의견')
+    expect(auth.reloading).toBe(true); expect(page.data.value).toBeNull()
     expect(toast.show).not.toHaveBeenCalled()
   })
   it('새 문서 인스턴스는 같은 사용자별 미저장 입력을 복원하되 기존 자료를 업로드하지 않는다', async () => {
@@ -149,5 +143,90 @@ describe('실제 인증 상태와 평가 입력 보존의 접점 (DOM·브라우
     router.currentRoute.value = { path: '/qa/capa/incidents/31/evaluation' }
     wait.resolve(); expect(await completing).toBe(false)
     expect(toast.show).not.toHaveBeenCalled()
+  })
+  it.each(['GET', 'PATCH'].flatMap(method => [200, 401].map(status => [method, status])))('오프라인 복구 뒤 늦은 %s %s는 같은 세대의 입력·인증을 바꾸지 않는다', async (method, status) => {
+    const { page, router } = await pageFor(), wait = deferred(), version = auth.version()
+    page.edit('review_opinion', '중단 전 미저장 입력')
+    fetch.mockReturnValueOnce(wait.promise)
+    const task = method === 'GET' ? page.reload() : page.save(), signal = fetch.mock.calls.at(-1)[1].signal
+    const { ApiError } = await import('./http')
+    lifecycle.transport.authStatus.mockRejectedValueOnce(new ApiError(0, '오프라인'))
+    await auth.ensure(true); await flush()
+    expect(auth.recoverable).toBe(true); expect(page.data.value).toBeNull(); expect(signal.aborted).toBe(true)
+    await auth.ensure(true); await flush()
+    expect(auth.version()).toBe(version); expect(page.form.value.opinion).toBe('중단 전 미저장 입력')
+    wait.resolve(new Response(JSON.stringify(status === 200 ? rawEffectiveness() : { detail: '이전 요청 만료' }), { status }))
+    await task; await flush()
+    expect(auth.user.personId).toBe(8); expect(auth.recoverable).toBe(false)
+    expect(page.form.value.opinion).toBe('중단 전 미저장 입력')
+    expect(fetch.mock.calls.filter(([, req]) => req.method === 'PATCH')).toHaveLength(method === 'PATCH' ? 1 : 0)
+    expect(fetch.mock.calls.some(([, req]) => req.method === 'POST')).toBe(false)
+    expect(router.push).not.toHaveBeenCalled(); expect(toast.show).not.toHaveBeenCalled()
+  })
+  it.each([false, true])('승인 전송 중 인증 중단·서버 승인=%s는 GET으로 복원하며 POST·이동을 자동 반복하지 않는다', async accepted => {
+    const { page, router } = await pageFor(), wait = deferred()
+    fetch.mockReturnValueOnce(wait.promise); const task = page.complete(), signal = fetch.mock.calls.at(-1)[1].signal
+    const { ApiError } = await import('./http')
+    lifecycle.transport.authStatus.mockRejectedValueOnce(new ApiError(0, '오프라인'))
+    await auth.ensure(true); await flush(); expect(signal.aborted).toBe(true)
+    if (accepted) { server.review.approved_at = APPROVED_AT; server.status = '완료보고서 작성 중'; server.can_edit = false; server.can_approve = false }
+    await auth.ensure(true); await flush()
+    wait.resolve(new Response(JSON.stringify(server), { status: 200 })); expect(await task).toBe(false)
+    expect(!!page.data.value.review.approved_at).toBe(accepted)
+    expect(fetch.mock.calls.filter(([, req]) => req.method === 'POST')).toHaveLength(1)
+    expect(router.push).not.toHaveBeenCalled(); expect(toast.show).not.toHaveBeenCalled()
+    if (!accepted) {
+      expect(page.state.value.needsApprovalCheck).toBe(true)
+      expect(await page.complete()).toBe(false)
+      expect(fetch.mock.calls.filter(([, req]) => req.method === 'POST')).toHaveLength(1)
+    }
+  })
+  it('승인 후 이동 대기 중 동일 사용자 오프라인 복구도 이전 성공 toast를 되살리지 않는다', async () => {
+    const { page, router } = await pageFor(), wait = deferred()
+    router.push.mockReturnValueOnce(wait.promise)
+    const task = page.complete(); await flush(); expect(router.push).toHaveBeenCalledTimes(1)
+    const { ApiError } = await import('./http')
+    lifecycle.transport.authStatus.mockRejectedValueOnce(new ApiError(0, '오프라인'))
+    await auth.ensure(true); await auth.ensure(true); await flush()
+    router.currentRoute.value = router.push.mock.calls[0][0]
+    wait.resolve(); expect(await task).toBe(false); expect(toast.show).not.toHaveBeenCalled()
+  })
+
+})
+
+describe('PR84 QA 알림 출발과 평가 쓰기·문서 복귀의 통합 접점 (fixture 전용)', () => {
+  const origin = () => ({ personId: 8, role: 'quality', incidentId: 29, productCode: '0013', batchNo: '851', kind: 'effectiveness',
+    returnTo: { path: '/qa/reports', query: { q: '검색', product_code: ['0013', '0017'], display_status: ['CAPA 진행 중', '완료'], opened: ['incident:29'], offset: '50' } } })
+  it('평가 저장·승인 뒤 CAPA와 완료보고서까지 알림 출발 배열 query·행 초점·사용자 정보를 유지한다', async () => {
+    const { notificationCapaBack } = await import('./notificationCapaNavigation')
+    const { capaIncidentTarget } = await import('./capaFinalReportNavigation')
+    const context = origin(); window.history.state = { notificationDocumentOrigin: context }
+    const { page, router } = await pageFor()
+    page.edit('review_opinion', '알림에서 연 평가의 미저장 입력')
+    expect(await page.complete()).toBe(true)
+    expect(fetch.mock.calls.map(([, request]) => request.method)).toEqual(['GET', 'PATCH', 'POST', 'GET'])
+    const capa = router.push.mock.calls[0][0]
+    expect(capa.path).toBe('/qa/capa/incidents/29/report')
+    expect(capa.state.notificationDocumentOrigin).toEqual(context)
+    const expected = { path: '/qa/reports', query: context.returnTo.query, state: { reportQueryListFocus: { personId: 8, incidentId: 29 } } }
+    expect(notificationCapaBack(nextCapaReport(), capa.state, auth.user).to).toEqual(expected)
+    const completion = capaIncidentTarget(29, 'completion', capa.query, capa.state)
+    expect(notificationCapaBack(nextCapaReport(), completion.state, auth.user).to).toEqual(expected)
+    expect(notificationCapaBack(nextCapaReport(), completion.state, { personId: 9, role: 'quality' }).to).toEqual({ path: '/qa/reports' })
+    expect(notificationCapaBack(nextCapaReport(), completion.state, { personId: 8, role: 'process' }).to).toEqual({ path: '/qa/reports' })
+  })
+  it('평가 저장 실패 시 입력과 알림 복귀를 보존하며 직접 진입은 기존 복귀를 사용한다', async () => {
+    const { notificationCapaBack } = await import('./notificationCapaNavigation')
+    const { capaIncidentBack } = await import('./capaFinalReportNavigation')
+    const context = origin(); window.history.state = { notificationDocumentOrigin: context }
+    const { page, router } = await pageFor()
+    page.edit('review_opinion', '실패 후 보존할 입력')
+    fetch.mockResolvedValueOnce(new Response(JSON.stringify({ detail: '저장 거절' }), { status: 422 }))
+    expect(await page.save()).toBe(false)
+    expect(page.form.value.opinion).toBe('실패 후 보존할 입력'); expect(router.push).not.toHaveBeenCalled()
+    expect(window.history.state.notificationDocumentOrigin).toEqual(context)
+    const direct = { qaIncidentOrigin: { incidentId: 29, path: '/qa/monitoring/history', query: { code: '0013', batch: '851', span: '0' } } }
+    expect(notificationCapaBack(nextCapaReport(), direct, auth.user)).toBeNull()
+    expect(capaIncidentBack(nextCapaReport(), {}, direct).to).toEqual({ path: '/qa/monitoring/history', query: direct.qaIncidentOrigin.query })
   })
 })

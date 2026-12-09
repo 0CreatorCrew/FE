@@ -44,6 +44,7 @@ function yieldDetail(value) {
 }
 
 export const requireNotificationId = (value) => integer(value)
+export const requireNotificationCursor = value => integer(value, 0)
 
 export function readNotificationItem(value) {
   requireValue(value && typeof value === 'object' && typeof value.read === 'boolean')
@@ -81,4 +82,24 @@ export function mergeNotifications(items, incoming) {
 
 export function readNotificationBatch(value) {
   return { orderId: integer(value?.order_id), batchNo: text(value?.batch_no), productCode: text(value?.product_code) }
+}
+
+export function readNotificationEvent(frame) {
+  requireValue(frame.event === 'notification' && typeof frame.id === 'string' && /^[1-9]\d*$/.test(frame.id))
+  const value = JSON.parse(frame.data)
+  requireValue(value?.type === 'notification')
+  const notification = readNotificationItem(value.content)
+  requireValue(integer(Number(frame.id)) === notification.id)
+  return { notification, unreadCount: readNotificationCount(value) }
+}
+
+export function preserveNotification(previous, incoming) {
+  if (!previous) return incoming
+  if (previous.read && !incoming.read) return previous
+  const target = previous.target?.incidentId != null && incoming.target?.incidentId == null ? previous.target : incoming.target
+  return { ...incoming, target, readAt: incoming.readAt ?? previous.readAt }
+}
+
+export function orderNotifications(items) {
+  return items.sort((a, b) => (Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id))
 }

@@ -8,7 +8,6 @@ import LoadFail from '../components/LoadFail.vue'
 import TopBar from '../components/TopBar.vue'
 import { processReportTarget as reportNavigationTarget } from '../processReportNavigation'
 import BatchCase from '../components/BatchCase.vue'
-import SimilarPick from '../components/SimilarPick.vue'
 import { agent } from '../agent'
 import { flow } from '../flow'
 import { toast } from '../toast'
@@ -18,13 +17,15 @@ import Sk from '../components/Sk.vue'
 import { nowMs } from '../clock'
 import { monitoringSelectionContext } from '../qaMonitoring'
 import { yieldProcessSteps, yieldBatchDetail, unavailableYieldAction } from '../yieldBatchCard'
-import { summarizeYieldCampaign, yieldPlotLayout, yieldPlotSegments, yieldTooltipLayout } from '../yieldPresentation'
+import { summarizeYieldCampaign, yieldPlotDomain, yieldPlotLayout, yieldPlotSegments, yieldTooltipLayout } from '../yieldPresentation'
 import { readYieldSelection, yieldSelectionQuery } from '../yieldSelection'
 import { createYieldRequest } from '../yieldRequest'
 import { REAL_YIELD } from '../yieldConfig'
 import { useYieldDashboard, useYieldSession, useYieldBatchCard } from '../useYieldDashboard'
 import { batchLowerLimit, belowYieldLimit, YIELD_STATE } from '../yieldDashboardApi'
 import { incidentIsApproved } from '../incidentReport'
+import { serverIncidentTarget } from '../incidentReportNavigation'
+import { REAL_INCIDENT_REPORT, INCIDENT_APPROVAL_UNAVAILABLE } from '../incidentReportConfig'
 import { createProcessIncidentFocus, processIncidentSelection } from '../processIncidentNavigation'
 import { createProcessRcaFocus, processRcaSelection } from '../processRcaNavigation'
 
@@ -218,13 +219,11 @@ const recentRuns = computed(() => {
   const since = iso(d)
   return runs.value.filter((r) => !isLive(r) && (r.batches.at(-1)?.end ?? '').slice(0, 10) >= since)
 })
+const runLimit = r => REAL_YIELD ? r.limit : limit.value
 const domain = computed(() => {
   const kind = sections.value[0].kind
   const shown = kind === 'month' ? monthRuns.value : [...liveRuns.value, ...(kind === 'live' ? recentRuns.value : pastRuns.value)]
-  const ys = shown.flatMap((r) => r.batches.map((b) => b.yield)).filter((v) => v != null)
-  ys.push(...shown.flatMap(r => REAL_YIELD ? [r.limit, ...r.batches.map(batchLowerLimit)] : [limit.value]).filter(v => v != null))
-  if (!ys.length) return { lo: 0, hi: 100 }
-  return { lo: Math.min(...ys) - 0.35, hi: Math.max(...ys) + 0.25 }
+  return yieldPlotDomain(shown, runLimit)
 })
 const y = (v) => TOP + ((domain.value.hi - v) / (domain.value.hi - domain.value.lo)) * PLOT
 // 칸 너비는 화면 너비에 맞춘다. 넓으면 오른쪽 끝까지 펴고, 좁으면 76까지 줄인다.
@@ -235,7 +234,6 @@ const plotWidth = r => plots.value.get(r).width
 const cw = r => plots.value.get(r).cellWidth
 const x = (i, r) => plots.value.get(r).centers[i]
 const lowerOf = b => REAL_YIELD ? batchLowerLimit(b) : limit.value
-const runLimit = r => REAL_YIELD ? r.limit : limit.value
 const below = b => belowYieldLimit(b, limit.value)
 const active = b => REAL_YIELD ? b.serverState === YIELD_STATE.ACTION : below(b) && data.value.activeDeviations.includes(b.no)
 const sumOf = (r) => {
@@ -286,12 +284,18 @@ const cardSelection = computed(() => {
   return batch && (open.value != null || batch.state !== 'done') ? { code: code.value, batch: batch.no } : null
 })
 const selectedCard = useYieldBatchCard(cardSelection)
-const selectedCardState = computed(() => REAL_YIELD ? { data: selectedCard.data.value, loading: selectedCard.loading.value, error: selectedCard.error.value, reload: selectedCard.reload } : undefined)
+const selectedCardState = computed(() => REAL_YIELD ? { data: selectedCard.data.value, loading: selectedCard.loading.value, error: selectedCard.error.value, current: selectedCard.current.value, refreshing: selectedCard.refreshing.value, reload: selectedCard.reload } : undefined)
 const detailGap = computed(() => detail.value?.yield == null || detailLimit.value == null ? null : Math.abs(detail.value.yield - detailLimit.value).toFixed(3))
 const detailLimit = computed(() => selectedCardState.value?.data?.steps.find(step => step.name === '타정')?.limit ?? (detail.value ? lowerOf(detail.value) : null))
 const usualYield = computed(() => detail.value?.real ? detail.value.usual?.value ?? null : product.value?.median)
 const usualLabel = computed(() => detail.value?.real ? '같은 로트 평균 수율' : '평소 수율')
 const usualDifference = computed(() => usualYield.value == null || detail.value?.yield == null ? null : Math.abs(usualYield.value - detail.value.yield).toFixed(2))
+const summaryInfo = computed(() => [
+  { label: usualLabel.value, value: fx(usualYield.value, 2) + (usualYield.value == null ? '' : '%'),
+    title: detail.value?.usual ? '이번 배치를 제외한 ' + detail.value.usual.count + '배치 평균' : undefined,
+    note: usualDifference.value == null ? null : usualDifference.value + (usualYield.value > detail.value.yield ? ' 낮음' : ' 높음') },
+  { label: '생산 기간', value: shortDate(detail.value?.start) + ' ~ ' + shortDate(detail.value?.end) },
+])
 
 // 달 보기에서 배치를 고르지 않았을 때는 묶음 줄들을 한 화면 높이에 맞춰 줄인다
 const fitScale = ref(1)
@@ -385,7 +389,7 @@ const detail = computed(() => {
   if (b.real) return yieldBatchDetail(b, selectedCardState.value?.data)
   const kind = active(b) ? 'active' : below(b) ? 'closed' : 'ok'
   return {
-    ...b, kind, verdict: { active: '수율 일탈', closed: '수율 일탈, 종결', ok: '정상' }[kind],
+    ...b, kind, verdict: { active: '수율 일탈', closed: '일탈 완료', ok: null }[kind],
   }
 })
 
@@ -393,7 +397,7 @@ const detail = computed(() => {
 const rcaRunning = computed(() => agent.running && Number(agent.batch) === detail.value?.no)
 const approvingIncident = ref(false)
 async function approve(no) {
-  if (props.readOnly || detail.value?.real || approvingIncident.value) return
+  if (props.readOnly || REAL_INCIDENT_REPORT || detail.value?.real || approvingIncident.value) return
   const selectedCode = code.value
   approvingIncident.value = true
   try {
@@ -445,7 +449,8 @@ function receiveBatchCase(record) {
 }
 const incidentApproved = computed(() => !detail.value?.real && (!!batchCase[detail.value?.no]?.rcaWorkflow?.status || incidentIsApproved(batchCase[detail.value?.no]?.incidentIdentity)))
 const incidentReportTarget = computed(() => {
-  if (detail.value?.real) return detail.value.actions.reportTo
+  if (detail.value?.real) return serverIncidentTarget(selectedCardState.value?.data, route, props.readOnly) ?? detail.value.actions.reportTo
+  if (props.readOnly) return null
   const report = batchCase[detail.value?.no]?.incidentIdentity
   return report ? reportNavigationTarget(report, '/reports/' + report.batch, { path: route.path, query: { ...route.query, code: code.value, batch: String(detail.value.no), month: month.value || undefined, from: from.value, to: to.value, span: span.value == null ? undefined : String(span.value) } }, {}, 'incident') : { path: '/reports/' + detail.value?.no, query: { code: code.value } }
 })
@@ -711,7 +716,7 @@ class="tip btip"
                   <div class="step" :class="st.tone">
                     <span class="mark">
                       <i v-if="st.tone === 'alert'" class="ping" aria-hidden="true"></i>
-                      <svg v-if="st.tone === 'done'" width="12" height="10" viewBox="0 0 12 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 5.2l3 3 6-6.4" /></svg>
+                      <svg v-if="st.tone === 'done' || st.tone === 'low'" width="12" height="10" viewBox="0 0 12 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 5.2l3 3 6-6.4" /></svg>
                       <template v-else-if="st.tone === 'alert'">!</template>
                       <span v-else-if="st.tone === 'going'" class="spin"></span>
                     </span>
@@ -726,14 +731,14 @@ class="tip btip"
             <div v-if="detail" class="detail" :class="[detail.kind, { 'monitoring-qa-detail': readOnly && batchLayout }]">
               <!-- 펼친 칸의 맨 윗줄: 왼쪽에 배치와 판정, 오른쪽에 단추. 내리지 않아도 단추가 보인다 -->
               <div class="dhead">
-                <p class="who"><b>Batch {{ detail.no }}</b><span class="chip" :class="{ danger: detail.kind === 'active', ok: detail.kind === 'ok' }">{{ detail.verdict }}</span><slot name="batch-comparison" :detail="detail" :code="code"><SimilarPick v-if="!readOnly && detail.kind === 'active' && batchCase[detail.no]?.result?.similar" :cases="batchCase[detail.no].result.similar.cases" /></slot></p>
+                <p class="who"><b>Batch {{ detail.no }}</b><span v-if="detail.verdict" class="chip" :class="{ danger: detail.kind === 'active', ok: detail.kind === 'ok' }">{{ detail.verdict }}</span></p>
                 <span class="sp"></span>
-                <slot name="batch-actions" :detail="detail" :code="code">
-                <template v-if="!readOnly && detail.kind === 'active'">
+                <slot name="batch-actions" :detail="detail" :code="code" :record-state="selectedCardState" :incident-report-to="incidentReportTarget">
+                <template v-if="!readOnly && (detail.kind === 'active' || detail.real && incidentReportTarget)">
                   <RouterLink v-if="incidentReportTarget" class="btn btn-lg" :to="incidentReportTarget">발생 보고서 보기</RouterLink>
                   <button v-else type="button" class="btn btn-lg" disabled :title="unavailableYieldAction">발생 보고서 보기</button>
-                  <template v-if="!batchCase[detail.no]?.rcaWorkflow?.status">
-                  <button v-if="!incidentApproved" ref="rcaBtn" class="btn primary btn-lg" type="button" :disabled="approvingIncident || !batchCase[detail.no]?.incidentIdentity" :title="detail.actions?.reason" @click="approve(detail.no)">승인하기</button>
+                  <template v-if="detail.kind === 'active' && !batchCase[detail.no]?.rcaWorkflow?.status">
+                  <button v-if="!incidentApproved" ref="rcaBtn" class="btn primary btn-lg" type="button" :disabled="REAL_INCIDENT_REPORT || approvingIncident || !batchCase[detail.no]?.incidentIdentity" :title="REAL_INCIDENT_REPORT ? INCIDENT_APPROVAL_UNAVAILABLE : detail.actions?.reason" @click="approve(detail.no)">승인하기</button>
                   <button v-else-if="rcaRunning" ref="rcaBtn" class="btn btn-lg tonal think-btn" type="button" aria-disabled="true"><AgentThinking label="RCA 분석 중" /></button>
                   <button v-else-if="!flow.analysed" ref="rcaBtn" class="btn btn-lg tonal" type="button" @click="agent.start(detail.no)"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0l1.8 5.2a1.6 1.6 0 0 0 1 1L16 8l-5.2 1.8a1.6 1.6 0 0 0-1 1L8 16l-1.8-5.2a1.6 1.6 0 0 0-1-1L0 8l5.2-1.8a1.6 1.6 0 0 0 1-1z" /></svg>RCA 분석하기</button>
                   <button v-else ref="rcaBtn" class="btn primary btn-lg" type="button" @click="toRca">RCA 분석 확인</button>
@@ -751,7 +756,7 @@ class="tip btip"
                   <div class="step" :class="st.tone">
                     <span class="mark">
                       <i v-if="st.tone === 'alert'" class="ping" aria-hidden="true"></i>
-                      <svg v-if="st.tone === 'done'" width="12" height="10" viewBox="0 0 12 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 5.2l3 3 6-6.4" /></svg>
+                      <svg v-if="st.tone === 'done' || st.tone === 'low'" width="12" height="10" viewBox="0 0 12 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 5.2l3 3 6-6.4" /></svg>
                       <template v-else-if="st.tone === 'alert'">!</template>
                       <span v-else-if="st.tone === 'going'" class="spin"></span>
                     </span>
@@ -759,7 +764,7 @@ class="tip btip"
                   </div>
                 </template>
               </div>
-              <div v-if="detail.kind !== 'active'" class="sum">
+              <div v-if="!detail.real && detail.kind !== 'active'" class="sum">
                 <p class="big num">{{ fx(detail.yield) }}<small>%</small></p>
                 <p class="line kw"><span>하한 {{ fx(detailLimit, 3) }}</span><b :class="{ bad: detail.yield != null && detailLimit != null && detail.yield < detailLimit }"><svg v-if="detailGap != null" width="9" height="8" viewBox="0 0 10 8" :class="{ dn: detail.yield < detailLimit }"><path d="M5 0l5 8H0z" fill="currentColor" /></svg>{{ detailGap == null ? '기록 없음' : detailGap + '%p' }}</b></p>
                 <dl>
@@ -768,7 +773,7 @@ class="tip btip"
                   <dt>생산 기간</dt><dd class="num">{{ shortDate(detail.start) }} ~ {{ shortDate(detail.end) }}</dd>
                 </dl>
               </div>
-              <BatchCase v-if="detail.kind === 'active'" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase" />
+              <BatchCase v-if="detail.real || detail.kind === 'active'" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :summary="detail.kind === 'active' ? undefined : detail" :extra-info="detail.kind === 'active' ? undefined : summaryInfo" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase" />
               </component>
             </div>
           </Transition>
@@ -809,7 +814,7 @@ class="tip btip"
 .step.going strong { font-size: 17px; }
 .step.going small { color: var(--accent-ink); }
 .step.low { border: 1.5px solid var(--danger); }
-.step.low .mark { box-shadow: inset 0 0 0 2.5px var(--danger); }
+.step.low .mark { box-shadow: inset 0 0 0 2.5px var(--danger); background: var(--danger); color: #fff; }
 .step.low strong { color: var(--danger); }
 .step.alert { height: 64px; padding: 0 26px 0 16px; border-radius: 32px; border: 2px solid var(--danger); box-shadow: 0 12px 24px -10px rgba(240, 68, 82, 0.45); }
 .step.alert .mark { width: 34px; height: 34px; background: var(--danger); color: #fff; font-size: 18px; }
