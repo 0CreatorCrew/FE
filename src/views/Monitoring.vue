@@ -717,7 +717,7 @@ class="tip btip"
                   <div class="step" :class="st.tone">
                     <span class="mark">
                       <i v-if="st.tone === 'alert'" class="ping" aria-hidden="true"></i>
-                      <svg v-if="st.tone === 'done'" width="12" height="10" viewBox="0 0 12 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 5.2l3 3 6-6.4" /></svg>
+                      <svg v-if="st.tone === 'done' || st.tone === 'low'" width="12" height="10" viewBox="0 0 12 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 5.2l3 3 6-6.4" /></svg>
                       <template v-else-if="st.tone === 'alert'">!</template>
                       <span v-else-if="st.tone === 'going'" class="spin"></span>
                     </span>
@@ -757,7 +757,7 @@ class="tip btip"
                   <div class="step" :class="st.tone">
                     <span class="mark">
                       <i v-if="st.tone === 'alert'" class="ping" aria-hidden="true"></i>
-                      <svg v-if="st.tone === 'done'" width="12" height="10" viewBox="0 0 12 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 5.2l3 3 6-6.4" /></svg>
+                      <svg v-if="st.tone === 'done' || st.tone === 'low'" width="12" height="10" viewBox="0 0 12 10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 5.2l3 3 6-6.4" /></svg>
                       <template v-else-if="st.tone === 'alert'">!</template>
                       <span v-else-if="st.tone === 'going'" class="spin"></span>
                     </span>
@@ -815,7 +815,7 @@ class="tip btip"
 .step.going strong { font-size: 17px; }
 .step.going small { color: var(--accent-ink); }
 .step.low { border: 1.5px solid var(--danger); }
-.step.low .mark { box-shadow: inset 0 0 0 2.5px var(--danger); }
+.step.low .mark { box-shadow: inset 0 0 0 2.5px var(--danger); background: var(--danger); color: #fff; }
 .step.low strong { color: var(--danger); }
 .step.alert { height: 64px; padding: 0 26px 0 16px; border-radius: 32px; border: 2px solid var(--danger); box-shadow: 0 12px 24px -10px rgba(240, 68, 82, 0.45); }
 .step.alert .mark { width: 34px; height: 34px; background: var(--danger); color: #fff; font-size: 18px; }
