@@ -1,3 +1,4 @@
+import { reportEvidenceText } from './reportEvidence'
 import { reportDateField } from './reportDateTime'
 
 const DATE_FIELDS = new Set(['발생 일시', '최초 발견 일시', '보고 일시', '실시 일시', '조사 일시', '조사 시작일시', '조사 종료일시', '종료 일시',
@@ -6,6 +7,7 @@ const DATE_FIELDS = new Set(['발생 일시', '최초 발견 일시', '보고 �
 const DATE_IDS = new Set(['rca.start', 'rca.end'])
 export const isReportDateField = name => typeof name === 'string' && DATE_FIELDS.has(name.split(' / ').at(-1))
 export function reportRowDisplayValue(row) {
+  if (row.evidenceValue) return reportEvidenceText(row.v)
   const date = isReportDateField(row.sourceRef?.field ?? row.k) || DATE_IDS.has(row.fieldId)
   return date ? reportDateField(row.v) : row.v === '' ? row.emptyText ?? '' : row.v
 }

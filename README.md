@@ -799,6 +799,15 @@ stage·commit·push·merge·rebase·cherry-pick·reset·브랜치 전환·PR/이
 
 2026-12-09 D 통합은 `a705bdaf252bac4987ee13b688b25966dcb0efd6`만 사용한다. 실제 3파일·6블록 충돌과 최소 인증 조회 호환 보정, 새 통합본 검사·실제 GET/fixture 경계·5194 공개 모드·사용자 확인 절차는 [통합 기록](docs/capa-pr77-integration.md)을 따른다. 평가·계획·완료보고서 후속 쓰기는 이 #77에 가져오지 않으며 사용자 통합본 확인 전 merge commit·push하지 않는다.
 
+
+### 실제 RCA 보고서 조회·편집·공정 제출 (#38 / SCRUM-91)
+
+`VITE_RCA_REPORT_API=real`에서 `/reports/incidents/:incidentId/rca`와 `/qa/reports/incidents/:incidentId/rca`를 실제 보고서 GET에 연결한다. 공정은 서버 권한·작성 중 상태·개별 필드 정책이 모두 허용할 때 변경분 저장과 품질 담당자 제출이 가능하다. QA 본문은 읽기 전용이며, 실제 담당 QA의 검토 중 보고서에는 최신 권한 재확인 후 본문 없는 승인 POST를 연결한다. 승인·CAPA 생성·조회 오류는 별도로 처리하며 CAPA 시작을 FE가 중복 요청하지 않는다. 기존 batch/mock·보완 요청과 CAPA/완료 분기는 유지한다. 이 모드는 결과·근거의 `VITE_RCA_READ_API` 및 기존 `VITE_API_REAL`과 독립적이다.
+
+6개 절 매핑·편집 키·저장/제출 경합·미확정 처리·B 인계 경로와 한계는 [실제 RCA 보고서 계약](docs/rca-report-edit-api.md)을 따른다. 공유 서버 검증에서는 인증·GET만 수행하고 저장·제출·승인·분석·진단 SSE는 실행하지 않는다.
+
+QA 승인 추가분의 상태·인증 복구·CAPA 읽기/이동·실제 실행 제한은 [QA RCA 승인 계약](docs/rca-qa-approve-api.md)을 따른다. CAPA 조회/이동에는 `VITE_API_REAL`의 `capaReport` 키만 필요하며 CAPA 승인·계획/평가 쓰기는 활성화하지 않는다.
+
 ## SCRUM-92 후속: CAPA 유효성 평가 임시저장·승인 (새 전용 작업본)
 
 2026-12-09, PR #77 통합과 별개의 후속 단위다. 시작 커밋은 `59dddfce3da1eb426cc0f7f324bc7755ea3a07da`, 작업본은 `/private/tmp/fe-capa-effectiveness-write-api`, 브랜치는 `feat/SCRUM-92-capa-effectiveness-write-api`다. #77의 조회·카드 배치·완료 본문 자연 높이·제목·QA 9 기능은 이 커밋의 조상으로 이어받았다. 위의 999개 검사·이전 5194 실행 기록은 이전 단위이며 이번 신규 구현·검사 수로 합산하지 않는다. 기존 작업본과 5194 서버는 수정·전환·종료하지 않았다.
