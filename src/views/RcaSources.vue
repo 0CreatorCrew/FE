@@ -13,11 +13,13 @@ import RcaSeriesPlot from '../components/RcaSeriesPlot.vue'
 import { useRcaRead } from '../useRcaRead'
 import { RCA_CATEGORIES, rcaResultPath, rcaEvidencePath, rcaResultNotice } from '../rcaReadContract'
 import { RCA_CONNECTION, rcaProgressMessage } from '../rcaProgressContract'
+import { useRcaSidebar } from '../rcaSidebar'
 
 const route = useRoute()
 const realRoute = !!route.meta.rcaIncident
 const batch = Number(route.params.batch)
 const remote = useRcaRead(() => realRoute ? route.params.incidentId : null, () => route.params.tab || 'material')
+useRcaSidebar(() => realRoute ? route.params.incidentId : null, () => remote.data?.result)
 const local = useLoad(() => realRoute ? Promise.resolve(null) : api.rcaSources(batch))
 const data = computed(() => local.data.value)
 const loading = computed(() => realRoute ? remote.loading : local.loading.value)

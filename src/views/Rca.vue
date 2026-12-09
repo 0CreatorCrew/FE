@@ -10,12 +10,14 @@ import { flow } from '../flow'
 import RcaPanel from '../components/RcaPanel.vue'
 import RcaSk from '../components/RcaSk.vue'
 import RcaThread from '../components/RcaThread.vue'
+import RcaProgress from '../components/RcaProgress.vue'
 import LoadFail from '../components/LoadFail.vue'
 import { processReportTarget } from '../processReportNavigation'
 import { runs } from '../runs'
 import { useRcaRead } from '../useRcaRead'
 import { rcaResultNotice, RCA_RUN_STATUS } from '../rcaReadContract'
-import { RCA_CONNECTION, rcaProgressTitle, rcaProgressMessage } from '../rcaProgressContract'
+import { RCA_CONNECTION, rcaProgressMessage } from '../rcaProgressContract'
+import { useRcaSidebar } from '../rcaSidebar'
 
 // 구슬은 그릴 때 받는다(엔진이 따로 떨어진 묶음이다). 받는 동안에도 자리는 잡아 둔다
 const AgentOrb = defineAsyncComponent(() => import('../components/AgentOrb.vue'))
@@ -25,6 +27,7 @@ const router = useRouter()
 const realRoute = !!route.meta.rcaIncident
 const remote = useRcaRead(() => realRoute ? route.params.incidentId : null)
 const result = computed(() => remote.data?.result)
+useRcaSidebar(() => realRoute ? route.params.incidentId : null, () => result.value)
 const notice = computed(() => rcaResultNotice(result.value))
 const progress = remote.progress
 const progressMessage = computed(() => rcaProgressMessage(progress))
@@ -73,19 +76,7 @@ const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes
 
   <div class="body">
     <template v-if="realRoute">
-      <section v-if="progress.snapshot" class="card rca-run" aria-label="RCA 실행 진행">
-        <header><h2>{{ rcaProgressTitle(progress.snapshot) }}</h2></header>
-        <p class="rca-closed">실행 {{ progress.snapshot.run.run_no }} / {{ progress.snapshot.stage_label }}</p>
-        <p class="rca-closed">5 Why {{ progress.snapshot.five_why_done }} / {{ progress.snapshot.five_why_total }}</p>
-        <ol class="rca-steps">
-          <li v-for="(step, i) in progress.snapshot.steps" :key="i">
-            <span class="rca-state">{{ step.stage }}</span><p class="rca-what"><b>{{ step.text }}</b></p>
-          </li>
-        </ol>
-        <dl class="rca-progress-six">
-          <div v-for="cell in progress.snapshot.six_m" :key="cell.category_6m"><dt>{{ cell.category_6m }}</dt><dd>{{ cell.status }}<template v-if="cell.title"> / {{ cell.title }}</template><template v-if="cell.detail"> / {{ cell.detail }}</template></dd></div>
-        </dl>
-      </section>
+      <RcaProgress v-if="progress.snapshot" :key="progress.snapshot.run.run_id" :snapshot="progress.snapshot" />
       <p v-if="progressMessage" :class="progress.connection === RCA_CONNECTION.MISSING ? 'rca-closed' : 'rca-idle'" role="status">{{ progressMessage }}<button v-if="progress.connection === RCA_CONNECTION.ERROR" type="button" class="btn small" @click="progress.reconnect">진행 다시 연결</button></p>
       <template v-if="showResult">
       <p v-if="remote.error && progress.snapshot" class="rca-closed">분석은 완료됐지만 결과를 불러오지 못했습니다.</p>
@@ -136,9 +127,6 @@ const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes
 </template>
 
 <style scoped>
-.rca-progress-six { margin: 0; padding: var(--space-16) var(--space-24); display: grid; gap: var(--space-8); font-size: var(--font-14); color: var(--text-secondary); }
-.rca-progress-six > div { display: flex; gap: var(--space-12); }
-.rca-progress-six dd { margin: 0; }
 .rca-run header { padding-bottom: 4px; }
 .rca-orb { flex: none; width: 32px; height: 32px; }
 .rca-steps { list-style: none; margin: 0; padding: 8px 24px 24px; display: grid; gap: 6px; }

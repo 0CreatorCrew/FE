@@ -1,6 +1,6 @@
 <script setup>
 // 옆 메뉴의 RCA 분석 아래에 붙는 배치 목록. 분석이 있는 배치만 한 줄씩 나온다. 누르면 그 배치의 분석 화면으로 간다.
-import { computed, defineAsyncComponent } from 'vue'
+import { computed, defineAsyncComponent, watch } from 'vue'
 import { runs } from '../runs'
 import { agent } from '../agent'
 import Sk from './Sk.vue'
@@ -9,14 +9,17 @@ import AgentThinking from './AgentThinking.vue'
 // 구슬은 분석이 도는 동안에만 보인다. 옆 메뉴는 첫 묶음에 들어가므로 구슬은 그때 받는다
 const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
 
-runs.load()
-defineProps({ batch: { type: Number, default: null } })
+const props = defineProps({ batch: { type: Number, default: null }, real: Boolean, incident: { type: Object, default: null } })
+watch(() => props.real, real => { if (!real) void runs.load() }, { immediate: true })
 // 분석 중인 배치는 맨 위의 분석 중 줄로만 보여 준다
 const rows = computed(() => runs.batches.filter((b) => !(agent.running && b.batch === agent.batch)))
 </script>
 
 <template>
-  <section v-if="agent.running || runs.loading || rows.length" class="rhist" aria-label="분석한 배치">
+  <section v-if="real && incident" class="rhist" aria-label="현재 RCA 사건">
+    <RouterLink class="rhist-row on" :to="incident.to" aria-current="page"><span>{{ incident.batch ? 'Batch ' + incident.batch : '사건 ' + incident.incidentId }}</span><small v-if="incident.batch">사건 {{ incident.incidentId }}</small></RouterLink>
+  </section>
+  <section v-else-if="!real && (agent.running || runs.loading || rows.length)" class="rhist" aria-label="분석한 배치">
     <RouterLink v-if="agent.running" class="rhist-live" :to="'/rca/' + agent.batch">
       <AgentThinking :label="`Batch ${agent.batch} 분석 중`" :sub="agent.label" :value="agent.progress"><span class="rhist-orb"><AgentOrb :size="30" :state="agent.orb" /></span></AgentThinking>
     </RouterLink>

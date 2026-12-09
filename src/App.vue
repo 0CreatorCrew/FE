@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, provide, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import NotificationCenter from './components/NotificationCenter.vue'
 import Toast from './components/Toast.vue'
@@ -26,8 +26,14 @@ import { createAuthenticatedLogout } from './logout'
 import { qaViewKey } from './qaReportNavigation'
 import { REAL_NOTIFICATIONS } from './notificationConfig'
 import { serverNotifications, useNotificationSession } from './notificationUi'
+import { RCA_SIDEBAR, rcaSidebarItem, rcaSidebarOwner } from './rcaSidebar'
 
 const route = useRoute()
+const rcaContext = shallowRef(null)
+provide(RCA_SIDEBAR, rcaContext)
+const realRca = computed(() => !!route.meta.rcaIncident)
+const currentRca = computed(() => realRca.value ? rcaSidebarItem(route.params.incidentId, rcaContext.value, rcaSidebarOwner(auth)) : null)
+watch(() => [route.params.incidentId, rcaSidebarOwner(auth)], () => { rcaContext.value = null }, { flush: 'sync' })
 const logoutState = reactive({ processing: false, authenticating: false, error: '' })
 const selectedRole = computed(() => roleInfo(role.value))
 const qa = computed(() => selectedRole.value?.qa ?? false)
@@ -109,7 +115,7 @@ watch(() => logoutState.authenticating || logoutState.processing || logoutState.
         <RouterLink v-if="qa" :to="capaMenu" :class="{ on: menu === 'capa' }"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5.5" /><path d="M11.5 11.5L17 17" /></svg>{{ CAPA_MENU_LABEL }}</RouterLink>
       </nav>
       <!-- RCA 분석 메뉴 아래: 분석이 있는 배치가 한 줄씩. 어느 화면에서나 보인다 -->
-      <RcaHistory v-if="!qa" :batch="menu === 'rca' && route.params.batch ? Number(route.params.batch) : null" />
+      <RcaHistory v-if="!qa" :real="realRca" :incident="currentRca" :batch="menu === 'rca' && route.params.batch ? Number(route.params.batch) : null" />
       <div class="me">
         <div class="who">
           <span class="avatar" aria-hidden="true">{{ userName?.[0] }}</span>

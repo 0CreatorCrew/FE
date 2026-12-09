@@ -13,11 +13,15 @@ import RcaCauseBadge from './RcaCauseBadge.vue'
 import '../styles/rcaAnalysis.css'
 import RcaSeriesPlot from './RcaSeriesPlot.vue'
 import { rcaEvidencePath } from '../rcaReadContract'
+import { confirmedRcaItems, rcaCauseValueKind } from '../rcaUiPresentation'
 
 const props = defineProps({ no: { type: [Number, String], required: true }, quality: Boolean, data: { type: Object, required: true }, reportTo: [String, Object], analysisTo: [String, Object], actions: { type: Array, default: () => [] }, whys: { type: Array, default: () => [] }, six: { type: Array, default: () => [] }, detail: Boolean, selectable: Boolean, selected: String, showWhys: Boolean, comparison: Object })
 const emit = defineEmits(['select'])
 const titleElement = ref(null)
 const selectedSimilar = ref(null)
+const causeCards = computed(() => (props.data.real ? confirmedRcaItems(props.data.cards, 'review_status') : props.data.cards)
+  .map(card => ({ ...card, valueKind: rcaCauseValueKind(card.value) })))
+const visibleWhys = computed(() => props.data.real ? confirmedRcaItems(props.whys, 'reviewStatus') : props.whys)
 defineExpose({ titleElement })
 
 const charts = computed(() => {
@@ -43,12 +47,12 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
     </header>
 
     <h4>{{ data.causeHeading ?? '원인 후보' }}</h4>
-    <p v-if="!data.cards.length" class="rp-comparison-empty">연결된 원인 자료가 없습니다.</p>
+    <p v-if="!causeCards.length" class="rp-comparison-empty">{{ data.real ? '확정된 원인이 없습니다.' : '연결된 원인 자료가 없습니다.' }}</p>
     <div class="rp-causes">
-      <component :is="selectable ? 'button' : 'article'" v-for="k in data.cards" :key="k.key ?? k.id" class="rp-cause" :class="{ open: k.open }" :type="selectable ? 'button' : undefined" :aria-pressed="selectable ? selected === k.id : undefined" @click="selectable && emit('select', selected === k.id ? '' : k.id)">
+      <component :is="selectable ? 'button' : 'article'" v-for="k in causeCards" :key="k.key ?? k.id" class="rp-cause" :class="{ open: k.open }" :type="selectable ? 'button' : undefined" :aria-pressed="selectable ? selected === k.id : undefined" @click="selectable && emit('select', selected === k.id ? '' : k.id)">
         <RcaCauseBadge :label="k.id" :muted="!!k.open" />
         <div class="rp-tx"><b>{{ k.name }}<em v-if="k.stage">{{ k.stage }}</em></b><small class="num">{{ k.sub }}</small><small v-if="comparison?.causes?.some(c => c.id === k.id)" class="rp-similar-cause">유사 사례 · {{ k.name }}<br />{{ comparison.causes.find(c => c.id === k.id).text }}</small></div>
-        <p v-if="k.value != null || k.unit" class="rp-val"><strong class="num">{{ k.value }}</strong><span>{{ k.unit }}</span></p>
+        <p v-if="data.real || k.value != null || k.unit" class="rp-val" :class="'rp-val-' + k.valueKind"><strong class="num">{{ k.value ?? '기록 없음' }}</strong><span v-if="k.unit">{{ k.unit }}</span></p>
       </component>
     </div>
 
@@ -85,9 +89,9 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
     </template>
     <template v-if="detail || showWhys">
       <h4 class="gap">5 Whys</h4>
-      <p v-if="data.real && !whys.length" class="rp-comparison-empty">연결된 5 Why 자료가 없습니다.</p>
+      <p v-if="data.real && !visibleWhys.length" class="rp-comparison-empty">확정된 원인이 없습니다.</p>
       <div class="rp-whys">
-        <article v-for="k in whys" :key="k.key ?? k.id" class="rp-box rca-analysis-card">
+        <article v-for="k in visibleWhys" :key="k.key ?? k.id" class="rp-box rca-analysis-card">
           <header><RcaCauseBadge :label="k.id" :muted="data.real && k.reviewStatus !== '채택'" /><b>{{ k.short }}</b></header>
           <small v-if="data.real">{{ k.reviewStatus }}</small>
           <p v-if="data.real && !k.whys.length" class="rp-comparison-empty">연결된 5 Why 자료가 없습니다.</p>
@@ -136,19 +140,22 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
 button.rp-btn { border: 0; cursor: pointer; font-family: inherit; }
 button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-done { font-size: 13px; font-weight: 500; color: #1b64da; background: #e8f3ff; height: 30px; padding: 0 14px; border-radius: 15px; display: inline-flex; align-items: center; }
-/* 원인 후보 카드. 근거 한 줄이 잘리지 않게 두 줄까지 내려 쓴다 */
-.rp-causes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
-.rp-cause { display: flex; align-items: center; gap: 12px; min-height: 80px; padding: 12px 20px 12px 14px; border-radius: 12px; background: #fff; border: 1px solid rgba(25, 31, 40, 0.08); }
+/* 제목 폭을 먼저 확보하고 값은 다음 줄에서 원문 그대로 읽는다. */
+.rp-causes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; gap: 14px; }
+.rp-cause { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--space-12); min-height: 80px; padding: 12px 20px 12px 14px; border-radius: 12px; background: #fff; border: 1px solid rgba(25, 31, 40, 0.08); }
 .rp-id { flex: none; display: grid; place-items: center; width: 44px; height: 28px; border-radius: 14px; background: #1b64da; color: #fff; font-size: 14px; font-weight: 700; }
 .rp-id.q { background: #fff; color: #6b7684; box-shadow: inset 0 0 0 1.5px #c9cdd5; }
 .rp-id.sm { width: 34px; height: 22px; font-size: 11px; }
-.rp-tx { display: grid; gap: 6px; min-width: 0; }
+.rp-tx { display: grid; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
 .rp-tx b { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; font-size: 16px; font-weight: 700; color: #191f28; }
 .rp-tx small { font-size: 13px; line-height: 18px; color: #6b7684; }
 .rp-tx em, .rp-chart figcaption i { font-style: normal; font-size: 14px; font-weight: 500; height: 24px; padding: 0 9px; border-radius: 12px; display: inline-flex; align-items: center; background: #eef1f6; color: #4e5968; }
-.rp-val { margin: 0 0 0 auto; display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
-.rp-val strong { font-size: 30px; font-weight: 300; line-height: 1.15; letter-spacing: -0.02em; color: #191f28; }
+.rp-val { grid-column: 2; justify-self: end; max-width: 100%; min-width: 0; margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8); white-space: normal; overflow-wrap: anywhere; }
+.rp-val strong { min-width: 0; font-size: var(--font-30); font-weight: 300; line-height: 1.15; letter-spacing: -0.02em; color: #191f28; }
 .rp-val span { font-size: 13px; color: #6b7684; }
+.rp-val-text, .rp-val-missing { justify-self: stretch; }
+.rp-val-text strong { font-size: var(--font-16); font-weight: 500; line-height: 1.5; }
+.rp-val-missing strong { font-size: var(--font-14); font-weight: 400; line-height: 1.5; color: var(--text-secondary); }
 /* 영향을 준 인자 */
 .rp-lg { margin: 0; display: flex; gap: 18px; font-size: 14px; color: #4e5968; }
 .rp-lg span { display: inline-flex; align-items: center; gap: 8px; }
