@@ -20,7 +20,8 @@ export function reportRowPresentation(report, section, type) {
   const rows = section.rows.map((row, index) => {
     const why = type === 'rca' && section.no === 5 && !report.realRcaReport || type === 'completion' && section.no === 3 && row.sourceRef?.section === 5
     const rootSection = type === 'rca' && section.no === 4 || type === 'completion' && section.no === 3 && row.sourceRef?.section === 4
-    const root = !!rootSection && ([RCA_FIELD.ROOT, RCA_FIELD.REASON].includes(row.fieldId) || /(?:^| \/ )R[1-9]\d* (?:근본원인|채택 이유 및 검증 근거)$/.test(row.k))
+    const context = report.realRcaReport && row.causeId && row.k === `${row.causeId} 범주 및 가설`
+    const root = !!rootSection && (context || [RCA_FIELD.ROOT, RCA_FIELD.REASON].includes(row.fieldId) || /(?:^| \/ )R[1-9]\d* (?:근본원인|채택 이유 및 검증 근거)$/.test(row.k))
     const grouped = why || root
     const id = grouped ? rowCause(row) ?? (why && causes.length === 1 ? causes[0] : null) : null
     const label = row.displayLabel ?? row.label ?? row.k

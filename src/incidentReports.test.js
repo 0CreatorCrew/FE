@@ -20,6 +20,8 @@ it('사건·배치·문서·order·step을 혼용하지 않고 서버 담당자/
   expect(mapped.items[0]).toMatchObject({ incidentId: 2, batchNo: '00851', orderId: 9001, stepNo: 3, pending: true })
   expect(row.values).toMatchObject({ incident_type: '이상 추세', batch: '00851', assignee: '기록 없음', status: 'RCA 보고서 검토 중' })
   expect(mapped.items[0].status).toBe('RCA 보고서 작성 중')
+  expect(mapped.items[0].updatedAt).toBe('2026-12-08T09:00:00')
+  expect(row.values.updated_at).toBe('2026-12-08 09:00')
   expect(row.documents[0].status).toBe('공정 엔지니어 확인 완료')
   expect(row.documents[0].action.to).toMatchObject({ path: '/reports/incidents/2/incident', state: { reportQueryTarget: { incidentId: 2, documentNo: 'INC-server', orderId: 9001, batchNo: '00851', personId: 7 } } })
   expect(row.documents[0]).not.toHaveProperty('changed')

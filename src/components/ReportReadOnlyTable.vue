@@ -1,12 +1,18 @@
 <script setup>
+import { reportCellDisplayValue } from '../reportDatePresentation'
 import { computed } from 'vue'
+import { reportValueParagraphs } from '../reportEvidence'
 import { WHY_TABLE_COLUMNS, ROOT_TABLE_COLUMNS, reportTableReviewMarks } from '../reportRowPresentation'
 import { useTextareaFit } from '../useTextareaFit'
 const { vFit, fit } = useTextareaFit()
 import ReportLockedValue from './ReportLockedValue.vue'
 import ReportReviewMark from './ReportReviewMark.vue'
-const props = defineProps({ columns: { type: Array, required: true }, rows: { type: Array, required: true }, cellLabels: Object, showReview: { type: Boolean, default: true }, evidenceTable: Boolean, rowStates: Array, rowGroups: Array, whyTable: Boolean, rootTable: Boolean, causeTable: Boolean, rowReviewOnly: Boolean, cellStates: Array, cellEditable: Array, reviewBusy: Boolean, highlightColumn: { type: Number, default: -1 }, actionColumn: { type: Number, default: -1 }, endActions: Boolean, emptyText: String })
+const props = defineProps({ columns: { type: Array, required: true }, rows: { type: Array, required: true }, cellLabels: Object, showReview: { type: Boolean, default: true }, evidenceTable: Boolean, paragraphValues: Boolean, rowStates: Array, rowGroups: Array, whyTable: Boolean, rcaWhyTable: Boolean, rootTable: Boolean, causeTable: Boolean, rowReviewOnly: Boolean, cellStates: Array, cellEditable: Array, reviewBusy: Boolean, highlightColumn: { type: Number, default: -1 }, actionColumn: { type: Number, default: -1 }, endActions: Boolean, emptyText: String })
 defineEmits(['open-document', 'edit-cell'])
+function displayCell(cell, row, column) {
+  const value = reportCellDisplayValue(cell, row, column, props.columns)
+  return (column === 0 ? props.cellLabels?.[cell] : undefined) ?? value?.text ?? value
+}
 const grouped = computed(() => props.whyTable || props.rootTable || props.causeTable)
 const headings = computed(() => props.whyTable ? WHY_TABLE_COLUMNS : props.rootTable ? ROOT_TABLE_COLUMNS : props.causeTable ? ['원인', ...props.columns] : props.columns)
 const displayStates = computed(() => reportTableReviewMarks(props.rows, props.rowStates, props.cellStates, props.rowReviewOnly, props.showReview))
@@ -14,8 +20,9 @@ const displayStates = computed(() => reportTableReviewMarks(props.rows, props.ro
 
 <template>
   <div class="rreadonly-scroll">
-    <table class="rreadonly-table" :class="{ 'rreadonly-pair': !grouped && columns.length === 2, 'rreadonly-why': grouped, 'rreadonly-with-actions': actionColumn >= 0, 'rreadonly-end-actions': endActions, 'rreadonly-evidence': evidenceTable }">
+    <table class="rreadonly-table" :class="{ 'rreadonly-pair': !grouped && columns.length === 2, 'rreadonly-why': grouped, 'rreadonly-with-actions': actionColumn >= 0, 'rreadonly-end-actions': endActions, 'rreadonly-evidence': evidenceTable, 'rreadonly-rca-why': rcaWhyTable }">
       <colgroup v-if="grouped"><col class="rreadonly-why-cause" /><col class="rreadonly-why-stage" /><col v-for="column in columns.slice(1)" :key="column" /></colgroup>
+      <colgroup v-else-if="rcaWhyTable"><col v-for="column in columns" :key="column" /></colgroup>
       <colgroup v-else-if="actionColumn >= 0"><col v-for="column in columns" :key="column" /></colgroup>
       <thead><tr><th v-for="(column, index) in headings" :key="index" scope="col">{{ column }}</th></tr></thead>
       <tbody>
@@ -26,8 +33,8 @@ const displayStates = computed(() => reportTableReviewMarks(props.rows, props.ro
             <th v-if="index === 0" scope="row">
               <span class="rreadonly-label">
                 <textarea v-if="cellEditable?.[rowIndex]?.[index]" v-fit :value="cell" rows="1" :disabled="reviewBusy" :aria-label="columns[index] + ' ' + (rowIndex + 1)" @input="fit($event.target); $emit('edit-cell', { row: rowIndex, column: index, value: $event.target.value })"></textarea>
-                <ReportLockedValue v-else-if="cellEditable">{{ cellLabels?.[cell] ?? cell?.text ?? cell }}</ReportLockedValue>
-                <span v-else>{{ cellLabels?.[cell] ?? cell?.text ?? cell }}</span>
+                <ReportLockedValue v-else-if="cellEditable">{{ displayCell(cell, row, index) }}</ReportLockedValue>
+                <span v-else>{{ displayCell(cell, row, index) }}</span>
                 <span v-if="showReview && displayStates[rowIndex]?.[index]" class="rreadonly-review">
                   <ReportReviewMark :label="displayStates[rowIndex][index]" />
                 </span>
@@ -36,8 +43,9 @@ const displayStates = computed(() => reportTableReviewMarks(props.rows, props.ro
             <td v-else :class="{ 'rreadonly-emphasis': index === highlightColumn, 'rreadonly-action-cell': index === actionColumn }">
               <button v-if="index === actionColumn && cell?.documentId" class="btn small rreadonly-link" type="button" @click="$emit('open-document', { id: cell.documentId, section: cell.section })">기록 보기</button>
               <textarea v-else-if="cellEditable?.[rowIndex]?.[index]" v-fit :value="cell" rows="1" :disabled="reviewBusy" :aria-label="columns[index] + ' ' + row[0]" @input="fit($event.target); $emit('edit-cell', { row: rowIndex, column: index, value: $event.target.value })"></textarea>
-              <ReportLockedValue v-else-if="cellEditable">{{ cell?.text ?? cell }}</ReportLockedValue>
-              <span v-else>{{ cell?.text ?? cell }}</span>
+              <ReportLockedValue v-else-if="cellEditable">{{ displayCell(cell, row, index) }}</ReportLockedValue>
+              <span v-else-if="paragraphValues" class="rreadonly-paragraphs"><span v-for="(paragraph, pi) in reportValueParagraphs(displayCell(cell, row, index))" :key="pi" class="rreadonly-value-paragraph">{{ paragraph }}</span></span>
+              <span v-else>{{ displayCell(cell, row, index) }}</span>
               <span v-if="showReview && displayStates[rowIndex]?.[index]" class="rreadonly-review">
                 <ReportReviewMark :label="displayStates[rowIndex][index]" />
               </span>
@@ -52,6 +60,16 @@ const displayStates = computed(() => reportTableReviewMarks(props.rows, props.ro
 </template>
 
 <style scoped>
+.rreadonly-paragraphs { white-space: normal; }
+.rreadonly-value-paragraph { display: block; white-space: pre-wrap; word-break: keep-all; }
+.rreadonly-value-paragraph + .rreadonly-value-paragraph { margin-top: var(--space-16); }
+.rreadonly-table.rreadonly-rca-why { table-layout: fixed; min-width: calc(var(--space-20) * 40); }
+.rreadonly-rca-why col:first-child { width: calc(var(--space-16) * 4); }
+.rreadonly-rca-why col:nth-child(2) { width: 22%; }
+.rreadonly-rca-why col:nth-child(3) { width: 36%; }
+.rreadonly-rca-why col:nth-child(4) { width: calc(var(--space-16) * 5); }
+.rreadonly-rca-why tbody th { min-width: 0; }
+.rreadonly-rca-why thead th:first-child, .rreadonly-rca-why thead th:nth-child(4) { white-space: nowrap; }
 .rreadonly-table.rreadonly-why { table-layout: fixed; min-width: calc(var(--space-20) * 24); }
 .rreadonly-why-cause { width: calc(var(--space-20) * 4); }
 .rreadonly-why-stage { width: calc(var(--space-20) * 8); }

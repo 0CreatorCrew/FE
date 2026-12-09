@@ -1,3 +1,4 @@
+import { reportRowDisplayValue } from './reportDatePresentation'
 import { describe, expect, it } from 'vitest'
 import { readRcaReport, rcaReportFields, rcaReportMissing, rcaReportPatch, canEditRcaReport, canSubmitRcaReport, rcaReportRowEditable } from './rcaReportData'
 import { reportFieldPolicy, policyRowReview, canEditReportField, applyPolicyEdits, FIELD_REVIEW } from './reportFieldPolicy'
@@ -12,7 +13,7 @@ it('6개 절·순서·문서번호·서버 원문과 모든 가설 판정·5 Why
   expect(report.sections.map(s => s.no)).toEqual([1, 2, 3, 4, 5, 6])
   expect(report.sections[2].tables.map(t => t.rows[0][3])).toEqual(['채택', '보류', '기각', '미확인'])
   expect(report.sections[4].tables).toHaveLength(4)
-  expect(report.sections[4].tables[1].rows[0]).toEqual(['1', '왜?', '확인된 답\n원문', '추정', '[{"value":null,"note":"근거 원문"}]'])
+  expect(report.sections[4].tables[1].rows[0]).toEqual(['1', '왜?', '확인된 답\n원문', '추정', '값: 기록 없음\n기록: 근거 원문'])
   expect(report.serverRcaReport).toEqual(before); expect(body).toEqual(before)
   expect(report.sections[2].rows[0].v).toBe('기록 없음')
   expect(report).not.toHaveProperty('flow'); expect(report).not.toHaveProperty('revision')
@@ -82,4 +83,36 @@ it('필수 입력 위치와 QA 담당자·근본원인 부족을 구분하고 �
   expect(missing[0]).toEqual({ label: '조사 부서', section: 1, key: '조사 부서' })
   expect(missing[3].section).toBeUndefined(); expect(missing[4].section).toBeUndefined()
   expect(JSON.stringify(missing)).not.toContain('unexpected:key')
+})
+
+it('실제 RCA 조사 시각은 기존 날짜 표시를 재사용하고 원본·잠긴값·PATCH를 보존한다', () => {
+  const body = rcaReportFixture(), before = copy(body)
+  body.sections.basic.started_at = '2020-08-26T08:12:59.999Z'
+  body.sections.basic.ended_at = '2020-08-26T18:30:00+09:00'
+  const raw = copy(body), report = read(body), baseline = copy(report)
+  const dates = report.sections[0].rows.filter(row => ['rca.start', 'rca.end'].includes(row.fieldId))
+  expect(dates.map(reportRowDisplayValue)).toEqual(['2020-08-26 17:12', '2020-08-26 18:30'])
+  expect(report).toEqual(baseline); expect(body).toEqual(raw); expect(report.serverRcaReport).toEqual(raw)
+  expect(rcaReportPatch(report, copy(report), session)).toEqual({ fields: {} })
+  expect(rcaReportPatch(report, change(copy(report), 'observed_problem', '새 관찰'), session)).toEqual({ fields: { observed_problem: '새 관찰' } })
+  const attack = copy(report); attack.sections[0].rows.find(row => row.fieldId === 'rca.start').v = '2020-08-26 17:12'
+  expect(() => rcaReportPatch(report, attack, session)).toThrow('잠긴')
+  expect(before.sections.basic.started_at).not.toBe(body.sections.basic.started_at)
+})
+
+it('구조화 근거 표시는 출처·배치·요약을 풀고 모든 조사 가설·원본·PATCH 경계를 유지한다', () => {
+  const body = rcaReportFixture(), evidence = [{ ref: { ref: 'batch:851', kind: 'db', label: '배치 기록', location: null }, kind: 'record',
+    batches: ['851'], summary: '851 수율 94.002%, 하한 95.000%. 인과는 미확정.', variables: ['yield_pct'] }]
+  body.sections.five_why.chains[0].whys[0].evidence = evidence
+  body.sections.root_causes.items[0].adoption_evidence.value = JSON.stringify(evidence)
+  body.sections.undetermined.evidence_ref.value = JSON.stringify(evidence)
+  const raw = copy(body), report = read(body), baseline = copy(report)
+  const table = report.sections[4].tables[0], expected = '출처: 배치 기록\n대상 배치: Batch 851\n851 수율 94.002%, 하한 95.000%. 인과는 미확정.'
+  expect(table.rows[0][4]).toBe(expected); expect(table.rcaWhyTable).toBe(true)
+  expect(reportRowDisplayValue(report.sections[3].rows[2])).toBe(expected)
+  expect(reportRowDisplayValue(report.sections[5].rows[2])).toBe(expected)
+  expect(report.sections[4].tables).toHaveLength(4); expect(report.sections[2].tables).toHaveLength(4)
+  expect(report).toEqual(baseline); expect(body).toEqual(raw); expect(report.serverRcaReport).toEqual(raw)
+  expect(rcaReportPatch(report, copy(report), session)).toEqual({ fields: {} })
+  expect(rcaReportPatch(report, change(copy(report), 'observed_problem', '새 관찰'), session)).toEqual({ fields: { observed_problem: '새 관찰' } })
 })

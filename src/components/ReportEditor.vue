@@ -1,4 +1,7 @@
 <script setup>
+import { rcaReportLinkedTables } from '../rcaReportPresentation'
+import { reportValueParagraphs } from '../reportEvidence'
+import { reportRowDisplayValue, reportTableDisplayRows } from '../reportDatePresentation'
 import { isAiRevision } from '../rcaRevision'
 import sixFigure from '../assets/report/rca-sim02-six.png'
 import { computed, ref, watch, nextTick } from 'vue'
@@ -141,20 +144,20 @@ const leadingFigures = computed(() => section.value?.figures?.filter(figure => f
 const trailingFigures = computed(() => section.value?.figures?.filter(figure => !figure.beforeRows) ?? [])
 const rowPresentation = computed(() => Object.fromEntries((doc.value?.sections ?? []).map(s => [s.no, reportRowPresentation(doc.value, s, reviewType.value)])))
 const rowGroups = computed(() => completionSections.value ? [] : rowPresentation.value[current.value] ?? [])
-const displayRowValue = row => row.v === '' ? row.emptyText ?? '' : row.v
+const displayRowValue = reportRowDisplayValue
 const rowTables = computed(() => reportRowTables(rowGroups.value).map(table => ({
   ...table,
   entries: table.rows.map(item => ({ ...item, row: section.value.rows[item.index] })),
   previewRows: table.rows.map(item => [item.label, displayRowValue(section.value.rows[item.index])]),
   rowStates: reviewVisible.value ? table.rows.map(item => policyRowReview(section.value.rows[item.index], current.value, reviewPolicy.value, reviewScope.value)) : undefined,
 })))
-const linkedTables = computed(() => (section.value?.tables ?? []).map((table, index) => {
-  const states = reviewVisible.value ? cellStates(table, index) : undefined
-  const editable = mode.value === 'edit' && !editingLocked.value && states
+const linkedTables = computed(() => rcaReportLinkedTables(doc.value, section.value).map(({ table, index, key, readOnly }) => {
+  const states = reviewVisible.value && !readOnly ? cellStates(table, index) : undefined
+  const editable = !readOnly && mode.value === 'edit' && !editingLocked.value && states
     ? states.map(row => row.map(state => canEditReportField(actor.value, reviewType.value, finished.value, state))) : undefined
-  return { table, index, states, editable }
+  return { table, index, key, states, editable }
 }))
-const following = computed(() => props.readOnly && !completionSections.value ? (doc.value?.sections.filter(s => doc.value.followingSections?.[current.value]?.includes(s.no)) ?? []).map(s => ({ ...s, tableRows: s.rows.map(row => [row.displayLabel ?? row.k, row.v]) })) : [])
+const following = computed(() => props.readOnly && !completionSections.value ? (doc.value?.sections.filter(s => doc.value.followingSections?.[current.value]?.includes(s.no)) ?? []).map(s => ({ ...s, tableRows: s.rows.map(row => [row.displayLabel ?? row.k, displayRowValue(row)]) })) : [])
 // 승인했거나 보낸 보고서는 더 고치지 못한다
 const finished = computed(() => props.readOnly || !(props.managed && props.report?.revisionRequest) && Boolean(reviewType.value === 'incident' ? doc.value?.incidentApproved : doc.value?.flow && flow[doc.value.flow]))
 // 승인했거나 보낸 보고서는 초안이 아니다
@@ -179,10 +182,10 @@ const raw = computed(() => {
         lines.push(table.grouped ? `| ${item.groupLabel ?? ''} | ${item.label} | ${value} |` : `| ${item.label} | ${value} |`)
       }
     }
-    for (const table of s.tables ?? []) {
+    for (const { table } of rcaReportLinkedTables(r, s)) {
       if (table.title) lines.push('', `### ${table.title}`)
       lines.push(`| ${table.columns.join(' | ')} |`, `| ${table.columns.map(() => '---').join(' | ')} |`)
-      for (const cells of table.rows) lines.push(`| ${cells.map((cell, i) => typeof cell === 'object' ? cell.text ?? '기록 보기' : i === 0 ? props.tableLabels?.[cell] ?? cell : cell).join(' | ')} |`)
+      for (const cells of reportTableDisplayRows(table)) lines.push(`| ${cells.map((cell, i) => typeof cell === 'object' ? cell.text ?? '기록 보기' : i === 0 ? props.tableLabels?.[cell] ?? cell : cell).join(' | ')} |`)
     }
     for (const figure of s.figures?.filter(item => !item.beforeRows) ?? []) lines.push('', figure.alt)
     lines.push('')
@@ -332,13 +335,13 @@ async function submit() {
                       <small v-if="validationError?.section === part.section && validationError?.key === part.key" class="redit-row-error" role="alert">{{ validationError.message }}</small>
                       <small v-if="part.row.v !== part.row.first" class="redit-by">고침</small>
                     </template>
-                    <ReportLockedValue v-else>{{ part.row ? (entry.parts.length > 1 ? part.label + ': ' : '') + part.row.v : part.value }}</ReportLockedValue>
+                    <ReportLockedValue v-else>{{ part.row ? (entry.parts.length > 1 ? part.label + ': ' : '') + displayRowValue(part.row) : part.value }}</ReportLockedValue>
                   </div></div></td>
                 </tr></tbody>
               </table>
             </template>
             <template v-for="table in rowTables" :key="table.start">
-              <ReportReadOnlyTable v-if="mode === 'preview' || editingLocked" :show-review="bodyReviewVisible" :columns="table.grouped ? table.columns.slice(1) : table.columns" :why-table="table.why" :root-table="table.root" :rows="table.previewRows" :row-states="table.rowStates" :row-groups="table.rows" />
+              <ReportReadOnlyTable v-if="mode === 'preview' || editingLocked" :show-review="bodyReviewVisible" :columns="table.grouped ? table.columns.slice(1) : table.columns" :why-table="table.why" :root-table="table.root" :paragraph-values="doc.realRcaReport && table.root" :rows="table.previewRows" :row-states="table.rowStates" :row-groups="table.rows" />
               <div v-else class="redit-table-scroll">
                 <table :class="{ 'redit-why': table.grouped }">
                   <colgroup v-if="table.grouped"><col class="redit-why-cause" /><col class="redit-why-stage" /><col /></colgroup>
@@ -349,7 +352,7 @@ async function submit() {
                       <th scope="row"><span class="redit-row-label">{{ item.label }}<span v-if="bodyReviewVisible" class="redit-row-review"><ReportReviewMark :label="policyRowReview(item.row, current, reviewPolicy, reviewScope)" /></span></span></th>
                       <td>
                         <template v-if="!canEditRow(item.row)">
-                          <ReportLockedValue>{{ displayRowValue(item.row) }}</ReportLockedValue>
+                          <ReportLockedValue><template v-if="doc.realRcaReport && item.row.evidenceValue"><span v-for="(paragraph, pi) in reportValueParagraphs(displayRowValue(item.row))" :key="pi" class="redit-value-paragraph">{{ paragraph }}</span></template><template v-else>{{ displayRowValue(item.row) }}</template></ReportLockedValue>
                           <span v-if="mode === 'edit' && !editingLocked" class="redit-hide">잠김</span>
                         </template>
                         <template v-else>
@@ -365,7 +368,7 @@ async function submit() {
               </div>
             </template>
             <p v-if="!section.rows.length" class="redit-notice">연결된 본문 자료가 없습니다.</p>
-            <section v-for="item in linkedTables" :key="item.index" class="redit-linked-table"><h3 v-if="item.table.title">{{ item.table.title }}</h3><ReportReadOnlyTable v-bind="item.table" :show-review="bodyReviewVisible" :cell-states="item.states" :cell-editable="item.editable" :review-busy="busy" :cell-labels="tableLabels" :end-actions="section.no === endActionsSection" @edit-cell="editCell(item.index, $event)" @open-document="emit('open-document', $event)" /></section>
+            <section v-for="item in linkedTables" :key="item.key" class="redit-linked-table"><h3 v-if="item.table.title">{{ item.table.title }}</h3><ReportReadOnlyTable v-bind="item.table" :show-review="bodyReviewVisible" :cell-states="item.states" :cell-editable="item.editable" :review-busy="busy" :cell-labels="tableLabels" :end-actions="section.no === endActionsSection" @edit-cell="editCell(item.index, $event)" @open-document="emit('open-document', $event)" /></section>
             <figure v-for="figure in trailingFigures" :key="figure.id" class="redit-source-figure">
               <img :src="figure.asset === 'rca-sim02-six' ? sixFigure : undefined" :alt="figure.alt" />
               <figcaption v-if="bodyReviewVisible"><ReportReviewMark :label="figureState(figure)" />{{ figureState(figure) }}</figcaption>
@@ -404,6 +407,8 @@ async function submit() {
 .redit-row-review { display: inline-flex; align-items: center; gap: var(--space-8); }
 .redit-row-label { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .redit-row-error { display: block; padding: var(--space-8) var(--space-16); color: var(--status-danger-strong); font-size: var(--font-13); }
+.redit-value-paragraph { display: block; white-space: pre-wrap; word-break: keep-all; }
+.redit-value-paragraph + .redit-value-paragraph { margin-top: var(--space-16); }
 .redit-linked-table { min-width: 0; margin-top: var(--space-24); }
 .redit-linked-table h3 { margin: 0 0 var(--space-12); font-size: var(--font-16); }
 .redit-context { min-width: 0; }

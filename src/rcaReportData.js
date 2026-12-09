@@ -1,10 +1,11 @@
+import { reportEvidenceText, reportValueText } from './reportEvidence'
 import { ROLE } from './role'
 
 export const RCA_REPORT_STATUS = { WRITING: 'RCA 보고서 작성 중', REVIEW: 'RCA 보고서 검토 중' }
 const FIELD_STATES = new Set(['editable', 'edited'])
 const LABELS = { department: '조사 부서', investigation_scope: '조사 범위', observed_problem: '관찰된 문제', five_why: '5 Why 요약', limitations: '조사 한계', other_hypotheses: '기타 가설', evidence_ref: '근거 자료' }
 const clone = value => JSON.parse(JSON.stringify(value))
-const text = value => value == null ? '기록 없음' : typeof value === 'object' ? JSON.stringify(value) : String(value)
+const text = reportValueText
 const requireContract = condition => { if (!condition) throw new Error('RCA 보고서 응답과 문서 식별자를 확인해 주세요') }
 export function rcaReportIncidentId(value) {
   requireContract(/^[1-9]\d*$/.test(String(value)) && Number.isSafeInteger(Number(value)))
@@ -21,7 +22,8 @@ export function assertRcaReportIdentity(body, identity) {
 }
 function fieldRow(label, field, expectedKey, writable = true, extra = {}) {
   requireContract(field && field.key === expectedKey && (field.value === null || typeof field.value === 'string'))
-  return { k: label, v: field.value ?? '', emptyText: '기록 없음', kind: 'record', serverField: { ...clone(field), writable }, ...extra }
+  return { k: label, v: field.value ?? '', emptyText: '기록 없음', kind: 'record', serverField: { ...clone(field), writable },
+    ...(/:adoption_evidence$/.test(expectedKey) || expectedKey === 'evidence_ref' ? { evidenceValue: true } : {}), ...extra }
 }
 const record = (k, value) => ({ k, v: text(value), kind: 'record' })
 function section(no, name, rows, tables = [], filled = false) { return { no, name, rows, tables, filled } }
@@ -37,7 +39,7 @@ function rootRows(root) {
   requireContract(Array.isArray(root?.items))
   return root.items.flatMap(item => {
     requireContract(Number.isSafeInteger(item.cause_no) && item.cause_no > 0 && typeof item.label === 'string')
-    return [record(`${item.label} 범주 및 가설`, [text(item.category_6m), text(item.hypothesis_code)].join(' / ')),
+    return [{ ...record(`${item.label} 범주 및 가설`, [text(item.category_6m), text(item.hypothesis_code)].join(' / ')), causeId: item.label },
       fieldRow(`${item.label} 근본원인`, item.cause_desc, `root_cause:${item.cause_no}:cause_desc`, true, { causeId: item.label }),
       fieldRow(`${item.label} 채택 이유 및 검증 근거`, item.adoption_evidence, `root_cause:${item.cause_no}:adoption_evidence`, false, { causeId: item.label })]
   })
@@ -46,8 +48,8 @@ function whyTables(fiveWhy) {
   requireContract(Array.isArray(fiveWhy?.chains))
   return fiveWhy.chains.map(chain => {
     requireContract(Array.isArray(chain.whys))
-    return { title: [chain.hypothesis_code, text(chain.title), text(chain.category_6m), chain.review_status].join(' / '),
-      columns: ['단계', '질문', '답변', '확인', '근거'], rows: chain.whys.map(why => [why.seq, why.question, why.answer, why.confirmation, why.evidence].map(text)) }
+    return { title: [chain.hypothesis_code, text(chain.title), text(chain.category_6m), chain.review_status].join(' / '), rcaWhyTable: true,
+      columns: ['단계', '질문', '답변', '확인', '근거'], rows: chain.whys.map(why => [text(why.seq), text(why.question), text(why.answer), text(why.confirmation), reportEvidenceText(why.evidence)]) }
   })
 }
 export function readRcaReport(body, identity) {
@@ -59,7 +61,7 @@ export function readRcaReport(body, identity) {
     incidentNo: body.incident_no, docNo: body.rca_no, code: body.product_code, batch: body.batch_no, type: '조사 보고서', title: 'RCA 보고서',
     status: body.status_label, serverRcaReport: clone(body), sections: [
       section(1, '조사 기본정보', [record('RCA 문서번호', basic.rca_no), fieldRow(LABELS.department, basic.department, 'department'),
-        record('조사 담당자', basic.investigator?.person_name), record('조사 시작', basic.started_at), record('조사 종료', basic.ended_at),
+        record('조사 담당자', basic.investigator?.person_name), { ...record('조사 시작', basic.started_at), fieldId: 'rca.start' }, { ...record('조사 종료', basic.ended_at), fieldId: 'rca.end' },
         fieldRow(LABELS.investigation_scope, basic.investigation_scope, 'investigation_scope'), record('사건번호', body.incident_no), record('공정', body.process_name)], [], basic.filled),
       section(2, '관찰된 문제', [fieldRow(LABELS.observed_problem, s.observed_problem.observed_problem, 'observed_problem')], [], s.observed_problem.filled),
       section(3, '특성요인도 및 6M', [record('특성요인도', s.fishbone?.fishbone_image_url)], fishboneTables(s.fishbone)),

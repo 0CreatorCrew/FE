@@ -2,7 +2,7 @@ import { requireCapaIncident } from './capaQueryData'
 
 export function capaIncidentTarget(id, kind = 'report', query = {}, state = {}) {
   if (!['report', 'completion', 'evaluation'].includes(kind)) throw new Error('보고서 경로를 확인해 주세요')
-  const context = Object.fromEntries(['qaIncidentOrigin', 'qaReportOrigin', 'qaCapaReturn'].filter(key => state[key]).map(key => [key, state[key]]))
+  const context = Object.fromEntries(['qaIncidentOrigin', 'qaReportOrigin', 'qaCapaReturn', 'notificationDocumentOrigin'].filter(key => state[key]).map(key => [key, state[key]]))
   return { path: `/qa/capa/incidents/${requireCapaIncident(id)}/${kind}`, query: { ...query }, state: context }
 }
 export function capaIncidentBack(data, query = {}, state = {}) {

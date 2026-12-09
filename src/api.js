@@ -8,7 +8,8 @@ import { incidentRequestQuery } from './incidentQuery'
 import { RCA_REVISION_STATUS } from './status'
 import { createRcaRevisionApi } from './rcaRevisionApi'
 import { createRevisionStore, revisionIdentity, revisionTarget, revisionStatus } from './rcaRevision'
-import { businessStorage } from './businessStorage'
+import { businessStorage, createBusinessStorage } from './businessStorage'
+import { createEvaluationInputStore } from './capaEvaluationInput'
 import { extendCapaReportDraft } from './qaCapaReportForm'
 // 화면이 자료를 받는 유일한 곳. 화면은 이 파일의 함수만 부르고, 자료 파일(src/data)이나 fetch를 직접 쓰지 않는다.
 // 함수마다 서버 호출(real)과 가짜 응답(mock)이 짝으로 있다. 백엔드에 주소가 생기면 .env의 VITE_API_REAL에 그 이름을 더한다.
@@ -564,6 +565,14 @@ api.notificationEvents = (handlers, options = {}) => notificationRequest(async (
 for (const [name, read] of Object.entries({ capaEffectiveness: capaQueryApi.effectiveness, capaActions: capaQueryApi.actions, capaAction: capaQueryApi.action })) {
   api[name] = REAL.has(name) ? read : unavailable
 }
+for (const [name, call] of Object.entries({ saveCapaEffectiveness: capaQueryApi.saveEffectiveness, approveCapaEffectiveness: capaQueryApi.approveEffectiveness })) {
+  api[name] = REAL.has(name) ? call : unavailable
+}
+const evaluationInput = owner => createEvaluationInputStore(createBusinessStorage({
+  getItem: key => sessionStorage.getItem(key), setItem: (key, value) => sessionStorage.setItem(key, value), removeItem: key => sessionStorage.removeItem(key),
+}, true, owner))
+api.capaEvaluationInput = (owner, id) => evaluationInput(owner).get(id)
+api.keepCapaEvaluationInput = (owner, id, record) => evaluationInput(owner).keep(id, record)
 for (const [name, call] of Object.entries({ capaReport: capaFinalReportApi.report, approveCapaReport: capaFinalReportApi.approve, completionReport: capaFinalReportApi.completion })) {
   api[name] = REAL.has(name) ? call : unavailable
 }
