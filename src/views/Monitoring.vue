@@ -11,6 +11,7 @@ import LoadFail from '../components/LoadFail.vue'
 import TopBar from '../components/TopBar.vue'
 import { processReportTarget as reportNavigationTarget } from '../processReportNavigation'
 import BatchCase from '../components/BatchCase.vue'
+import { processTimelineStages } from '../batchTimeline'
 import { agent } from '../agent'
 import { flow } from '../flow'
 import { toast } from '../toast'
@@ -456,6 +457,7 @@ function receiveBatchCase(record) {
   if (record?.real && (record.code !== code.value || record.no !== String(detail.value.no))) return
   batchCase[detail.value.no] = record
 }
+const processStages = computed(() => props.readOnly ? [] : processTimelineStages(detail.value, selectedCardState.value, batchCase[detail.value?.no]))
 const incidentApproved = computed(() => !detail.value?.real && (!!batchCase[detail.value?.no]?.rcaWorkflow?.status || incidentIsApproved(batchCase[detail.value?.no]?.incidentIdentity)))
 const incidentReportTarget = computed(() => {
   if (detail.value?.real) return serverIncidentTarget(selectedCardState.value?.data, route, props.readOnly) ?? detail.value.actions.reportTo
@@ -758,6 +760,7 @@ class="tip btip"
                 <button class="fold" type="button" aria-label="접기" title="접기" @click="closeSelection"><svg width="22" height="13" viewBox="0 0 18 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5l7-7 7 7" /></svg></button>
               </div>
               <component :is="batchLayout || PlainBatchContent" v-bind="batchLayoutProps" :batch="detail" :code="code" :record-state="selectedCardState">
+              <component :is="detail.real || detail.kind === 'active' ? BatchCase : PlainBatchContent" :timeline-stages="processStages" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :summary="detail.kind === 'active' ? undefined : detail" :extra-info="detail.kind === 'active' ? undefined : summaryInfo" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase">
               <Sk v-if="selectedCardState?.loading" h="56px" />
               <LoadFail v-else-if="selectedCardState?.error" :error="selectedCardState.error" @retry="selectedCard.reload" />
               <div v-else class="steps inpanel" aria-label="이 배치의 공정">
@@ -783,7 +786,7 @@ class="tip btip"
                   <dt>생산 기간</dt><dd class="num">{{ shortDate(detail.start) }} ~ {{ shortDate(detail.end) }}</dd>
                 </dl>
               </div>
-              <BatchCase v-if="detail.real || detail.kind === 'active'" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :summary="detail.kind === 'active' ? undefined : detail" :extra-info="detail.kind === 'active' ? undefined : summaryInfo" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase" />
+              </component>
               </component>
             </div>
           </Transition>

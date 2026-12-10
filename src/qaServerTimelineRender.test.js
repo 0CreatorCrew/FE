@@ -25,7 +25,8 @@ async function page() {
     './QaCapaState.vue': block, './QaCapaProgress.vue': block, './QaCapaReportLink.vue': block, './Sk.vue': block, './LoadFail.vue': block,
     './RcaCauseBadge.vue': { default: { props: ['label'], setup: p => () => h('span', p.label) } } }
   const summary = compileView('components/QaCapaSummary', summaryModules)
-  const modules = { 'vue-router': { useRoute: () => route, useRouter: () => router }, '../qaDashboard': await import('./qaDashboard'), '../submissions': await import('./submissions'),
+  const timeline = compileView('components/BatchTimeline', { '../batchTimeline': await import('./batchTimeline'), '../assets/qa-stage-current.svg': { default: '' }, '../assets/qa-stage-done.svg': { default: '' }, '../assets/qa-stage-wait.svg': { default: '' } })
+  const modules = { './BatchTimeline.vue': { default: timeline }, './TimelineCompletionSummary.vue': { default: { render: () => h('p', { 'data-completion': true }, '완료보고서 실제 본문') } }, 'vue-router': { useRoute: () => route, useRouter: () => router }, '../qaDashboard': await import('./qaDashboard'), '../submissions': await import('./submissions'),
     '../qaCapa': await import('./qaCapa'), '../qaCompletionReport': await import('./qaCompletionReport'), '../similar': { similar: { no: null } }, '../yieldBatchCard': await import('./yieldBatchCard'),
     '../qaReportNavigation': await import('./qaReportNavigation'), '../useQaCapaDashboard': { useQaCapaDashboard: () => server }, '../auth': { auth },
     '../qaServerWorkflowNavigation': await import('./qaServerWorkflowNavigation'), '../qaTimelineRca': await import('./qaTimelineRca'), '../rcaReportNavigation': await import('./rcaReportNavigation'),
@@ -83,4 +84,12 @@ it('실제 focus에 제품코드가 없는 RCA도 카드 문맥을 거쳐 CAPA R
  expect(text(root)).toContain('연결 원인명'); expect(text(root)).not.toContain('실제 설명')
  recordState.data.result.rca_no = '다른 RCA'
  await nextTick(); expect(text(root)).not.toContain('연결 원인명')
+})
+
+it('QA 공통 타임라인의 완료 본문이 해당 단계에 한 번만 있다', async () => {
+ const {root,recordState}=await page()
+ recordState.data.workflow.stages.push({id:'complete',label:'일탈 완료',state:'done'})
+ await nextTick()
+ expect(nodes(root).filter(n=>n.props['data-completion'])).toHaveLength(1)
+ expect(text(root)).toContain('완료보고서 실제 본문')
 })

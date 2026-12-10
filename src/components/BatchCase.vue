@@ -12,6 +12,8 @@ import { flow } from '../flow'
 import RcaPanel from './RcaPanel.vue'
 import QaCapaSummary from './QaCapaSummary.vue'
 import { yieldCapaTarget } from '../yieldDocumentTargets'
+import BatchTimeline from './BatchTimeline.vue'
+import TimelineCompletionSummary from './TimelineCompletionSummary.vue'
 import SimilarTable from './SimilarTable.vue'
 import { yieldGaugePosition, yieldSummaryGlance } from '../yieldBatchCard'
 import { yieldAnalysisState } from '../yieldPresentation'
@@ -19,8 +21,9 @@ import { similar } from '../similar'
 
 // 구슬을 그리는 엔진(13 kB)은 분석이 시작될 때 받는다. 승인하지 않는 사람은 받지 않는다
 const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
-const props = defineProps({ readOnly: Boolean, code: String, reportTo: [String, Object], analysisTo: [String, Object], recordState: Object, summary: Object, extraInfo: { type: Array, default: () => [] }, no: { type: [Number, String], required: true } })
+const props = defineProps({ readOnly: Boolean, timelineStages: Array, code: String, reportTo: [String, Object], analysisTo: [String, Object], recordState: Object, summary: Object, extraInfo: { type: Array, default: () => [] }, no: { type: [Number, String], required: true } })
 // 배치 카드의 값은 api로 받는다. 받는 동안에는 같은 자리에 같은 모양의 스켈레톤을 보여 준다
+const PlainBatchContent = (_, { slots }) => slots.default?.({ stage: null })
 const emit = defineEmits(['loaded', 'rca-ready', 'incident-ready'])
 const route = useRoute()
 const local = useLoad(() => props.recordState ? Promise.resolve(null) : props.readOnly ? api.qaBatchCase(props.code, props.no) : api.batchCase(props.no))
@@ -89,15 +92,19 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 </script>
 
 <template>
+  <component :is="timelineStages?.length ? BatchTimeline : PlainBatchContent" :class="{ 'bcase-timeline': timelineStages?.length }" :stages="timelineStages">
+    <template #default="{ stage }">
+      <template v-if="!stage || stage.id === 'incident'">
+        <slot />
   <div v-if="loading" class="glance bcase-sk" aria-hidden="true">
     <div class="bcase-now"><Sk w="72px" h="18px" /><Sk w="210px" h="52px" /><Sk h="12px" /><Sk w="56%" h="14px" /></div>
     <div class="side2"><p v-for="i in 6" :key="i"><Sk w="84px" h="16px" /><Sk w="120px" h="20px" /></p></div>
   </div>
   <LoadFail v-else-if="error" class="bcase-fail" :error="error" @retry="reload" />
-  <template v-else>
+        <template v-else>
     <p v-if="!c" class="bcase-empty" role="status">연결된 수율 상세 기록이 없습니다.</p>
     <!-- 알람 직후: 얼마나 낮은가, 얼마나 잃었나, 어느 설비에서 언제 어떤 원료로 찍었나 -->
-    <h3 v-if="!readOnly && (!summary || summary.verdict)" ref="incidentTitle" class="bcase-incident-title" tabindex="-1">일탈 발생</h3>
+    <h3 v-if="!readOnly && (!recordState || c?.incident?.incident_id != null) && (!summary || summary.verdict)" ref="incidentTitle" class="bcase-incident-title" tabindex="-1">일탈 발생</h3>
     <div class="glance">
       <div class="bcase-now">
         <p class="q">{{ processName }} 수율</p>
@@ -128,6 +135,9 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 
     <SimilarTable v-if="!readOnly && c?.result?.similar && similar.no != null" class="simrow" :data="c.result.similar" />
 
+        </template>
+      </template>
+      <template v-if="(!stage || stage.id === 'rca') && !loading && !error">
     <!-- 승인하면 Agent가 돈다. 6M 여섯 칸이 차례로 채워지고, 끝나면 그 아래에 원인 후보와 조치가 붙는다 -->
     <section v-if="analysisVisible" class="bcase-rca" :class="{ 'bcase-run': running }">
       <div class="bcase-think" :class="{ 'bcase-think-run': running }">
@@ -164,17 +174,23 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
         </template>
       </RcaPanel>
     </section>
-    <template v-if="recordState && !readOnly && c?.capaExpected">
-      <LoadFail v-if="c.capaError" :error="c.capaError" @retry="reload" />
-      <p v-else-if="c.capaNotice" role="status">{{ c.capaNotice }}</p>
-      <QaCapaSummary v-else-if="c.capa" :state="{}" :server="c.capa" :rca-result="c.result" :rca-context="c" :document-to="capaTo" />
+      </template>
+      <template v-if="(!stage || stage.id === 'capa') && recordState && !readOnly && c?.capaExpected">
+        <LoadFail v-if="c.capaError" :error="c.capaError" @retry="reload" />
+        <p v-else-if="c.capaNotice" role="status">{{ c.capaNotice }}</p>
+        <QaCapaSummary v-else-if="c.capa" :state="{}" :server="c.capa" :rca-result="c.result" :rca-context="c" :document-to="capaTo" />
+      </template>
+      <p v-if="stage?.id === 'capa' && recordState && !c?.capaExpected">발급된 CAPA 보고서가 없습니다.</p>
+      <TimelineCompletionSummary v-if="stage?.id === 'complete' && recordState && !readOnly" :card="c" />
     </template>
-  </template>
+  </component>
 </template>
 
 <style scoped>
 .bcase-revision-status { color: var(--text-sub-strong); font-size: var(--font-14); margin: var(--space-12) 0; }
 .bcase-incident-title { grid-column: 1 / -1; margin: 0; font-size: var(--font-18); color: var(--text-primary); scroll-margin-top: var(--space-24); }
+.bcase-timeline :deep(.bcase-incident-title) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.bcase-timeline :deep(.bcase-incident-title:focus-visible) { position: static; width: auto; height: auto; clip-path: none; }
 .bcase-empty { grid-column: 1 / -1; color: var(--text-sub-strong); font-size: var(--font-14); }
 .glance { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0; align-items: start; }
 .bcase-now { padding: 0 56px 0 0; }

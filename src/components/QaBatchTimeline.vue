@@ -14,9 +14,8 @@ import { serverRcaReportTarget } from '../rcaReportNavigation'
 import SimilarTable from './SimilarTable.vue'
 import { similar } from '../similar'
 import Sk from './Sk.vue'
-import currentIcon from '../assets/qa-stage-current.svg'
-import doneIcon from '../assets/qa-stage-done.svg'
-import waitIcon from '../assets/qa-stage-wait.svg'
+import BatchTimeline from './BatchTimeline.vue'
+import TimelineCompletionSummary from './TimelineCompletionSummary.vue'
 import { unknownQaStages, unavailableYieldAction } from '../yieldBatchCard'
 import LoadFail from './LoadFail.vue'
 import { useQaCapaDashboard } from '../useQaCapaDashboard'
@@ -47,7 +46,7 @@ watch([() => props.recordState?.data, () => props.recordState?.loading, () => se
   title.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   title.focus({ preventScroll: true })
 }, { immediate: true, flush: 'post' })
-const stageStatus = { [QA_STAGE.CURRENT]: '진행 중', [QA_STAGE.DONE]: '완료', [QA_STAGE.WAIT]: '예정' }
+const contentAttrs = { incident: { id: 'qa-incident-stage', tabindex: -1 }, complete: { id: 'qa-deviation-complete', tabindex: -1, 'aria-label': '일탈 완료' } }
 const selected = computed(() => analysis.value?.result.cards.some((c) => c.id === route.query.cause) ? route.query.cause : '')
 const expanded = computed(() => route.query.analysis === '1')
 const context = computed(() => ({ ...capaContext(route.query), submission: props.request?.id, cause: selected.value || undefined, analysis: expanded.value ? '1' : undefined }))
@@ -77,19 +76,8 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
   <section ref="root" class="qbatch" :aria-label="'Code ' + code + ', Batch ' + batch.no + ' 업무 진행'">
     <Sk v-if="loading" h="360px" />
     <template v-else-if="!failed">
-    <section v-for="stage in stages" :key="stage.id" class="qbatch-stage" :class="[stage.state, 'qbatch-' + stage.id]" :aria-current="stage.state === 'current' ? 'step' : undefined">
-      <div class="qbatch-track">
-        <span class="qbatch-mark" aria-hidden="true">
-          <img v-if="stage.state === 'current'" class="qbatch-icon" :src="currentIcon" alt="" />
-          <template v-else-if="stage.state === 'done'"><img class="qbatch-icon" :src="doneIcon" alt="" /><svg class="qbatch-check" width="10" height="8" viewBox="0 0 10 8"><path d="M1 4l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" /></svg></template>
-          <img v-else class="qbatch-icon" :src="waitIcon" alt="" />
-        </span>
-        <div class="qbatch-labels">
-          <b>{{ stage.label }}</b>
-          <small>{{ stageStatus[stage.state] ?? '기록 없음' }}</small>
-        </div>
-      </div>
-      <div :id="stage.id === 'complete' ? 'qa-deviation-complete' : stage.id === 'incident' ? 'qa-incident-stage' : undefined" class="qbatch-content" :tabindex="['complete', 'incident'].includes(stage.id) ? -1 : undefined" :aria-label="stage.id === 'complete' ? '일탈 완료' : undefined">
+    <BatchTimeline :stages="stages" :content-attrs="contentAttrs">
+      <template #default="{ stage }">
         <template v-if="stage.id === 'incident'">
           <slot />
           <LoadFail v-if="recordState?.data?.workflowError" :error="recordState.data.workflowError" @retry="recordState.reload" />
@@ -107,46 +95,21 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
           </template>
         </template>
         <QaCapaSummary v-else-if="stage.id === 'capa'" :request="request" :state="displayCapaState" :server-targets="server.targets.value" :rca-result="recordState?.data?.result" :rca-context="recordState?.data" @action="!recordState && capa.perform($event)" @reload="recordState ? server.reload() : capa.load()" />
-        <div v-else class="qbatch-complete-actions"><RouterLink v-if="recordState && server.targets.value.completion" class="btn btn-lg" :to="server.targets.value.completion">완료 보고서 보기</RouterLink><button v-else-if="recordState" type="button" class="btn btn-lg" disabled>완료 보고서 보기</button><QaCompletionReportLink v-else-if="stage.state !== QA_STAGE.WAIT" :record="capa.state.record" :request="request" :loading="capa.state.loading" /></div>
-      </div>
-    </section>
+        <TimelineCompletionSummary v-else-if="recordState && stage.id === 'complete'" :card="recordState.data" />
+        <div v-else class="qbatch-complete-actions"><QaCompletionReportLink v-if="stage.state !== QA_STAGE.WAIT" :record="capa.state.record" :request="request" :loading="capa.state.loading" /></div>
+      </template>
+    </BatchTimeline>
     </template>
   </section>
 </template>
 
 <style scoped>
-.qbatch { --qbatch-marker-size: 22px; --qbatch-marker-gap: calc(var(--space-12) / 2); --qbatch-stage-border: 1px; --qbatch-stage-gap: var(--space-12); --qbatch-marker-offset: calc(var(--space-16) + var(--space-12) + var(--qbatch-marker-size) / 2); grid-column: 1 / -1; min-width: 0; isolation: isolate; }
+.qbatch { grid-column: 1 / -1; min-width: 0; isolation: isolate; }
 .qbatch-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: center; margin-left: auto; }
 .qbatch-complete-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-8); min-width: 0; }
 .qbatch-actions .btn:not(.btn-lg) { height: var(--btn-h-md); border-radius: var(--radius-12); font-size: var(--font-14); padding: 0 var(--space-16); white-space: nowrap; }
-.qbatch-stage { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 0; position: relative; padding: var(--space-16); margin-top: var(--qbatch-stage-gap); border: var(--qbatch-stage-border) solid var(--border-line); border-radius: var(--radius-16); background: var(--surface-sub); }
-.qbatch-stage:first-child { margin-top: 0; }
-.qbatch-stage.current { border-color: var(--action-primary); background: var(--action-primary-tint); }
-/* 아이콘 아래부터 다음 카드 상단까지만 잇고, 카드 상단과 아이콘 사이는 비운다. */
-.qbatch-stage::after { content: ''; position: absolute; left: calc(var(--space-16) + var(--qbatch-marker-size) / 2 - 0.5px); top: calc(var(--qbatch-marker-offset) + var(--qbatch-marker-size) / 2); bottom: calc(-1 * var(--qbatch-stage-gap) - var(--qbatch-stage-border)); border-left: 1px solid var(--border-qa-timeline); z-index: 1; pointer-events: none; }
-.qbatch-stage.wait::after { border-left-style: dashed; border-color: var(--border-line); }
-.qbatch-complete::after { display: none; }
-.qbatch-track { position: relative; display: flex; gap: var(--qbatch-marker-gap); align-items: flex-start; padding-top: var(--space-12); }
-.qbatch-labels { display: grid; flex: 1; align-content: start; gap: calc(var(--space-4) / 2); min-width: 0; padding-right: var(--space-12); }
-.qbatch-labels > b { font-size: var(--font-17); font-weight: 500; line-height: normal; white-space: nowrap; }
-.qbatch-labels small { display: block; font-size: var(--font-12); font-weight: 500; line-height: normal; white-space: nowrap; color: var(--text-sub-strong); }
-.qbatch-stage.current .qbatch-labels > b { font-weight: 700; }
-.qbatch-stage.current .qbatch-labels small { color: var(--action-primary-pressed); }
-.qbatch-stage.current .qbatch-track { color: var(--action-primary-pressed); }
-.qbatch-mark { position: relative; z-index: 2; width: var(--qbatch-marker-size); height: var(--qbatch-marker-size); flex: none; color: var(--text-on-accent); }
-.qbatch-icon, .qbatch-check { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
-.qbatch-stage.current .qbatch-mark::after { content: ''; position: absolute; inset: -1px; border: 1px solid var(--action-primary); border-radius: 50%; pointer-events: none; animation: qbatch-current-ring 2.6s var(--ease-out) infinite; }
-@keyframes qbatch-current-ring { 0% { transform: scale(0.85); opacity: 0.6; } 85%, 100% { transform: scale(1.6); opacity: 0; } }
-.qbatch-content { min-width: 0; border: 1px solid var(--border-line); border-radius: var(--radius-14); background: var(--surface-card); padding: var(--space-20); display: grid; gap: var(--space-24); }
-.qbatch-stage.wait { color: var(--text-secondary); }
-.qbatch-stage.wait .qbatch-labels small { color: var(--text-secondary); }
-.qbatch-stage.wait { padding-block: var(--space-8); --qbatch-marker-offset: calc(var(--space-8) + var(--space-12) + var(--space-4) / 2 + var(--qbatch-marker-size) / 2); }
-.qbatch-stage.wait .qbatch-track { padding-top: calc(var(--space-12) + var(--space-4) / 2); }
-.qbatch-stage.wait .qbatch-content { min-height: 44px; padding: var(--space-12) var(--space-16); align-content: center; }
 .qbatch-note { margin: 0; color: var(--text-sub-strong); font-size: var(--font-14); line-height: 1.6; }
 .qbatch-focus { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .qbatch-focus:focus-visible { position: static; width: auto; height: auto; clip-path: none; font-size: var(--font-18); }
-.qbatch-content :deep(.rp) { padding: 0; border: 0; background: var(--surface-card); animation: none; }
-@media (max-width: 760px) { .qbatch-stage { grid-template-columns: 1fr; gap: var(--space-16); } .qbatch-content { padding: var(--space-12); margin-left: calc(var(--qbatch-marker-size) + var(--qbatch-marker-gap)); } }
-@media (prefers-reduced-motion: reduce) { .qbatch-stage.current .qbatch-mark::after { animation: none; opacity: 0; } }
+.qbatch :deep(.rp) { padding: 0; border: 0; background: var(--surface-card); animation: none; }
 </style>
