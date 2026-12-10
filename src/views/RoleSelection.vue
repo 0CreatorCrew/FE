@@ -14,7 +14,8 @@ import { auth, AUTH_STATE } from '../auth'
 import { useLoad } from '../api'
 import LoadFail from '../components/LoadFail.vue'
 import { roleInfo } from '../role'
-import { welcoming } from '../welcome'
+import { welcoming, welcomePending, markWelcome, clearWelcome } from '../welcome'
+import { REAL_AUTH } from '../authConfig'
 
 const router = useRouter()
 const username = ref(''), password = ref(''), reveal = ref(false)
@@ -36,11 +37,15 @@ async function submit() {
   }
   submitting.value = true
   welcoming.value = true // 로그인되는 순간 첫 화면으로 넘어가지 않게, 명찰을 보일 동안 붙잡아 둔다
+  if (REAL_AUTH) markWelcome() // 실제 로그인은 문서를 다시 연다. 다시 열린 뒤 아래 resume이 명찰을 보인다
   try {
     const result = await auth.login({ username: username.value, password: password.value })
-    if (!active || !result) { welcoming.value = false; return }
+    if (auth.reloading) return // 문서가 다시 열리는 중이다. 표시와 붙잡음을 그대로 둔다
+    if (!active || !result) { clearWelcome(); welcoming.value = false; return }
+    clearWelcome()
     await greet(result.role)
   } catch (cause) {
+    clearWelcome()
     welcoming.value = false
     if (active) { error.value = cause.message || '로그인하지 못했습니다. 다시 시도해 주세요.'; nextTick(() => sheet.value?.querySelector('input')?.focus()) }
   } finally {
@@ -53,6 +58,18 @@ async function submit() {
 // 명찰을 보는 동안 첫 화면의 코드를 미리 받아 두어, 누른 뒤 빈 화면 없이 바로 스켈레톤이 뜨게 한다
 const BadgeLanyard = defineAsyncComponent(() => import('../components/BadgeLanyard.vue'))
 const LEAVE_MS = 320
+// 로그인으로 문서가 다시 열린 직후다. 이야기와 로그인 창을 건너뛰고 명찰부터 보인다
+const resuming = ref(welcomePending())
+async function resume() {
+  clearWelcome()
+  try {
+    await auth.ensure()
+    if (active && auth.user?.role) await greet(auth.user.role)
+  } finally {
+    resuming.value = false
+    if (!welcome.value) { welcoming.value = false; if (active) show() }
+  }
+}
 const leaving = ref(false)
 const welcome = ref(null) // { role, name, label, settings }
 async function greet(value) {
@@ -107,7 +124,7 @@ const TOTAL = 17.4 // 영상 15초 뒤 로고가 뜨는 마무리 2.4초
 const shown = ref(false), pop = ref(0), sheet = ref(null)
 let frame = 0, spring = { x: 0, v: 0 }
 function show() {
-  if (shown.value || welcome.value) return
+  if (shown.value || welcome.value || resuming.value) return
   shown.value = true
   cancelAnimationFrame(frame)
   if (still.value) pop.value = 1
@@ -149,6 +166,7 @@ onMounted(() => {
   window.addEventListener('keydown', onKey)
   window.addEventListener('pointerdown', wake)
   still.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (resuming.value) { void resume(); return }
   // 움직임을 줄인 설정: 이야기의 끝 장면에 세우고 로그인 창을 바로 보인다
   if (still.value) { time.value = TOTAL - 1; const v = film.value; const park = () => { v.currentTime = Math.max(0, v.duration - 0.05) }; if (v?.readyState >= 1) park(); else v?.addEventListener('loadedmetadata', park, { once: true }); return show() }
   clock = requestAnimationFrame(tick)
@@ -162,7 +180,7 @@ const cut = computed(() => time.value > TOTAL - 0.45 || time.value < 0.25)
     <!-- 배경: 한 편의 영상(글자 없음)과 그 위의 자막 -->
     <div class="rselect-back" :style="{ backgroundImage: `url(${poster})` }" aria-hidden="true">
       <video ref="film" class="rselect-film" :class="{ cut }" :src="clip" :poster="poster" muted playsinline :autoplay="!still" preload="metadata"></video>
-      <LoginStory v-if="!welcome && !shown" :t="time" :total="TOTAL" :logo="logo" />
+      <LoginStory v-if="!welcome && !shown && !resuming" :t="time" :total="TOTAL" :logo="logo" />
     </div>
 
     <section v-if="shown && !welcome" ref="sheet" class="rselect-card" aria-labelledby="rselect-login" :style="{ transform: `translateY(${(1 - Math.min(pop, 1.2)) * 48}px) scale(${0.86 + 0.14 * pop})`, opacity: Math.min(1, pop * 2.2) }">
