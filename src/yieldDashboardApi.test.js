@@ -161,10 +161,15 @@ describe('화면을 채우는 진행 중 연속 생산', () => {
     expect(filler.filler).toBe(true)
     expect(filler.batches.map((b) => b.no)).toEqual(['880', '881', '882', '883', '884', '885', '886', '887'])
     expect(filler.batches.map((b) => b.state)).toEqual(['done', 'done', 'done', 'done', 'running', 'planned', 'planned', 'planned'])
-    expect(filler.batches.slice(0, 4).every((b) => b.yield > 95 && b.serverState === '정상')).toBe(true)
+    expect(filler.batches.slice(0, 4).map((b) => b.yield)).toEqual([98.215, 98.47, 97.97, 98.335])
+    expect(filler.batches.slice(0, 4).every((b) => b.serverState === '정상')).toBe(true)
     expect(filler.batches.slice(4).every((b) => b.yield === null)).toBe(true)
     expect(filler.batches.every((b) => b.filler && b.limit === 95)).toBe(true)
     expect(filler.startedAt).toBe('2026-11-25')
+  })
+  it('하한이 높은 제품에서도 끝난 배치는 하한 위에 놓인다', () => {
+    const [, filler] = withFillerCampaign([{ ...run, limit: 98.5 }])
+    expect(filler.batches.slice(0, 4).every((b) => b.yield > 98.5 && b.yield < 100)).toBe(true)
   })
   it('서버에 같은 번호의 배치가 있으면 더하지 않는다', () => {
     expect(withFillerCampaign([{ ...run, batches: [{ no: '880' }] }])).toHaveLength(1)
