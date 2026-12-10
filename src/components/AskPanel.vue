@@ -5,6 +5,7 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, r
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
 import { LOST, chat } from '../chat'
+import { CHAT_BUSY, REAL_CHAT, chatApi, chatSources } from '../chatApi'
 import { clock } from '../clock'
 import AssetIcon from './AssetIcon.vue'
 import { dragged, fitSize, nudged, shown, realScreen } from '../askView'
@@ -41,6 +42,11 @@ const STARTS = {
   monitoring: [{ q: 'Batch 851이 왜 낮나요', sub: '하한 97.684 아래로 내려간', icon: 'alert' }, { q: 'Batch 850과 851 비교', sub: '같은 연속 생산의 앞뒤 배치', icon: 'compare' }],
   reports: [{ q: '내가 처리할 보고서', sub: '지금 내 차례인 문서', icon: 'document' }, { q: '하한 97.684가 뭔가요', sub: '수율 일탈을 가르는 기준', icon: 'chart' }],
   rca: [{ q: '지금 어디까지 했나요', sub: '원인 분석의 진행 단계', icon: 'search' }, { q: '비슷한 배치가 있었나요', sub: '지난 기록에서 찾기', icon: 'trend' }],
+}
+// 실제 연결에서는 하한이 서버 값이라 질문에 숫자를 박아 두지 않는다
+if (REAL_CHAT) {
+  STARTS.monitoring[0].sub = '하한 아래로 내려간'
+  STARTS.reports[1].q = '하한이 뭔가요'
 }
 // 질문은 500자까지. 서버가 붙은 뒤에도 요청 크기를 막아 준다
 const MAX = 500
@@ -124,12 +130,34 @@ async function send(q = text.value) {
   const from = Date.now()
   let a
   try {
-    a = shown(await api.ask(q), known)
-  } catch {
-    a = { none: true, text: LOST }
+    a = REAL_CHAT ? await askServer(q, id, turn) : shown(await api.ask(q), known)
+  } catch (error) {
+    a = { none: true, text: error?.busy ? CHAT_BUSY : LOST }
   }
   // 기다리는 동안 처음으로 되돌렸거나 그 대화를 지웠으면 버려진다
   chat.settle(id, turn, a.none ? a : { ...a, sec: Math.max(1, Math.round((Date.now() - from) / 1000)) })
+}
+// 실제 서버에 묻는다. 살펴보는 과정(status)과 답 조각(delta)은 오는 대로 화면에 붙고, 끝나면 답 전체와 출처로 바뀐다
+// 서버 대화는 첫 질문 때 만든다. 서버에서 사라진 대화(404)면 새로 만들어 한 번 더 보낸다
+async function askServer(q, id, turn) {
+  const thread = chat.threads.find((t) => t.id === id)
+  const live = chat.live
+  const hooks = { onStatus: (step) => chat.note(id, turn, step), onDelta: (piece) => chat.grow(id, turn, piece) }
+  let done
+  try {
+    if (!thread.server) thread.server = await chatApi.thread(q)
+    done = await chatApi.ask(thread.server, q, hooks)
+  } catch (error) {
+    if (error?.status !== 404) throw error
+    thread.server = await chatApi.thread(q)
+    done = await chatApi.ask(thread.server, q, hooks)
+  }
+  const sources = chatSources(done)
+  if (!done.answer) return { none: true, text: LOST }
+  // 조회한 자료도 근거 문서도 없는 답(되묻는 말 같은 것)은 출처 없는 말로 보인다
+  if (!sources.length) return { none: true, text: done.answer }
+  const steps = live?.steps.length ? [...live.steps] : sources.map((s) => `${s.label}에서 찾음`)
+  return { text: done.answer, sources, steps, link: null }
 }
 function key(e) {
   // 한글을 조합하는 중의 Enter는 보내지 않는다
@@ -194,7 +222,9 @@ watch(() => chat.current, () => {
   opened.value = []
   copied.value = null
 })
-watch(() => [chat.log.length, chat.busy, chat.current], toBottom)
+watch(() => [chat.log.length, chat.busy, chat.current, chat.live?.steps.length, chat.live?.text.length], toBottom)
+// 지금 받고 있는 답. 열려 있는 대화의 것일 때만 그린다
+const live = computed(() => (chat.live && chat.live.id === chat.current ? chat.live : null))
 // 저장 한도를 넘으면 오래된 대화가 기록에서 빠진다. 초점이 그 줄에 있었으면 창 밖으로 떨어지지 않게 기록 탭으로 옮긴다
 watch(
   () => chat.threads.length,
@@ -285,7 +315,11 @@ onBeforeUnmount(() => {
               </div>
             </div>
           </template>
-          <p v-if="waiting" class="askp-wait">{{ chat.busy === chat.current ? '자료를 살펴보는 중' : '다른 대화의 답을 기다리는 중' }}</p>
+          <div v-if="waiting && live && (live.steps.length || live.text)" class="askp-bot askp-live">
+            <ol v-if="live.steps.length" class="askp-flow" aria-label="살펴보는 과정"><li v-for="(s, at) in live.steps" :key="at" :class="{ now: !live.text && at === live.steps.length - 1 }">{{ s }}</li></ol>
+            <p v-if="live.text"><span class="askp-who">답</span>{{ live.text }}</p>
+          </div>
+          <p v-else-if="waiting" class="askp-wait"><i v-if="chat.busy === chat.current" class="askp-ring" aria-hidden="true"></i>{{ chat.busy === chat.current ? '자료를 살펴보는 중' : '다른 대화의 답을 기다리는 중' }}</p>
         </div>
       </div>
       <div class="askp-foot">
@@ -381,7 +415,16 @@ onBeforeUnmount(() => {
 .askp-copy { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--radius-10); border: 0; background: none; color: var(--text-sub-strong); }
 .askp-copy:hover { background: var(--soft); color: var(--ink); }
 .askp-copy.bad { color: var(--danger); }
-.askp-wait { margin: 0; color: var(--text-sub-strong); font-size: var(--font-14); }
+.askp-wait { display: flex; align-items: center; gap: var(--space-8); margin: 0; color: var(--text-sub-strong); font-size: var(--font-14); }
+/* 답을 받는 동안: 살펴보는 과정이 한 줄씩 쌓이고(지금 하는 줄은 파랗게), 답은 오는 대로 이어 붙는다. 배치 카드의 Agent 진행 줄과 같은 모양 */
+.askp-ring { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--action-primary-tint); border-top-color: var(--action-primary); animation: askp-turn 0.8s linear infinite; }
+@keyframes askp-turn { to { transform: rotate(360deg); } }
+.askp-flow { list-style: none; margin: 0 0 0 3px; padding: 2px 0 2px var(--space-16); border-left: 1.5px solid var(--border-line); display: grid; gap: var(--space-8); }
+.askp-flow li { position: relative; font-size: var(--font-14); line-height: 1.45; color: var(--text-secondary); }
+.askp-flow li::before { content: ''; position: absolute; left: -20.5px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--border-control); box-shadow: 0 0 0 3px var(--surface-card); }
+.askp-flow li.now { font-weight: 500; color: var(--action-primary-pressed); }
+.askp-flow li.now::before { background: var(--action-primary); animation: askp-pulse 1.2s ease-in-out infinite; }
+@keyframes askp-pulse { 50% { box-shadow: 0 0 0 3px var(--surface-card), 0 0 0 6px color-mix(in srgb, var(--action-primary) 22%, transparent); } }
 
 .askp-foot { padding: 6px 20px 18px; }
 .askp-panel.full .askp-foot { padding: 6px 40px 28px; }
@@ -401,5 +444,5 @@ onBeforeUnmount(() => {
 /* 폭 320에서도 윗줄의 접기 단추가 창 안에 들어오게 줄인다 */
 /* 지난 대화 수는 눈에서만 가리고 화면 읽기 프로그램에는 남긴다 */
 @media (max-width: 400px) { .askp-head { gap: 0; padding: 12px 8px 10px 24px; } .askp-tabs button { padding: 0 8px; } .askp-tool { width: 30px; height: 30px; } .askp-count { position: absolute; width: 1px; height: 1px; min-width: 0; padding: 0; overflow: hidden; clip-path: inset(50%); } }
-@media (prefers-reduced-motion: reduce) { .askp-panel, .askp-bot { animation: none; } .askp-work svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .askp-panel, .askp-bot, .askp-ring, .askp-flow li.now::before { animation: none; } .askp-work svg { transition: none; } }
 </style>
