@@ -88,6 +88,6 @@ onBeforeUnmount(() => { window.removeEventListener('pointerdown', outside); wind
 .rlf-search input::placeholder { color: var(--text-secondary); }
 .rlf-search:focus-within { outline: 2px solid var(--action-primary); outline-offset: 1px; }
 .rlf-trigger:active, .rlf-actions button:active { transform: scale(var(--press-scale)); }
-@media (max-width: 900px) { .rlf-search { width: 100%; margin-left: 0; } .rlf-menu { position: fixed; top: 20vh; left: var(--space-24); right: var(--space-24); width: auto; } .rlf-options { grid-template-columns: 1fr; } .rlf-menu label { white-space: normal; } }
+@media (max-width: 900px) { .rlf-search-sk { width: 100% !important; margin-left: 0; } .rlf-search { width: 100%; margin-left: 0; } .rlf-menu { position: fixed; top: 20vh; left: var(--space-24); right: var(--space-24); width: auto; } .rlf-options { grid-template-columns: 1fr; } .rlf-menu label { white-space: normal; } }
 @media (prefers-reduced-motion: reduce) { .rlf-menu { animation: none; } .rlf-trigger:active, .rlf-actions button:active { transform: none; } }
 </style>

@@ -177,13 +177,14 @@ a.hitem:hover { background: rgba(255, 255, 255, 0.7); }
 .linkrow .chev { margin-left: auto; color: var(--gray); }
 
 /* 스켈레톤 */
-/* 연한 파랑 회색 바탕 위로 흰 빛이 비스듬히 지나가고, 조각마다 조금씩 늦게 숨 쉬듯 밝아진다 */
-.sk { display: block; border-radius: 10px; background: linear-gradient(100deg, #e9edf5 30%, #f7f9fd 46%, #ffffff 50%, #f7f9fd 54%, #e9edf5 70%); background-size: 300% 100%; animation: sk 1.7s cubic-bezier(0.4, 0, 0.2, 1) infinite, skin 0.5s ease both; }
-.sk:nth-child(2) { animation-delay: 0.08s; } .sk:nth-child(3) { animation-delay: 0.16s; } .sk:nth-child(4) { animation-delay: 0.24s; } .sk:nth-child(5) { animation-delay: 0.32s; } .sk:nth-child(n + 6) { animation-delay: 0.4s; }
+/* 색은 토큰만 쓴다. 0.15초 안에 자료가 오면 보이지 않고, 그 뒤에 천천히 나타난다 */
+.sk { display: block; flex: none; max-width: 100%; border-radius: var(--radius-10); background: linear-gradient(100deg, var(--border-line) 30%, var(--surface-muted) 46%, var(--surface-sub) 50%, var(--surface-muted) 54%, var(--border-line) 70%); background-size: 300% 100%; animation: sk 1.6s ease-in-out infinite, skin 0.2s ease 0.15s both; }
+.sk-pill { border-radius: var(--radius-24); }
+.sk-circle { border-radius: 50%; }
 @keyframes sk { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
-@keyframes skin { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
-.sk-stack { display: grid; gap: 12px; padding: 24px; }
+@keyframes skin { from { opacity: 0; } to { opacity: 1; } }
+/* 움직임 줄이기: 흐르는 빛은 끄되, 0.15초 뒤에 나타나는 것은 그대로 둔다(금방 온 자료에 번쩍이지 않게) */
+@media (prefers-reduced-motion: reduce) { .sk { animation: skin 0.01s linear 0.15s both; background: var(--border-line); } }
 
 .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--primary); animation: spin 0.9s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -232,8 +233,6 @@ body::after { content: ''; position: fixed; inset: 0; z-index: 60; pointer-event
 /* 밝고 깔끔하게: 바탕은 거의 흰 회색, 카드는 흰색 */
 .card, .side { background: #fff; box-shadow: 0 0 0 1px rgba(31, 38, 45, 0.05), 0 16px 32px -24px rgba(45, 55, 70, 0.35); }
 .side .service { display: flex; align-items: baseline; gap: 8px; margin-top: 14px; font-weight: 400; }
-.side .service span { font-family: 'Gowun Dodum', 'Noto Sans KR', sans-serif; font-size: 18px; letter-spacing: -0.02em; }
-.side .service b { font-family: 'Lufga', 'Outfit', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: 0.02em; padding: 3px 10px; border-radius: 11px; background: var(--primary-tint); color: var(--primary); }
 .top .bell { background: #fff; box-shadow: 0 0 0 1px rgba(31, 38, 45, 0.06), 0 10px 20px -12px rgba(45, 55, 70, 0.4); }
 
 /* 새 참고 그림의 결: 흰 카드, 가는 글자, 검은 알약 단추, 세이지색 강조 면 하나 */
@@ -248,8 +247,6 @@ body { font-weight: 400; }
 body::after { opacity: 0.04; }
 .side nav a.on { font-weight: 500; }
 
-/* 스켈레톤: 실제 모양을 닮은 조각, 잔잔한 물결 */
-.sk { border-radius: 10px; background: linear-gradient(90deg, #eceef0 25%, #f6f7f8 40%, #eceef0 60%); background-size: 300% 100%; animation: sk 1.6s ease-in-out infinite; }
 
 /* ---- 참고 그림의 결: 회색에서 푸른 보라로 번지는 바탕, 흰 둥근 카드, 검은 알약, 가는 테두리의 둥근 단추 ---- */
 body { font-family: 'Lufga', 'Outfit', 'Noto Sans KR', system-ui, sans-serif; background: linear-gradient(160deg, #e9e9eb 0%, #dfe2ea 45%, #c9d3ea 100%) fixed; }
@@ -257,10 +254,9 @@ body { font-family: 'Lufga', 'Outfit', 'Noto Sans KR', system-ui, sans-serif; ba
 .side { background: rgba(255, 255, 255, 0.72); box-shadow: 0 24px 48px -34px rgba(60, 75, 120, 0.45); }
 .side .brand { justify-content: flex-start; }
 .axmark { width: 46px; height: 46px; border-radius: 15px; background: var(--cta); color: #fff; display: grid; place-items: center; font-family: 'Lufga', 'Outfit', sans-serif; font-weight: 600; font-size: 17px; letter-spacing: 0.02em; }
-.side .service span { font-family: inherit; font-size: 18px; font-weight: 500; }
-.side .service b { background: var(--cta); color: #fff; font-weight: 500; }
+/* 서비스 이름은 칩 없이 글자로만 둔다 */
+.side .service { display: block; font-size: var(--font-18); font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; }
 .side nav a.on { color: #fff; }
-.side nav a.on svg { color: #fff; }
 .blob { background: var(--cta) !important; box-shadow: 0 12px 22px -12px rgba(49, 130, 246, 0.55) !important; border: 0 !important; }
 .blob::before, .blob::after { display: none !important; }
 .side .me .avatar { background: #83a2db; color: #fff; }
@@ -321,8 +317,8 @@ input, select, textarea { border-radius: 14px; }
 
 /* 흰 불투명 면 뒤를 흐리는 계산이 남아 있었다. 눈에 안 보이는 비용이라 끈다 */
 .card, .side, .side .blob, .top .bell { backdrop-filter: none; -webkit-backdrop-filter: none; }
-/* 단계 하나가 끝날 때: 가는 빛줄기가 먼저 스치고, 그 뒤로 번진 색이 따라 지나간다. 양 끝은 흐리게 사라진다 */
-.wave-once { position: relative; animation: wave-ink 0.9s ease-out 1 both; }
+/* 단계 하나가 끝날 때: 가는 빛줄기가 먼저 스치고, 그 뒤로 번진 색이 따라 지나간다. 양 끝은 흐리게 사라진다. 눈으로 따라갈 수 있게 1.8초에 걸쳐 천천히 지나간다 */
+.wave-once { position: relative; animation: wave-ink 1.8s ease-out 1 both; }
 .wave-once::after {
   content: ''; position: absolute; inset: -3px -10px; border-radius: inherit; pointer-events: none; opacity: 0;
   background:
@@ -330,7 +326,7 @@ input, select, textarea { border-radius: 14px; }
     linear-gradient(104deg, transparent 30%, rgb(49 130 246 / 0.2) 41%, rgb(139 92 246 / 0.26) 50%, rgb(236 72 153 / 0.18) 59%, transparent 70%);
   background-size: 260% 100%, 260% 100%; background-repeat: no-repeat;
   -webkit-mask: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
-  animation: wave-pass 0.95s cubic-bezier(0.2, 0.8, 0.2, 1) 1 both;
+  animation: wave-pass 1.8s cubic-bezier(0.35, 0.1, 0.3, 1) 1 both;
 }
 @keyframes wave-pass {
   0% { background-position: 150% 0, 175% 0; opacity: 0; }
@@ -343,5 +339,9 @@ input, select, textarea { border-radius: 14px; }
   .wave-once { animation: none; }
   .wave-once::after { animation: none; display: none; }
 }
-/* 위 .sk 규칙이 앞의 끔보다 뒤에 있어서, 움직임 줄이기 설정은 맨 끝에서 다시 끈다 */
-@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+/* 사진은 흰 바탕의 흑백이라 그대로 두면 무겁다. 옅은 푸른 원 위에 곱해 얹어 바탕이 푸른빛을 띠게 한다 */
+.side .me .face { flex: none; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background: var(--action-primary-tint); box-shadow: 0 0 0 2px var(--surface-card), 0 0 0 3px var(--action-primary-tint); }
+.side .me .face img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; }
+/* 옆 메뉴의 그림은 틀 없이 그림만 둔다 */
+.side nav a { height: 48px; padding: 0 var(--space-16); gap: var(--space-12); }
+

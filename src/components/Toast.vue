@@ -91,8 +91,8 @@ onBeforeUnmount(() => {
   <TransitionGroup ref="box" tag="div" name="toast" class="toasts" role="status" aria-live="polite" @after-enter="measure">
     <div v-for="t in toast.items" :key="t.id" class="toast" :class="t.kind" @focusin="focusIn(t.id, $event)" @focusout="toast.hold(t.id, false)">
       <span v-if="t.kind === 'busy'" class="spin" aria-hidden="true"></span>
-      <svg v-else-if="t.kind === 'ok'" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="9" fill="var(--status-ok)" /><path d="M5 9.3l2.7 2.7 5.3-5.8" stroke="var(--text-on-accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
-      <svg v-else width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="9" fill="var(--status-danger)" /><path d="M9 4.8v5.2M9 12.6v.4" stroke="var(--text-on-accent)" stroke-width="1.9" stroke-linecap="round" /></svg>
+      <svg v-else-if="t.kind === 'ok'" width="22" height="22" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="9" fill="var(--status-ok)" /><path d="M5 9.3l2.7 2.7 5.3-5.8" stroke="var(--text-on-accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      <svg v-else width="22" height="22" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="9" fill="var(--status-danger)" /><path d="M9 4.8v5.2M9 12.6v.4" stroke="var(--text-on-accent)" stroke-width="1.9" stroke-linecap="round" /></svg>
       <span>{{ t.text }}</span>
       <button v-if="t.kind === 'fail'" type="button" aria-label="닫기" @click="closeByHand(t.id)">닫기</button>
     </div>
@@ -101,12 +101,11 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .toasts { position: fixed; left: var(--space-16); right: var(--space-16); bottom: 28px; display: grid; gap: var(--space-8); justify-items: center; z-index: 30; pointer-events: none; }
-.toast { pointer-events: auto; display: inline-flex; align-items: center; gap: var(--space-12); min-height: 44px; max-width: 100%; padding: var(--space-8) var(--space-20); border-radius: var(--radius-24); background: var(--text-primary); color: var(--text-on-accent); font-size: var(--font-15); font-weight: 500; box-shadow: 0 10px 28px color-mix(in srgb, var(--text-primary) 28%, transparent); }
+/* 흰 알약 모양에 진한 글자, 넓게 퍼지는 옅은 그림자(글자 대비 16 이상) */
+.toast { pointer-events: auto; display: inline-flex; align-items: center; gap: var(--space-12); min-height: 52px; max-width: 100%; padding: var(--space-12) var(--space-24); border-radius: 26px; background: var(--surface-card); color: var(--text-primary); font-size: var(--font-16); font-weight: 600; box-shadow: 0 8px 28px color-mix(in srgb, var(--text-primary) 12%, transparent), 0 0 0 1px color-mix(in srgb, var(--text-primary) 4%, transparent); }
 .toast svg, .toast .spin, .toast button { flex: none; }
-/* 바탕은 가장 진한 글자 색이다(흰 글자 대비 16 이상). 기본 초점 테두리는 어두운 바탕에서 약해 흰색으로 그린다 */
-.toast button:focus-visible { outline-color: var(--text-on-accent); }
-.toast .spin { width: 16px; height: 16px; border-color: color-mix(in srgb, var(--text-on-accent) 30%, transparent); border-top-color: var(--text-on-accent); }
-.toast button { margin-left: var(--space-4); border: 0; background: color-mix(in srgb, var(--text-on-accent) 18%, transparent); color: var(--text-on-accent); height: 26px; padding: 0 var(--space-12); border-radius: var(--radius-14); font-size: var(--font-14); }
+.toast .spin { width: 18px; height: 18px; }
+.toast button { margin-left: var(--space-4); border: 0; background: var(--action-neutral); color: var(--text-sub-strong); height: 30px; padding: 0 var(--space-12); border-radius: var(--radius-14); font-size: var(--font-14); font-weight: 600; }
 .toast-enter-active, .toast-leave-active { transition: opacity 0.24s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
 .toast-enter-from { opacity: 0; transform: translateY(14px) scale(0.96); }
 .toast-leave-to { opacity: 0; transform: translateY(8px); }

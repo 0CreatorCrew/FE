@@ -2,7 +2,6 @@ import { belowYieldLimit, YIELD_STATE } from './yieldDashboardApi'
 
 const DEFAULT_CELL_WIDTH = 104
 const MIN_CELL_WIDTH = 76
-const TOOLTIP_GAP = 14
 export const YIELD_TOOLTIP_WIDTH = 208
 
 export function yieldPlotLayout(batchCount, availableWidth) {
@@ -13,13 +12,15 @@ export function yieldPlotLayout(batchCount, availableWidth) {
   return { width: batchCount * cellWidth, cellWidth, centers: Array.from({ length: batchCount }, (_, i) => (i + 0.5) * cellWidth) }
 }
 
-// 스크롤된 표시 영역 안에 풍선을 두어 배치 수와 무관하게 읽을 수 있게 한다.
-export function yieldTooltipLayout(point, viewport) {
+// 풍선은 올린 칸의 오른쪽 옆에 둔다. 오른쪽에 자리가 없으면 왼쪽 옆에 두고, 양쪽 다 없으면 표시 영역 안으로 당긴다
+export function yieldTooltipLayout(box, viewport, gap = 12) {
   const width = Math.min(YIELD_TOOLTIP_WIDTH, viewport.width)
+  const start = viewport.left
   const end = viewport.left + viewport.width - width
-  const right = point + TOOLTIP_GAP
-  const left = right <= end ? right : point - TOOLTIP_GAP - width
-  return { left: Math.max(viewport.left, Math.min(end, left)), width }
+  const right = box.right + gap
+  const left = box.left - gap - width
+  const side = right <= end ? 'right' : left >= start ? 'left' : 'right'
+  return { left: Math.max(start, Math.min(end, side === 'right' ? right : left)), width }
 }
 
 export function yieldAnalysisState(record, { real, analysed, agentRunning }) {
@@ -61,4 +62,9 @@ export function yieldPlotSegments(batches, point) {
     } else segments.at(-1).push(point(batch, index))
   })
   return segments.filter((segment) => segment.length).map((segment) => segment.join(' '))
+}
+
+// 풍선을 칸 옆에 둘 수 없을 때의 세로 가운데 자리. 칸 아래에 두고, 아래에 자리가 없으면 칸 위에 둔다(칸을 덮지 않게). half는 풍선 높이의 절반
+export function yieldTooltipTop(box, viewportHeight, half, gap = 8) {
+  return box.bottom + gap + 2 * half <= viewportHeight - gap ? box.bottom + gap + half : Math.max(gap + half, box.top - gap - half)
 }

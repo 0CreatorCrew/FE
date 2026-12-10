@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { compile } from '@vue/compiler-dom'
 import * as Vue from 'vue'
 import monitoringSource from './views/Monitoring.vue?raw'
-import { summarizeYieldCampaign, yieldAnalysisState, yieldPlotDomain, yieldPlotLayout, yieldPlotSegments, yieldTooltipLayout } from './yieldPresentation'
+import { summarizeYieldCampaign, yieldAnalysisState, yieldPlotDomain, yieldPlotLayout, yieldPlotSegments, yieldTooltipLayout, yieldTooltipTop } from './yieldPresentation'
 import { YIELD_STATE } from './yieldDashboardApi'
 const batch = (values = {}) => ({ real: true, yield: 98, limit: 95, serverState: YIELD_STATE.NORMAL, ...values })
 it('수율이 정상 범위여도 사건이 조치 필요이면 조치 필요로 요약한다', () => {
@@ -51,8 +51,8 @@ it('실제 Monitoring 배지 분기가 요약 라벨·미측정·하한 집계�
     [{ batches: [batch(), batch()] }, '정상'],
     [{ batches: [batch(), batch({ serverState: YIELD_STATE.CLOSED })] }, '타정 완료'],
     [{ batches: [batch({ serverState: YIELD_STATE.CLOSED }), batch({ serverState: YIELD_STATE.CLOSED })] }, '종결'],
-    [{ batches: [batch(), batch({ yield: 94.217, serverState: YIELD_STATE.ACTION })] }, '하한 아래 1 / 2'],
-    [{ batches: [batch(), batch({ yield: 94.217, serverState: YIELD_STATE.CLOSED })] }, '하한 아래 1 / 2'],
+    [{ batches: [batch(), batch({ yield: 94.217, serverState: YIELD_STATE.ACTION })] }, '조치 필요'],
+    [{ batches: [batch(), batch({ yield: 94.217, serverState: YIELD_STATE.CLOSED })] }, '종결'],
     [{ batches: [batch(), batch({ yield: null, serverState: YIELD_STATE.CURRENT })] }, '진행 중'],
     [{ batches: [batch({ serverState: null })] }, '상태 기록 없음'],
     [{ history: true, status: '종료', batches: [batch({ history: true, campaignLimit: 95, serverState: null })] }, '타정 완료'],
@@ -146,22 +146,25 @@ it('미측정 칸은 위치를 유지하고 값·연결선을 만들지 않는�
   expect(yieldPlotSegments(batches, (b, i) => `${plot.centers[i]},${b.yield}`)).toEqual(['150,98', '750,98'])
   expect(yieldPlotSegments(batches.map(() => batch({ yield: null })), () => 'fake')).toEqual([])
 })
-it('한 배치의 풍선도 넓어진 칸의 끝 대신 점 가까이에 표시한다', () => {
-  expect(yieldTooltipLayout(480, { left: -102, width: 1062 })).toEqual({ left: 494, width: 208 })
+it('풍선은 올린 칸의 오른쪽 옆에 둔다', () => {
+  expect(yieldTooltipLayout({ left: 400, right: 500 }, { left: 0, width: 1200 })).toEqual({ left: 512, width: 208 })
 })
-it('오른쪽 점의 풍선은 왼쪽으로 돌려 표시 영역 안에 둔다', () => {
-  expect(yieldTooltipLayout(900, { left: -102, width: 1062 })).toEqual({ left: 678, width: 208 })
+it('오른쪽에 자리가 없으면 칸의 왼쪽 옆에 둔다', () => {
+  expect(yieldTooltipLayout({ left: 1050, right: 1150 }, { left: 0, width: 1200 })).toEqual({ left: 830, width: 208 })
 })
-it('좌우로 스크롤해도 풍선이 현재 보이는 영역을 벗어나지 않는다', () => {
-  for (const scroll of [0, 228, 456]) {
-    const viewport = { left: scroll - 102, width: 304 }
-    const tip = yieldTooltipLayout(scroll + 160, viewport)
+it('오른쪽에 꼭 맞게 들어가면 오른쪽에 둔다', () => {
+  expect(yieldTooltipLayout({ left: 880, right: 980 }, { left: 0, width: 1200 })).toEqual({ left: 992, width: 208 })
+})
+it('양쪽 다 자리가 없으면 표시 영역 안으로 당긴다', () => {
+  for (const box of [{ left: 20, right: 120 }, { left: 100, right: 200 }, { left: 200, right: 300 }]) {
+    const viewport = { left: 8, width: 304 }
+    const tip = yieldTooltipLayout(box, viewport)
     expect(tip.left).toBeGreaterThanOrEqual(viewport.left)
     expect(tip.left + tip.width).toBeLessThanOrEqual(viewport.left + viewport.width)
   }
 })
 it('풍선보다 좁은 표시 영역에서는 영역 폭에 맞춘다', () => {
-  expect(yieldTooltipLayout(50, { left: -102, width: 180 })).toEqual({ left: -102, width: 180 })
+  expect(yieldTooltipLayout({ left: 40, right: 60 }, { left: -102, width: 180 })).toMatchObject({ left: -102, width: 180 })
 })
 
 it('실제 배치 카드는 mock 완료·실행·보완 상태를 분석 결과로 사용하지 않는다', () => {
@@ -176,4 +179,13 @@ it('mock 분석 중에는 완료 결과를 표시하지 않는다', () => {
 it('실제 결과가 있으면 표시하고 상세가 없으면 완료 상태를 만들지 않는다', () => {
   expect(yieldAnalysisState({ result: {} }, { real: true, analysed: false, agentRunning: false })).toEqual({ running: false, done: true })
   expect(yieldAnalysisState(null, { real: false, analysed: true, agentRunning: false })).toEqual({ running: false, done: false })
+})
+
+it('풍선을 옆에 둘 수 없으면 칸 아래에, 아래에도 자리가 없으면 칸 위에 둔다', () => {
+  // 칸 587~771, 화면 높이 1200: 아래에 자리가 있다(771 + 8 + 85)
+  expect(yieldTooltipTop({ top: 587, bottom: 771 }, 1200, 85)).toBe(864)
+  // 화면 높이 900: 아래에 170이 들어가지 않아 칸 위(587 - 8 - 85)
+  expect(yieldTooltipTop({ top: 587, bottom: 771 }, 900, 85)).toBe(494)
+  // 위에도 자리가 없으면 화면 위 끝에서 멈춘다
+  expect(yieldTooltipTop({ top: 60, bottom: 244 }, 300, 85)).toBe(93)
 })

@@ -2,11 +2,12 @@
 // 근거 자료. 6M 여섯 탭마다 그래프 하나, 값 표, 기록 표가 나온다. 원인 후보가 쓴 값에는 그 번호(R1, R2)가 붙는다.
 // 그래프의 단위는 항목 이름에 적고(chart.unit, "경도 (N)") 값에는 숫자만 둔다.
 // 그래프 색: 그래프의 값이 원인 후보의 근거이면(chart.used) 이번 값이 빨강, 아니면 파랑, 평소와 견주는 값은 회색이다.
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, useLoad } from '../api'
 import TopBar from '../components/TopBar.vue'
 import Sk from '../components/Sk.vue'
+import { skCount, skSeen } from '../skCount'
 import LoadFail from '../components/LoadFail.vue'
 import CompareBars from '../components/CompareBars.vue'
 import RcaSeriesPlot from '../components/RcaSeriesPlot.vue'
@@ -64,6 +65,27 @@ async function place() {
   if (el) pill.value = { width: el.offsetWidth + 'px', transform: `translateX(${el.offsetLeft}px)` }
 }
 watch([selectedTab, loading], place, { immediate: true, flush: 'post' })
+// 좁은 폭에서는 카드 안의 글이 줄을 바꿔 높이가 달라진다. 왼쪽 두 카드와 아래 표 카드(2번)의 높이를 폭마다 적어 두었다가 다음 방문의 스켈레톤에 쓴다
+const grid = ref(null)
+// 탭마다 카드 높이가 다르므로(자재 432, 방법 237) 탭도 열쇠에 넣는다
+// 자료가 오기 전에도 같은 열쇠가 되도록 주소의 탭 값을 쓴다
+const cardKey = (i) => 'rsrc-card:' + (route.params.tab || 'material') + ':' + i + ':' + window.innerWidth
+const cardSeen = (i) => { const height = skCount(cardKey(i), 0, 5000); return height ? { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } : null }
+// 카드는 두 번에 걸쳐 자리를 잡는다(폭 320의 표 카드가 312였다가 8ms 뒤 360). 그려진 직후와 조금 뒤에 한 번 더 잰다
+let cardTimer = 0
+function recordCards() {
+  grid.value?.querySelectorAll('.rsrc-left > .card').forEach((card, i) => { if (i < 2) skSeen(cardKey(i), Math.round(card.offsetHeight), 5000) })
+  const table = grid.value?.querySelector('.card.rsrc-table')
+  if (table) skSeen(cardKey(2), Math.round(table.offsetHeight), 5000)
+}
+watch(loading, async (waiting) => {
+  clearTimeout(cardTimer)
+  if (waiting) return
+  await nextTick()
+  recordCards()
+  cardTimer = window.setTimeout(recordCards, 300)
+}, { immediate: true, flush: 'post' })
+onBeforeUnmount(() => clearTimeout(cardTimer))
 </script>
 
 <template>
@@ -74,7 +96,7 @@ watch([selectedTab, loading], place, { immediate: true, flush: 'post' })
     <template v-else>
       <nav ref="bar" class="rsrc-tabs" aria-label="6M">
         <span v-if="pill" class="rsrc-pill" :style="pill" aria-hidden="true"></span>
-        <template v-if="loading && !realRoute"><Sk v-for="i in 6" :key="i" w="56px" h="20px" /></template>
+        <template v-if="loading && !realRoute"><span v-for="i in 6" :key="i" class="rsrc-sk-tab" aria-hidden="true"><Sk :w="i % 2 ? '56px' : '36px'" h="20px" /></span></template>
         <template v-else>
           <RouterLink v-for="t in tabs" :key="t.id" :to="realRoute ? rcaEvidencePath(route.params.incidentId, t.id, !!route.meta.qa) : `/rca/${batch}/sources/${t.id}`" :aria-current="t.id === selectedTab ? 'page' : undefined" replace>
             {{ t.name }}<span v-for="r in t.usedBy" :key="r" class="rsrc-used">{{ r }}</span>
@@ -87,12 +109,15 @@ watch([selectedTab, loading], place, { immediate: true, flush: 'post' })
         <p v-if="remote.progress.snapshot" class="rsrc-empty">분석은 완료됐지만 결과·근거를 불러오지 못했습니다.</p>
       </template>
       <p v-else-if="realRoute && notice" class="rsrc-empty">{{ notice }}<button type="button" class="btn small" @click="reload">다시 불러오기</button></p>
-      <div v-else-if="loading" class="rsrc-grid" aria-hidden="true">
-        <div class="rsrc-left"><div class="card sk-stack"><Sk w="200px" h="18px" /><Sk h="150px" /></div><div class="card sk-stack"><Sk w="100px" h="18px" /><Sk v-for="i in 3" :key="i" h="24px" /></div></div>
-        <div class="card sk-stack"><Sk v-for="i in 6" :key="i" h="28px" /></div>
+      <div v-else-if="loading" class="rsrc-grid" role="status" aria-label="근거 자료 불러오는 중">
+        <div class="rsrc-left" aria-hidden="true">
+          <div class="card rsrc-sk-card rsrc-sk-chart" :style="cardSeen(0)"><p><Sk w="200px" h="22px" /></p><Sk h="323px" /></div>
+          <div class="card rsrc-sk-card rsrc-sk-kv" :style="cardSeen(1)"><p><Sk w="100px" h="22px" /></p><span v-for="i in 3" :key="i"><Sk w="96px" h="18px" /><Sk w="160px" h="18px" /></span></div>
+        </div>
+        <div class="card rsrc-table rsrc-sk-table" :style="cardSeen(2)" aria-hidden="true"><p v-for="i in 6" :key="i"><Sk :w="i === 1 ? '48px' : '120px'" :h="i === 1 ? '14px' : '18px'" /><Sk :w="i === 1 ? '48px' : '72px'" :h="i === 1 ? '14px' : '18px'" /></p></div>
       </div>
 
-      <div v-else-if="tab" class="rsrc-grid" :class="{ single: !tab.table }">
+      <div v-else-if="tab" ref="grid" class="rsrc-grid" :class="{ single: !tab.table }">
         <div class="rsrc-left">
           <section v-for="chart in (tab.charts ?? [tab.chart].filter(Boolean))" :key="chart.key ?? chart.title" class="card">
             <header><h2>{{ chart.title ?? chart.name }}<template v-if="chart.real && chart.unit"> ({{ chart.unit }})</template></h2></header>
@@ -248,6 +273,16 @@ watch([selectedTab, loading], place, { immediate: true, flush: 'post' })
 .rsrc-mark .rsrc-used + .rsrc-used { margin-left: 4px; }
 .rsrc-ref { color: var(--text-secondary); }
 .rsrc-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* 스켈레톤은 실제 크기를 그대로 쓴다: 탭 38, 그래프 카드 432, 값 카드 216, 표 머리 줄 46과 본문 줄 49 */
+.rsrc-sk-tab { display: inline-flex; align-items: center; height: 38px; padding: 0 18px; }
+.rsrc-sk-card { box-sizing: border-box; }
+.rsrc-sk-card p { display: flex; align-items: center; height: 61px; margin: 0; padding: 0 var(--space-24); }
+.rsrc-sk-chart { height: 432px; }
+.rsrc-sk-chart > :deep(.sk) { margin: 0 var(--space-24); width: auto !important; }
+.rsrc-sk-kv { height: 216px; }
+.rsrc-sk-kv span { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 var(--space-24); }
+.rsrc-sk-table p { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; height: 49px; margin: 0; border-top: 1px solid var(--border-line); }
+.rsrc-sk-table p:first-child { height: 46px; border-top: 0; }
 @media (max-width: 1100px) { .rsrc-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .rsrc-pill { transition: none; } }
 </style>
