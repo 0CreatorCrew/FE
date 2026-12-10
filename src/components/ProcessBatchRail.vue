@@ -10,7 +10,6 @@ const stages = computed(() => processStages(props.batch.kind, flow))
 // 배치 카드가 분석 구역을 이 자리로 옮겨 그린다
 const rcaSlot = ref(null)
 provide('processRailRca', rcaSlot)
-provide('processRailOn', computed(() => stages.value.length > 0))
 const setRca = (el) => { rcaSlot.value = el }
 </script>
 
@@ -38,6 +37,8 @@ const setRca = (el) => { rcaSlot.value = el }
 @keyframes prail-in { from { opacity: 0; } }
 .prail-body { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--space-24) calc(var(--space-16) * 2); align-content: start; }
 .prail-content { min-width: 0; }
+/* 배치 카드의 '일탈 발생' 제목은 줄의 제목과 겹치므로 눈에만 감춘다(초점과 읽어 주기는 그대로) */
+.prail-body :deep(.bcase-incident-title) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .prail-track { display: flex; gap: var(--space-8); align-items: flex-start; padding-top: var(--space-4); }
 /* 다음 단계로 이어지는 선. 끝난 단계 아래는 파란 실선 */
 .prail-stage:not(:last-child)::after { content: ''; position: absolute; left: 13px; top: calc(var(--space-4) + 28px); bottom: calc(-1 * var(--space-24) - var(--space-4)); border-left: 2px solid var(--action-primary); }
