@@ -32,6 +32,9 @@ it('기다리는 동안 다시 불러오면 앞의 자료는 버린다', async (
   const list = useLoad(() => after(200, ['가' + ++n])())
   await vi.advanceTimersByTimeAsync(200)
   list.reload()
-  await vi.advanceTimersByTimeAsync(700)
+  // 앞 자료(가1)는 도중에 한 번도 보이지 않는다
+  await vi.advanceTimersByTimeAsync(250)
+  expect([list.loading.value, list.data.value]).toEqual([true, null])
+  await vi.advanceTimersByTimeAsync(450)
   expect([list.loading.value, list.data.value]).toEqual([false, ['가2']])
 })

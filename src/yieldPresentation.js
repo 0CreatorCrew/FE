@@ -20,7 +20,7 @@ export function yieldTooltipLayout(box, viewport, gap = 12) {
   const right = box.right + gap
   const left = box.left - gap - width
   const side = right <= end ? 'right' : left >= start ? 'left' : 'right'
-  return { left: Math.max(start, Math.min(end, side === 'right' ? right : left)), width, side }
+  return { left: Math.max(start, Math.min(end, side === 'right' ? right : left)), width }
 }
 
 export function yieldAnalysisState(record, { real, analysed, agentRunning }) {

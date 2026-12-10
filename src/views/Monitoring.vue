@@ -760,7 +760,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
 
       <!-- 다시 받는 동안에는 앞 목록을 흐리게 남겨 높이가 튀지 않게 하고, 누르지 못하게 한다 -->
       <div v-else-if="!(loading || firstLoad || (onHistory && !pastReady && (!past.key || !past.runs.length)))" class="runs" :class="{ stale: onHistory && !pastReady, held: caseHold }" :aria-busy="caseHold || (onHistory && !pastReady)" :inert="caseHold || (onHistory && !pastReady)">
-        <article v-for="r in sec.runs" v-show="alone(sec, r)" :key="r.id ?? r.from" :data-run="r.from" class="run" :class="{ hot: summary(r).active, open: sec.opened === r || r.batches.some((b) => b.no === pickNo) }">
+        <article v-for="r in sec.runs" v-show="alone(sec, r)" :key="r.id ?? r.from" :data-run="r.from" class="run" :class="{ open: sec.opened === r || r.batches.some((b) => b.no === pickNo) }">
           <div class="row">
             <button type="button" class="info" :aria-label="'Batch ' + r.from + '부터 ' + r.to + ' 열기'" @click="openRun(r)">
               <p><b>Batch {{ r.from === r.to ? r.from : r.from + '~' + r.to }}</b></p>
@@ -989,7 +989,6 @@ g.b:hover .hit, g.b:focus-visible .hit { fill: rgba(63, 81, 72, 0.07); }
 .info { display: grid; grid-template-rows: 26px 18px 26px; align-items: center; align-content: start; justify-items: start; gap: 6px; padding: 8px 0 0; border: 0; background: none; text-align: left; }
 .info p { display: flex; align-items: center; gap: 10px; }
 .info b { font-size: 16px; font-weight: 500; white-space: nowrap; }
-.bang { width: 20px; height: 20px; border-radius: 50%; background: var(--danger); color: #fff; font-size: 15px; font-weight: 700; display: grid; place-items: center; }
 /* 지금 도는 공정: 공정 칩과 범례의 표시가 같이 쓴다 */
 .going { color: var(--accent-ink); font-size: 14px; }
 .when { font-size: 14px; color: var(--gray); grid-row: 2; }
@@ -1013,9 +1012,6 @@ g.b:hover .hit, g.b:focus-visible .hit { fill: rgba(63, 81, 72, 0.07); }
 .halo { fill: var(--action-primary); opacity: 0; transition: opacity 0.15s ease; pointer-events: none; }
 .drop { stroke: var(--action-primary); stroke-width: 2; stroke-dasharray: 1 6; stroke-linecap: round; opacity: 0; transition: opacity 0.15s ease; pointer-events: none; }
 g.low .halo, g.act .halo { fill: var(--status-danger); }
-g.low .drop, g.act .drop { stroke: var(--status-danger); }
-g.act .halo { opacity: 0.18; }
-g.sel .halo, g.pick .halo, g.b:hover .halo, g.b:focus-visible .halo { opacity: 0.24; }
 g.sel .drop, g.pick .drop { opacity: 1; }
 /* 고르면 점에서 번호까지 잇는 선이 위에서 아래로 내려온다 */
 @media (prefers-reduced-motion: no-preference) { g.sel .drop, g.pick .drop { transform-box: fill-box; transform-origin: top; animation: drop-down 0.3s var(--ease-out) both; } }
@@ -1165,12 +1161,9 @@ g.b:focus-visible .tag { stroke: #3182f6; stroke-width: 2.5; }
 .unfold-enter-from { opacity: 0; transform: translateY(-8px); }
 @media (prefers-reduced-motion: reduce) { .unfold-enter-active, .tip.btip { transition: none; animation: none; } }
 /* 고른 배치는 번호를 짙은 색으로 채워 알린다(빛 번짐 없이). 붉은색은 조치가 필요하다는 뜻에만 쓰고, 그 배치를 고르면 붉은 채로 조금 커진다 */
-.yline { stroke: var(--action-primary); }
 .tag { transform-box: fill-box; transform-origin: center; transition: fill 0.15s ease, transform 0.2s var(--ease-out); }
 g.act .tag, g.pick.act .tag, g.sel.act .tag { fill: var(--status-danger); }
-g.sel .halo, g.pick .halo { opacity: 0; }
 g.b:hover .halo, g.b:focus-visible .halo { opacity: 0.14; }
-g.act .halo { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .tag { transition: none; } }
 /* 스켈레톤이 걷히면 한 줄을 바로 그리고 곧바로 제 모양으로 바뀐다. 다 바뀐 뒤에야 고리와 깜빡임이 시작된다 */
 .moving .wave { animation: none; opacity: 0; }

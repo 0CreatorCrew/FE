@@ -147,13 +147,13 @@ it('미측정 칸은 위치를 유지하고 값·연결선을 만들지 않는�
   expect(yieldPlotSegments(batches.map(() => batch({ yield: null })), () => 'fake')).toEqual([])
 })
 it('풍선은 올린 칸의 오른쪽 옆에 둔다', () => {
-  expect(yieldTooltipLayout({ left: 400, right: 500 }, { left: 0, width: 1200 })).toEqual({ left: 512, width: 208, side: 'right' })
+  expect(yieldTooltipLayout({ left: 400, right: 500 }, { left: 0, width: 1200 })).toEqual({ left: 512, width: 208 })
 })
 it('오른쪽에 자리가 없으면 칸의 왼쪽 옆에 둔다', () => {
-  expect(yieldTooltipLayout({ left: 1050, right: 1150 }, { left: 0, width: 1200 })).toEqual({ left: 830, width: 208, side: 'left' })
+  expect(yieldTooltipLayout({ left: 1050, right: 1150 }, { left: 0, width: 1200 })).toEqual({ left: 830, width: 208 })
 })
 it('오른쪽에 꼭 맞게 들어가면 오른쪽에 둔다', () => {
-  expect(yieldTooltipLayout({ left: 880, right: 980 }, { left: 0, width: 1200 })).toEqual({ left: 992, width: 208, side: 'right' })
+  expect(yieldTooltipLayout({ left: 880, right: 980 }, { left: 0, width: 1200 })).toEqual({ left: 992, width: 208 })
 })
 it('양쪽 다 자리가 없으면 표시 영역 안으로 당긴다', () => {
   for (const box of [{ left: 20, right: 120 }, { left: 100, right: 200 }, { left: 200, right: 300 }]) {

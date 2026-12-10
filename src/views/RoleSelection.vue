@@ -59,7 +59,7 @@ async function greet(value) {
   const info = roleInfo(value)
   const person = auth.user?.name || info.name
   let images = {}
-  try { images = await (await import('../lanyard/badge')).badgeImages({ photo: await badgePhoto(value), logo, name: person + ' 프로', label: info.label }) }
+  try { images = await (await import('../lanyard/badge')).badgeImages({ photo: await badgePhoto(value)?.catch(() => null), logo, name: person + ' 프로', label: info.label }) }
   catch { /* 그림을 만들지 못하면 흰 명찰로 보여 준다 */ }
   if (!active) return
   // 그림이 다 된 뒤에 로그인 창을 걷는다(그 사이 처음 화면이 비치지 않게). 명찰이 화면을 덮는 동안 뒤의 영상은 세운다
