@@ -21,6 +21,7 @@ const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
 const props = defineProps({ readOnly: Boolean, timelineStages: Array, code: String, reportTo: [String, Object], analysisTo: [String, Object], recordState: Object, summary: Object, extraInfo: { type: Array, default: () => [] }, no: { type: [Number, String], required: true } })
 // 배치 카드의 값은 api로 받는다. 받는 동안에는 같은 자리에 같은 모양의 스켈레톤을 보여 준다
 const PlainBatchContent = (_, { slots }) => slots.default?.({ stage: null })
+const RiseScope = (_, { slots }) => slots.default?.()
 const emit = defineEmits(['loaded', 'settled', 'rca-ready', 'incident-ready'])
 const local = useLoad(() => props.recordState ? Promise.resolve(null) : props.readOnly ? api.qaBatchCase(props.code, props.no) : api.batchCase(props.no))
 const got = computed(() => props.recordState ? props.recordState.data : local.data.value)
@@ -129,6 +130,8 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
     <div class="glance">
       <div class="bcase-now">
         <p class="q">{{ processName }} 수율</p>
+        <!-- 움직이는 동안 프레임마다 바뀌는 값은 이 틀 안에서만 읽는다(단계 줄 전체가 프레임마다 다시 그려지지 않게) -->
+        <RiseScope>
         <strong class="num" :class="{ red: !summary || measured && g.y < g.limit }">{{ valueText(nowY) }}<i v-if="g.y != null">%</i></strong>
         <div class="gauge" role="img" :aria-label="processName + ' 수율 ' + valueText(g.y) + ', 하한 ' + valueText(g.limit) + ', ' + differenceText">
           <p v-if="!measured">기록 없음</p>
@@ -138,6 +141,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
           <p class="lab num"><span :style="{ left: gp(g.y) + '%', translate: back }">이번 <b>{{ nowY.toFixed(3) }}</b></span><span :style="{ left: gp(g.limit) + '%' }">하한 <b>{{ g.limit.toFixed(3) }}</b></span></p>
           </template>
         </div>
+        </RiseScope>
       </div>
       <div class="side2 num">
         <dl class="kv">

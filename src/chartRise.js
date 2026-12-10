@@ -8,6 +8,9 @@ export const RISE_SECONDS = HOLD_SECONDS + SPREAD + SPAN
 const STIFF = 7.5
 const END = 1 - (1 + STIFF) * Math.exp(-STIFF)
 
+// 점이 count개인 선의 움직임이 모두 끝나는 때(초). 고리는 여기까지만 돈다(끝난 뒤 헛돌지 않게)
+export const riseEnd = (count = 1) => HOLD_SECONDS + riseDelay(count - 1, count) + SPAN
+
 // index번째 점이 움직이기 시작하는 때(초). count는 그 선의 점 수
 export function riseDelay(index = 0, count = 1) {
   if (count <= 1) return 0

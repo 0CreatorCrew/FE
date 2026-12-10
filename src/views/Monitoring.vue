@@ -1,7 +1,7 @@
 <script setup>
 import { hasPendingCapaFocus, withoutCapaContext } from '../qaCapa'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { riseAt, RISE_SECONDS } from '../chartRise'
+import { riseAt, riseEnd } from '../chartRise'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
 import ChartSk from '../components/ChartSk.vue'
@@ -313,17 +313,19 @@ const grow = ref(0)
 let growFrame = 0
 function playRise() {
   cancelAnimationFrame(growFrame)
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { grow.value = RISE_SECONDS; return }
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { grow.value = growEnd.value; return }
   const began = performance.now()
   grow.value = 0
-  const step = (now) => { grow.value = Math.max(0, Math.min(RISE_SECONDS, (now - began) / 1000)); if (grow.value < RISE_SECONDS) growFrame = requestAnimationFrame(step) }
+  const step = (now) => { grow.value = Math.max(0, Math.min(growEnd.value, (now - began) / 1000)); if (grow.value < growEnd.value) growFrame = requestAnimationFrame(step) }
   growFrame = requestAnimationFrame(step)
 }
 onBeforeUnmount(() => cancelAnimationFrame(growFrame))
 const flatY = (r) => runLimit(r) != null ? y(runLimit(r)) : TOP + PLOT / 2
 const yy = (b, i, r) => { const to = y(b.yield); const from = flatY(r); return from + (to - from) * riseAt(grow.value, i, r.batches.length) }
 // 선이 제 모양에 다 닿기 전에는 번지는 고리나 깜빡임 같은 되풀이 움직임을 시작하지 않는다
-const moving = computed(() => grow.value < RISE_SECONDS)
+// 지금 보이는 선 가운데 점이 가장 많은 선이 끝나는 때까지만 돈다
+const growEnd = computed(() => riseEnd(Math.max(1, ...sections.value.flatMap((q) => q.runs.map((r) => r.batches.length)))))
+const moving = computed(() => grow.value < growEnd.value)
 const plotSegments = r => yieldPlotSegments(r.batches, (b, i) => `${x(i, r)},${yy(b, i, r)}`)
 // 선 아래로 옅게 깔리는 면. 선분의 두 끝에서 바닥으로 내려 닫는다(점이 하나뿐인 선분은 면이 없다)
 const BASE = TOP + PLOT + 6

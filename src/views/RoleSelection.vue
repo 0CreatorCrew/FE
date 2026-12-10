@@ -161,7 +161,7 @@ const cut = computed(() => time.value > TOTAL - 0.45 || time.value < 0.25)
     <h1 class="rselect-hide">SK AX 제약 제조 공정의 수율 AI Agent</h1>
     <!-- 배경: 한 편의 영상(글자 없음)과 그 위의 자막 -->
     <div class="rselect-back" :style="{ backgroundImage: `url(${poster})` }" aria-hidden="true">
-      <video ref="film" class="rselect-film" :class="{ cut }" :src="clip" :poster="poster" muted playsinline :autoplay="!still" preload="auto"></video>
+      <video ref="film" class="rselect-film" :class="{ cut }" :src="clip" :poster="poster" muted playsinline :autoplay="!still" preload="metadata"></video>
       <LoginStory v-if="!welcome && !shown" :t="time" :total="TOTAL" :logo="logo" />
     </div>
 
