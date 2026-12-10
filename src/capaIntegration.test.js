@@ -30,7 +30,7 @@ beforeEach(async () => {
   const { createAuthSession } = await vi.importActual('./auth'); vue = await import('vue')
   lifecycle.transport = { authStatus: vi.fn(async () => ({ authenticated: true })), currentUser: vi.fn(async () => ({ personId: lifecycle.person, role: 'quality' })),
     login: vi.fn(async () => null), logout: vi.fn(async () => { throw new Error('로그아웃 실패') }) }
-  auth = createAuthSession({ real: true, transport: lifecycle.transport, roles: vue.reactive({ value: null, login(v) { this.value = v }, clear() { this.value = null } }),
+  auth = createAuthSession({ real: true, transport: lifecycle.transport, roles: (await import('./role')).role,
     owner: () => lifecycle.owner, selectOwner: v => { lifecycle.owner = String(v) }, reload: vi.fn() })
   vi.doMock('./auth', () => ({ auth }))
   ;({ api } = await import('./api')); ({ toast } = await import('./toast'))

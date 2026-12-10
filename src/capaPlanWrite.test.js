@@ -272,7 +272,9 @@ describe('권한·실패·불명확한 승인·이탈', () => {
 describe('실제 API 함수 계약 — 모든 fetch는 테스트 대역', () => {
   async function apiFor(mode = 'saveCapaPlan,approveCapaPlan,approveCapaReport') {
     vi.stubEnv('VITE_API_REAL', mode); vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() })
-    return (await import('./api')).api
+    const api = (await import('./api')).api
+    ;(await import('./role')).role.login('quality')
+    return api
   }
   it('계획 PATCH·본문 없는 계획 승인과 QA 9 최종 승인 URL을 구분한다', async () => {
     const fetch = vi.fn(async () => new Response(JSON.stringify(rawPlan()), { status: 200 })); vi.stubGlobal('fetch', fetch)

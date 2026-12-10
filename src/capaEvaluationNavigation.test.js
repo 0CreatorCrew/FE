@@ -32,7 +32,7 @@ function screenBack(data, history, current = user, real = true) {
   const declaration = compiled.scriptSetupAst.filter(node => node.type === 'VariableDeclaration').flatMap(node => node.declarations).find(node => node.id.name === 'back')
   const expression = descriptor.scriptSetup.content.slice(declaration.init.start, declaration.init.end)
   const mockBack = vi.fn(() => ({ label: '기존 mock 복귀', to: '/mock-original' }))
-  const values = { computed, realQuery: { value: real }, data: { value: data }, route: { query: routeQuery, params: { old: 'identity' } },
+  const values = { processMode: { value: false }, computed, realQuery: { value: real }, data: { value: data }, route: { query: routeQuery, params: { old: 'identity' } },
     window: { history: { state: history } }, auth: { user: current }, capaEvaluationBack, capaEvaluationBackLink: mockBack }
   const result = new Function(...Object.keys(values), `return (${expression}).value`)(...Object.values(values))
   return { result, mockBack }

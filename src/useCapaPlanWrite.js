@@ -11,7 +11,7 @@ import { toast } from './toast'
 
 export function useCapaPlanWrite(route) {
   const state = shallowRef(reactive(planWriteState()))
-  const owner = computed(() => route.meta.capaFinalReport && route.meta.qa === true && route.path.startsWith('/qa/') && auth.user?.role === ROLE.QUALITY && !auth.recoverable && !auth.pending && !auth.reloading && auth.status === 'ready'
+  const owner = computed(() => !route.meta.processCapaQuery && route.meta.capaFinalReport && route.meta.qa === true && route.path.startsWith('/qa/') && auth.user?.role === ROLE.QUALITY && !auth.recoverable && !auth.pending && !auth.reloading && auth.status === 'ready'
     ? JSON.stringify([route.params.incidentId, auth.user.personId, auth.version()]) : '')
   let actions = null, ownerTurn = 0
   watch(owner, key => {

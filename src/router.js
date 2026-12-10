@@ -1,5 +1,6 @@
 import { REAL_REPORT_QUERY } from './reportQueryConfig'
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { capaProcessRoutes } from './capaProcessRoutes'
 import { rcaReadRoutes } from './rcaReadRoutes'
 import { createRouteGuard, finalRoleGuard } from './routeGuard'
 import { flow } from './flow'
@@ -9,6 +10,7 @@ import { role, LOGIN_PATH, ROLE_SELECTION } from './role'
 
 const routes = [
   ...rcaReadRoutes,
+  ...capaProcessRoutes,
   ...['/reports', '/qa/reports'].map(path => ({ path: path + '/incidents/:incidentId(\\d+)/incident', component: () => import('./views/IncidentReport.vue'), meta: { menu: 'reports', qa: path.startsWith('/qa/'), serverIncident: true } })),
   ...['/reports', '/qa/reports'].map(path => ({ path: path + '/incidents/:incidentId(\\d+)/:kind(rca|capa|completion)', component: () => import('./views/ReportQueryBoundary.vue'), meta: { menu: 'reports', qa: path.startsWith('/qa/'), serverReport: true } })),
   { path: LOGIN_PATH, component: () => import('./views/RoleSelection.vue') },

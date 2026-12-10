@@ -22,7 +22,7 @@ vi.mock('vue-router', async original => {
 const user = { personId: 8, role: 'quality' }
 const owner = { ...user, version: 1 }
 const descriptor = name => parse(readFileSync(new URL(`./views/${name}.vue`, import.meta.url), 'utf8')).descriptor
-const evaluate = (source, values) => new Function(...Object.keys(values), `return (${source})`)(...Object.values(values))
+const evaluate = (source, values) => { values = { processMode: { value: false }, canWrite: { value: true }, ...values }; return new Function(...Object.keys(values), `return (${source})`)(...Object.values(values)) }
 function binding(name, key) {
   const part = descriptor(name), compiled = compileScript(part, { id: 'real-navigation-contact' })
   const item = compiled.scriptSetupAst.filter(node => node.type === 'VariableDeclaration').flatMap(node => node.declarations).find(node => node.id.name === key)

@@ -39,9 +39,11 @@ it('real 보고서만 기존 목록의 RCA available 문서 링크를 연다', a
   vi.stubEnv('VITE_RCA_REPORT_API', 'real')
   const { incidentReportRows } = await import('./incidentReports')
   const row = { incidentId: 2, incidentNo: 'INC-fixture-2', batchNo: '00851', productCode: '013', assignee: {}, updatedAt: '2026-12-09T13:00:00',
-    documents: [{ kind: 'rca', title: 'RCA 보고서', available: true, documentNo: 'RCA-fixture-2' }, { kind: 'capa', title: 'CAPA 보고서', available: true }, { kind: 'completion', title: '완료 보고서', available: true }] }
+    documents: [{ kind: 'rca', title: 'RCA 보고서', available: true, documentNo: 'RCA-fixture-2' }, { kind: 'capa', title: 'CAPA 보고서', available: true, documentNo: 'CAPA-fixture-2' }, { kind: 'completion', title: '완료 보고서', available: true, documentNo: 'CR-fixture-2' }] }
   const docs = incidentReportRows({ items: [row] }, { offset: '20' }, 8, true)[0].documents
   expect(docs[0].action.to.path).toBe('/qa/reports/incidents/2/rca'); expect(docs[1].action).toBeNull(); expect(docs[2].action).toBeNull()
+  const unissued = { ...row, documents: row.documents.map((doc, index) => index ? { ...doc, documentNo: null } : doc) }
+  expect(incidentReportRows({ items: [unissued] }, {}, 8, true)[0].documents.map(doc => doc.number)).toEqual(['RCA-fixture-2'])
   vi.stubEnv('VITE_RCA_REPORT_API', 'mock'); vi.resetModules()
   const { incidentReportRows: mockRows } = await import('./incidentReports')
   expect(mockRows({ items: [row] }, {}, 7)[0].documents[0].action).toBeNull()

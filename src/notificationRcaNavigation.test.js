@@ -214,3 +214,11 @@ it('통합된 C API의 늦은 GET도 취소된 알림 이동에 반영하지 않
   pending.resolve(new Response(JSON.stringify(f.raw), { status: 200 }))
   await expect(task).rejects.toMatchObject({ name: 'AbortError' })
 })
+
+it.each([['capa','capa'],['evaluation','effectiveness'],['completion','completion']])('공통 RCA 경로를 보존해도 /%s는 실제 router의 공정 전용 읽기 전용 경로가 우선한다',async (suffix,kind)=>{
+  const f=await integrated('process'),resolved=f.router.resolve(`/reports/incidents/27/${suffix}`)
+  expect(resolved.meta.processCapaQuery).toBe(kind);expect(resolved.meta.qa).toBe(false)
+  expect(resolved.meta.serverReport).toBeUndefined();expect(resolved.params.incidentId).toBe('27')
+  expect(f.roleRedirect('process',resolved)).toBeNull();expect(f.roleRedirect('quality',resolved)).toBe('/qa/monitoring')
+  expect(f.fetch).not.toHaveBeenCalled()
+})

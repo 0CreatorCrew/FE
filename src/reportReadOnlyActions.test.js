@@ -17,7 +17,7 @@ function binding(name, key) {
   }
   throw new Error('표시 계산식을 찾지 못했습니다')
 }
-const evaluate = (expression, values) => new Function(...Object.keys(values), `return (${expression})`)(...Object.values(values))
+const evaluate = (expression, values) => { values = { processMode: { value: false }, canWrite: { value: true }, ...values }; return new Function(...Object.keys(values), `return (${expression})`)(...Object.values(values)) }
 function buttonCondition(name, label) {
   const nodes = [], text = node => node.type === 2 ? node.content : node.type === 5 ? node.content.content : (node.children ?? []).map(text).join('')
   const collect = node => {
@@ -168,7 +168,7 @@ it('명시한 계획/최종 real 키가 없으면 서버 허용만으로 업무 
 
 
 function evaluationButton({real=true,record={status:'CAPA 진행 중',can_edit:false,can_approve:true},completed=false,check=false}={}) {
-  const actual={state:{value:{needsApprovalCheck:check}},approveDisabled:{value:!record?.can_approve}}
+  const actual={value:{state:{value:{needsApprovalCheck:check}},approveDisabled:{value:!record?.can_approve}}}
   const showComplete=evaluate(binding('QaCapaEvaluation','showComplete'),{computed,realQuery:{value:real},data:{value:record},completed:{value:completed},actual}).value
   const disabled=evaluate(binding('QaCapaEvaluation','approveDisabled'),{computed,realQuery:{value:real},actual,busy:{value:false}}).value
   return {visible:!!evaluate(buttonCondition('QaCapaEvaluation','유효성 평가 완료'),{showComplete}),disabled}

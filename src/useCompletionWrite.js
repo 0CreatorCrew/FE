@@ -13,7 +13,7 @@ import { toast } from './toast'
 
 export function useCompletionWrite(route, router) {
   const state = shallowRef(reactive(completionWriteState()))
-  const owner = computed(() => route.meta.capaCompletionQuery && route.meta.qa && route.path.startsWith('/qa/') && auth.user?.role === ROLE.QUALITY && !auth.recoverable && !auth.pending && !auth.reloading && auth.status === 'ready'
+  const owner = computed(() => !route.meta.processCapaQuery && route.meta.capaCompletionQuery && route.meta.qa && route.path.startsWith('/qa/') && auth.user?.role === ROLE.QUALITY && !auth.recoverable && !auth.pending && !auth.reloading && auth.status === 'ready'
     ? JSON.stringify([route.params.incidentId, auth.user.personId, auth.version()]) : '')
   let actions = null, ownerTurn = 0
   watch(owner, key => {

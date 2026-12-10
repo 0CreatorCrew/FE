@@ -200,9 +200,12 @@ describe('최종 CAPA 승인 상태 처리 (실제 네트워크 없음)', () => 
 
 describe('선택적 실제 API와 정확한 HTTP 계약 (fetch 전부 대역)', () => {
   async function apiFor(mode) {
+    vi.stubEnv('VITE_AUTH_MODE', 'real')
     vi.stubEnv('VITE_API_REAL', mode)
     vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() })
-    return (await import('./api')).api
+    const api = (await import('./api')).api
+    ;(await import('./role')).role.login('quality')
+    return api
   }
   it('실제 사건 경로·GET/POST·본문 없음과 취소 신호를 지키며 다른 승인/PATCH를 호출하지 않는다', async () => {
     const fetch = vi.fn().mockImplementation(async (url, request) => new Response(JSON.stringify(url.includes('/completion/') ? rawCompletion() : raw(request.method === 'POST')), { status: 200 }))
@@ -248,6 +251,7 @@ describe('실제 composable의 계정·사건 요청 경계 (브라우저 없음
     })
     vi.stubGlobal('fetch', fetch)
     const { useCapaFinalReport } = await import('./useCapaFinalReport')
+    ;(await import('./role')).role.login('quality')
     const route = original.reactive({ path: '/qa/capa/incidents/29/report', meta: { capaFinalReport: true, qa: true }, params: { incidentId: '29' }, query: { batch: '851' } }), router = { push: vi.fn() }
     const page = scope.run(() => useCapaFinalReport(route, router))
     const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve() }

@@ -44,6 +44,8 @@ it('CAPA 행 검토 표시는 편집기에 전달하고 미리보기에서는 �
   expect(completion).toContain('realQuery.value ? actual.complete() : actions?.complete()')
   expect(completion).toContain('loading.value || state.value.processing || readOnly.value')
   expect(completion).toContain(':busy="editorBusy"')
+  expect(capa).toContain('!canWrite.value ? false :')
+  expect(completion).toContain('if (!canWrite.value) return false')
 })
 
 it('근거가 미확인인 표는 값과 개별 셀 확인이 있어도 채움으로 축소하지 않는다', () => {

@@ -19,7 +19,7 @@ import { extendCapaReportDraft } from './qaCapaReportForm'
 import { ref } from 'vue'
 import { capaQueryApi } from './capaQueryApi'
 import { capaFinalReportApi } from './capaFinalReportApi'
-import { http } from './http'
+import { http, ApiError } from './http'
 import { REAL_AUTH } from './authConfig'
 import { flow } from './flow'
 import { agent } from './agent'
@@ -566,12 +566,16 @@ api.notificationEvents = (handlers, options = {}) => notificationRequest(async (
   catch { throw new NotificationStreamError() }
   handlers.onEvent(event)
 }, { ...options, afterId: options.afterId === undefined ? undefined : requireNotificationCursor(options.afterId), onOpen: handlers.onOpen, onRetry: handlers.onRetry }))
+const qualityCapaWrite = call => async (...args) => {
+  if (role.value !== ROLE.QUALITY) throw new ApiError(403, '품질 담당자만 CAPA 쓰기를 요청할 수 있습니다')
+  return call(...args)
+}
 // CAPA 실제 사건 조회만 선택적으로 연결하며 mock 업무로 대체하지 않는다.
 for (const [name, read] of Object.entries({ capaEffectiveness: capaQueryApi.effectiveness, capaActions: capaQueryApi.actions, capaAction: capaQueryApi.action })) {
   api[name] = REAL.has(name) ? read : unavailable
 }
 for (const [name, call] of Object.entries({ saveCapaEffectiveness: capaQueryApi.saveEffectiveness, approveCapaEffectiveness: capaQueryApi.approveEffectiveness })) {
-  api[name] = REAL.has(name) ? call : unavailable
+  api[name] = REAL.has(name) ? qualityCapaWrite(call) : unavailable
 }
 const reportInput = (owner, prefix) => createEvaluationInputStore(createBusinessStorage({
   getItem: key => sessionStorage.getItem(key), setItem: (key, value) => sessionStorage.setItem(key, value), removeItem: key => sessionStorage.removeItem(key),
@@ -583,13 +587,13 @@ api.keepCompletionInput = (owner, id, record) => reportInput(owner, 'yield-compl
 api.capaPlanInput = (owner, id) => reportInput(owner, 'yield-capa-plan-input:').get(id)
 api.keepCapaPlanInput = (owner, id, record) => reportInput(owner, 'yield-capa-plan-input:').keep(id, record)
 for (const [name, call] of Object.entries({ capaReport: capaFinalReportApi.report, approveCapaReport: capaFinalReportApi.approve, completionReport: capaFinalReportApi.completion })) {
-  api[name] = REAL.has(name) ? call : unavailable
+  api[name] = REAL.has(name) ? (name === 'approveCapaReport' ? qualityCapaWrite(call) : call) : unavailable
 }
 for (const [name, call] of Object.entries({ saveCompletionReport: capaFinalReportApi.saveCompletion, approveCompletionReport: capaFinalReportApi.approveCompletion })) {
-  api[name] = REAL.has(name) ? call : unavailable
+  api[name] = REAL.has(name) ? qualityCapaWrite(call) : unavailable
 }
 for (const [name, call] of Object.entries({ saveCapaPlan: capaFinalReportApi.savePlan, approveCapaPlan: capaFinalReportApi.approvePlan })) {
-  api[name] = REAL.has(name) ? call : unavailable
+  api[name] = REAL.has(name) ? qualityCapaWrite(call) : unavailable
 }
 // 네 인증 API는 업무 API 선택과 독립적이다. 실제 실패를 mock으로 바꾸지 않는다.
 api.login = REAL_AUTH ? real.login : mock.login

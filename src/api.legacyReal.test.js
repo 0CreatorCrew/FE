@@ -110,6 +110,8 @@ it.each([legacy.join(','), 'all'])('구형 %s와 전용 키·모드가 공존해
     ['rcaEvents', [27, vi.fn()], 'GET', '/rca/27/events'],
   ]
   for (const [name, args, method, path, body] of cases) {
+    const qaWrite = ['saveCapaEffectiveness', 'approveCapaEffectiveness', 'approveCapaReport', 'saveCompletionReport', 'approveCompletionReport', 'saveCapaPlan', 'approveCapaPlan'].includes(name)
+    auth.user = { personId: qaWrite ? 8 : 7, role: qaWrite ? 'quality' : 'process' }; role.value = auth.user.role
     fetch.mockClear()
     await expect(real[name](...args), name).rejects.toMatchObject({ status: 503 })
     expect(fetch, name).toHaveBeenCalledExactlyOnceWith('/api/v1' + path, expect.objectContaining({ method, credentials: 'include', body: body === undefined ? undefined : JSON.stringify(body) }))

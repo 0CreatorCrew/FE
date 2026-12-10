@@ -26,7 +26,9 @@ it('사건·배치·문서·order·step을 혼용하지 않고 서버 담당자/
   expect(row.documents[0].action.to).toMatchObject({ path: '/reports/incidents/2/incident', state: { reportQueryTarget: { incidentId: 2, documentNo: 'INC-server', orderId: 9001, batchNo: '00851', personId: 7 } } })
   expect(row.documents[0]).not.toHaveProperty('changed')
   expect(row.documents[0].reference).not.toHaveProperty('reportId')
-  expect(row.documents[1]).toMatchObject({ number: '발급 전', action: null })
+  expect(row.documents).toHaveLength(1)
+  expect(mapped.items[0].documents).toHaveLength(2)
+  expect(mapped.items[0].documents[1].documentNo).toBeNull()
   expect(incidentReportRows(mapped, {}, 7, true)[0].documents[0].action.to.path).toBe('/qa/reports/incidents/2/incident')
 })
 it.each([item({ incident_id: null }), item({ batch_no: 851 }), item({ display_status: undefined }), item({ display_status: '임의 상태' }), item({ documents: [{ kind: 'incident' }] })])('잘못된 계약은 배치로 사건을 추측하거나 정상 빈 값으로 바꾸지 않는다', value => {
@@ -96,8 +98,8 @@ it('BE 문서 5종과 미지원 종류에서 허용된 4종만 표시·이동하
     const [row] = incidentReportRows(mapped, {}, 7, quality)
     expect(row.documents.map(document => document.kindLabel)).toEqual(['발생 보고서', 'RCA 보고서', 'CAPA 보고서', '완료 보고서'])
     expect(row.documents.map(document => document.reference.kind)).toEqual(['incident', 'rca', 'capa', 'completion'])
-    expect(row.documents.filter(document => document.action).map(document => document.reference.kind)).toEqual(['incident'])
-    expect(row.documents.slice(1).every(document => document.action === null)).toBe(true)
+    expect(row.documents.filter(document => document.action).map(document => document.reference.kind)).toEqual(quality ? ['incident'] : ['incident', 'capa', 'completion'])
+    expect(row.documents.slice(1).filter(document => document.action).length).toBe(quality ? 0 : 2)
     expect(row.documents[2].reference).toMatchObject({ incidentId: 2, kind: 'capa', documentNo: 'DOC-capa', status: '서버 문서 상태' })
     expect(row.values.status).toBe('CAPA 진행 중')
   }
@@ -135,3 +137,27 @@ it('Batch 851 mock 승인은 로컬 저장과 갱신 신호만 만들고 실제 
   expect(fetch).toHaveBeenCalledOnce()
   expect(fetch.mock.calls[0][1].method).toBe('GET')
 }, 10000)
+
+
+it.each([false,true].flatMap(quality=>[null,'','   '].map(number=>[quality,number])))('목록 QA=%s는 미발급 번호 %j 행만 숨기고 발급됐지만 unavailable인 문서와 원본을 유지한다',(quality,number)=>{
+  const raw=page([item({documents:[
+    {kind:'incident',title:'발생',document_no:'INC-server',status_label:'확인 완료',available:true},
+    {kind:'capa',title:'CAPA',document_no:number,status_label:'작성 전',available:true},
+    {kind:'rca',title:'RCA',document_no:'RCA-issued',status_label:'기존 상태',available:false},
+    {kind:'completion',title:'완료',document_no:number,status_label:'작성 전',available:false},
+  ]})]),beforeRaw=JSON.stringify(raw),mapped=readIncidentPage(raw),beforeMapped=JSON.stringify(mapped)
+  const context={q:'717',product_code:['17','13'],sort:'batch',order:'asc',limit:'20',offset:'40',opened:['incident:2']}
+  const rows=incidentReportRows(mapped,context,quality?8:7,quality)
+  expect(rows).toHaveLength(1);expect(rows[0].documents.map(d=>d.number)).toEqual(['INC-server','RCA-issued'])
+  expect(rows[0].documents[1]).toMatchObject({number:'RCA-issued',action:null,status:'기존 상태'})
+  expect(rows[0].documents[0].action.to.state.reportQueryTarget.returnTo).toEqual({path:quality?'/qa/reports':'/reports',query:context})
+  expect(mapped.items[0].documents).toHaveLength(4);expect(JSON.stringify(mapped)).toBe(beforeMapped);expect(JSON.stringify(raw)).toBe(beforeRaw)
+  expect(mapped.total).toBe(1);expect(rows[0].id).toBe('incident:2')
+})
+it('문서가 전부 발급 전이어도 사건 행·건수·펼침 키는 유지하고 하위 보고서 행만 비운다',()=>{
+  const mapped=readIncidentPage(page([item({documents:[{kind:'capa',title:'CAPA',document_no:null,status_label:'작성 전',available:false}]})]))
+  for(const quality of [false,true]){
+    const [row]=incidentReportRows(mapped,{},7,quality)
+    expect(row.id).toBe('incident:2');expect(row.documents).toEqual([]);expect(mapped.total).toBe(1);expect(mapped.items[0].documents).toHaveLength(1)
+  }
+})

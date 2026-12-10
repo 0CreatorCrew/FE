@@ -265,7 +265,9 @@ describe('권한·오류·불명확한 승인·종결', () => {
 describe('실제 요청 계층 계약 — fetch는 모두 테스트 대역', () => {
   async function apiFor(mode = 'saveCompletionReport,approveCompletionReport') {
     vi.stubEnv('VITE_API_REAL', mode); vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() })
-    return (await import('./api')).api
+    const api = (await import('./api')).api
+    ;(await import('./role')).role.login('quality')
+    return api
   }
   it('incident_id URL과 두 필드 PATCH·본문 없는 승인 POST만 전송한다', async () => {
     const fetch = vi.fn(async () => new Response(JSON.stringify(rawCompletion()), { status: 200 })); vi.stubGlobal('fetch', fetch)

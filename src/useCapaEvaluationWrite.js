@@ -1,4 +1,5 @@
 import { computed, onBeforeUnmount, reactive, shallowRef, watch } from 'vue'
+import { capaQualityWriteAllowed } from './capaProcessQuery'
 import { api } from './api'
 import { auth } from './auth'
 import { useCapaQueryLoad } from './useCapaQuery'
@@ -11,7 +12,7 @@ import { reportListChanges } from './reportListChanges'
 
 export function useCapaEvaluationWrite(route, router) {
   const state = shallowRef(reactive(evaluationWriteState()))
-  const owner = computed(() => route.meta.capaQuery && auth.user && !auth.recoverable && !auth.pending && !auth.reloading && auth.status === 'ready'
+  const owner = computed(() => route.meta.capaQuery && capaQualityWriteAllowed(route, auth)
     ? JSON.stringify([route.params.incidentId, auth.user.personId, auth.version()]) : '')
   let actions = null, ownerTurn = 0
   watch(owner, key => {
