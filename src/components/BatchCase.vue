@@ -115,7 +115,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
   <template v-else>
     <p v-if="!c" class="bcase-empty" role="status">연결된 수율 상세 기록이 없습니다.</p>
     <!-- 알람 직후: 얼마나 낮은가, 얼마나 잃었나, 어느 설비에서 언제 어떤 원료로 찍었나 -->
-    <h3 v-if="!readOnly && (!summary || summary.verdict)" ref="incidentTitle" class="bcase-incident-title" :class="{ 'bcase-title-off': railOn }" tabindex="-1">일탈 발생</h3>
+    <h3 v-if="!readOnly && (!summary || summary.verdict)" :class="{ 'bcase-title-off': railOn }" ref="incidentTitle" class="bcase-incident-title" tabindex="-1">일탈 발생</h3>
     <div class="glance">
       <div class="bcase-now">
         <p class="q">{{ processName }} 수율</p>
