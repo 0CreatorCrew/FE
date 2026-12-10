@@ -166,6 +166,21 @@ function leaveMonth() {
   month.value = ''; setSpan(3)
   if (route.query.month) router.replace({ query: { ...route.query, month: undefined, code: REAL_YIELD ? code.value : undefined, ...(REAL_YIELD ? yieldSelectionQuery({ span: 3, from: '', to: '' }) : {}) } })
 }
+// 스켈레톤은 자료가 오기 전에 그려진다. 주소에 달이 있으면 달 보기 모양으로, 배치가 있으면 처음부터 한 줄로 그린다(자료가 온 뒤 모양이 바뀌지 않게)
+const skKind = (sec) => sec.kind === 'live' && /^\d{4}-\d{2}$/.test(route.query.month ?? '') ? 'month' : sec.kind
+// 달 보기의 줄은 폭에 따라 높이가 다르다(768에서 210, 360에서 196). 그려진 뒤 잰 값을 폭마다 적어 둔다(달 보기는 줄을 줄여 그리므로 화면에 보이는 높이로 잰다). 실제 줄은 두 번에 걸쳐 자리를 잡으므로 조금 기다렸다 잰다
+const monthTallKey = () => 'runs-tall:month:' + window.innerWidth
+const monthBoxKey = () => 'runs-box:month:' + window.innerWidth
+// 처음 보는 폭에서는 잰 값을 쓴다(줄 210과 틀 450, 폭 480 이하에서는 196과 420). 넓은 폭(1000 초과)은 실시간 줄과 같아 따로 맞추지 않는다
+const monthTall = () => window.innerWidth > 1000 ? 0 : skCount(monthTallKey(), 0, 2000) || (window.innerWidth <= 480 ? 196 : 210)
+const monthBox = () => { if (window.innerWidth > 1000) return null; const height = skCount(monthBoxKey(), 0, 20000) || (window.innerWidth <= 480 ? 420 : 450); return { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } }
+let monthTallTimer = 0
+watch(() => !!month.value && !loading.value && !error.value && monthRuns.value.length, (ready) => {
+  clearTimeout(monthTallTimer)
+  if (ready) monthTallTimer = window.setTimeout(() => { const run = document.querySelector('.chartcard.month .run'); if (!run || window.innerWidth > 1000) return; skSeen(monthTallKey(), Math.round(run.getBoundingClientRect().height), 2000); skSeen(monthBoxKey(), Math.round(run.closest('.runs').getBoundingClientRect().height), 20000) }, 400)
+}, { immediate: true, flush: 'post' })
+onBeforeUnmount(() => clearTimeout(monthTallTimer))
+const skOne = computed(() => /^\d+$/.test(route.query.batch ?? ''))
 const sections = computed(() => (month.value ? [{ kind: 'month', runs: monthRuns.value }] : route.path.endsWith('/history') ? [{ kind: 'past', runs: pastRuns.value }] : [{ kind: 'live', runs: liveRuns.value }]).map((q) => ({ ...q, has: q.runs.some((r) => r.batches.some((b) => b.no === pickNo.value)), opened: open.value == null ? null : q.runs.find((r) => r.batches.some((b) => b.no === open.value)) })))
 // 과거 이력의 배치는 따로 받으므로(past) 지금 제품이면 그것도 같이 찾는다
 const batchesOf = (c) => [...(data.value?.products[c]?.runs ?? []), ...(c === code.value ? past.runs : [])].flatMap((r) => r.batches)
@@ -655,7 +670,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
         <span class="pstat num" :class="{ stale: !pastReady }" role="status"><template v-if="!error && !past.error && past.key"><b>{{ pastShown.n }}</b>배치<template v-if="pastShown.low">, 하한 아래 <b class="red">{{ pastShown.low }}</b></template></template></span>
       </header>
 
-      <div v-if="loading || firstLoad || caseHold || (onHistory && !pastReady && (!past.key || !past.runs.length))" class="runs" :class="{ one: sec.opened || !!detail }" aria-busy="true"><ChartSk v-for="i in (caseHold && sec.opened ? 1 : skCount('runs:' + sec.kind, sec.kind === 'live' ? 2 : 1))" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
+      <div v-if="loading || firstLoad || caseHold || (onHistory && !pastReady && (!past.key || !past.runs.length))" class="runs" :class="{ one: sec.opened || !!detail || skOne }" :style="skKind(sec) === 'month' ? monthBox() : null" aria-busy="true"><ChartSk v-for="i in ((caseHold && sec.opened) || skOne ? 1 : skCount('runs:' + skKind(sec), skKind(sec) === 'past' ? 1 : 2))" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" :flat="skKind(sec) === 'month'" :tall="skKind(sec) === 'month' ? monthTall() : 0" /></div>
       <LoadFail v-if="!(loading || firstLoad) && error" :error="error" @retry="reload" />
       <LoadFail v-else-if="!(loading || firstLoad) && onHistory && past.error" :error="past.error" @retry="retryPast" />
       <p v-else-if="!(loading || firstLoad || caseHold || (onHistory && !pastReady && (!past.key || !past.runs.length))) && !sec.runs.length" class="norun">{{ sec.kind === 'live' ? '진행 중인 연속 생산이 없습니다' : sec.kind === 'month' ? '이 달에 연속 생산이 없습니다' : '이 기간에 끝난 연속 생산이 없습니다' }}</p>

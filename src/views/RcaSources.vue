@@ -65,14 +65,16 @@ async function place() {
   if (el) pill.value = { width: el.offsetWidth + 'px', transform: `translateX(${el.offsetLeft}px)` }
 }
 watch([selectedTab, loading], place, { immediate: true, flush: 'post' })
-// 좁은 폭에서는 카드 안의 글이 줄을 바꿔 높이가 달라진다. 왼쪽 두 카드의 높이를 폭마다 적어 두었다가 다음 방문의 스켈레톤에 쓴다
+// 좁은 폭에서는 카드 안의 글이 줄을 바꿔 높이가 달라진다. 왼쪽 두 카드와 아래 표 카드(2번)의 높이를 폭마다 적어 두었다가 다음 방문의 스켈레톤에 쓴다
 const grid = ref(null)
 const cardKey = (i) => 'rsrc-card:' + i + ':' + window.innerWidth
-const cardSeen = (i) => { const height = skCount(cardKey(i), 0, 5000); return height ? { height: height + 'px' } : null }
+const cardSeen = (i) => { const height = skCount(cardKey(i), 0, 5000); return height ? { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } : null }
 watch(loading, async (waiting) => {
   if (waiting) return
   await nextTick()
   grid.value?.querySelectorAll('.rsrc-left > .card').forEach((card, i) => { if (i < 2) skSeen(cardKey(i), Math.round(card.offsetHeight), 5000) })
+  const table = grid.value?.querySelector('.card.rsrc-table')
+  if (table) skSeen(cardKey(2), Math.round(table.offsetHeight), 5000)
 }, { immediate: true, flush: 'post' })
 </script>
 
@@ -102,7 +104,7 @@ watch(loading, async (waiting) => {
           <div class="card rsrc-sk-card rsrc-sk-chart" :style="cardSeen(0)"><p><Sk w="200px" h="22px" /></p><Sk h="323px" /></div>
           <div class="card rsrc-sk-card rsrc-sk-kv" :style="cardSeen(1)"><p><Sk w="100px" h="22px" /></p><span v-for="i in 3" :key="i"><Sk w="96px" h="18px" /><Sk w="160px" h="18px" /></span></div>
         </div>
-        <div class="card rsrc-table rsrc-sk-table" aria-hidden="true"><p v-for="i in 6" :key="i"><Sk :w="i === 1 ? '48px' : '120px'" :h="i === 1 ? '14px' : '18px'" /><Sk :w="i === 1 ? '48px' : '72px'" :h="i === 1 ? '14px' : '18px'" /></p></div>
+        <div class="card rsrc-table rsrc-sk-table" :style="cardSeen(2)" aria-hidden="true"><p v-for="i in 6" :key="i"><Sk :w="i === 1 ? '48px' : '120px'" :h="i === 1 ? '14px' : '18px'" /><Sk :w="i === 1 ? '48px' : '72px'" :h="i === 1 ? '14px' : '18px'" /></p></div>
       </div>
 
       <div v-else-if="tab" ref="grid" class="rsrc-grid" :class="{ single: !tab.table }">
