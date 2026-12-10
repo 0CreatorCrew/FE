@@ -146,11 +146,11 @@ it('미측정 칸은 위치를 유지하고 값·연결선을 만들지 않는�
   expect(yieldPlotSegments(batches, (b, i) => `${plot.centers[i]},${b.yield}`)).toEqual(['150,98', '750,98'])
   expect(yieldPlotSegments(batches.map(() => batch({ yield: null })), () => 'fake')).toEqual([])
 })
-it('한 배치의 풍선도 넓어진 칸의 끝 대신 점 가까이에 표시한다', () => {
-  expect(yieldTooltipLayout(480, { left: -102, width: 1062 })).toEqual({ left: 516, width: 208 })
+it('풍선은 올린 점에 가운데를 맞춘다', () => {
+  expect(yieldTooltipLayout(480, { left: -102, width: 1062 })).toEqual({ left: 376, width: 208 })
 })
-it('오른쪽 점의 풍선은 왼쪽으로 돌려 표시 영역 안에 둔다', () => {
-  expect(yieldTooltipLayout(900, { left: -102, width: 1062 })).toEqual({ left: 656, width: 208 })
+it('오른쪽 끝 점의 풍선은 표시 영역 끝에 붙여 안에 둔다', () => {
+  expect(yieldTooltipLayout(900, { left: -102, width: 1062 })).toEqual({ left: 752, width: 208 })
 })
 it('좌우로 스크롤해도 풍선이 현재 보이는 영역을 벗어나지 않는다', () => {
   for (const scroll of [0, 228, 456]) {

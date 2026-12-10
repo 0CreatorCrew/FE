@@ -49,10 +49,13 @@ const open = ref(null) // 펼친 배치 번호
 // 화면의 "몇 분째"는 분 단위라, 10초마다가 아니라 분이 바뀔 때만 다시 계산하게 한다
 const nowMin = computed(() => Math.floor(nowMs.value / 60000) * 60000)
 const hover = ref(null) // 올려 둔 배치 번호
+// 풍선은 스크롤 틀에 잘리지 않게 화면에 고정해 그린다. 올린 칸의 화면 자리를 그때 재어 둔다
+const hoverBox = ref({ center: 0, bottom: 0 })
+function hoverOn(b, event) { const box = event.currentTarget.getBoundingClientRect(); hoverBox.value = { center: box.left + box.width / 2, bottom: box.bottom }; hover.value = b.no }
 // 값 풍선을 그릴 배치: 이 줄에 올려 둔 배치가 있으면 그것 하나, 없으면 없음
 const tipOf = (r) => {
   const i = r.batches.findIndex((b) => b.no === hover.value)
-  return i < 0 ? [] : [{ b: r.batches[i], ...yieldTooltipLayout(x(i, r), { left: (plotScroll.get(r) ?? 0) - GUTTER, width: plotW.value + GUTTER }) }]
+  return i < 0 ? [] : [{ b: r.batches[i], ...yieldTooltipLayout(hoverBox.value.center, { left: 8, width: window.innerWidth - 16 }) }]
 }
 
 const product = computed(() => data.value?.products[code.value])
@@ -281,9 +284,24 @@ const plotSegments = r => yieldPlotSegments(r.batches, (b, i) => `${x(i, r)},${y
 const BASE = TOP + PLOT + 6
 const plotAreas = r => plotSegments(r).filter((s) => s.includes(' ')).map((s) => { const pts = s.split(' '); return `${s} ${pts.at(-1).split(',')[0]},${BASE} ${pts[0].split(',')[0]},${BASE}` })
 // 선과 면의 색. 값이 있는 배치마다 그 자리에 색을 찍는다(이웃한 색 사이는 자연스럽게 섞인다)
+const mixTone = (token, share) => 'color-mix(in srgb, var(' + token + ') ' + share + '%, var(--surface-card))'
+const TONE = { good: mixTone('--action-primary', 86), goodSoft: mixTone('--action-primary', 46), bad: mixTone('--status-danger', 84), badSoft: mixTone('--status-danger', 46) }
 const plotTones = (r) => {
-  const tones = r.batches.map((b, i) => b.yield == null ? null : { at: (x(i, r) / plotWidth(r)).toFixed(4), color: below(b) ? 'var(--status-danger)' : 'var(--action-primary)' }).filter(Boolean)
-  return tones.length ? tones : [{ at: '0', color: 'var(--action-primary)' }]
+  // 점마다 제 색을 두고, 색이 바뀌는 구간에는 옅은 색 두 곳을 더 거쳐 가게 해 보라색으로 탁해지지 않고 부드럽게 넘어간다
+  const points = r.batches.map((b, i) => b.yield == null ? null : { at: x(i, r) / plotWidth(r), bad: below(b) }).filter(Boolean)
+  if (!points.length) return [{ at: '0', color: TONE.good }]
+  const tones = []
+  points.forEach((p, i) => {
+    tones.push({ at: p.at.toFixed(4), color: p.bad ? TONE.bad : TONE.good })
+    const next = points[i + 1]
+    if (!next || next.bad === p.bad) return
+    const span = next.at - p.at
+    tones.push({ at: (p.at + span * 0.3).toFixed(4), color: p.bad ? TONE.bad : TONE.good })
+    tones.push({ at: (p.at + span * 0.46).toFixed(4), color: p.bad ? TONE.badSoft : TONE.goodSoft })
+    tones.push({ at: (p.at + span * 0.6).toFixed(4), color: next.bad ? TONE.badSoft : TONE.goodSoft })
+    tones.push({ at: (p.at + span * 0.78).toFixed(4), color: next.bad ? TONE.bad : TONE.good })
+  })
+  return tones
 }
 const tipState = (b) => REAL_YIELD ? b.serverState ?? '상태 기록 없음' : (b.state === 'running' ? '현재 공정' : b.state === 'planned' ? '예정' : active(b) ? '조치 필요' : below(b) ? '종결' : '정상')
 const tipTone = (b) => (b.state === 'running' ? 'run' : b.state === 'planned' ? 'plan' : below(b) ? 'bad' : 'good')
@@ -705,7 +723,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
                   <defs>
                     <!-- 색은 가로로 배치마다 정한다: 하한 아래는 붉게, 정상은 푸르게. 세로로는 아래로 갈수록 옅어진다 -->
                     <linearGradient :id="'ytone-' + r.from" gradientUnits="userSpaceOnUse" x1="0" :x2="plotWidth(r)" y1="0" y2="0"><stop v-for="tone in plotTones(r)" :key="tone.at" :offset="tone.at" :stop-color="tone.color" /></linearGradient>
-                    <linearGradient :id="'yfade-' + r.from" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--text-on-accent)" stop-opacity="0.42" /><stop offset="1" stop-color="var(--text-on-accent)" stop-opacity="0.08" /></linearGradient>
+                    <linearGradient :id="'yfade-' + r.from" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--text-on-accent)" stop-opacity="0.3" /><stop offset="0.45" stop-color="var(--text-on-accent)" stop-opacity="0.14" /><stop offset="1" stop-color="var(--text-on-accent)" stop-opacity="0.02" /></linearGradient>
                     <mask :id="'ymask-' + r.from" maskUnits="userSpaceOnUse" x="0" y="0" :width="plotWidth(r)" :height="H"><rect x="0" :y="TOP - 10" :width="plotWidth(r)" :height="PLOT + 16" :fill="'url(#yfade-' + r.from + ')'" /></mask>
                   </defs>
                   <polygon v-for="(area, areaIndex) in plotAreas(r)" :key="'a' + areaIndex" :points="area" class="area" :fill="'url(#ytone-' + r.from + ')'" :mask="'url(#ymask-' + r.from + ')'" />
@@ -714,7 +732,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
                   <g
 v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month && !inMonth(b), sel: b.no === open, pick: b.no === pickedNo, act: active(b), low: below(b) && !active(b) }]"
                     :tabindex="0" role="button" :aria-label="'Batch ' + b.no + (b.yield != null ? ', 수율 ' + fx(b.yield) : '')"
-                    @click="toggle(b)" @keydown.enter="toggle(b)" @keydown.space.prevent="toggle(b)" @mouseenter="hover = b.no" @mouseleave="hover = null" @focus="hover = b.no" @blur="hover = null">
+                    @click="toggle(b)" @keydown.enter="toggle(b)" @keydown.space.prevent="toggle(b)" @mouseenter="hoverOn(b, $event)" @mouseleave="hover = null" @focus="hoverOn(b, $event)" @blur="hover = null">
                     <rect class="hit" :x="i * cw(r) + 3" y="0" :width="cw(r) - 6" :height="H" rx="14" />
                       <text v-if="b.state !== 'running' && (b.no === open || b.no === pickedNo)" :x="x(i, r)" :y="TOP - 2" text-anchor="middle" class="picked-mark">선택 중</text>
                     <template v-if="b.yield != null">
@@ -737,7 +755,7 @@ v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month
                 <template v-for="{ b, left, width } in tipOf(r)" :key="'t' + b.no">
                   <div
 class="tip btip"
-                    :style="{ left: left + 'px', width: width + 'px', top: (b.yield != null ? Math.min(H - 160, Math.max(-6, y(b.yield) - 30)) : TOP + 10) + 'px' }">
+                    :style="{ position: 'fixed', left: left + 'px', width: width + 'px', top: hoverBox.bottom + 8 + 'px' }">
                     <p class="btip-hd"><b class="num">Batch {{ b.no }}</b><em :class="tipTone(b)">{{ tipState(b) }}</em></p>
                     <template v-if="b.yield != null">
                       <p><span>타정 수율</span><b class="num" :class="{ bad: below(b) }">{{ fx(b.yield) }}</b></p>
