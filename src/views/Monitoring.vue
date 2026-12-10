@@ -280,6 +280,11 @@ const plotSegments = r => yieldPlotSegments(r.batches, (b, i) => `${x(i, r)},${y
 // 선 아래로 옅게 깔리는 면. 선분의 두 끝에서 바닥으로 내려 닫는다(점이 하나뿐인 선분은 면이 없다)
 const BASE = TOP + PLOT + 6
 const plotAreas = r => plotSegments(r).filter((s) => s.includes(' ')).map((s) => { const pts = s.split(' '); return `${s} ${pts.at(-1).split(',')[0]},${BASE} ${pts[0].split(',')[0]},${BASE}` })
+// 선과 면의 색. 값이 있는 배치마다 그 자리에 색을 찍는다(이웃한 색 사이는 자연스럽게 섞인다)
+const plotTones = (r) => {
+  const tones = r.batches.map((b, i) => b.yield == null ? null : { at: (x(i, r) / plotWidth(r)).toFixed(4), color: below(b) ? 'var(--status-danger)' : 'var(--action-primary)' }).filter(Boolean)
+  return tones.length ? tones : [{ at: '0', color: 'var(--action-primary)' }]
+}
 const tipState = (b) => REAL_YIELD ? b.serverState ?? '상태 기록 없음' : (b.state === 'running' ? '현재 공정' : b.state === 'planned' ? '예정' : active(b) ? '조치 필요' : below(b) ? '종결' : '정상')
 const tipTone = (b) => (b.state === 'running' ? 'run' : b.state === 'planned' ? 'plan' : below(b) ? 'bad' : 'good')
 const gap = (b) => lowerOf(b) == null ? null : Math.abs(b.yield - lowerOf(b)).toFixed(3)
@@ -697,10 +702,15 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
               <span v-if="runLimit(r) != null" class="limit-tag num" :class="{ hot: summary(r).active }" :style="{ top: y(runLimit(r)) - 12 + 'px' }">하한선 {{ fx(runLimit(r)) }}</span>
               <div class="canvas" :style="{ width: plotWidth(r) + 'px' }">
                 <svg :width="plotWidth(r)" :height="H" :class="{ rising }" role="group" :aria-label="'Batch ' + r.from + '부터 ' + r.to + '까지 타정 수율'">
-                  <defs><linearGradient :id="'yfade-' + r.from" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--border-line)" stop-opacity="0.8" /><stop offset="1" stop-color="var(--border-line)" stop-opacity="0" /></linearGradient></defs>
-                  <polygon v-for="(area, areaIndex) in plotAreas(r)" :key="'a' + areaIndex" :points="area" class="area" :fill="'url(#yfade-' + r.from + ')'" />
+                  <defs>
+                    <!-- 색은 가로로 배치마다 정한다: 하한 아래는 붉게, 정상은 푸르게. 세로로는 아래로 갈수록 옅어진다 -->
+                    <linearGradient :id="'ytone-' + r.from" gradientUnits="userSpaceOnUse" x1="0" :x2="plotWidth(r)" y1="0" y2="0"><stop v-for="tone in plotTones(r)" :key="tone.at" :offset="tone.at" :stop-color="tone.color" /></linearGradient>
+                    <linearGradient :id="'yfade-' + r.from" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--text-on-accent)" stop-opacity="0.42" /><stop offset="1" stop-color="var(--text-on-accent)" stop-opacity="0.08" /></linearGradient>
+                    <mask :id="'ymask-' + r.from" maskUnits="userSpaceOnUse" x="0" y="0" :width="plotWidth(r)" :height="H"><rect x="0" :y="TOP - 10" :width="plotWidth(r)" :height="PLOT + 16" :fill="'url(#yfade-' + r.from + ')'" /></mask>
+                  </defs>
+                  <polygon v-for="(area, areaIndex) in plotAreas(r)" :key="'a' + areaIndex" :points="area" class="area" :fill="'url(#ytone-' + r.from + ')'" :mask="'url(#ymask-' + r.from + ')'" />
                   <line v-if="runLimit(r) != null" x1="0" :x2="plotWidth(r)" :y1="y(runLimit(r))" :y2="y(runLimit(r))" class="limit-line" />
-                  <polyline v-for="(segment, segmentIndex) in plotSegments(r)" :key="segmentIndex" :points="segment" class="yline" />
+                  <polyline v-for="(segment, segmentIndex) in plotSegments(r)" :key="segmentIndex" :points="segment" class="yline" :style="rising ? null : { stroke: 'url(#ytone-' + r.from + ')' }" />
                   <g
 v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month && !inMonth(b), sel: b.no === open, pick: b.no === pickedNo, act: active(b), low: below(b) && !active(b) }]"
                     :tabindex="0" role="button" :aria-label="'Batch ' + b.no + (b.yield != null ? ', 수율 ' + fx(b.yield) : '')"
@@ -1081,4 +1091,18 @@ g.b:focus-visible .tag { stroke: #3182f6; stroke-width: 2.5; }
 .unfold-enter-active { transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
 .unfold-enter-from { opacity: 0; transform: translateY(-8px); }
 @media (prefers-reduced-motion: reduce) { .unfold-enter-active, .tip.btip { transition: none; animation: none; } }
+/* 고른 배치는 번호를 짙은 색으로 채워 알린다(빛 번짐 없이). 붉은색은 조치가 필요하다는 뜻에만 쓰고, 그 배치를 고르면 붉은 채로 조금 커진다 */
+.yline { stroke: var(--action-primary); }
+.rising .yline { stroke: var(--border-line); }
+.tag { transform-box: fill-box; transform-origin: center; transition: fill 0.15s ease, transform 0.2s var(--ease-out); }
+g.sel .tag, g.pick .tag { fill: var(--text-primary); }
+g.sel .no, g.pick .no { fill: var(--text-on-accent); font-weight: 700; }
+g.sel.low .tag, g.pick.low .tag { fill: var(--text-primary); }
+g.act .tag, g.pick.act .tag, g.sel.act .tag { fill: var(--status-danger); }
+g.sel.act .tag, g.pick.act .tag { transform: scale(1.14); }
+g.sel .halo, g.pick .halo { opacity: 0; }
+g.b:hover .halo, g.b:focus-visible .halo { opacity: 0.14; }
+g.act .halo { opacity: 0; }
+g.sel .pt, g.pick .pt { stroke: var(--surface-card); stroke-width: 3; r: 7px; }
+@media (prefers-reduced-motion: reduce) { .tag { transition: none; } }
 </style>
