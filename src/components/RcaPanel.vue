@@ -32,6 +32,11 @@ const charts = computed(() => {
 })
 // 실제 결과는 기각·보류도 서버 판정 그대로 표시한다. mock은 기존 원인 후보만 표시한다.
 const causeTags = computed(() => [...new Set(charts.value.flatMap(chart => chart.tags ?? []).filter(id => visible.value.cards.some(cause => cause.id === id)))])
+// 서버가 매긴 우선순위(1이 가장 유력)가 가장 앞선 원인 후보. 실제 자료에서만 표시한다
+const topCause = computed(() => {
+  const ranked = props.data.real ? visible.value.cards.filter(k => Number.isFinite(k.priority)) : []
+  return ranked.length ? ranked.reduce((a, b) => (b.priority < a.priority ? b : a)).key : null
+})
 const picked6 = computed(() => props.data.real ? props.six : props.six.filter((h) => /^R\d/.test(h.result)))
 const picked = computed(() => props.actions.filter((a) => !capa.off.has(a.text)))
 function toggle(a) { if (capa.sent) return; capa.off.has(a.text) ? capa.off.delete(a.text) : capa.off.add(a.text) }
@@ -48,7 +53,7 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
     <h4>{{ data.causeHeading ?? '원인 후보' }}</h4>
     <p v-if="!visible.cards.length" class="rp-comparison-empty">연결된 원인 자료가 없습니다.</p>
     <div class="rp-causes">
-      <RcaCauseCard v-for="k in visible.cards" :key="k.key ?? k.id" :candidate="k" :selectable="selectable" :selected="selected" :comparison="comparison" @select="emit('select', $event)" />
+      <RcaCauseCard v-for="k in visible.cards" :key="k.key ?? k.id" :candidate="k" :top="topCause != null && k.key === topCause" :selectable="selectable" :selected="selected" :comparison="comparison" @select="emit('select', $event)" />
     </div>
 
     <header class="rp-top gap"><h4>{{ data.reference ? '타정 공정 인자 · IPC 비교' : '영향을 준 인자' }}</h4><p v-if="data.reference" class="rp-lg"><span v-if="comparison?.comparison || causeTags.length">{{ comparison?.comparison ? '기준 배치(0) 대비 최근 5개 배치 추이' : causeTags.join('·') + ' 배지: 해당 원인 후보와 관련된 지표' }}</span><span v-if="comparison?.comparison">현재 배치 {{ no }} · 유사 사례 {{ comparison.no }}</span></p><p v-else-if="!data.real" class="rp-lg"><span><i class="rp-lg-now"></i>이번 배치</span><span><i class="rp-lg-prev"></i>앞 배치</span></p></header>
@@ -73,7 +78,7 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
       <h4 class="gap">6M</h4>
       <p v-if="data.real && !picked6.length" class="rp-comparison-empty">연결된 6M 자료가 없습니다.</p>
       <div class="rp-six">
-        <article v-for="h in picked6" :key="h.m" class="rp-box rca-analysis-card">
+        <article v-for="h in picked6" :key="h.m" class="rp-box rca-analysis-card" :class="data.real ? (h.cause_label ? 'rp-picked' : 'rp-flat') : null">
           <header><b>{{ h.m }}</b><span class="rp-id" :class="{ q: data.real && !h.cause_label }">{{ h.result }}</span></header>
           <p class="num">{{ h.v }}</p>
           <small v-if="h.sub" class="num">{{ h.sub }}</small>
@@ -163,6 +168,11 @@ button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-six .rp-box header b { font-size: 14px; font-weight: 500; color: #6b7684; }
 .rp-six .rp-box p { margin: 0; font-size: 16px; font-weight: 500; color: #191f28; }
 .rp-six .rp-box small { display: block; margin-top: 4px; font-size: 13px; color: #6b7684; }
+/* 원인으로 채택된 칸만 떠오르고, 채택되지 않은 칸은 그림자와 테두리 강조 없이 평평하다 */
+.rp-six .rp-box.rp-picked { border-color: transparent; box-shadow: inset 0 0 0 1.5px var(--action-primary), 0 12px 26px -16px color-mix(in srgb, var(--action-primary) 60%, transparent); }
+.rp-six .rp-box.rp-flat { background: transparent; border-color: var(--border-line); box-shadow: none; }
+.rp-six .rp-box.rp-flat .rp-id.q { width: auto; height: auto; background: none; box-shadow: none; font-size: var(--font-13); font-weight: 500; color: var(--text-tertiary); }
+.rp-six .rp-box.rp-flat p { font-weight: 400; color: var(--text-sub-strong); }
 .rp-src { display: inline-block; margin-top: 10px; font-size: 14px; font-weight: 500; color: #1b64da; text-decoration: none; }
 .rp-src:hover { text-decoration: underline; text-underline-offset: 3px; }
 .rp-whys { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
