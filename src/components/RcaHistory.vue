@@ -8,34 +8,36 @@ import { agent } from '../agent'
 import Sk from './Sk.vue'
 import { skCount, skSeen } from '../skCount'
 import AgentThinking from './AgentThinking.vue'
+import LoadFail from './LoadFail.vue'
 
 // 구슬은 분석이 도는 동안에만 보인다. 옆 메뉴는 첫 묶음에 들어가므로 구슬은 그때 받는다
 const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
 
 // 실제 서버에 붙으면 서버의 사건에서 읽고, 화면을 옮길 때마다 다시 읽는다(승인하면 새 줄이 생긴다)
 const route = useRoute()
-if (REAL_RCA_LIST) watch(() => route.path, () => { void rcaIncidents.load() }, { immediate: true })
-else runs.load()
-defineProps({ batch: { type: Number, default: null } })
-const loading = computed(() => REAL_RCA_LIST ? rcaIncidents.loading : runs.loading)
-const live = computed(() => !REAL_RCA_LIST && agent.running)
+const props = defineProps({ batch: { type: Number, default: null }, source: { type: Object, default: null } })
+if (!props.source && REAL_RCA_LIST) watch(() => route.path, () => { void rcaIncidents.load() }, { immediate: true })
+else if (!props.source) runs.load()
+const loading = computed(() => props.source ? props.source.loading : REAL_RCA_LIST ? rcaIncidents.loading : runs.loading)
+const live = computed(() => !props.source && !REAL_RCA_LIST && agent.running)
 // 분석 중인 배치는 맨 위의 분석 중 줄로만 보여 준다
-const rows = computed(() => REAL_RCA_LIST
+const rows = computed(() => props.source ? props.source.rows.map(row => ({ ...row, on: row.incidentId ? String(row.incidentId) === route.params.incidentId : route.params.submission === String(row.submission) && route.params.docNo === String(row.docNo) && route.params.code === String(row.code) && route.params.batch === String(row.batch) })) : REAL_RCA_LIST
   ? rcaIncidents.rows.map((r) => ({ key: r.id, batch: r.batch, type: r.type, to: r.to, on: route.params.incidentId === String(r.id) }))
   : runs.batches.filter((b) => !(agent.running && b.batch === agent.batch)).map((b) => ({ ...b, key: b.batch, to: '/rca/' + b.batch })))
 // 다음에 같은 줄 수만큼 스켈레톤을 그리려고, 다 받은 뒤의 줄 수를 적어 둔다
-watch(() => [loading.value, rows.value.length], ([loading, count]) => { if (!loading) skSeen('rhist-rows', count) }, { immediate: true })
+watch(() => [loading.value, rows.value.length], ([loading, count]) => { if (!loading) skSeen(props.source ? 'capa-history-rows' : 'rhist-rows', count) }, { immediate: true })
 </script>
 
 <template>
-  <section v-if="live || loading || rows.length" class="rhist" aria-label="분석한 배치">
+  <section v-if="source?.failed || live || loading || rows.length" class="rhist" :aria-label="source ? 'CAPA 대상 배치' : '분석한 배치'">
     <RouterLink v-if="live" class="rhist-live" :to="'/rca/' + agent.batch">
       <AgentThinking :label="`Batch ${agent.batch} 분석 중`" :sub="agent.label" :value="agent.progress"><span class="rhist-orb"><AgentOrb :size="30" :state="agent.orb" /></span></AgentThinking>
     </RouterLink>
-    <template v-if="loading">
-      <span v-for="i in skCount('rhist-rows', 1)" :key="i" class="rhist-sk" aria-hidden="true"><Sk w="72px" h="18px" /><Sk w="40px" h="14px" /></span>
+    <LoadFail v-if="source?.failed" :error="source.error" @retry="source.load()" />
+    <template v-else-if="loading">
+      <span v-for="i in skCount(source ? 'capa-history-rows' : 'rhist-rows', 1)" :key="i" class="rhist-sk" aria-hidden="true"><Sk w="72px" h="18px" /><Sk w="40px" h="14px" /></span>
     </template>
-    <RouterLink v-for="b in rows" v-else :key="b.key" class="rhist-row" :class="{ on: b.on ?? b.batch === batch }" :to="b.to" :aria-current="(b.on ?? b.batch === batch) ? 'page' : undefined">
+    <RouterLink v-for="b in rows" v-else-if="!source?.failed" :key="b.key" class="rhist-row" :class="{ on: b.on ?? b.batch === batch }" :to="b.to" :aria-current="(b.on ?? b.batch === batch) ? 'page' : undefined">
       <span>Batch {{ b.batch }}</span><small>{{ b.type }}</small>
     </RouterLink>
   </section>

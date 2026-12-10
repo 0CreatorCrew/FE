@@ -21,7 +21,7 @@ import { REAL_AUTH } from './authConfig'
 import { flow } from './flow'
 import { clock } from './clock'
 import { role, roleInfo, ROLE, LOGIN_PATH, workspaceVisible } from './role'
-import { capaPath, CAPA_MENU_LABEL } from './qaCapa'
+import { CAPA_MENU_LABEL } from './qaCapa'
 import { createAuthenticatedLogout } from './logout'
 import { qaViewKey } from './qaReportNavigation'
 import { REAL_NOTIFICATIONS } from './notificationConfig'
@@ -31,8 +31,10 @@ import logo from './assets/login/sk-ax-logo.png'
 import { FACES } from './faces'
 import AssetIcon from './components/AssetIcon.vue'
 import { welcoming } from './welcome'
+import { qaCapaList, useQaCapaList } from './useQaCapaList'
 
 const route = useRoute()
+useQaCapaList(route)
 const logoutState = reactive({ processing: false, authenticating: false, error: '' })
 const selectedRole = computed(() => roleInfo(role.value))
 const qa = computed(() => selectedRole.value?.qa ?? false)
@@ -74,11 +76,6 @@ watch([() => role.value, () => route.meta.processCapaQuery], ([value, query]) =>
 watch([() => role.value, () => route.meta.capaQuery], ([value, query]) => { qaNotify.activate(!REAL_NOTIFICATIONS && !query && value === ROLE.QUALITY) }, { immediate: true, flush: 'sync' })
 watch(() => notify.items, items => { if (!REAL_NOTIFICATIONS && role.value === ROLE.PROCESS) alarm.receive(items) })
 const index = computed(() => Math.max(0, ['monitoring', 'reports', qa.value ? 'capa' : 'rca'].indexOf(menu.value)))
-const capaMenu = computed(() => {
-  if (route.meta.menu === 'capa') return route.fullPath
-  const identity = route.params.submission ? route.params : { code: route.query.code, batch: route.query.batch, docNo: route.query.capaRcaDoc, submission: route.query.submission }
-  return Object.values(identity).every(Boolean) && identity.docNo && identity.submission ? { path: capaPath(identity), query: route.query } : '/qa/capa'
-})
 // 물방울이 옮겨 가는 동안만 늘어나는 움직임을 건다
 const moving = ref(false)
 watch(index, () => { moving.value = false; requestAnimationFrame(() => { moving.value = true }) })
@@ -116,10 +113,11 @@ watch(() => welcoming.value || logoutState.authenticating || logoutState.process
           <AssetIcon name="search" :size="18" bare :inverse="menu === 'rca'" />
           RCA 분석
         </RouterLink>
-        <RouterLink v-if="qa" :to="capaMenu" :class="{ on: menu === 'capa' }"><AssetIcon name="shield" :size="18" bare :inverse="menu === 'capa'" />{{ CAPA_MENU_LABEL }}</RouterLink>
+        <RouterLink v-if="qa" to="/qa/capa" :class="{ on: menu === 'capa' }"><AssetIcon name="shield" :size="18" bare :inverse="menu === 'capa'" />{{ CAPA_MENU_LABEL }}</RouterLink>
       </nav>
       <!-- RCA 분석 메뉴 아래: 분석이 있는 배치가 한 줄씩. 어느 화면에서나 보인다 -->
       <RcaHistory v-if="!qa" :batch="menu === 'rca' && route.params.batch ? Number(route.params.batch) : null" />
+      <RcaHistory v-if="qa" :source="qaCapaList" />
       <div class="me">
         <div class="who">
           <span v-if="FACES[selectedRole?.value]" class="face"><img :src="FACES[selectedRole.value]" alt="" width="44" height="44" /></span><span v-else class="avatar" aria-hidden="true">{{ userName?.[0] }}</span>

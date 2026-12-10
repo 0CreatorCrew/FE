@@ -77,6 +77,7 @@ src/
   notificationCenter.js notificationUi.js notificationPresentation.js notificationConfig.js   공통 알림 UI와 인증 연결
   notificationNavigation.js notificationCapaNavigation.js   읽음 후 실제 사건·문서 대조와 사용자별 복귀
   clock.js toast.js 화면 시계, 알림 띠
+  qaCapaList.js qaCapaListState.js useQaCapaList.js   CAPA 목록 변환·공유 조회·사용자 경계와 기존 갱신 신호
   views/            주소 하나에 화면 하나
   components/       화면 조각
   styles/tokens.css 디자인 토큰(색, 모서리, 간격, 글자 크기)

@@ -12,17 +12,21 @@ import { toast } from '../toast'
 import { REAL_RCA_LIST, rcaIncidents } from '../rcaIncidents'
 import LoadFail from '../components/LoadFail.vue'
 
+const props = defineProps({ source: { type: Object, default: null }, title: { type: String, default: 'RCA 분석' } })
+
 // 구슬은 그릴 때 받는다(엔진이 따로 떨어진 묶음이다). 받는 동안에도 자리는 잡아 둔다
 const AgentOrb = defineAsyncComponent(() => import('../components/AgentOrb.vue'))
 
 // 실제 서버에 붙으면 서버의 사건에서 읽는다(rcaIncidents.js). 서버 기록은 이 화면에서 지우지 못한다
-const reload = () => rcaIncidents.load({ causes: true })
-if (REAL_RCA_LIST) void reload()
-else runs.load()
-const loading = computed(() => REAL_RCA_LIST ? rcaIncidents.loading : runs.loading)
+const reload = () => props.source ? props.source.load() : rcaIncidents.load({ causes: true })
+if (!props.source) { if (REAL_RCA_LIST) void reload(); else runs.load() }
+const loading = computed(() => props.source ? props.source.loading : REAL_RCA_LIST ? rcaIncidents.loading : runs.loading)
 const router = useRouter()
 // 분석 중인 배치는 기록이 아직 없어도 맨 위에 한 줄로 나온다
+const failed = computed(() => props.source ? props.source.failed : REAL_RCA_LIST && rcaIncidents.failed)
+const error = computed(() => props.source ? props.source.error : rcaIncidents.error)
 const rows = computed(() => {
+  if (props.source) return props.source.rows
   if (REAL_RCA_LIST) return rcaIncidents.rows.map((r) => ({ ...r, key: r.id, count: 0, running: r.state === 'running', failed: r.state === 'failed', closed: r.state === 'closed', server: true }))
   return localRows.value.map((b) => ({ ...b, key: b.batch, to: '/rca/' + b.batch, at: b.at.slice(5) }))
 })
@@ -55,38 +59,40 @@ async function remove(b) {
   ;(links[Math.min(at, links.length - 1)] ?? emptyTitle.value)?.focus()
 }
 // 다음에 같은 줄 수만큼 스켈레톤을 그리려고, 다 받은 뒤의 줄 수를 적어 둔다
-watch(() => [loading.value, rows.value.length], ([loading, count]) => { if (!loading) skSeen('rca-rows', count) }, { immediate: true })
+watch(() => [loading.value, rows.value.length], ([loading, count]) => { if (!loading) skSeen(props.source ? 'capa-rows' : 'rca-rows', count) }, { immediate: true })
 </script>
 
 <template>
-  <TopBar :crumbs="[{ label: 'RCA 분석' }]" />
+  <TopBar :crumbs="[{ label: title }]" />
   <div class="rlist-wrap">
-    <section v-if="loading || rows.length" class="card rlist">
+    <section v-if="!failed && (loading || rows.length)" class="card rlist">
       <table ref="table">
         <thead>
-          <tr><th scope="col">배치</th><th scope="col">유형</th><th scope="col">제품</th><th scope="col">원인 후보</th><th scope="col">마지막 분석</th><th scope="col">상태</th><th scope="col" class="rlist-end"><span class="rlist-hide">지우기</span></th></tr>
+          <tr><th scope="col">배치</th><th scope="col">유형</th><th scope="col">제품</th><th scope="col">원인 후보</th><th scope="col">마지막 분석</th><th scope="col">상태</th><th v-if="!source" scope="col" class="rlist-end"><span class="rlist-hide">지우기</span></th></tr>
         </thead>
         <tbody v-if="loading" aria-hidden="true">
-          <tr v-for="i in skCount('rca-rows', 1)" :key="i"><td v-for="j in 6" :key="j"><Sk :w="j === 4 ? '180px' : '72px'" h="20px" /></td><td class="rlist-end"></td></tr>
+          <tr v-for="i in skCount(source ? 'capa-rows' : 'rca-rows', 1)" :key="i"><td v-for="j in 6" :key="j"><Sk :w="j === 4 ? '180px' : '72px'" h="20px" /></td><td v-if="!source" class="rlist-end"></td></tr>
         </tbody>
         <tbody v-else>
           <tr v-for="b in rows" :key="b.key" class="rlist-row" :data-batch="b.batch" @click="open(b)">
             <td><RouterLink class="rlist-go" :to="b.to" @click.stop>Batch {{ b.batch }}</RouterLink></td>
             <td>{{ b.type }}</td>
             <td class="num">Code {{ b.code }}</td>
-            <td>{{ b.cause || (b.failed ? '분석하지 못함' : b.running || !b.server ? '찾는 중' : '없음') }}</td>
+            <td v-if="source">{{ b.cause || '기록 없음' }}</td>
+            <td v-else>{{ b.cause || (b.failed ? '분석하지 못함' : b.running || !b.server ? '찾는 중' : '없음') }}</td>
             <td class="num">{{ b.at }}<small v-if="b.count > 1"> ({{ b.count }}회째)</small></td>
             <td>
-              <span v-if="b.running" class="rlist-run"><span class="rlist-orb"><AgentOrb :size="20" :state="b.server ? undefined : agent.orb" /></span>분석 중</span>
+              <span v-if="source && !b.running" class="status" :class="b.failed ? 'wait' : b.closed ? 'done' : 'review'">{{ b.statusLabel }}</span>
+              <span v-else-if="b.running" class="rlist-run"><span class="rlist-orb"><AgentOrb :size="20" :state="b.server ? undefined : agent.orb" /></span>{{ source ? b.statusLabel : '분석 중' }}</span>
               <span v-else-if="b.failed" class="status wait">분석 실패</span>
               <span v-else class="status" :class="b.closed ? 'done' : 'review'">{{ b.closed ? '완료' : '분석 끝' }}</span>
             </td>
-            <td class="rlist-end">
-              <span v-if="asking === b.batch" class="rlist-ask" @click.stop>
+            <td v-if="!source" class="rlist-end">
+              <span v-if="!source && asking === b.batch" class="rlist-ask" @click.stop>
                 <button type="button" class="btn small" @click="ask(b.batch, null)">취소</button>
                 <button type="button" class="btn small rlist-yes" @click="remove(b)">지우기</button>
               </span>
-              <button v-else-if="!b.running && !b.server" type="button" class="rlist-del" :aria-label="`Batch ${b.batch} 분석 기록 지우기`" @click.stop="ask(b.batch, b.batch)">
+              <button v-else-if="!source && !b.running && !b.server" type="button" class="rlist-del" :aria-label="`Batch ${b.batch} 분석 기록 지우기`" @click.stop="ask(b.batch, b.batch)">
                 <svg width="15" height="16" viewBox="0 0 15 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 4h12M5.5 4V2.5h4V4M3 4l.7 9.5a1 1 0 0 0 1 .9h5.6a1 1 0 0 0 1-.9L12 4M6.2 7v4.5M8.8 7v4.5" /></svg>
               </button>
             </td>
@@ -94,19 +100,20 @@ watch(() => [loading.value, rows.value.length], ([loading, count]) => { if (!loa
         </tbody>
       </table>
     </section>
-    <LoadFail v-else-if="REAL_RCA_LIST && rcaIncidents.failed" :error="rcaIncidents.error" @retry="reload" />
+    <LoadFail v-else-if="failed" :error="error" @retry="reload" />
     <section v-else class="rlist-empty">
       <span class="rlist-face"><AgentOrb :size="72" still /></span>
-      <h2 ref="emptyTitle" tabindex="-1">RCA Agent</h2>
-      <p>발생 보고서를 승인하면 그 배치의 분석이 여기에 생깁니다</p>
-      <RouterLink v-if="REAL_RCA_LIST || !flow.confirmed" class="btn rlist-to" :to="REAL_RCA_LIST ? '/monitoring' : '/monitoring?batch=851'">수율 대시보드에서 승인하기</RouterLink>
+      <h2 ref="emptyTitle" tabindex="-1">{{ source ? 'CAPA 관리' : 'RCA Agent' }}</h2>
+      <p v-if="source">CAPA 대상 배치가 없습니다</p>
+      <p v-else>발생 보고서를 승인하면 그 배치의 분석이 여기에 생깁니다</p>
+      <RouterLink v-if="!source && (REAL_RCA_LIST || !flow.confirmed)" class="btn rlist-to" :to="REAL_RCA_LIST ? '/monitoring' : '/monitoring?batch=851'">수율 대시보드에서 승인하기</RouterLink>
     </section>
   </div>
 </template>
 
 <style scoped>
 .rlist-wrap { padding: var(--space-8) var(--space-24) 104px var(--space-8); }
-.rlist { padding: var(--space-8) var(--space-12); }
+.rlist { overflow-x: auto; padding: var(--space-8) var(--space-12); }
 .rlist table { width: 100%; border-collapse: collapse; }
 .rlist th { padding: 14px 16px; text-align: left; font-size: var(--font-13); font-weight: 600; color: var(--text-secondary); }
 .rlist td { padding: 0 16px; height: 60px; font-size: var(--font-15); color: var(--text-sub-strong); border-top: 1px solid var(--surface-muted); white-space: nowrap; }
