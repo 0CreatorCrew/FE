@@ -98,20 +98,20 @@ watch(() => welcoming.value || logoutState.authenticating || logoutState.process
       <nav>
         <span v-if="menu" class="blob" :class="{ moving }" :style="{ '--i': index }" aria-hidden="true" @animationend="moving = false"></span>
         <RouterLink :to="qa ? '/qa/monitoring' : '/monitoring'" :class="{ on: menu === 'monitoring' }">
-          <AssetIcon name="chart" :size="34" shape="circle" />
+          <AssetIcon name="chart" :size="24" bare />
           수율 대시보드
           <span v-if="!qa && !flow.confirmed && menu !== 'monitoring'" class="dot" aria-label="할 일 있음"></span>
         </RouterLink>
         <RouterLink :to="qa ? '/qa/reports' : '/reports'" :class="{ on: menu === 'reports' }">
-          <AssetIcon name="document" :size="34" shape="circle" />
+          <AssetIcon name="document" :size="24" bare />
           보고서 관리
           <span v-if="!qa && flow.analysed && !flow.sent && menu !== 'reports'" class="dot" aria-label="할 일 있음"></span>
         </RouterLink>
         <RouterLink v-if="!qa" to="/rca" :class="{ on: menu === 'rca' }">
-          <AssetIcon name="search" :size="34" shape="circle" />
+          <AssetIcon name="search" :size="24" bare />
           RCA 분석
         </RouterLink>
-        <RouterLink v-if="qa" :to="capaMenu" :class="{ on: menu === 'capa' }"><AssetIcon name="shield" :size="34" shape="circle" />{{ CAPA_MENU_LABEL }}</RouterLink>
+        <RouterLink v-if="qa" :to="capaMenu" :class="{ on: menu === 'capa' }"><AssetIcon name="shield" :size="24" bare />{{ CAPA_MENU_LABEL }}</RouterLink>
       </nav>
       <!-- RCA 분석 메뉴 아래: 분석이 있는 배치가 한 줄씩. 어느 화면에서나 보인다 -->
       <RcaHistory v-if="!qa" :batch="menu === 'rca' && route.params.batch ? Number(route.params.batch) : null" />
