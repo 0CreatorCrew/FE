@@ -121,7 +121,7 @@ const finale = computed(() => ease((props.t - AT.end) / 0.6) * (1 - ease((props.
 <style scoped>
 /* 레퍼런스의 화면 요소 방식: 영상을 짙은 파랑으로 누르고, 그 위에 채움 없는 얇은 흰 선과 글이 은은하게 빛난다 */
 .story { position: absolute; inset: 0; pointer-events: none; color: var(--text-on-accent); --edge: clamp(var(--space-24), 4.5vw, 80px); --ink: var(--text-primary); --line: color-mix(in srgb, var(--text-on-accent) 78%, transparent); --faint: color-mix(in srgb, var(--text-on-accent) 30%, transparent); --glow: color-mix(in srgb, var(--action-primary) 70%, transparent); text-shadow: 0 0 12px var(--glow), 0 1px 3px color-mix(in srgb, var(--ink) 70%, transparent); }
-.story-grade { position: absolute; inset: 0; background: linear-gradient(160deg, color-mix(in srgb, var(--action-primary-pressed) 55%, var(--ink)), var(--ink)); opacity: 0.62; mix-blend-mode: multiply; }
+.story-grade { position: absolute; inset: 0; background: linear-gradient(160deg, color-mix(in srgb, var(--action-primary-pressed) 55%, var(--ink)), var(--ink)); opacity: 0.36; mix-blend-mode: multiply; }
 .story-grade::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--action-primary) 22%, transparent); mix-blend-mode: screen; }
 .story-hit { position: absolute; inset: 0; box-shadow: inset 0 0 200px 30px color-mix(in srgb, var(--status-danger) 75%, transparent); }
 .story-hud { position: absolute; inset: 0; }
