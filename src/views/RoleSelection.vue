@@ -24,7 +24,7 @@ const { loading } = useLoad(() => auth.ensure(), { sk: false })
 const retrySession = () => auth.ensure(true)
 const locked = computed(() => submitting.value || auth.pending || auth.reloading)
 let active = true
-onBeforeUnmount(() => { active = false; welcoming.value = false; password.value = ''; cancelAnimationFrame(frame); cancelAnimationFrame(clock); clearTimeout(leaveTimer); window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', wake); window.removeEventListener('pointerup', release); window.removeEventListener('pointercancel', release) })
+onBeforeUnmount(() => { active = false; welcoming.value = false; password.value = ''; cancelAnimationFrame(frame); cancelAnimationFrame(clock); window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', wake) })
 
 // 역할은 고르지 않는다. 서버가 계정의 역할을 알려 주고, 그 역할의 명찰과 첫 화면으로 간다
 async function submit() {
@@ -49,13 +49,12 @@ async function submit() {
   }
 }
 
-// 로그인이 끝나면 그 사람의 명찰이 옆에서 떨어져 들어와 흔들린다. 잠깐 보여 준 뒤 첫 화면으로 간다(명찰을 잡고 있으면 기다린다)
+// 로그인이 끝나면 그 사람의 명찰이 옆에서 떨어져 들어와 흔들린다. 저절로 넘어가지 않고 "시작하기"를 눌러야 첫 화면으로 간다.
+// 명찰을 보는 동안 첫 화면의 코드를 미리 받아 두어, 누른 뒤 빈 화면 없이 바로 스켈레톤이 뜨게 한다
 const BadgeLanyard = defineAsyncComponent(() => import('../components/BadgeLanyard.vue'))
-const WELCOME_MS = 2400
 const LEAVE_MS = 320
 const leaving = ref(false)
 const welcome = ref(null) // { role, name, label, settings }
-let leaveTimer = 0, holding = false
 async function greet(value) {
   const info = roleInfo(value)
   const person = auth.user?.name || info.name
@@ -69,17 +68,14 @@ async function greet(value) {
   film.value?.pause()
   cancelAnimationFrame(clock)
   welcome.value = { role: value, name: person + ' 프로', label: info.label, settings: { ...images, anchor: 'center', size: 0.62, strapLength: 0.42, breeze: 0.3 } }
-  leaveTimer = window.setTimeout(() => { if (!holding) enter() }, WELCOME_MS)
+  for (const matched of router.resolve(info.start).matched) { const load = matched.components?.default; if (typeof load === 'function') Promise.resolve(load()).catch(() => {}) }
   nextTick(() => enterButton.value?.focus())
 }
 const enterButton = ref(null)
-const release = () => holding && hold(false)
-function hold(on) { holding = on; if (!on && welcome.value) { clearTimeout(leaveTimer); leaveTimer = window.setTimeout(enter, 1400) } }
 let entering = false
 async function enter() {
   if (entering || !welcome.value) return
   entering = true
-  clearTimeout(leaveTimer)
   const value = welcome.value.role
   // 딱 끊기지 않게 장면을 걷으면서 첫 화면으로 넘어간다
   if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) { leaving.value = true; await new Promise((done) => setTimeout(done, LEAVE_MS)) }
@@ -148,8 +144,6 @@ const tick = (now) => {
 onMounted(() => {
   window.addEventListener('keydown', onKey)
   window.addEventListener('pointerdown', wake)
-  window.addEventListener('pointerup', release)
-  window.addEventListener('pointercancel', release)
   still.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   // 움직임을 줄인 설정: 이야기의 끝 장면에 세우고 로그인 창을 바로 보인다
   if (still.value) { time.value = TOTAL - 1; const v = film.value; const park = () => { v.currentTime = Math.max(0, v.duration - 0.05) }; if (v?.readyState >= 1) park(); else v?.addEventListener('loadedmetadata', park, { once: true }); return show() }
@@ -191,11 +185,11 @@ const cut = computed(() => time.value > TOTAL - 0.45 || time.value < 0.25)
     </section>
 
     <section v-if="welcome" class="rselect-welcome" :class="{ leaving }" aria-labelledby="rselect-welcome-title">
-      <div class="rselect-badge" @pointerdown="hold(true)"><BadgeLanyard :settings="welcome.settings" @failed="enter" /></div>
+      <div class="rselect-badge"><BadgeLanyard :settings="welcome.settings" /></div>
       <div class="rselect-hello" role="status">
         <h2 id="rselect-welcome-title">{{ welcome.name }}님</h2>
         <p>{{ welcome.label }}</p>
-        <button ref="enterButton" type="button" class="btn primary btn-lg" @click="enter">들어가기</button>
+        <button ref="enterButton" type="button" class="btn primary btn-lg" @click="enter">시작하기</button>
       </div>
     </section>
   </main>
@@ -238,7 +232,7 @@ const cut = computed(() => time.value > TOTAL - 0.45 || time.value < 0.25)
 .rselect-hello { display: grid; justify-items: center; gap: var(--space-8); padding: 0 var(--space-24) calc(var(--space-24) * 2); text-align: center; }
 .rselect-hello h2 { font-size: var(--font-28); color: var(--text-on-accent); }
 .rselect-hello p { color: color-mix(in srgb, var(--text-on-accent) 72%, transparent); font-size: var(--font-16); letter-spacing: 0.08em; }
-.rselect-hello .btn { margin-top: var(--space-12); min-width: 160px; }
+.rselect-hello .btn { margin-top: var(--space-16); min-width: 280px; height: 64px; border-radius: var(--radius-16); font-size: var(--font-20); font-weight: 700; }
 @keyframes rselect-welcome { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .rselect-welcome { animation: none; transition: none; } .rselect-back { transition: none; } }
 </style>
