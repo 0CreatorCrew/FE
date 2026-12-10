@@ -23,7 +23,7 @@ const tone = (normal, inverse) => 'var(--' + (props.inverse ? inverse : normal) 
       <template v-else-if="name === 'search'">
         <rect x="20.2" y="18.6" width="4" height="10" rx="2" transform="rotate(-45 20.2 18.6)" :fill="tone('text-sub-strong', 'text-on-accent')" />
         <circle cx="14" cy="14" r="9" :fill="tone('action-primary', 'text-on-accent')" />
-        <circle cx="14" cy="14" r="5.4" :fill="tone('action-primary-tint', 'action-primary-tint')" />
+        <circle cx="14" cy="14" r="5.4" :fill="inverse ? 'color-mix(in srgb, var(--text-on-accent) 38%, var(--action-primary))' : 'var(--action-primary-tint)'" />
       </template>
       <template v-else-if="name === 'alert'">
         <circle cx="16" cy="16" r="12" fill="var(--status-danger)" />
