@@ -70,9 +70,7 @@ const grid = ref(null)
 // 탭마다 카드 높이가 다르므로(자재 432, 방법 237) 탭도 열쇠에 넣는다
 // 자료가 오기 전에도 같은 열쇠가 되도록 주소의 탭 값을 쓴다
 const cardKey = (i) => 'rsrc-card:' + (route.params.tab || 'material') + ':' + i + ':' + window.innerWidth
-// 처음 보는 좁은 폭(400 이하)에서는 잰 값을 쓴다: 그림 카드 459, 값 카드 240, 표 카드는 폭 340 이하에서만 줄이 바뀌어 362
-const cardFirst = (i) => window.innerWidth > 400 ? 0 : i === 0 ? 459 : i === 1 ? 240 : window.innerWidth <= 340 ? 362 : 0
-const cardSeen = (i) => { const height = skCount(cardKey(i), 0, 5000) || cardFirst(i); return height ? { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } : null }
+const cardSeen = (i) => { const height = skCount(cardKey(i), 0, 5000); return height ? { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } : null }
 // 카드는 두 번에 걸쳐 자리를 잡는다(폭 320의 표 카드가 312였다가 8ms 뒤 360). 그려진 직후와 조금 뒤에 한 번 더 잰다
 let cardTimer = 0
 function recordCards() {

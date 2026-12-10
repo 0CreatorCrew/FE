@@ -42,7 +42,4 @@ import Sk from './Sk.vue'
 .rsk-why { height: 301px; gap: var(--space-12); }
 /* 폭 1100 이하에서 실제로 잰 높이: 원인 후보 92(글이 두 줄), 그래프 한 칸 176, 6M 한 칸 138 */
 @media (max-width: 1100px) { .rsk-g3 { grid-template-columns: 1fr 1fr; } .rsk-six { grid-template-columns: 1fr; } .rsk-cause { height: 92px; } .rsk-chart { height: 176px; } .rsk-six .rsk-pad { height: 138px; } }
-/* 좁은 폭에서는 글이 줄을 바꿔 실제 화면이 더 길다. 처음 방문에도 그만큼 자리를 잡아 둔다(폭 360에서 잰 1858, 폭 320에서 잰 2014) */
-@media (max-width: 400px) { .rsk { min-height: 1858px; } }
-@media (max-width: 340px) { .rsk { min-height: 2014px; } }
 </style>
