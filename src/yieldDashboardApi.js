@@ -67,17 +67,24 @@ export function historyQuery({ code, span = 3, from, to }) {
 export function readActiveCampaigns(body, code) {
   return campaigns(body, code, false)
 }
-// 화면을 채우는 만든 값: 지금 도는 연속 생산 아래에 보일, 그와 상관없는 진행 중 연속 생산 하나.
-// 서버 자료가 아니다. 첫 배치는 현재 공정, 나머지 넷은 예정이고 수율은 없다. 번호는 서버의 마지막 배치 번호에서 10 뒤부터 잡는다.
-// 누를 수 없다(filler). 서버에 그 배치의 카드가 없기 때문이다. 운영 중인 연속 생산이 없으면 만들지 않는다
+// 화면을 채우는 만든 값: 지금 도는 연속 생산 아래에 보일, 그와 상관없는 진행 중 연속 생산 하나(Batch 880~887).
+// 서버 자료가 아니다. 앞의 넷은 끝난 정상 배치(수율 있음), 다섯째는 현재 공정, 나머지 셋은 예정이다.
+// 누를 수 없다(filler). 서버에 그 배치의 카드가 없기 때문이다. 운영 중인 연속 생산이 없거나 서버에 같은 번호가 있으면 만들지 않는다
+const FILLER_FIRST = 880
+const FILLER_YIELDS = [98.214, 98.472, 97.968, 98.336]
+const FILLER_PLANNED = 3
 export function withFillerCampaign(runs) {
   const top = runs.find((run) => run.live)
-  const last = Math.max(...runs.flatMap((run) => run.batches.map((b) => Number(b.no))).filter(Number.isFinite), -Infinity)
-  if (!top || !Number.isFinite(last)) return runs
-  const first = last + 10
+  const size = FILLER_YIELDS.length + 1 + FILLER_PLANNED
+  const taken = runs.some((run) => run.batches.some((b) => Number(b.no) >= FILLER_FIRST && Number(b.no) < FILLER_FIRST + size))
+  if (!top || taken) return runs
   const nextDay = (value) => { const d = new Date(value); if (Number.isNaN(d.getTime())) return null; d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10) }
-  const batches = Array.from({ length: 5 }, (_, at) => ({ no: String(first + at), yield: null, start: null, end: null, state: at ? 'planned' : 'running',
-    serverState: at ? YIELD_STATE.PLANNED : YIELD_STATE.CURRENT, orderId: null, incidentId: null, process: null, limit: top.limit, upper: top.upper, campaignLimit: top.limit, history: false, real: true, filler: true }))
+  const batches = Array.from({ length: size }, (_, at) => {
+    const value = FILLER_YIELDS[at] ?? null, running = at === FILLER_YIELDS.length
+    return { no: String(FILLER_FIRST + at), yield: value, start: null, end: null, state: value != null ? 'done' : running ? 'running' : 'planned',
+      serverState: value != null ? YIELD_STATE.NORMAL : running ? YIELD_STATE.CURRENT : YIELD_STATE.PLANNED, orderId: null, incidentId: null, process: null,
+      limit: top.limit, upper: top.upper, campaignLimit: top.limit, history: false, real: true, filler: true }
+  })
   return [...runs, { id: 'filler', name: null, status: top.status, live: true, startedAt: top.startedAt ? nextDay(top.startedAt) : null, limit: top.limit, upper: top.upper, history: false, needsAction: false,
     from: batches[0].no, to: batches.at(-1).no, batches, filler: true }]
 }

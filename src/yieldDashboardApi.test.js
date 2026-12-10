@@ -156,13 +156,18 @@ it('겹친 제품 페이지는 누락된 제품이 있는 성공으로 처리하
 
 describe('화면을 채우는 진행 중 연속 생산', () => {
   const run = { id: 1, live: true, status: '운영 중', startedAt: '2026-11-24', limit: 95, upper: 101, batches: [{ no: '850' }, { no: '851' }] }
-  it('운영 중인 연속 생산 아래에 현재 공정 하나와 예정 넷을 덧붙인다', () => {
+  it('운영 중인 연속 생산 아래에 정상 넷, 현재 공정 하나, 예정 셋(Batch 880~887)을 덧붙인다', () => {
     const [, filler] = withFillerCampaign([run])
     expect(filler.filler).toBe(true)
-    expect(filler.batches.map((b) => b.no)).toEqual(['861', '862', '863', '864', '865'])
-    expect(filler.batches.map((b) => b.state)).toEqual(['running', 'planned', 'planned', 'planned', 'planned'])
-    expect(filler.batches.every((b) => b.yield === null && b.filler && b.limit === 95)).toBe(true)
+    expect(filler.batches.map((b) => b.no)).toEqual(['880', '881', '882', '883', '884', '885', '886', '887'])
+    expect(filler.batches.map((b) => b.state)).toEqual(['done', 'done', 'done', 'done', 'running', 'planned', 'planned', 'planned'])
+    expect(filler.batches.slice(0, 4).every((b) => b.yield > 95 && b.serverState === '정상')).toBe(true)
+    expect(filler.batches.slice(4).every((b) => b.yield === null)).toBe(true)
+    expect(filler.batches.every((b) => b.filler && b.limit === 95)).toBe(true)
     expect(filler.startedAt).toBe('2026-11-25')
+  })
+  it('서버에 같은 번호의 배치가 있으면 더하지 않는다', () => {
+    expect(withFillerCampaign([{ ...run, batches: [{ no: '880' }] }])).toHaveLength(1)
   })
   it('운영 중인 연속 생산이 없으면 아무것도 더하지 않는다', () => {
     expect(withFillerCampaign([])).toEqual([])
