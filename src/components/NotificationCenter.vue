@@ -71,8 +71,17 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
 
       <div v-if="center.loading" class="nc-list" role="status" aria-label="알림 불러오는 중">
         <template v-for="i in 2" :key="i">
-          <p class="nc-day" aria-hidden="true"><Sk w="56px" h="14px" /></p>
-          <div class="nc-card nc-sk-card" aria-hidden="true"><Sk w="48px" h="48px" /><div><Sk w="60%" h="20px" /><Sk h="14px" /><Sk w="80%" h="14px" /><Sk w="72px" h="14px" /></div></div>
+          <!-- 실제 카드와 같은 틀에 같은 길이의 글을 보이지 않게 넣어, 폭이 좁아져 줄이 바뀔 때도 높이가 같이 따라가게 한다 -->
+          <p class="nc-day nc-sk-ghost" aria-hidden="true"><Sk w="56px" h="14px" /><span>1월 22일 금요일</span></p>
+          <div class="nc-card nc-sk-card" aria-hidden="true">
+            <Sk w="48px" h="48px" />
+            <div class="nc-text nc-sk-ghost">
+              <div class="nc-sk-lines"><Sk w="60%" h="20px" /><Sk h="14px" /><Sk w="72px" h="14px" /></div>
+              <div class="nc-head"><b>Batch 000 수율 일탈</b><time>오전 0:00</time></div>
+              <p>타정 수율이 하한 00.000보다 낮습니다. 확인</p>
+              <span class="nc-action">확인하기</span>
+            </div>
+          </div>
         </template>
       </div>
       <LoadFail v-else-if="center.failed" plain :error="center.error" @retry="center.load()" />
@@ -145,7 +154,10 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
 .nc-action:disabled { opacity: 0.6; cursor: wait; }
 .nc-action:active, .nc-close:active { transform: scale(var(--press-scale)); }
 .nc-action:focus-visible, .nc-close:focus-visible { outline: 2px solid var(--nc-accent, var(--action-primary-pressed)); outline-offset: 2px; }
-.nc-sk-card > div { display: grid; gap: var(--space-8); }
+.nc-sk-ghost { position: relative; }
+.nc-sk-ghost > :not(.sk):not(.nc-sk-lines) { visibility: hidden; }
+.nc-day.nc-sk-ghost > .sk { position: absolute; left: var(--space-8); bottom: 0; }
+.nc-sk-lines { position: absolute; inset: 0; display: grid; gap: var(--space-8); align-content: start; }
 .nc-cards-move, .nc-cards-enter-active, .nc-cards-leave-active { transition: transform 0.25s var(--ease-out), opacity 0.2s var(--ease-out); }
 .nc-cards-leave-active { position: absolute; left: var(--space-16); right: var(--space-16); }
 .nc-cards-enter-from, .nc-cards-leave-to { opacity: 0; transform: translateX(var(--space-24)); }

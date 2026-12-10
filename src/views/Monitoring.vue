@@ -30,7 +30,7 @@ import { REAL_INCIDENT_REPORT, INCIDENT_APPROVAL_UNAVAILABLE } from '../incident
 import { createProcessIncidentFocus, processIncidentSelection } from '../processIncidentNavigation'
 import { createProcessRcaFocus, processRcaSelection } from '../processRcaNavigation'
 
-const props = defineProps({ readOnly: Boolean, monitoringContext: Object, batchLayout: [Object, Function], batchLayoutProps: Object })
+const props = defineProps({ readOnly: Boolean, monitoringContext: Object, batchLayout: [Object, Function], batchLayoutProps: Object, hold: Boolean })
 // 레이아웃을 지정하지 않은 공정 화면에서는 감싸는 DOM 없이 원래 콘텐츠 순서를 유지한다.
 const PlainBatchContent = (_, { slots }) => slots.default?.()
 const code = ref(String(useRoute().query.code ?? ''))
@@ -137,6 +137,12 @@ const pastStat = computed(() => { const b = pastExtra.value?.batches ?? []; retu
 const pastReady = computed(() => !onHistory.value || (!past.loading && past.key === pastKey.value))
 // 제품 목록(머리 줄), 연속 생산, 과거 이력은 따로 온다. 처음에는 셋이 다 온 뒤에만 머리 줄과 본문의 스켈레톤을 함께 걷는다
 const firstLoad = skAllIn(() => catalogLoading.value || loading.value || !pastReady.value)
+// 처음 들어올 때 배치 하나가 저절로 펼쳐지는 경우(알림에서 배치 번호를 달고 옴, 품질 화면의 검토 요청)에는 그 배치 카드의 값까지 온 뒤에 걷는다.
+// hold는 이 화면을 감싼 화면이 아직 받는 중이라는 뜻(품질 화면의 검토 요청 목록). 그동안 목록과 카드는 보이지 않게 그려 두어 카드가 받기를 시작한다
+const caseSettled = ref(null)
+const caseWait = computed(() => !!detail.value && (detail.value.real || detail.value.kind === 'active') && caseSettled.value !== detail.value.no)
+const firstAll = skAllIn(() => catalogLoading.value || loading.value || !pastReady.value || props.hold || caseWait.value, { late: true })
+const caseHold = computed(() => firstAll.value && !firstLoad.value && !error.value && !(onHistory.value && past.error))
 // 배치 수 글은 받는 동안 앞 값을 그대로 둔다(돌아온 연속 생산을 뺀 중간 숫자가 읽히지 않게)
 const pastShown = ref({ n: 0, low: 0 })
 // 달 보기: 주소에 ?month=2021-01 이 있을 때. 그 달에 걸친 연속 생산만 카드 하나에 모아 한 화면에 보여 준다
@@ -595,7 +601,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
     <template v-for="sec in sections" :key="sec.kind">
     <section class="card chartcard" :class="sec.kind" :data-sec="sec.kind" :style="{ order: sec.kind === 'past' ? 3 : 1 }">
       <!-- 제품 목록과 하한선도 서버에서 온다. 받기 전에는 머리 줄 전체가 스켈레톤이다 -->
-      <header v-if="catalogLoading || firstLoad" class="chart-head" aria-hidden="true">
+      <header v-if="catalogLoading || firstAll" class="chart-head" aria-hidden="true">
         <template v-if="sec.kind === 'past'">
           <Sk class="sk-h2" w="78px" h="30px" /><Sk w="57px" h="23px" />
           <span class="sk-tabs"><Sk v-for="i in 4" :key="i" w="47px" h="28px" shape="pill" /></span>
@@ -645,13 +651,13 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
         <span class="pstat num" :class="{ stale: !pastReady }" role="status"><template v-if="!error && !past.error && past.key"><b>{{ pastShown.n }}</b>배치<template v-if="pastShown.low">, 하한 아래 <b class="red">{{ pastShown.low }}</b></template></template></span>
       </header>
 
-      <div v-if="loading || firstLoad || (onHistory && !pastReady && (!past.key || !past.runs.length))" class="runs" aria-busy="true"><ChartSk v-for="i in skCount('runs:' + sec.kind, sec.kind === 'live' ? 2 : 1)" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
-      <LoadFail v-else-if="error" :error="error" @retry="reload" />
-      <LoadFail v-else-if="onHistory && past.error" :error="past.error" @retry="retryPast" />
-      <p v-else-if="!sec.runs.length" class="norun">{{ sec.kind === 'live' ? '진행 중인 연속 생산이 없습니다' : sec.kind === 'month' ? '이 달에 연속 생산이 없습니다' : '이 기간에 끝난 연속 생산이 없습니다' }}</p>
+      <div v-if="loading || firstLoad || caseHold || (onHistory && !pastReady && (!past.key || !past.runs.length))" class="runs" aria-busy="true"><ChartSk v-for="i in (caseHold && sec.opened ? 1 : skCount('runs:' + sec.kind, sec.kind === 'live' ? 2 : 1))" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
+      <LoadFail v-if="!(loading || firstLoad) && error" :error="error" @retry="reload" />
+      <LoadFail v-else-if="!(loading || firstLoad) && onHistory && past.error" :error="past.error" @retry="retryPast" />
+      <p v-else-if="!(loading || firstLoad || caseHold || (onHistory && !pastReady && (!past.key || !past.runs.length))) && !sec.runs.length" class="norun">{{ sec.kind === 'live' ? '진행 중인 연속 생산이 없습니다' : sec.kind === 'month' ? '이 달에 연속 생산이 없습니다' : '이 기간에 끝난 연속 생산이 없습니다' }}</p>
 
       <!-- 다시 받는 동안에는 앞 목록을 흐리게 남겨 높이가 튀지 않게 하고, 누르지 못하게 한다 -->
-      <div v-else class="runs" :class="{ stale: onHistory && !pastReady }" :aria-busy="onHistory && !pastReady" :inert="onHistory && !pastReady">
+      <div v-else-if="!(loading || firstLoad || (onHistory && !pastReady && (!past.key || !past.runs.length)))" class="runs" :class="{ stale: onHistory && !pastReady, held: caseHold }" :aria-busy="caseHold || (onHistory && !pastReady)" :inert="caseHold || (onHistory && !pastReady)">
         <article v-for="r in sec.runs" v-show="alone(sec, r)" :key="r.id ?? r.from" :data-run="r.from" class="run" :class="{ hot: summary(r).active, open: sec.opened === r }">
           <div class="row">
             <button type="button" class="info" :aria-label="'Batch ' + r.from + '부터 ' + r.to + ' 열기'" @click="openRun(r)">
@@ -785,7 +791,7 @@ class="tip btip"
                   <dt>생산 기간</dt><dd class="num">{{ shortDate(detail.start) }} ~ {{ shortDate(detail.end) }}</dd>
                 </dl>
               </div>
-              <BatchCase v-if="detail.real || detail.kind === 'active'" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :summary="detail.kind === 'active' ? undefined : detail" :extra-info="detail.kind === 'active' ? undefined : summaryInfo" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase" />
+              <BatchCase v-if="detail.real || detail.kind === 'active'" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :summary="detail.kind === 'active' ? undefined : detail" :extra-info="detail.kind === 'active' ? undefined : summaryInfo" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase" @settled="caseSettled = $event" />
               </component>
             </div>
           </Transition>
@@ -861,6 +867,8 @@ class="tip btip"
 .lg.going { background: var(--accent); }
 .lg.dash { width: 22px; height: 0; border-radius: 0; border-top: 1.5px dashed var(--danger); }
 .runs { display: grid; gap: 4px; padding: 8px 16px 24px; }
+/* 배치 카드의 값을 기다리는 동안: 폭은 그대로 두고(그래프가 폭을 잰다) 높이만 없애 스켈레톤 아래에 숨긴다 */
+.runs.held { height: 0; padding-block: 0; overflow: hidden; visibility: hidden; }
 .run { border-radius: 16px; padding: 10px 8px 6px 20px; position: relative; transition: background 0.15s ease; scroll-margin-top: 108px; }
 .run:hover { background: var(--soft); }
 .hit { fill: transparent; transition: fill 0.12s ease; }
