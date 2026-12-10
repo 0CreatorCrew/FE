@@ -1,0 +1,14 @@
+title = "FE default rules with a scoped test-identity exception"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Fixed in-memory session identity in the notification reentry fixture; not a credential"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^(?:/repo/)?src/notificationRcaNavigation\.test\.js$''']
+regexes = ['''^person7-generation1$''']

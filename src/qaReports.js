@@ -1,3 +1,4 @@
+import { RCA_REVISION_STATUS } from './status'
 import { reviewKey, QA_REVIEW, reviewLabel } from './reviews'
 import { REPORT_START_KIND, reportStartFor } from './reportStarts'
 import { incidentDocumentCompleted } from './reportDocumentStatus'
@@ -45,7 +46,7 @@ function currentDocuments(request, record, reports, starts) {
   const incident = request.incident && String(request.incident.code) === String(request.report.code) && String(request.incident.batch) === String(request.report.batch)
   const documents = [
     ...(incident ? [{ id: base + '/incident', kind: QA_REPORT_KIND.INCIDENT, label: '발생보고서', docNo: request.incident.docNo, status: request.incident.status || '기록 없음', completed: incidentDocumentCompleted(request.incident, request, capaIdentity(request)), exists: true, updatedAt: request.incident.updatedAt ?? null, to: base + '/incident' }] : []),
-    { id: base, kind: QA_REPORT_KIND.RCA, label: 'RCA 보고서', docNo: request.report.docNo, status: reviewLabel(request.review), exists: true, updatedAt: request.report.updatedAt ?? null, to: base },
+    { id: base, kind: QA_REPORT_KIND.RCA, label: 'RCA 보고서', docNo: request.report.docNo, status: reviewLabel(request.review, !!request.parentSubmission), exists: true, updatedAt: request.report.updatedAt ?? null, to: base },
   ]
   if (request.review.status === QA_REVIEW.APPROVED && canWriteCapaReport(record)) {
     const saved = reports.find(item => item.key === capaReportKey(record))
@@ -71,7 +72,7 @@ function requestGroup(request, records, reports, starts) {
 function caseStatus(group, requests) {
   if (!group.active) return QA_CASE_LABEL.ARCHIVED
   const request = requests.find(item => reviewKey(capaIdentity(item)) === group.id)
-  if (request.review.status === QA_REVIEW.PENDING) return QA_CASE_LABEL.RCA
+  if (request.review.status === QA_REVIEW.PENDING) return request.parentSubmission ? RCA_REVISION_STATUS.REVIEW : QA_CASE_LABEL.RCA
   if (request.review.status === QA_REVIEW.CHANGES) return QA_CASE_LABEL.CHANGES
   const current = kind => group.documents.find(doc => doc.kind === kind && doc.current)
   if (current(QA_REPORT_KIND.COMPLETION)?.completed) return QA_CASE_LABEL.DONE

@@ -91,7 +91,7 @@ export function monitoringTarget(report, context = {}) {
 }
 
 const CAPA_RETURN_PATHS = ['/qa/monitoring', '/qa/monitoring/history']
-const CAPA_RETURN_KEYS = ['code', 'batch', 'submission', 'cause', 'analysis', 'month', ...CAPA_CONTEXT_KEYS]
+const CAPA_RETURN_KEYS = ['code', 'batch', 'submission', 'cause', 'analysis', 'month', 'from', 'to', 'span', ...CAPA_CONTEXT_KEYS]
 const returnQuery = (query = {}) => Object.fromEntries(CAPA_RETURN_KEYS.filter((key) => typeof query?.[key] === 'string').map((key) => [key, query[key]]))
 
 export function capaDetailTarget(request, route, state = {}) {
@@ -130,12 +130,4 @@ export function completionReportBackLink(saved, query = {}, state = {}) {
   return { ...back, to: { ...back.to, state: { ...back.to.state, qaCapaFocusStage: QA_FOCUS_STAGE.COMPLETE, qaCapaFocusReport: completionFocusScope(saved) } } }
 }
 
-export async function reviewAndReturn(actions, status, target, navigate) {
-  if (!actions || !(await actions.perform(status))) return false
-  const focus =
-    status === QA_REVIEW.APPROVED
-      ? { code: target.query.code, batch: target.query.batch, docNo: target.query.capaRcaDoc, submission: target.query.submission }
-      : null
-  await navigate(focus ? { ...target, state: { ...target.state, qaCapaFocus: focus } } : target)
-  return true
-}
+export { reviewAndReturn } from './qaReviewReturn'

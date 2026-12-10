@@ -63,7 +63,7 @@ it('보조 제출본 링크 없이 기본 공정 열람·기존 안내와 원자
 it('상태 선택지·상위 행에는 새 표시명을 쓰고 이전 값과 새 이름을 같은 행에 적용한다', () => {
   const source = documents().map(doc => ({ ...doc, status: 'CAPA 보고서 작성 중' })), before = structuredClone(source)
   const groups = processReportGroups(source), options = processReportFilterOptions([13]).find(option => option.key === 'status').values
-  expect(options.map(item => item.label)).toEqual(['발생 보고서 검토 중', 'RCA 진행 중', 'RCA 보고서 검토 중', 'CAPA 진행 중', 'CAPA 보고서 검토 중', '완료 보고서 검토 중', '완료'])
+  expect(options.map(item => item.label)).toEqual(['발생 보고서 검토 중', 'RCA 진행 중', 'RCA 보고서 검토 중', '보완 필요', '수정 중', '재검토 중', 'CAPA 진행 중', 'CAPA 보고서 검토 중', '완료 보고서 검토 중', '완료'])
   expect(options.find(item => item.label === 'CAPA 보고서 검토 중').value).toBe('CAPA 보고서 작성 중')
   for (const status of ['CAPA 보고서 작성 중', 'CAPA 보고서 검토 중']) {
     expect(filterProcessReports(groups, { ...state(), filters: { ...state().filters, status: [status] } }, '공정')).toHaveLength(groups.length)
@@ -84,9 +84,24 @@ it('공정 문서도 같은 문서 상태·변경일 필드와 의미를 유지�
   const source = documents(), before = structuredClone(source), rows = processReportListRows(processReportGroups(source))
   for (const row of rows) for (const doc of row.documents) {
     const original = source.find(item => item.id === doc.id && item.code === Number(row.values.code.replace('Code ', '')))
-    expect(doc.changed).toBe(original.changed)
+    expect(doc.changed).toBe(({ 'RCA-851':'2021-01-22 04:12', 'INC-851':'2021-01-22 04:10', 'INC-850':'2021-01-21 12:30', 'RCA-852':'2021-01-22 04:14' })[doc.id])
     expect(doc.kindLabel).toBe(original.kindLabel)
     expect(['작성 중', '작성 완료', null]).toContain(doc.status)
   }
+  expect(source).toEqual(before)
+})
+
+it('보완 초안의 객체형 경로·요청 식별자와 목록 복귀 문맥을 보존하고 이전 제출본으로 잠그지 않는다', () => {
+  const context = { search: '851', filters: '{"status":["보완 필요"]}', sort: 'batch', direction: 'asc', opened: '["case"]' }
+  const target = { path: '/reports/851/rca', query: { code: '13', docNo: 'RCA-851', revision: 'sent-1' } }
+  const source = documents().slice(0, 2).map(doc => doc.kind === 'RCA' ? { ...doc, status: '보완 필요', to: target } : doc)
+  const before = structuredClone(source), groups = processReportGroups(source)
+  const document = processReportListRows(groups, context)[0].documents[1]
+  expect(document.action.to).toEqual({ path: target.path, query: { ...context, ...target.query }, state: {
+    processReportOrigin: { path: '/reports', query: context, identity: { code: '13', batch: '851', docNo: 'RCA-851' }, stage: 'rca' },
+  } })
+  expect(document.status).toBe('작성 중')
+  expect(processReportCards(groups, '공정', 'rca')[1].count).toBe(1)
+  expect(filterProcessReports(groups, { ...state(), pending: true, filters: { ...state().filters, status: ['보완 필요'] } }, '공정')).toEqual(groups)
   expect(source).toEqual(before)
 })

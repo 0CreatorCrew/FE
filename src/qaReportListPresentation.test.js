@@ -55,7 +55,7 @@ it('목록 진행 상태만 새 이름으로 표시하고 개별 문서 상태�
 
 it.each([
   ['RCA 검토 대기', 'RCA 보고서 검토 중'], ['일탈 완료 진행 중', '완료 보고서 검토 중'], ['일탈 완료', '완료'],
-  ['RCA 보완 요청', 'RCA 보완 요청'], ['보관된 제출 건', '보관된 제출 건'],
+  ['RCA 보완 요청', '보완 필요'], ['보관된 제출 건', '보관된 제출 건'],
 ])('QA 진행 상태 %s는 공통 표시명 %s를 사용하고 원래 상태·문서·처리 필요는 유지한다', (status, label) => {
   const source = { ...group(), status, pending: true, documents: [{ id: 'incident', status: '공정 엔지니어 검토 중' }] }, before = structuredClone(source)
   const row = qaReportListRows([source], {})[0]
@@ -66,12 +66,12 @@ it.each([
 
 it('QA 문서도 공통 열을 채우며 최근 변경일에는 해당 문서의 시각만 사용한다', () => {
   const source = { ...group(), updatedAt: new Date(2024, 0, 1).getTime(), documents: [
-    { id: 'saved', kind: 'capa', label: 'CAPA 보고서', exists: true, updatedAt: new Date(2021, 0, 22, 4, 12).getTime() },
-    { id: 'other', kind: 'completion', label: '완료보고서', exists: true, completed: true, updatedAt: new Date(2021, 0, 23, 5, 13).getTime() },
+    { id: 'saved', kind: 'capa', label: 'CAPA 보고서', exists: true, updatedAt: Date.parse('2021-01-22T04:12:00+09:00') },
+    { id: 'other', kind: 'completion', label: '완료보고서', exists: true, completed: true, updatedAt: Date.parse('2021-01-23T05:13:00+09:00') },
     { id: 'no-date', kind: 'rca', label: 'RCA 보고서', exists: true },
   ] }, before = structuredClone(source)
   const documents = qaReportListRows([source], {})[0].documents
-  expect(documents.map(doc => doc.changed)).toEqual(['2021.01.22 04:12', '2021.01.23 05:13', '기록 없음'])
+  expect(documents.map(doc => doc.changed)).toEqual(['2021-01-22 04:12', '2021-01-23 05:13', '기록 없음'])
   expect(documents.map(doc => doc.kindLabel)).toEqual(source.documents.map(doc => doc.label))
   for (const column of reportListDocumentColumns()) expect(documents.every(doc => column.key in doc)).toBe(true)
   expect(source).toEqual(before)

@@ -8,7 +8,8 @@ defineEmits(['retry', 'reload', 'select'])
 
 <template>
   <div class="ccstate">
-    <p v-if="!approved">RCA 승인 이후의 시정조치와 예방조치 단계입니다.</p>
+    <p v-if="state.unavailableReason">{{ state.unavailableReason }}</p>
+    <p v-else-if="!approved">RCA 승인 이후의 시정조치와 예방조치 단계입니다.</p>
     <template v-else>
       <div v-if="state.error" class="ccstate-error" role="alert"><p>{{ state.error }}</p><button class="btn" type="button" :disabled="state.loading || state.processing" @click="$emit('reload')">다시 불러오기</button></div>
       <Sk v-if="state.loading && !state.record" h="140px" />

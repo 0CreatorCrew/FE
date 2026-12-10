@@ -1,10 +1,11 @@
 <script setup>
 import { computed } from 'vue'
 import { CAPA_YIELD_CHART, capaYieldPlot, capaYieldGain, formatCapaNumber, formatCapaMetric } from '../qaCapaResult'
+import { capaQueryYieldPlot, capaQueryYieldGain } from '../capaQueryChart'
 const props = defineProps({ comparison: { type: Object, required: true } })
-const chart = CAPA_YIELD_CHART
-const plot = computed(() => capaYieldPlot(props.comparison))
-const gain = computed(() => formatCapaMetric(capaYieldGain(props.comparison), '%p'))
+const plot = computed(() => props.comparison.points ? capaQueryYieldPlot(props.comparison) : capaYieldPlot(props.comparison))
+const chart = computed(() => plot.value.chart ?? CAPA_YIELD_CHART)
+const gain = computed(() => formatCapaMetric(props.comparison.points ? capaQueryYieldGain(props.comparison) : capaYieldGain(props.comparison), '%p'))
 const description = computed(() => plot.value.points.map(point => `Batch ${point.batch} ${point.label}: ${point.text}`).join(', '))
 </script>
 
@@ -12,28 +13,32 @@ const description = computed(() => plot.value.points.map(point => `Batch ${point
   <section class="card qcyield">
     <h2>{{ comparison.yield.label }}</h2>
     <div class="qcyield-chart-scroll">
-      <svg class="qcyield-chart" :viewBox="`0 0 ${chart.width} ${chart.height}`" role="img" :aria-label="description">
+      <p v-if="plot.empty">연결된 비교 기록이 없습니다.</p>
+      <svg v-else class="qcyield-chart" :style="comparison.points ? { minWidth: Math.max(560, comparison.points.length > 3 ? chart.width : 560) + 'px' } : undefined" :viewBox="`0 0 ${chart.width} ${chart.height}`" role="img" :aria-label="description">
         <desc>세로 점선은 조치 전후 배치의 구분입니다.</desc>
-        <g v-for="band in plot.bands" :key="band.label" :class="{ 'qcyield-after': band.after }">
+        <g v-for="band in plot.bands" :key="band.x" :class="{ 'qcyield-after': band.after }">
           <rect :x="band.x" :y="band.y" :width="band.width" :height="band.height" class="qcyield-band" />
           <text :x="band.labelX" :y="chart.bandTop + 18" text-anchor="middle" class="qcyield-phase">{{ band.label }}</text>
         </g>
-        <line :x1="plot.boundaryX" :x2="plot.boundaryX" :y1="chart.bandTop" :y2="chart.bottom" class="qcyield-boundary" />
+        <line v-if="plot.boundaryX != null" :x1="plot.boundaryX" :x2="plot.boundaryX" :y1="chart.bandTop" :y2="chart.bottom" class="qcyield-boundary" />
         <text v-if="comparison.interventionLabel" :x="plot.boundaryX" y="20" text-anchor="middle" class="qcyield-annotation">{{ comparison.interventionLabel }}</text>
         <path :d="`M${chart.left} ${chart.top}V${chart.bottom}H${chart.right}`" class="qcyield-axis" />
-        <line :x1="chart.left" :x2="chart.right" :y1="plot.limitY" :y2="plot.limitY" class="qcyield-limit" />
+        <template v-if="comparison.points"><line v-for="limit in plot.limits" :key="limit.x1" :x1="limit.x1" :x2="limit.x2" :y1="limit.y" :y2="limit.y" class="qcyield-limit" /></template>
+        <line v-else :x1="chart.left" :x2="chart.right" :y1="plot.limitY" :y2="plot.limitY" class="qcyield-limit" />
         <text x="12" :y="chart.top + 4" class="qcyield-tick">{{ formatCapaNumber(plot.high) }}%</text><text x="12" :y="chart.bottom" class="qcyield-tick">{{ formatCapaNumber(plot.low) }}%</text>
-        <text :x="chart.left + 8" :y="plot.limitY - 8" class="qcyield-limit-label">수율 하한 {{ formatCapaNumber(comparison.yield.limit) }}%</text>
+        <template v-if="comparison.points"><text v-for="limit in plot.limits" :key="limit.x1" :x="limit.x1 + 8" :y="limit.y - 8" class="qcyield-limit-label">수율 하한 {{ formatCapaNumber(limit.value) }}%</text></template>
+        <text v-else :x="chart.left + 8" :y="plot.limitY - 8" class="qcyield-limit-label">수율 하한 {{ formatCapaNumber(comparison.yield.limit) }}%</text>
         <line v-for="segment in plot.segments" :key="segment.x1" :x1="segment.x1" :y1="segment.y1" :x2="segment.x2" :y2="segment.y2" class="qcyield-line" :class="{ 'qcyield-after': segment.after }" />
-        <g v-for="point in plot.points" :key="point.batch" :class="{ 'qcyield-after': point.after }">
+        <g v-for="point in plot.points" :key="point.order_id ?? point.batch" :class="{ 'qcyield-after': point.after }">
+          <title>{{ `Batch ${point.batch} ${point.label}: ${point.text}` }}{{ point.work_end ? ` / ${point.work_end}` : '' }}</title>
           <circle v-if="point.after && point.y != null" :cx="point.x" :cy="point.y" r="12" class="qcyield-halo" />
           <circle v-if="point.y != null" :cx="point.x" :cy="point.y" r="5" class="qcyield-point" />
-          <text v-if="point.y != null" :x="point.x" :y="point.y - 16" text-anchor="middle" class="qcyield-value">{{ point.text }}</text>
+          <text v-if="point.y != null || comparison.points" :x="point.x" :y="point.y != null ? point.y - 16 : chart.top + 20" text-anchor="middle" class="qcyield-value">{{ point.text }}</text>
           <text :x="point.x" :y="chart.batchLabelY" text-anchor="middle">Batch {{ point.batch }} {{ point.label }}</text>
         </g>
       </svg>
     </div>
-    <p class="qcyield-change">수율 개선 {{ gain }}</p>
+    <p v-if="!comparison.points || capaQueryYieldGain(comparison) != null" class="qcyield-change">수율 개선 {{ gain }}</p>
   </section>
 </template>
 

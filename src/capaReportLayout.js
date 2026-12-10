@@ -1,3 +1,4 @@
+import { reportRowDisplayValue, reportTableDisplayRows } from './reportDatePresentation'
 import { FIELD_REVIEW, policyRowReview, policyCellReview } from './reportFieldPolicy'
 import { capaTableRowStates } from './capaReportPresentation'
 
@@ -13,7 +14,8 @@ const FIELDS = { 'capa.linkedCause': '연계 원인 / 위험', 'capa.action': '�
   'capa.note': '비고', 'capa.method': '평가 지표 / 방법', 'capa.observation': '관찰 범위 / 데이터', 'capa.period': '관찰기간 / 주기',
   'capa.criteria': '사전 합격기준', 'capa.decision': '유효성 판정', 'capa.reason': '판정 근거' }
 const FALLBACK = { 1: '조치 내용', 2: '비고', 3: '판정 근거' }
-function destination(row, section) {
+function destination(row, section, report) {
+  if (report.capaPlanOnly && row.planLabel) return row.planLabel
   if (section === 2 && row.causeId) return '진행 상태'
   if (row.k.endsWith(' 조치 ID')) return '조치 ID'
   if (row.k.endsWith(' 조치 유형')) return '조치 유형'
@@ -49,7 +51,7 @@ export function capaReportLayout(report) {
       const combined = row.k === 'CAPA 번호 / 계획 버전' && number && version && row.v === `${number.v} / ${version.v}`
       if (combined || identityRecord(report, row)) continue
       const identity = ['제품', '사건 배치', '제품 / 사건 배치', 'CAPA 번호 / 계획 버전'].includes(row.k)
-      const label = identity ? 'CAPA 번호' : destination(row, section.no)
+      const label = identity ? 'CAPA 번호' : destination(row, section.no, report)
       const item = items.get(label) ?? items.get(FALLBACK[section.no])
       if (item.label === '판정 근거' && row !== reason) continue
       const caption = item.label === '판정 근거' ? item.label : ['발생보고서', '발생보고서 번호', '승인 RCA', '수율 하한'].includes(row.k) ? item.label : row.label ?? row.k
@@ -96,11 +98,11 @@ export function capaReportRaw(report, notice = report.notice) {
     for (const item of section.items) {
       const content = []
       for (const entry of item.entries) {
-        if (entry.kind === 'row') content.push(`${entry.label === item.label ? '' : entry.label + ': '}${entry.row.v}`)
+        if (entry.kind === 'row') content.push(`${entry.label === item.label ? '' : entry.label + ': '}${reportRowDisplayValue(entry.row)}`)
         else {
           if (entry.table.title) content.push(entry.table.title)
           content.push(entry.table.columns.join(' | '))
-          for (const cells of entry.table.rows) content.push(cells.map(cell => cell && typeof cell === 'object' ? `${cell.text ?? '기록 보기'}${cell.documentId ? ' [' + cell.documentId + (cell.section ? ':' + cell.section : '') + ']' : ''}` : String(cell ?? '')).join(' | '))
+          for (const cells of reportTableDisplayRows(entry.table)) content.push(cells.map(cell => cell && typeof cell === 'object' ? `${cell.text ?? '기록 보기'}${cell.documentId ? ' [' + cell.documentId + (cell.section ? ':' + cell.section : '') + ']' : ''}` : String(cell ?? '')).join(' | '))
         }
       }
       lines.push(`| ${item.label} | ${content.join('\n    ')} |`)

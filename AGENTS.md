@@ -7,7 +7,7 @@
 
 고형제(정제) 수율 분석 화면이다. 수율 일탈이 나면 공정 엔지니어가 알림을 받고, 발생 보고서를 승인하고, RCA Agent가 원인을 분석하고, 조사 보고서 초안을 검토해 품질 담당자에게 보낸다.
 
-- 지금은 프론트엔드만 있고 백엔드에 화면용 주소가 없다. 화면은 `src/api.js`의 가짜 응답으로 돈다.
+- 인증은 `src/api.js`의 네 API로 서버 세션에 연결한다. 보고서 목록·요약·제품 선택지는 기본 real 조회 모드로 연결하며 인증·목록·업무 모드는 독립적이다. 인증 real·목록 real의 실제 목록 화면에서만 별도 incidents SSE로 현재 조건 목록·역할별 전체 요약을 조용히 재조회한다. 수율 조회는 `VITE_API_REAL=monitoring,yieldHistory`에서 실제 응답을 쓴다. `VITE_NOTIFICATION_API=real`에서 공정·QA 알림 센터·종 배지·읽음과 알림 SSE를 서버에 연결한다. 인증·업무·알림 API 모드는 별개이며 설정은 README를 따른다. `VITE_API_REAL=incidentReport`에서 발생보고서 GET·PATCH·최초 승인 POST를 기존 편집기에 연결한다. 승인 뒤 RCA는 서버가 시작한다. C의 실제 사건 RCA 보고서는 VITE_RCA_REPORT_API=real에서 조회·허용 필드 저장·공정 제출을 연결한다. QA 본문은 읽기 전용이며 실제 담당 QA·검토 중·can_approve를 확인한 별도 승인을 제공한다. 승인 뒤 CAPA 시작은 BE가 맡으며 FE가 중복 요청하지 않는다. C 사건 경로의 결과·6M·기존 실행 진행 SSE는 별도 real 설정을 따르며 재시작·나머지 업무 쓰기는 후속 범위다. CAPA 평가·조치 목록/상세는 capaEffectiveness·capaActions·capaAction, 최종 CAPA 승인·완료보고서 조회는 capaReport·approveCapaReport·completionReport 개별 real 키로 연결한다. 평가 쓰기는 saveCapaEffectiveness·approveCapaEffectiveness를 명시할 때 서버 권한·상태에 따라 연결한다. 계획·완료보고서 후속 쓰기는 이 통합 범위가 아니다.
 - 백엔드는 따로 있는 서비스들(MSA)이고 이 저장소는 게이트웨이 하나만 부른다.
 - 화면 속 "지금"은 2021-01-22 04:12이다. 그때 끝난 배치는 Batch 851까지다.
 
@@ -50,12 +50,32 @@ npm run format     # prettier. js 파일에만 돈다. vue와 css는 한 줄 CSS
 src/
   main.js App.vue   시작하는 곳과 화면 틀(옆 메뉴)
   router.js         주소와 화면
+  auth.js authConfig.js authRecovery.js   실제 세션 확인·사용자 상태·인증 모드·일시 실패 복구
+  businessStorage.js   실제 인증에서 사용자별 mock 저장 영역
   api.js            화면이 자료를 받는 유일한 곳
+  yieldDashboardApi.js yieldConfig.js useYieldDashboard.js   수율 응답 변환·모드·조회 상태
+  yieldBatchCard.js   기존 배치 카드·공정 띠·QA 단계의 서버 응답 변환
+  yieldRequest.js yieldSelection.js yieldPresentation.js   수율 요청 취소·조건 복원·그래프 계산
+  rcaReadApi.js rcaReadContract.js rcaReadRoutes.js   사건 기반 RCA 결과·6M 근거 GET 변환과 별도 경로
+  rcaReadState.js rcaReadQuery.js useRcaRead.js rcaSeries.js   인증 세대·취소·실행 대조·기존 SVG 좌표
+  rcaProgressApi.js rcaProgressContract.js rcaProgressState.js   RCA GET SSE·전체 스냅샷·제한 재연결
+  capaQueryApi.js capaQueryData.js capaQueryChart.js capaQueryPresentation.js   실제 CAPA 읽기 전용 조회·변환·표시
+  capaQueryRequest.js useCapaQuery.js   사건·조치·인증 세대별 취소·조회 상태
   data/             가짜 응답으로 쓰는 자료. api.js만 읽는다
   flow.js notify.js alarm.js similar.js   화면끼리 같이 보는 상태
   agent.js runs.js capa.js   RCA Agent 실행 상태, 분석 기록, CAPA 요청 상태
   chat.js chatData.js   물어보기에서 나눈 말, 가짜 응답이 레크 자료에서 배치를 찾는 곳(api.js만 읽는다)
-  http.js sse.js    서버를 부르는 한 곳, Agent 진행 스트림 읽기
+  http.js sse.js    서버를 부르는 한 곳, POST Agent·GET 알림 스트림 읽기
+  sseFrames.js   GET SSE의 업무 중립 줄 프레임
+  notificationFrames.js notificationSubscription.js   알림 SSE 프레임과 사용자별 연결 수명
+  reportEvents.js reportEventsSubscription.js useReportEvents.js   목록 변경 신호·목록 화면별 연결 수명
+  reportQueryRefresh.js   SSE·초점·업무 갱신 병합과 현재 조건 재조회
+  incidentReportData.js incidentReportApi.js incidentReportState.js useServerIncidentReport.js   실제 발생보고서 변환·조회·임시저장·승인·요청 경합 처리
+  incidentApproval.js   최초 승인 응답 검증·RCA 시작 결과 분리
+  incidentReportNavigation.js incidentReportConfig.js   사건 식별자 진입·복귀와 모드 설정
+  notificationData.js notificationState.js   실제 알림 응답 변환과 사용자별 요청 상태
+  notificationCenter.js notificationUi.js notificationPresentation.js notificationConfig.js   공통 알림 UI와 인증 연결
+  notificationNavigation.js notificationCapaNavigation.js   읽음 후 실제 사건·문서 대조와 사용자별 복귀
   clock.js toast.js 화면 시계, 알림 띠
   views/            주소 하나에 화면 하나
   components/       화면 조각
@@ -103,8 +123,9 @@ README.md           시작하는 법과 화면 주소
 
 ### 5.1 자료는 `api.js`로만
 
-- 화면과 조각은 `src/data/`를 직접 import하지 않는다. `api.*`를 `useLoad`로 부른다.
+- 화면과 조각은 `src/data/`를 직접 import하지 않는다. `api.*`를 `useLoad`로 부른다. 실제 보고서 목록은 취소와 인증 세대 검사가 필요한 `createReportQueryLoader`로 같은 API 계층을 부른다.
 - 읽기든 쓰기든(승인, 저장, 보내기, 숨기기) `api.js`에 함수가 먼저 있어야 한다.
+- 스켈레톤은 `Sk`(글 줄, `shape="pill"` 단추와 칩, `shape="circle"` 아이콘)로 만들고, 실제 화면에서 잰 높이를 그대로 쓴다. 줄 수가 자료에 따라 달라지면 `skCount`와 `skSeen`으로 지난번에 본 수를 쓴다. 색은 토큰만 쓴다.
 - 받는 동안에는 같은 자리, 같은 크기의 스켈레톤을 보인다. 실패하면 `useLoad`의 `error`를 보고 `LoadFail` 조각(다시 불러오기 단추)을 보인다.
 - 값을 글자에서 뜯어 쓰지 않는다. 배치 번호, 수율, 하한은 따로 받은 칸으로 쓴다.
 - 하한, 평소 값, 날짜를 코드에 적지 않는다. 제품마다 하한이 다르다(Code 13은 97.684).
@@ -167,7 +188,7 @@ README.md           시작하는 법과 화면 주소
 ### 5.8 테스트
 
 - 테스트는 가볍게 둔다. 값을 계산하거나 글자를 읽는 순수 함수만 `파일이름.test.js`로 옆에 둔다(`npm test`).
-- 화면을 띄우는 테스트, 스냅샷, 커버리지 기준은 두지 않는다. CI는 린트만 돈다.
+- 화면을 띄우는 테스트, 스냅샷, 커버리지 기준은 두지 않는다. CI는 린트·테스트·빌드를 돌린다.
 - 버그를 고칠 때 그 버그가 순수 함수에 있었다면 다시 나오지 않게 테스트 한 줄을 더한다.
 
 ## 6. 화면에 쓰는 말
@@ -193,21 +214,24 @@ README.md           시작하는 법과 화면 주소
 
 ## 8. RCA Agent와 맞닿는 곳
 
-지금 Agent는 `src/agent.js`가 여섯 단계를 타이머로 흉내 낸다(서버 호출 없음). 실제 Agent를 붙일 때 아래를 지킨다. 서버와 맞춘 적이 없는 제안이고, 백엔드의 실제 모양이 정해지면 이 장을 그에 맞춰 고친다.
+지금 Agent는 `src/agent.js`가 여섯 단계를 타이머로 흉내 낸다(서버 호출 없음). 인증 네 API·보고서 목록·요약·제품 선택지와 선택한 수율·배치 상세·사건 단계 조회, 별도 real 알림 HTTP·SSE·실제 목록 변경 SSE와 발생보고서 GET·PATCH·최초 승인 POST, RCA 결과·6M 근거 GET·진행 SSE 외의 실제 연결은 후속 범위다. RCA는 VITE_RCA_READ_API=real에서 사건 전용 경로를 사용하며 상세 계약·한계는 docs/rca-result-api.md를 따른다. 계약·식별자·후속 SSE 기준은 README의 “#38 인증 API 대응과 후속 연결 경계”를 따른다. Notion 원문은 접근하지 못했으며 사용자 전달 확인 내용, 이전 BE `b07e106` 대조와 최신 로컬 BE `dae5673bfa1f7499e03dc4498eea5c2a3864e98a` 실행 검증을 구분해 기록했다. 아래 근거·출처 관련 화면 원칙을 이유로 서버에 없는 필드를 만들어 보내지 않는다.
 
 ### 8.1 시작과 중복 실행
 
-- 분석은 두 경우에만 시작된다: 사람이 발생 보고서 승인 단추를 눌렀을 때, 사람이 다시 분석 단추(수율 대시보드의 RCA 분석하기 포함)를 눌렀을 때. 둘 다 `POST` 한 번이고 화면이 만든 요청 번호(`idempotency_key`)를 같이 보낸다. 같은 번호로 다시 오면 서버는 새 실행을 만들지 않고 먼저 만든 `run_id`를 돌려준다.
-- 같은 배치에 `queued`나 `running`인 실행이 있으면 새로 시작하지 않고 그 `run_id`에 붙는다. 화면을 열거나 새로 고칠 때는 `GET`으로 상태만 읽는다.
-- 승인, 품질 담당자에게 보내기, 숨기기, 멈추기는 사람이 단추를 눌렀을 때만 요청한다. Agent의 결과나 상태 변화로 이 요청이 저절로 나가면 안 된다. 누가 눌렀는지는 로그인에서 서버가 정하고 화면이 보내지 않는다.
+- 사람이 POST `/api/v1/incidents/{incident_id}/approve`로 발생보고서를 승인하면 서버가 RCA를 시작한다. FE는 별도 시작 POST를 중복 전송하지 않는다. 승인 응답의 `rca`와 `rca_error`도 확인해야 한다. 재분석의 직접 시작 경로는 POST `/api/v1/rca/{incident_id}`이며 사람이 요청할 때만 사용한다.
+- 새로고침·재진입·연결 복구에는 GET `/api/v1/rca/{incident_id}/events`와 필요한 결과·근거 조회만 사용한다. 고정 BE에는 progress/status GET이 없다. 연결 복구를 이유로 시작·승인 POST를 자동 재호출하지 않는다. 서버와 확인하지 않은 `idempotency_key` 등 요청 필드를 추가하지 않는다.
+- incident_id는 알림 target이나 서버 조회에서 받은 실제 사건 ID다. 배치 번호·order_id·run_id 등 다른 식별자로 대신하지 않는다. null이면 보고서를 추측 요청하지 않는다.
+- 승인·발송·숨김·중지는 사람이 해당 동작을 요청할 때만 처리한다. 분석 결과나 상태 변화가 쓰기 요청을 자동 유발하면 안 된다. 로그인 사용자는 서버가 정한다.
 
 ### 8.2 진행과 상태
 
-- 상태는 여섯이다: `queued`, `running`, `succeeded`, `partial`, `failed`, `cancelled`.
-- 진행은 스트림으로 받는다. 지금 `src/sse.js`는 백엔드의 현재 모양(`POST` 응답을 `data:` 줄로 읽고 `[DONE]`으로 끝남)에 맞춰져 있다. 아래의 `GET /runs/{run_id}/events`와 사건 모양은 바라는 쪽이고, 둘 중 어느 쪽으로 갈지 백엔드와 정해야 한다. 사건 하나는 `{ seq, type, at, data }`이고 `type`은 `status`, `step`, `log`, `cause`, `done`, `error` 여섯뿐이다. `seq`는 1부터 하나씩 는다. 끊기면 마지막으로 받은 `seq`를 보내 그 뒤부터 받고, 이미 받은 `seq`는 버린다. 사건 모양은 백엔드 담당과 정한 뒤 이 줄을 고친다. 정해지기 전에 화면이 다른 모양을 지어 쓰지 않는다.
-- 화면의 단계와 기록은 받은 사건으로만 바꾼다. 타이머로 진행을 흉내 내지 않는다. 30초 동안 사건이 없으면 "응답 없음"을 보이고 `GET /runs/{run_id}`로 상태를 한 번 읽는다.
-- `partial`은 끝까지 갔지만 일부 단계가 실패했거나 근거를 못 붙인 후보가 있다는 뜻이다. 화면은 나온 결과를 보이되 어느 단계가 빠졌는지 적고, 조사 보고서 보내기 단추를 막는다. `failed`와 `cancelled`에서는 원인 후보를 보이지 않는다.
-- 실행 기록에는 `run_id`, `batch_no`, `started_at`, `ended_at`, `status`, `model`, `prompt_version`, `index_version`, `as_of`, `sources_used`, `tokens_in`, `tokens_out`이 있어야 한다.
+- 현재 BE run.status는 `running`, `done`, `failed`, `cancelled`다. 예전에 적었던 queued/succeeded/partial이나 `/runs/{run_id}/events`, seq 사건 모양을 현재 계약으로 사용하지 않는다.
+- RCA는 GET `/api/v1/rca/{incident_id}/events`에서 전체 진행 스냅샷을 받고 마지막에 `[DONE]`을 받는다. `[DONE]`과 연결 종료는 성공 판정이 아니다. 마지막 run.status로 완료·실패·취소를 구분한다. 스냅샷의 run_id·run_no와 incident_id도 구분한다.
+- 알림은 GET `/api/v1/notifications/events`를 인증 사용자 기준으로 앱에서 하나 유지한다. cursor가 없으면 연결 후 생성분부터 받고, 최초·재접속에는 알림 목록과 미읽음 수를 다시 읽는다. Last-Event-ID/after_id는 notification_id이며 incident_id가 아니다. 알림 SSE와 RCA 진행 SSE는 목적이 달라 서로 대체하지 않는다.
+- `auth.user`, status/pending/reloading과 `auth.version()`이 후속 정리의 기준이다. 인증 확인 전·로그아웃·계정 변경·만료 시 이전 연결·요청·타이머·cursor를 정리하고 이전 세대 응답을 버린다. 알림 구독도 같은 경계를 관찰해 연결과 재연결 예약·cursor를 정리한다. 최초 목록의 가장 큰 ID(빈 목록은0)로 after_id를 시작하고, 이후에는 처리한 유효 이벤트 ID만 사용한다. 끊기면 1~30초 범위로 재연결하며 401·권한·프로토콜 오류는 자동 반복하지 않는다. RCA 사건 화면의 useRcaRead·rcaProgressState는 자신의 스트림·결과·근거·재연결 예약을 별도로 정리하며 알림 구독과 공유하지 않는다.
+- CAPA 진행 SSE는 실제 확인한 계약을 따라 후속 작업에서 판단한다. 이전 BE의 평가 GET 전용·CA/PA 조치 미지원 판단은 최신 `dae5673`의 라우터·실행 OpenAPI와 다르다. 현재 실행 계약에는 평가 PATCH·승인 POST와 시연 조치 POST가 있고, 저장된 openapi.json은 갱신되지 않았다. 사용자 전달의 Notion 삭제 내용과 차이가 있어 후속 확인이 필요하다. 이번 인증 단계에서는 연결하지 않는다. 서버 조회·알림·상태로 완료를 판단하며 고정 타이머로 완료 처리하지 않는다.
+- `src/sse.js`는 기존 Agent POST 도우미와 알림·목록 GET 도우미를 분리한다. 공통 줄 프레임은 sseFrames가 읽고 알림/목록의 data 검증은 각 API가 맡는다. 목록은 api.incidentEvents로 본문 없는 incidents 신호만 받으며 after_id나 Last-Event-ID를 보내지 않는다. 처음/재연결 신호를 포함해 현재 조건의 GET을 병합하고 목록 이탈·인증 미확정 때 연결·예약을 정리한다. 알림은 api.notificationEvents를 통해서만 사용하며 기존 POST·[DONE] 계약을 바꾸지 않는다. 알림 이벤트의 건수 사본은 읽음과 경합할 수 있어 배지에 직접 덮어쓰지 않고 중복을 합친 전체 건수 GET으로 확인한다. 새 polling은 추가하지 않는다.
+- `src/sse.js`의 일반 Agent POST 스트림 도우미는 기존 동작을 유지한다. RCA GET 스트림은 `rcaProgressApi.js`에서 기존 `http.open`과 `sse.parseEvents`를 재사용한다. 200·Content-Type·인증 쿠키를 확인하고 HTTP 오류와 payload 오류를 구분한다. 진행은 전체 스냅샷으로 교체하고 run.status만으로 종료를 판단한다. 일시 오류의 재연결은 3·6·12초 각 1회이며 401·403·404는 자동 반복하지 않는다. RCA는 기존 parseEvents를 계속 사용하며 분석 시작·취소·재시도 쓰기는 추가하지 않는다.
 
 ### 8.3 근거와 출처
 
@@ -235,7 +259,7 @@ README.md           시작하는 법과 화면 주소
 3. 스프린트 칸에 이번 스프린트를 고른다. **맨 아래 Status를 Backlog로 두지 않는다.** 스프린트를 고르면 "이번 주에 하는 일"이고 Backlog는 "아직 안 꺼낸 일"이라 둘이 부딪혀 연동이 오류를 낸다.
 4. 브랜치는 이슈 양식의 브랜치명 칸에 `종류/하는-일`로 영어로 적는다(`feat/rca-list`). 이슈를 만들면 워크플로가 지라 번호를 붙인 브랜치(`feat/SCRUM-12-rca-list`)를 저장소에 만들어 준다. 그 브랜치를 받아서 일한다. 손으로 따로 만들지 않는다.
 5. 커밋은 `종류(지라번호) : 한 일`로 쓴다. 예: `feat(SCRUM-12) : RCA 분석 기록 추가`.
-6. PR 제목은 이슈 제목과 같게 한다. 본문에 `Closes #이슈번호`를 꼭 적는다.
+6. 이슈 전체를 완료하는 PR은 제목을 이슈 제목과 같게 하고 본문에 `Closes #이슈번호`를 적는다. 부분 PR은 범위가 드러나는 제목과 독립된 `Refs #이슈번호` 줄을 사용하고, 다음 줄에 `Jira: SCRUM-번호`를 적는다. 코드·설명 속 예시는 선언이 아니며 실제 종료 키워드가 함께 있으면 종료 의도를 우선한다. 부분 PR에는 종료 키워드를 넣지 않는다.
 7. 한 번에 너무 많이 올리지 않는다. 리뷰하는 사람이 20분 안에 읽을 크기(400줄 안팎)로 나눈다.
 8. `develop`과 `release`에 바로 푸시하지 않는다. 기능 브랜치는 `develop`으로 PR을 열고, `release`에는 `develop`에서만 PR을 올릴 수 있다.
 
@@ -254,7 +278,7 @@ README.md           시작하는 법과 화면 주소
 
 ## 10. CI와 배포
 
-- CI(`.github/workflows/ci.yml`)는 PR과 `develop`, `release` 푸시에서 `npm ci`와 `npm run lint`만 돌린다.
+- CI(`.github/workflows/ci.yml`)는 PR과 `develop`, `release`, `main` 푸시에서 `npm ci`, `npm run lint`, `npm test`, `npm run build`를 실행한다.
 - 린트가 통과해야 합칠 수 있다. 린트 규칙을 끄려면 그 줄에만 끄고 이유를 주석으로 적는다.
 - 배포 묶음은 `npm run build`가 만드는 `dist/`다. 정적 파일이라 nginx 컨테이너 하나로 올린다. 이미지는 팀 레지스트리에 올리고 팀 클러스터에 띄운다. 서비스마다 자원 요청과 한도를 적는다.
 - 백엔드는 같은 주소의 `/api` 아래로 부른다(`fetch('/api/...')`). nginx가 `/api`를 게이트웨이로 넘긴다. 이미지 하나를 여러 환경에 그대로 쓰려고 주소를 빌드에 넣지 않는다.
@@ -275,26 +299,35 @@ README.md           시작하는 법과 화면 주소
 지금 저장소에 있는 코드 기준이다. 화면이 올라올 때마다 이 장을 고친다.
 
 **자료와 값**
-- 화면에 나오는 값은 전부 가짜 응답이다. `api.js`에 적힌 서버 주소(`/yield/overview`, `/batches/{n}`, `/notifications`)는 제안이고 백엔드에 아직 없다. 주소와 응답 모양, Agent 사건 모양(8.2)을 팀과 정해야 한다.
-- 쓰기 호출이 `api.js`에 없다. 발생 보고서 승인과 분석이 끝났다는 표시는 화면 안에서만 바뀐다(`flow.js`). 탭 하나에만 남고 배치 구분이 없다.
-- RCA 분석은 가짜 실행이다(`agent.js`). 진행 기록은 메모리에만 있어서 새로 고치면 사라지고, 분석 중에 새로 고치면 "RCA 분석하기" 단추로 다시 돌린다(RCA 분석 화면에도 같은 단추가 나온다). CAPA 요청(`capa.js`)도 화면 안에서만 바뀐다.
-- 분석 자료가 있는 배치는 851 하나다(`src/data/rca.js`). 다른 배치는 승인 단추가 나오지 않는다. Batch 850은 분석 기록만 있다(`src/data/rcaRuns.js`).
+- 실제 RCA 읽기는 `/rca/{incident_id}`·범주별 `/rca/{incident_id}/evidence`와 기존 실행의 `/rca/{incident_id}/events`에 연결한다. 기존 Rca·RcaSources·RcaPanel과 진행 카드·SVG·유사 사례 표를 재사용한다. 서버의 채택·보류·기각·미확인과 수치·빈 값을 보존하고 보고서·분석 실행으로 우회하지 않는다. 717의 events 404는 실행 기록 없음으로 분리해 run=null인 저장 결과를 유지한다. done 후 결과의 run_id·run_no·status를 대조하며 없는 실행 메타데이터를 생성하지 않는다. as_of·근거 버전 부재와 BE 읽기 라우터의 인증 의존성 부재는 FE에서 보완했다고 간주하지 않는다.
+- 실제 보고서 목록은 `VITE_REPORT_QUERY_MODE=real`(기본)에서 `/incidents`와 `/incidents/summary`를 사용한다. `display_status` 7개는 표시·필터용이며 업무 상태·권한과 분리한다. 발생보고서는 #73의 실제 사건 경로를 연다. RCA는 VITE_RCA_REPORT_API=real에서 available인 실제 보고서 경로를 열며 CAPA·완료 문서의 기존 분기는 보존한다. 유효성 평가를 다섯 번째 문서로 추가하지 않는다. 목록 변경 신호는 status 문자열과 무관하게 기존 목록·역할별 전체 요약을 재조회하며 docs/report-events-api.md를 따른다.
+- 실제 CAPA 결과·유효성 평가는 `/qa/capa/incidents/:incidentId/evaluation`에서 전용 세 GET으로 조회한다. 기존 폼·비교 그래프·목차·표·기록 모달을 재사용하고 모든 배치·서버 평균·개별값·null·미판정을 보존한다. 미완료 조치도 열람 가능하다. 승인 여부는 review.approved_at과 구분한다. 최초 조회 단위에서는 쓰기를 비활성화했으며 후속 평가 쓰기 범위는 아래 별도 절을 따른다. 근거 원문·다운로드·문서 연결은 미지원이다. 실제 경로에서 QA mock 알림 활성화를 막고 기존 mock 경로·저장본은 보존한다. Notion은 접근하지 못했고 BE 최신 b545028 및 실행 dae5673의 조회 계약을 대조했다. 2026-12-09 앱 D는 기존 미커밋 구현을 인계받아 Code 17 / Batch 717 / incident_id=1을 검증했다. FE5194→BE8000(936af649)→skala_verify_a:54339에서 pro·qa의 평가·목록·각 상세 GET 200 및 FE 매핑을 확인했다. 차트 714~718 전체 순서와 CA 단계 1의 null, PA 빈 후속 배치를 보존하며 종결 사건은 읽기 전용이다. 여러 배치·빈 결과·실패·계정/사건/조치 전환·늦은 응답은 비브라우저 테스트로 보강했다. 브라우저 시각적 확인은 미수행이며 수율·알림은 mock이다. 과거 851 부재는 이전 DB 환경의 기록으로 현재 결과와 혼동하지 않는다. 조회 단위 이후 QA 9 기존 [작성 완료]의 최종 CAPA 보고서 승인을 실제 사건 경로에 연결했다. can_edit와 can_approve_report를 분리하고 최종 단계는 본문 읽기 전용·선행 PATCH 없음으로 처리한다. capaReport·approveCapaReport·completionReport를 명시해야 활성화되며 기존 mock 경로·저장본은 유지한다. 승인 후 보고서 재조회·기존 완료보고서 읽기 전용 이동, 중복·409·불확실 결과·늦은 응답 차단은 fixture 검증이다. 실제 승인 POST/업무 PATCH·851 진행·배포는 수행하지 않았으며 FE·BE 동시 배포 확인이 필요하다. 설정·정확한 주소·미표시 필드·검증 한계는 README의 CAPA 조회 절을 따른다.
+- 인증·사용자 정보와 선택한 실제 수율 조회는 서버에 연결한다. 수율은 `/products`, `/campaigns/active`, `/campaigns/history`를 쓰며 배치별 기준·미측정 null·서버 상태를 보존한다. 과거 이력에는 시작 시각·배치 기준·사건 상태가 없어 만들지 않는다. real 수율도 기존 BatchCase·공정 띠·QA 단계 구조를 사용한다. 상세는 `/batches/{batch_no}/card`, QA 단계는 실제 사건의 `/incidents/{incident_id}/lifecycle`로 받고 다른 배치의 mock을 연결하지 않는다. 미제공 값은 기존 칸에서 기록 없음으로 표시하고 미연결 동작은 기존 버튼을 비활성화한다. 나머지 보고서·분석 업무 주소는 아직 BE 계약과 맞추지 않은 제안이다. 주소와 응답 모양, Agent 사건 모양(8.2)을 팀과 정해야 한다.
+- 인증·사용자 정보와 real 알림 센터·배지·읽음은 서버에 연결한다. real에서 mock 팝업과 QA polling을 사용하지 않는다. 알림 방문은 미읽음이면 기존 읽음 POST 응답, 이미 읽음이면 최신 알림 GET의 target을 사용한다. 실제 발생보고서는 공정·QA 경로, CAPA·유효성 평가·완료보고서는 고정 #77 기준의 QA 사건 경로로 연결한다. 배치·제품·공정·담당 사건·본문·문서 생성 여부를 대조한다. null 사건은 대표 card ID를 대신 쓰지 않고 담당 사건 목록에서 단일 관계를 확인한다. RCA 보고서 알림은 VITE_RCA_REPORT_API=real·전용 API·실제 route 계약이 확인될 때 공정/QA 사건 보고서로 연결하며 docs/notification-rca-links-api.md를 따른다. 공정 역할의 CAPA·평가·완료는 기존 미연결 안내를 유지하며 결과/진행/mock 화면으로 우회하지 않는다. QA 세 문서는 각 GET real 키가 필요하고 목록의 문서 4종은 유지한다. 알림 출발 경로·복수 query·사용자를 문서 복귀 계산에 전달하며 다른 사용자의 정보를 재사용하지 않는다. 발생보고서 연결 기록은 docs/notification-navigation-api.md, QA 후속은 docs/notification-capa-links-api.md를 따른다. `VITE_NOTIFICATION_API=real`에서만 호출하며 `VITE_API_REAL=all`로 알림을 켜지 않는다. 알림 SSE를 같은 사용자 상태에 병합한다. 목록 변경 SSE는 별도 실제 목록 화면에서 현재 query의 조용한 GET으로 연결하며 진행 SSE와 별개이며 QA 세 문서의 실제 알림 클릭 검증은 별도 조율한다.
+- real 발생보고서는 `GET/PATCH /incidents/{incident_id}/report`를 사용한다. 기존 다섯 절과 편집기·행 배치를 유지하며 기존 4절 편집 항목만 `initial_assessment`로 저장한다. can_edit·업무 상태·승인 시각과 공정 역할이 모두 허용해야 편집한다. GET 기준 변경분만 보내고 재조회 실패 시 PATCH를 자동 반복하지 않는다. PATCH에 승인·RCA 시작·버전 필드는 보내지 않는다. 최초 승인은 공정 역할·서버 can_approve·승인 시각 없음을 별도로 확인하고, 저장 완료와 직전 GET 후 본문 없는 승인 POST만 보낸다. 202의 승인 유지와 RCA 시작 결과를 구분하며 통신 불확실·이미 승인된 사건을 재시작하지 않는다. 자세한 계약·경합·검증 한계는 `docs/incident-report-api.md`, `docs/incident-approval-api.md`를 따른다.
+- mock 발생 보고서와 RCA 제출·QA 검토·보완 초안 저장은 기존 batch 경로에서 `api.js`의 mock 쓰기로 처리한다. 별도 실제 사건 RCA 보고서는 `VITE_RCA_REPORT_API=real`에서 조회·허용 필드 PATCH·공정 제출을 연결한다. QA 본문은 읽기 전용이며 실제 담당 QA 승인·미확정·CAPA 조회 경계는 docs/rca-qa-approve-api.md를 따른다. 선행 계약은 docs/rca-report-edit-api.md를 따른다. 최초 분석 완료 표시는 `flow.js`에 남고 배치 구분이 없다.
+- 로그인·로그아웃 쓰기는 `api.js`에 있다. 발생보고서 임시저장·최초 승인, 선택 모드의 RCA 보고서 허용 필드 저장·공정 제출·담당 QA 승인, 별도 CAPA 계획 저장/계획 승인·최종 승인·후속 평가 저장/승인·완료보고서 QA 저장/종결 승인은 각 명시한 real 모드와 서버 권한에 따라 연결한다. 나머지 업무 쓰기는 연결 범위를 별도로 확인한다. 발생 보고서는 사건별 저장·승인 사본과 검토 상태를 탭에 보관하며, 실제 인증에서는 `businessStorage`의 사용자별 영역을 사용한다. 보고서 원문·항목 검토 버전·초안 직접 저장·CAPA 및 완료보고서 작성 시작 기록도 같은 영역이다. 작성 시작만으로 본문을 저장하지 않는다. 공정 분석 흐름은 기존 `flow.js`의 탭 상태를 유지한다.
+- 기존 batch/mock 경로의 RCA 분석은 가짜 실행이다(`agent.js`). 그 진행 기록은 메모리에만 있어서 새로 고치면 사라지고, 분석 중에 새로 고치면 "RCA 분석하기" 단추로 다시 돌린다. 별도 실제 incident 경로는 승인·시작 POST 없이 기존 events GET의 전체 스냅샷으로 복원한다. CAPA 요청(`capa.js`)도 화면 안에서만 바뀐다.
+- mock 분석 자료가 있는 배치는 851 하나다(`src/data/rca.js`). 다른 배치는 승인 단추가 나오지 않는다. Batch 850은 분석 기록만 있다(`src/data/rcaRuns.js`).
 - 분석 기록 지우기는 화면 안에서만 지운다(`runs.js`). 새로 고치거나 처음으로 되돌리면 다시 나온다. Batch 851의 기록을 지워도 결과 화면은 남고 목록과 옆 메뉴에서만 빠진다.
 - 근거 자료에서 레크에 없는 값(작업자, 작업실 온습도)은 만들지 않고 "확인할 것"으로 둔다. 저울과 설비 번호, 교정과 세척 날짜는 만든 값이다(`src/data/sources.js`의 `source: 'mock'`).
-- 보고서 화면이 있는 배치는 851 하나다(`src/data/reports.js`). 승인과 보내기는 화면 안에서만 바뀌고(`flow.js`), 고친 칸은 이 탭의 저장소에 남는다(`drafts.js`). 문서번호, 상태, 담당자, 시각, 초기 조치는 만든 값이다. 줄의 구분은 아직 `record`와 그 밖(Agent 초안) 둘뿐이고 8장의 `agent`, `human` 구분은 서버가 붙을 때 맞춘다.
-- 물어보기의 답은 가짜 응답이다(`api.ask`). 배치 번호와 제품은 레크 자료에서 찾고(`src/chatData.js`), 그 밖은 질문에 든 낱말로 Batch 851에 대해 적어 둔 답을 고른다(`src/data/chat.js`). 출처 이름은 만든 값이다. 8.4의 `work`(살펴본 일)는 아직 받지도 보이지도 않는다. 나눈 말은 이 탭의 저장소에만 남는다(`chat.js`).
-- 배치 카드에 올릴 값이 있는 배치는 851 하나다(`src/data/batchCase.js`). 다른 끝난 배치는 수율, 평소 수율, 원료 번호, 생산 기간만 보인다.
-- 배치 카드 값은 `BatchCase.vue`가 한 번 받아 화면(`Monitoring.vue`)에 올려 준다. 값이 있는 배치가 늘면 받는 곳을 화면 쪽으로 옮기는 편이 낫다.
-- 화면 한가운데의 알림 창은 수율 일탈에만 뜬다. 이상 추세는 알림 센터에만 나온다.
+- RCA 보완 요청은 제출본별 QA 검토에 연결한다. `rcaRevision.js`와 `rcaRevisionApi.js`가 원본과 분리된 초안·실행 상태를 탭 저장소에 보존하고, `submissions.js`가 재제출 당시 본문과 이전 제출본을 보관한다. Agent 보완은 기존 본문을 인용하는 mock이며 LLM 호출이 아니다. 서버의 보완 요청·의견·부분 보완·재제출 버전 API는 미지원이다. Notion 명세는 접근 권한 부족으로 확인하지 못했다.
+- 보고서 화면이 있는 배치는 851 하나다(`src/data/reports.js`). 최초 흐름은 `flow.js`와 `drafts.js`, 보완 초안은 별도 `yield-rca-revisions` 탭 저장소를 사용한다. 문서번호, 상태, 담당자, 시각, 초기 조치는 만든 값이다. 줄의 구분은 아직 `record`와 그 밖(Agent 초안) 둘뿐이고 8장의 `agent`, `human` 구분은 서버가 붙을 때 맞춘다.
+- 물어보기의 답은 가짜 응답이다(`api.ask`). 배치 번호와 제품은 레크 자료에서 찾고(`src/chatData.js`), 그 밖은 질문에 든 낱말로 Batch 851에 대해 적어 둔 답을 고른다(`src/data/chat.js`). 출처 이름은 만든 값이다. 8.4의 `work`(살펴본 일)는 아직 받지도 보이지도 않는다. 여러 대화·출처·복원·용량 제한은 `chat.js`에서 관리한다. 실제 인증에서는 같은 사용자의 탭 저장 영역에만 남으며 늦은 답도 이전 사용자 영역에 보관한다.
+- mock 배치 카드에 올릴 상세 값은 851 하나다(`src/data/batchCase.js`). 실제 수율 모드에서는 선택한 배치의 기존 card API를 읽고 공정 띠·수율·양품 수·설비·시각·로트를 같은 기존 영역에 표시한다. 미제공 값은 기록 없음이다.
+- mock 배치 카드는 `BatchCase.vue`가 받고, 실제 수율 모드에서는 `Monitoring.vue`의 `useYieldBatchCard`가 선택 배치별로 받아 `BatchCase`와 공정 띠·QA 타임라인에 전달한다. `useYieldCardRefresh`는 복귀 신호를 기존 `createReportQueryRefresh`로 합쳐 카드·연결 lifecycle만 갱신한다. 같은 선택은 조용히 갱신하고 실패 시 이전 권한 사본을 지우며, 접기·선택·계정·역할·인증 READY 경계·화면 이탈은 요청과 예약을 무효화한다. 새 SSE나 polling은 사용하지 않는다.
+- 실제 완료·이력 상세도 같은 BatchCase 게이지·정보 표를 쓰며 summary가 있으면 RCA 진행 영역은 표시하지 않는다. 타정 수율·하한과 현재 다른 공정의 수량·설비를 섞지 않고, 같은 로트 평균·생산 기간은 공통 정보 행으로 유지한다. QA의 단계·역할 레이아웃은 기존 QaBatchTimeline이 담당한다.
+- 화면 한가운데의 알림 창은 수율 일탈과 RCA 보완 요청에 뜬다. 이상 추세는 알림 센터에만 나온다. 보완 요청의 팝업 닫음·읽음·보고서 처리는 별도이며 요청별 닫음은 탭 저장소에 보관한다.
 - `Alarm.vue`는 알림에 배치 번호가 없으면 제목 글자에서 숫자를 뜯어 쓴다.
-- `sse.js`를 부르는 화면은 아직 없다. 테스트로만 확인했다.
-- 로그인은 `api.login`의 임시 계정 판별(`src/data/login.js`)만 사용하며 실제 서버 인증은 #38에서 연결한다. `/login`이 진입 화면이고 `/select-role`은 그곳으로 연결한다. 역할만 탭 저장소 `yield-login-role`에 보관하고 이전 `yield-selected-role` 값은 로그인으로 인정하지 않는다. 비밀번호는 저장하지 않는다. 옆 메뉴의 사용자 이름은 고정 값이다. 로그아웃은 로그인 역할 키만 지우고 업무 자료를 보존한다.
+- 인증 GET의 네트워크·시간 초과·일시 서버 실패는 recoveryError로 구분한다. 미확정 동안 사용자·역할을 해제하고 알림을 숨긴 뒤 기존 LoadFail을 표시하며 원래 경로·query를 유지한다. 마지막 확인 사용자와 같은 일시 복구에 한해 비공개 알림 cursor·읽음 사본을 보존하고 연결·진행 요청은 취소한다. 실제 401·로그아웃·사용자/역할 변경은 사본도 폐기한다. online·focus·visibilitychange와 실패 때만 있는 3·6·12·24·30초 backoff가 GET 재확인을 합친다. 서버 인증·내 정보가 다시 확인된 같은 사용자는 새로고침 없이 복원한다. 정상 상태 polling은 없고 401·명시적 로그인/로그아웃은 이전 복구를 무효화한다.
+- 알림은 api.js를 거쳐 sse.js의 전용 GET 스트림을 사용한다. Agent POST 스트림은 아직 화면에서 부르지 않는다. 알림의 로컬 인증 스트림 헤더·retry·heartbeat는 터미널로 확인했고 실제 신규 이벤트·브라우저는 미검증이며 자세한 범위는 docs/notification-sse-api.md를 따른다.
+- #38 인증 1단계는 기본 `VITE_AUTH_MODE=real`에서 로그인·세션 상태·내 정보·로그아웃 네 API를 사용한다. 초기 서버 확인 전에는 보호 화면을 열지 않는다. 서버 이름·역할·부서를 쓰며 미지원 역할과 내 정보 실패는 진입을 막는다. `VITE_AUTH_MODE=mock`에서만 기존 임시 계정과 `yield-login-role` 복원을 사용한다. 비밀번호는 저장하지 않는다. 실제 모드의 업무 mock은 사용자별 저장 영역에 두고 인증 경계에서 앱을 다시 불러 메모리 상태를 격리한다. 기존 mock 저장본은 옮기거나 업로드하거나 지우지 않는다. 보고서 등 업무 API 연동은 별도다. 추가 허가로 새 전용 DB의 seed 1만 실행했으며 실제 인증 네 API를 BE 직접·FE 프록시와 BE 재시작 뒤 쿠키 복원까지 터미널로 검증했다. 사용자는 후속 수정 뒤 무한 대기 해소를 확인했다. 에이전트는 브라우저를 실행하지 않았으며 모든 화면 시나리오를 검증한 것은 아니다. 기존 DB·볼륨과 seed 2·3은 건드리지 않는다. Notion 세 페이지는 접근 오류로 최신 내용을 재확인하지 못했다.
 
 **모양과 구조**
 - `Monitoring.vue`가 700줄이 넘는다. 연속 생산 한 줄을 조각으로 떼어야 한다.
 - 끝없이 도는 움직임이 수율 대시보드(지금 도는 공정, 조치가 필요한 배치의 물결), 종 아이콘, 불러오는 중 그림에 남아 있다. 알림 창의 움직임은 서너 번 돌고 멈춘다.
 - 달 단위로 보는 화면(`?month=`)은 들어가는 단추가 없다.
-- `NotificationCenter.vue`와 `Alarm.vue`의 스타일은 뒤에서 덮어쓴 층이 쌓여 있다(디자인을 세 번 바꾼 자국). 한 층으로 합쳐야 한다. 자동 정리로 지우면 자료에서 오는 `trend`, `deviation` 규칙까지 지워지니 손으로 한다.
+- `Alarm.vue`에는 뒤에서 덮어쓴 스타일 층이 남아 있다. `NotificationCenter.vue`는 공통 토큰 카드 한 층으로 정리했고 `trend`, `deviation`, 보완 요청 문서 카드를 구분한다.
 - `styles.css`는 같은 선택자를 뒤에서 덮어쓴 층이 쌓여 있다(`.card`, `.side`, `.btn.primary`, `body`). 화면 PR에서 쓰는 규칙도 일부 먼저 들어와 있다. 화면이 다 올라온 뒤에 걷어 낸다.
 - `tokens.css`의 이름을 직접 쓰는 곳이 아직 적다. `styles.css`에는 16진수 색과 목록 밖 모서리가 남아 있다.
 - 글꼴 `Lufga`와 `Gowun Dodum`은 불러오지 않는다. 컴퓨터에 깔려 있을 때만 보이고, 없으면 `Outfit`과 `Noto Sans KR`로 보인다.
@@ -307,3 +340,57 @@ README.md           시작하는 법과 화면 주소
 
 **배포**
 - `Dockerfile`과 nginx 설정이 아직 없다. 10장은 정해 둔 방향이다.
+
+
+## 13. PR #77 고정 기준 통합 경계
+
+D #77은 `59dddfce3da1eb426cc0f7f324bc7755ea3a07da`에 고정 develop `a705bdaf252bac4987ee13b688b25966dcb0efd6`를 no-commit/no-ff로 통합한다. 이전 efa2 또는 이동하는 develop을 추가 통합하지 않는다. 실제 충돌은 AGENTS/README/api 3파일 6블록이며 고정 선행 기능과 D 범위를 함께 보존한다. CAPA real 조회는 인증 READY/복구 완료 뒤 실행한다. 후속 쓰기·다른 worktree를 가져오지 않는다. 검사·실제 GET/fixture 구분·index tree·실행 모드·사용자 확인 및 commit/push 조건은 docs/capa-pr77-integration.md를 따른다. 사용자 통합본 확인 전 merge commit/push를 하지 않는다.
+
+## 14. SCRUM-92 평가 저장·승인 후속 경계
+
+- 새 전용 작업본은 `59dddfce3da1eb426cc0f7f324bc7755ea3a07da`에서 시작했다. 기존 #77 작업본·5194는 보존하고 새 FE는 5198이다. #77의 조상 기능을 이번 신규 변경으로 합산하지 않는다.
+- BE `936af649a7b40f2f65002f72a5e4ebcd58899e9c` 및 실행 OpenAPI의 PATCH `/api/v1/capa/{incident_id}/effectiveness` 세 필드와 본문 없는 POST `.../effectiveness/approve`를 따른다. 상세 모드·nullable·권한·필수값·순서·실패·후속 상태는 README의 후속 절을 따른다.
+- 쓰기 상태는 `capaEvaluationWriteData/Actions.js`, 화면 접점은 `useCapaEvaluationWrite.js`다. 기존 공통 인증/HTTP는 바꾸지 않는다. 사용자별 `businessStorage`로 미저장 입력/승인 확인 필요만 보존하고 인증·사건·이탈 시 취소·늦은 응답을 차단한다. 취소를 서버 rollback으로 표현하지 않는다. B 통합 때 인증 중단/복구 순서를 재확인한다.
+- 신규 쓰기/인증 fixture와 기존 CAPA/QA 9 회귀를 비브라우저로 검사한다. 공유 717은 완료 사건의 GET·읽기 전용 검증에만 쓴다. 실제 업무 PATCH/승인 POST·Agent·DB·배포를 수행하지 않는다.
+- 이전 사용자 화면 확인을 새 브랜치 확인으로 재사용하지 않는다. 첫 복귀는 구현·검사·5198 실행 후 사용자 조회 확인 대기다. 그 전 stage/commit/push하지 않는다. #77은 C #76 이후 고정 통합 SHA를 기다리며 후속 중복 PR 초안도 아직 만들지 않는다.
+
+
+## 15. 평가 후속 고정 SHA 통합 경계 (현재)
+
+13·14절의 대기/예정 문구는 당시 기록이다. #77은 develop `4b1fa6180a8bb1b48550d4927ed75ebb66878edf`로 병합됐고 그 tree는 e4f5fc94다. 현재 평가 HEAD 8db2a528에 이 고정 SHA만 no-commit/no-ff 통합한다. 선행 CI/Secret Scan 성공은 웹 D의 전달 확인값이며 이전 진행 중 보고를 반복하지 않는다. #77 READY·복구 완료 GET 보정을 유지하고 평가 owner도 복구 완료·생성 세대로 이전 요청/콜백을 차단한다. 공통 인증/HTTP는 변경하지 않는다. 실제 충돌은 문서 2파일 4블록, api.js는 자동 병합이다. 상세 검사·실제 GET/fixture·5198 확인과 사용자 확인 뒤 commit/push 조건은 docs/capa-effectiveness-integration.md를 따른다. 미해결 충돌 stage는 해소하되 merge commit/push는 이번 통합본 사용자 확인 뒤 수행한다. 완료보고서/계획 후속·개인 설정·다른 worktree를 가져오지 않는다.
+
+## 16. 보고서 날짜 표시 보완·재확인
+
+현재 평가 merge(HEAD 8db2a528 / MERGE_HEAD 4b1fa618)를 보존한 채 날짜 표시만 보완한다. `reportDateTime.js`는 BE core/timezone의 naive=KST 계약·명시적 offset/Z를 엄격히 해석하고 Asia/Seoul의 YYYY-MM-DD HH:mm으로 표시한다. `reportDatePresentation.js`는 날짜 필드/열만 처리하며 원본·baseline·dirty·payload·승인 기록은 변경하지 않는다. 날짜 전용·누락/invalid·확인된 기존 표시 정책과 공유 보고서/목록 접점은 docs/report-date-display.md를 따른다. 이전 사용자 확인은 보완 필요이며 새 검증 tree/해시를 기록하고 사용자 재확인 전 commit/push하지 않는다. 실제 저장/승인/읽음·SSE·Agent·BE/DB·다른 worktree/서버는 변경하지 않는다.
+
+## 17. B PR #84 고정 통합 검증 경계
+
+PR #84는 B HEAD `95d06ae29e486e667033c746a53ce720d2ed7822`에 고정 develop `8fd48a7df4b487a6fb42d49c8f8f641d638f700d`만 no-commit/no-ff 통합한다. 실제 충돌은 QaCapaEvaluation.vue import1블록이며 B 복귀와 D 평가 쓰기를 결합한다. B 원복 ID 표기·D 공통 한국시간·A 수율 복귀/상세/아이콘을 함께 유지한다. 최신 상태와 소스 보존·새 검사·실제 GET/fixture 구분은 docs/notification-capa-pr84-integration.md를 따른다. 공유 BE 연결 거부 동안 실제 조회·사용자 확인은 대기하며 BE/DB를 조작하지 않는다. 통합본 사용자 확인 전 commit/push하지 않는다. 과거 분리본 확인을 재사용하거나 D 미병합 코드·다른 worktree를 가져오지 않는다.
+
+## 18. SCRUM-91 완료보고서 QA 저장·종결 승인 후속
+
+- 새 worktree `/private/tmp/fe-completion-report-write-api`는 `8db2a528da275c77471d3494191e375edeed9404`에서 시작한다. #77·평가 후속은 조상이며 기존 작업본/5194/5198은 보존한다. 새 FE는 5199다.
+- BE `936af649a7b40f2f65002f72a5e4ebcd58899e9c`와 실행 OpenAPI를 따른다. 완료보고서 GET은 재사용하고 saveCompletionReport/approveCompletionReport만 명시적으로 활성화한다. PATCH는 변경한 final_disposition/qa_review_comment, POST `/completion/{incident_id}/approve`는 본문이 없다. schema의 nullable과 서비스의 null 저장 거부·빈 의견의 null 응답을 구분한다.
+- 실제 문서의 completionQaOnly 표식에만 5절 두 필드 정책을 적용한다. 1~4절·다른 QA 필드·표 셀·Raw 전체 문서 편집을 열지 않는다. 기존 mock 정책·공통 편집기·평가 화면/쓰기·QA 9는 보존한다. 서버 자료에 dirty QA 값만 얹는다.
+- completionWriteData/Actions·useCompletionWrite는 필드별 snapshot/편집 세대·중복·인증 취소·사용자별 입력 보존·불명확 승인 GET 확인을 처리한다. 공통 인증/HTTP는 바꾸지 않으며 B 통합 때 중단/복구 접점을 다시 확인한다. 종결은 서버 승인 기록·완료 상태·읽기 전용 권한으로 확인하고 기존 복귀 helper를 쓴다. 다른 승인·Agent는 자동 호출하지 않는다.
+- 공유 717은 종결 사건의 인증/GET·읽기 전용 확인에만 사용한다. 업무 PATCH/승인 POST·851/852 상태 진행·BE/DB·Agent·배포·브라우저 조작은 하지 않는다. 실제 쓰기는 미검증이며 fixture 결과와 구분한다.
+- 구현·자동 검사 후 새 브랜치 사용자 조회 확인 전 stage/commit/push하지 않는다. 통합은 C #76 → D #77 → 평가 후속 → 완료보고서 후속, 각 선행 병합 후 지정 SHA를 기다린다. 지금 PR/초안·통합을 진행하지 않는다. 상세 계약·실행/조회 확인·미검증 조건은 README의 SCRUM-91 후속 절을 따른다.
+
+## 19. B 완료보고서 고정 통합 (현재)
+
+18절은 원본 당시 기록이다. 커밋 acd2020025da462dcdc7c6745d0badf3d31a09a4의 16파일을 복구한 새 인수 브랜치에 고정 85d425483cf15a9b47c390f4ecac835ccc544c4b만 통합한다. 계획·공정 조회 후속은 포함하지 않는다. QA 경로/역할·인증 복구/생성 세대·#84 알림 출발 복귀·D 한국시간 표시를 결합한다. 실제 쓰기·브라우저 조작은 하지 않으며 새 자동 검사·717 GET 후 통합본 사용자 확인을 기다린다. 사용자 확인 전 commit/push하지 않는다. 충돌 해결과 검증된 보완의 선별 stage는 이번 지시 범위다.
+
+
+## 20. SCRUM-92 CAPA 계획 저장·계획 승인 후속
+
+- 새 작업본 `/private/tmp/fe-capa-plan-write-api`는 `acd2020025da462dcdc7c6745d0badf3d31a09a4`에서 시작한다. 기존 #77·평가·완료보고서 작업본과 5194/5198/5199는 보존하며 새 FE는 5200이다. 조상 변경을 추가 범위로 합산하지 않는다.
+- 기존 실제 `/qa/capa/incidents/:incidentId/report`·QaCapaReport·편집기를 재사용한다. 서버 계획 작성/진행 단계의 ‘CAPA 계획 승인’은 POST `/capa/{incident_id}/approve`, 평가 뒤 QA 9 ‘작성 완료’는 기존 `/report/approve`다. 공유 GET으로 두 단계를 구분하고 mock QaCapa 흐름은 실제 경로에서 실행하지 않는다.
+- BE `936af649a7b40f2f65002f72a5e4ebcd58899e9c`·실행 OpenAPI에 따라 saveCapaPlan/approveCapaPlan만 추가한다. 부분 actions/생략 칸은 보존하며 실제 action_id·허용 계획 필드만 PATCH한다. plan_version은 사람이 수정하는 최대 10자 문자열이고 잠금 토큰/자동 증가가 아니다. null/빈 조치 필드·날짜/사람 번호/길이 검증은 README의 최신 계약 절을 따른다.
+- 쓰기 직전 GET의 버전/dirty 필드 변경을 감지하면 입력을 보존하고 기존 저장 버튼으로 재조회·직접 검토를 기다린다. GET/PATCH 사이 원자적 버전 보호는 BE가 제공하지 않으므로 보장한다고 표현하지 않는다. 200 응답도 요청값과 대조한다. 저장/편집 경합·권한·중복·불명확 승인·인증/사건/이탈은 capaPlanWriteData/Actions·useCapaPlanWrite에서 처리한다. 같은 사용자/사건/조치 입력만 보존하고 자동 업로드하지 않는다.
+- 실행 기록/평가 요약/승인 기록/계산값·Raw 전체 편집을 열지 않는다. 승인 후 GET의 계획 기록·상태·권한으로 현재 화면의 조치 수행 대기를 표시한다. 조치 완료·평가·QA 9·완료보고서 승인/종결·Agent를 자동 실행하지 않는다. B 인증 접점·C 실제 incident 연결은 지정 기준 통합 후 재확인한다.
+- 실제 요청은 인증·717 GET만 허용한다. 활성 쓰기와 승인은 fixture 검증이며 실제 성공은 미검증이다. 새 브랜치 조회 확인 전 stage/commit/push·통합·PR/초안을 하지 않는다. C #76 → D #77 우선 순서와 후속 컨트롤타워 지정 SHA/순서를 기다린다. 실제 업무는 계획 승인/조치 이행이 평가보다 먼저이며 상태 진행은 별도 조율 전 보류한다.
+
+
+## 21. D 계획 고정 7d59990 통합 (현재)
+
+계획 원본 b089d767의 직접 부모는 acd20200이다. 새 영구 계획 worktree에서 고정 develop 7d59990a91f11e0a09da53b9bf25bcd5f2950b02만 no-commit/no-ff 통합한다. 이미 병합된 B 완료보고서·평가·#84·공통 날짜 표시를 보존하고 계획 고유 17파일을 재사용한다. 실제 충돌은 AGENTS.md 2블록·README.md 1블록이며 자동 병합된 계획/QA 9 hook은 기존 QA 역할/경로·READY/복구 완료·생성 세대 패턴에 맞춰 최소 보정한다. B 완료보고서 독립 동작·공통 인증/HTTP·A/C 미병합 기능·공정 조회 후속은 가져오지 않는다. plan_version은 수정 가능한 문자열이며 GET/PATCH 사이 원자적 잠금 계약이 아니다. 새 자동 검사·717 읽기 전용 GET·전용 FE 확인 후 이번 통합본 사용자 확인을 기다린다. 그 전 merge commit/push·PR 작업·실제 업무 쓰기·851/진행 SSE·Agent·BE/DB/설정 변경은 하지 않는다.

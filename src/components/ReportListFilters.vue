@@ -6,7 +6,7 @@ import { reportFilterDraft, reportFilterSelection } from '../reportListUi'
 const props = defineProps({
   idPrefix: { type: String, required: true }, options: { type: Array, required: true }, values: { type: Object, required: true },
   loading: Boolean, pending: Boolean, pendingLabel: { type: String, required: true }, search: { type: String, required: true },
-  searchLabel: { type: String, required: true },
+  searchLabel: { type: String, required: true }, searchMaxLength: { type: Number, default: null },
 })
 const emit = defineEmits(['apply', 'pending', 'search'])
 const root = ref(null), opened = ref(''), draft = ref([])
@@ -57,7 +57,7 @@ onBeforeUnmount(() => { window.removeEventListener('pointerdown', outside); wind
     </div>
     <label class="rlf-search">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 0 0 0-13zM15.5 15.5L21 21" /></svg>
-      <input :value="search" type="search" :placeholder="searchLabel" :aria-label="searchLabel" @input="emit('search', $event.target.value)" />
+      <input :value="search" :maxlength="searchMaxLength" type="search" :placeholder="searchLabel" :aria-label="searchLabel" @input="emit('search', $event.target.value)" />
     </label>
   </div>
 </template>
@@ -88,6 +88,6 @@ onBeforeUnmount(() => { window.removeEventListener('pointerdown', outside); wind
 .rlf-search input::placeholder { color: var(--text-secondary); }
 .rlf-search:focus-within { outline: 2px solid var(--action-primary); outline-offset: 1px; }
 .rlf-trigger:active, .rlf-actions button:active { transform: scale(var(--press-scale)); }
-@media (max-width: 900px) { .rlf-search { width: 100%; margin-left: 0; } .rlf-menu { position: fixed; top: 20vh; left: var(--space-24); right: var(--space-24); width: auto; } .rlf-options { grid-template-columns: 1fr; } .rlf-menu label { white-space: normal; } }
+@media (max-width: 900px) { .rlf-search-sk { width: 100% !important; margin-left: 0; } .rlf-search { width: 100%; margin-left: 0; } .rlf-menu { position: fixed; top: 20vh; left: var(--space-24); right: var(--space-24); width: auto; } .rlf-options { grid-template-columns: 1fr; } .rlf-menu label { white-space: normal; } }
 @media (prefers-reduced-motion: reduce) { .rlf-menu { animation: none; } .rlf-trigger:active, .rlf-actions button:active { transform: none; } }
 </style>

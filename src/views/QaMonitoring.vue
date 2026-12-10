@@ -1,12 +1,13 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Monitoring from './Monitoring.vue'
 import QaBatchTimeline from '../components/QaBatchTimeline.vue'
-import SimilarPick from '../components/SimilarPick.vue'
 import LoadFail from '../components/LoadFail.vue'
+import RcaDashboard from '../components/RcaDashboard.vue'
+import { REAL_YIELD } from '../yieldConfig'
 import { api, useLoad } from '../api'
-import { requestForBatch, monitoringAnalysis, monitoringTarget, sameCapaCase } from '../qaDashboard'
+import { requestForBatch, monitoringTarget, sameCapaCase } from '../qaDashboard'
 import { qaReportProgress } from '../qaCompletionReport'
 import { monitoringResultContext, monitoringCaseRequest } from '../qaMonitoring'
 import { submissionPath } from '../submissions'
@@ -15,8 +16,9 @@ import { capaIdentity, QA_FOCUS_STAGE } from '../qaCapa'
 import { hasStartedCapa } from '../qaCapaView'
 import { reportEntryState } from '../qaReportNavigation'
 
+const rcaOwnerState = shallowRef(null), rcaContext = shallowRef(null)
 const route = useRoute(), router = useRouter()
-const { data, loading, error, reload } = useLoad(api.qaSubmissions)
+const { data, loading, error, reload } = useLoad(() => REAL_YIELD ? Promise.resolve(null) : api.qaSubmissions())
 const request = computed(() => requestForBatch(data.value ?? [], route.query.code, route.query.batch, route.query.submission))
 const monitoringRequest = computed(() => request.value ?? monitoringCaseRequest(data.value ?? [], route.query))
 const capa = useQaCapa(monitoringRequest)
@@ -24,13 +26,11 @@ const capa = useQaCapa(monitoringRequest)
 const selectedCapaState = computed(() => request.value && request.value === monitoringRequest.value ? capa.state : { record: null, loading: false, processing: false, error: '' })
 const selectedCapa = { get state() { return selectedCapaState.value }, perform: action => request.value && capa.perform(action), load: () => request.value && capa.load() }
 const monitoring = ref(null), focusRequest = ref(0)
+// 검토 요청 목록을 받고 그 배치로 주소를 옮기는 동안. 수율 화면은 이때까지 스켈레톤을 걷지 않는다
+const redirecting = ref(false)
 const capaStarted = computed(() => hasStartedCapa(request.value, capa.state.record))
 const reportProgress = computed(() => qaReportProgress(sameCapaCase(request.value, capa.state.record) ? capa.state.record : null))
 const monitoringContext = computed(() => monitoringResultContext(monitoringRequest.value, capa.state.record, route.query))
-const analysis = computed(() => monitoringAnalysis(request.value, capa.state.record))
-const similar = computed(() => analysis.value?.result.similar)
-const selectedSimilar = computed(() => similar.value?.cases.some(c => String(c.no) === route.query.capaSimilar) ? Number(route.query.capaSimilar) : null)
-function chooseSimilar(no) { router.replace({ query: { ...route.query, capaSimilar: no == null ? undefined : String(no), capaSimilarShut: undefined } }) }
 const incident = computed(() => ({ path: submissionPath(request.value) + '/incident', query: route.query, state: reportEntryState(capaIdentity(request.value), route) }))
 async function showAnalysis() {
   const current = request.value
@@ -45,22 +45,24 @@ async function showAnalysis() {
   title?.focus({ preventScroll: true })
 }
 watch([data, () => route.query.batch], ([requests, batch], [previousRequests]) => {
-  if (!requests || route.query.submission || (!batch && (requests === previousRequests || route.path.endsWith('/history')))) return
+  if (REAL_YIELD || !requests || route.query.submission || (!batch && (requests === previousRequests || route.path.endsWith('/history')))) return
   const initial = requests.find((s) => (!route.query.code || String(s.report.code) === route.query.code) && (!route.query.batch || String(s.report.batch) === route.query.batch))
-  if (initial) router.replace(monitoringTarget(initial.report, { ...route.query, submission: initial.id }))
+  if (initial) { redirecting.value = true; router.replace(monitoringTarget(initial.report, { ...route.query, submission: initial.id })).finally(() => { redirecting.value = false }) }
 })
 </script>
 
 <template>
-  <Monitoring ref="monitoring" read-only :monitoring-context="monitoringContext" :batch-layout="QaBatchTimeline" :batch-layout-props="{ request, capa: selectedCapa, loading, failed: !!error, focusRequest }">
+  <RcaDashboard v-if="REAL_YIELD" :context="rcaContext" headless @owner-state="rcaOwnerState = $event" />
+  <Monitoring ref="monitoring" :rca-owner-state="rcaOwnerState" read-only :hold="loading || redirecting" :monitoring-context="monitoringContext" :batch-layout="QaBatchTimeline" :batch-layout-props="{ request, capa: selectedCapa, loading, failed: !!error, focusRequest }" @rca-context="rcaContext = $event">
     <template #selection-status>
-      <div v-if="error" class="qamon-state"><LoadFail @retry="reload" /></div>
-      <p v-else-if="!loading && !data?.length" class="qamon-state" role="status">품질 담당자 검토 요청이 없습니다.</p>
+      <div v-if="error" class="qamon-state"><LoadFail plain :error="error" @retry="reload" /></div>
+      <p v-else-if="!loading && data && !data.length" class="qamon-state" role="status">품질 담당자 검토 요청이 없습니다.</p>
     </template>
-    <template #batch-comparison><SimilarPick v-if="similar" :cases="similar.cases" :selected="selectedSimilar" @select="chooseSimilar" /></template>
-    <template #batch-actions>
-      <RouterLink v-if="request?.incident" class="btn btn-lg" :to="incident">발생 보고서 보기</RouterLink>
-      <button v-if="request && !reportProgress.completed" class="btn btn-lg" type="button" :disabled="(!capaStarted && (!analysis || capa.state.loading)) || loading || !!error" @click="showAnalysis">{{ capaStarted ? 'CAPA 분석 확인' : 'RCA 분석 확인' }}</button>
+    <template #batch-actions="{ detail, incidentReportTo }">
+      <RouterLink v-if="incidentReportTo" class="btn btn-lg" :to="incidentReportTo">발생 보고서 보기</RouterLink>
+      <RouterLink v-else-if="request?.incident" class="btn btn-lg" :to="incident">발생 보고서 보기</RouterLink>
+      <button v-if="!request && detail.actions && !incidentReportTo" class="btn btn-lg" type="button" disabled title="연결된 발생 보고서 경로가 없습니다.">발생 보고서 보기</button>
+      <button v-if="request && capaStarted && !reportProgress.completed" class="btn btn-lg" type="button" :disabled="loading || !!error" @click="showAnalysis">CAPA 분석 확인</button>
     </template>
   </Monitoring>
 </template>

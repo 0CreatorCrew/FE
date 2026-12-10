@@ -3,6 +3,8 @@ import { RCA_FIELD, RCA_PDF_FORM_VERSION } from './reportFields'
 import { ROLE } from './role'
 import { hasReportValue, reportReviewScope } from './reportReview'
 import { capaResultGroups } from './qaCapaResult'
+import { planField } from './capaPlanFields'
+import { rcaReportPatch, RCA_REPORT_STATUS } from './rcaReportData'
 
 export const FIELD_REVIEW = { FILLED: '채움', NEEDED: '검토 필요' }
 export const FIELD = {
@@ -34,6 +36,9 @@ function causeFields(source) {
   ])
 }
 function capaFields(report, source) {
+  if (report.capaPlanOnly) return new Map(report.sections.flatMap(s => s.rows.filter(row => {
+    try { return !!row.planKey && !!planField(row.planKey) } catch { return false }
+  }).map(row => [location(s.no, row.k), FIELD.ACTION])))
   const fields = new Map(), put = (no, key, field) => fields.set(location(no, key), field)
   for (const item of causeFields(source)) {
     if (item.field !== FIELD.ACTION || !item.key.endsWith(' 이행 결과')) put(1, item.key, item.field)
@@ -60,6 +65,7 @@ function rcaFields(report) {
   return fields
 }
 function completionFields(report, capa) {
+  if (report.completionQaOnly) return new Map([[location(5, '최종 처분 상태'), FIELD.DISPOSITION], [location(5, 'QA 최종 검토 의견'), FIELD.QA]])
   const fields = new Map(), source = capa?.source
   const put = (no, key, field) => fields.set(location(no, key), field)
   for (const section of source?.source?.incident?.sections ?? []) for (const row of section.rows) {
@@ -84,6 +90,9 @@ function completionFields(report, capa) {
 }
 export function reportFieldPolicy(report, actor, type, source) {
   if (!report || reportSourceReadOnly(actor, type)) return { rows: new Map(), cells: new Map() }
+  if (report.realRcaReport) return { serverRca: true, rows: new Map(report.sections.flatMap(s => s.rows
+    .filter(row => actor === ROLE.PROCESS && type === 'rca' && report.serverRcaReport.can_edit === true && report.serverRcaReport.status === RCA_REPORT_STATUS.WRITING && row.serverField?.writable === true && ['editable', 'edited'].includes(row.serverField.state))
+    .map(row => [location(s.no, row.k), row.serverField.key]))), cells: new Map(), figures: new Set() }
   const rows = actor === ROLE.PROCESS && type === 'incident' ? new Map(report.sections.flatMap(s => s.rows.filter(r => isIncidentRow(s.no, r.k)).map(r => [location(s.no, r.k), INCIDENT_FIELD.KEY])))
     : actor === ROLE.PROCESS && type === 'rca' ? rcaFields(report)
     : actor === ROLE.QUALITY && type === 'capa' ? capaFields(report, source)
@@ -102,6 +111,7 @@ export function canEditReportField(actor, type, finished, state) {
 export const rowPolicyField = (policy, section, key) => policy.rows.get(location(section, key))
 export function policyRowReview(row, section, policy, scope) {
   const specified = !!rowPolicyField(policy, section, row.k)
+  if (policy.serverRca) return specified ? FIELD_REVIEW.NEEDED : FIELD_REVIEW.FILLED
   const confirmed = !!scope && row.review?.scope === scope && row.review.value === row.v
   return specified && (rowPolicyField(policy, section, row.k) === INCIDENT_FIELD.KEY || !confirmed) ? FIELD_REVIEW.NEEDED : FIELD_REVIEW.FILLED
 }
@@ -154,7 +164,8 @@ export function applyTableFieldReviews(original, edited, next, scope = original.
   }
 }
 
-export function applyPolicyEdits(original, edited, { actor, type, source, scope = fieldReviewScope(original, actor, type), complete = false, finished = false, visibleFields }) {
+export function applyPolicyEdits(original, edited, { actor, type, source, scope = fieldReviewScope(original, actor, type), complete = false, finished = false, visibleFields, session }) {
+  if (original.realRcaReport) { rcaReportPatch(original, edited, { ...session, actor, ready: !finished && session?.ready === true }); return JSON.parse(JSON.stringify(edited)) }
   const next = JSON.parse(JSON.stringify(original)), policy = reportFieldPolicy(original, actor, type, source)
   if (finished || !canEditReportField(actor, type, false, FIELD_REVIEW.NEEDED)) {
     if (JSON.stringify(original) !== JSON.stringify(edited)) throw new Error('잠긴 보고서는 변경할 수 없습니다')

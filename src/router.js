@@ -1,20 +1,31 @@
+import { REAL_REPORT_QUERY } from './reportQueryConfig'
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { capaProcessRoutes } from './capaProcessRoutes'
+import { rcaReadRoutes } from './rcaReadRoutes'
+import { createRouteGuard, finalRoleGuard } from './routeGuard'
 import { flow } from './flow'
-import { role, roleInfo, LOGIN_PATH, ROLE_SELECTION, roleRedirect } from './role'
+import { REAL_INCIDENT_REPORT } from './incidentReportConfig'
+import { auth, authRouteBlocked } from './auth'
+import { role, LOGIN_PATH, ROLE_SELECTION } from './role'
 
 const routes = [
+  ...rcaReadRoutes,
+  ...capaProcessRoutes,
+  ...[false, true].map(qa => ({ path: `${qa ? '/qa' : ''}/capa/incidents/:incidentId([1-9]\\d*)/analysis`, component: () => import('./views/ServerCapaAnalysis.vue'), meta: { menu: qa ? 'capa' : 'monitoring', qa, capaAnalysis: true } })),
+  ...['/reports', '/qa/reports'].map(path => ({ path: path + '/incidents/:incidentId(\\d+)/incident', component: () => import('./views/IncidentReport.vue'), meta: { menu: 'reports', qa: path.startsWith('/qa/'), serverIncident: true } })),
+  ...['/reports', '/qa/reports'].map(path => ({ path: path + '/incidents/:incidentId(\\d+)/:kind(rca|capa|completion)', component: () => import('./views/ReportQueryBoundary.vue'), meta: { menu: 'reports', qa: path.startsWith('/qa/'), serverReport: true } })),
   { path: LOGIN_PATH, component: () => import('./views/RoleSelection.vue') },
   { path: ROLE_SELECTION, redirect: LOGIN_PATH },
   { path: '/', redirect: '/monitoring' },
   { path: '/monitoring', component: () => import('./views/Monitoring.vue'), meta: { menu: 'monitoring' } },
   { path: '/monitoring/history', component: () => import('./views/Monitoring.vue'), meta: { menu: 'monitoring' } },
-  { path: '/reports', component: () => import('./views/ReportList.vue'), meta: { menu: 'reports' } },
-  { path: '/reports/:batch(\\d+)', component: () => import('./views/IncidentReport.vue'), meta: { menu: 'reports' } },
+  { path: '/reports', component: () => REAL_REPORT_QUERY ? import('./views/IncidentReportList.vue') : import('./views/ReportList.vue'), meta: { menu: 'reports' } },
+  { path: '/reports/:batch(\\d+)', component: () => import('./views/IncidentReport.vue'), meta: { menu: 'reports', incidentDetail: true } },
   { path: '/reports/:batch(\\d+)/rca', component: () => import('./views/RcaReport.vue'), meta: { menu: 'reports', needs: 'analysed' } },
   { path: '/rca', component: () => import('./views/RcaList.vue'), meta: { menu: 'rca' } },
   { path: '/rca/:batch(\\d+)', component: () => import('./views/Rca.vue'), meta: { menu: 'rca' } },
   { path: '/rca/:batch(\\d+)/sources/:tab?', component: () => import('./views/RcaSources.vue'), meta: { menu: 'rca', needs: 'analysed' } },
-  { path: '/qa/reports', component: () => import('./views/QaReportList.vue'), meta: { menu: 'reports', qa: true } },
+  { path: '/qa/reports', component: () => REAL_REPORT_QUERY ? import('./views/IncidentReportList.vue') : import('./views/QaReportList.vue'), meta: { menu: 'reports', qa: true } },
   ...['', '/incident', '/evidence'].map((suffix) => ({
     path: '/qa/reports/:code(\\d+)/:batch(\\d+)/:docNo/:submission' + suffix,
     component: () => import('./views/QaReport.vue'),
@@ -22,6 +33,9 @@ const routes = [
   })),
   { path: '/qa/monitoring', component: () => import('./views/QaMonitoring.vue'), meta: { menu: 'monitoring', qa: true } },
   { path: '/qa/monitoring/history', component: () => import('./views/QaMonitoring.vue'), meta: { menu: 'monitoring', qa: true } },
+  { path: '/qa/capa/incidents/:incidentId(\\d+)/evaluation', component: () => import('./views/QaCapaEvaluation.vue'), meta: { menu: 'capa', qa: true, capaQuery: true } },
+  { path: '/qa/capa/incidents/:incidentId(\\d+)/report', component: () => import('./views/QaCapaReport.vue'), meta: { menu: 'reports', qa: true, capaQuery: true, capaFinalReport: true } },
+  { path: '/qa/capa/incidents/:incidentId(\\d+)/completion', component: () => import('./views/QaCompletionReport.vue'), meta: { menu: 'reports', qa: true, capaQuery: true, capaCompletionQuery: true } },
   { path: '/qa/capa', component: () => import('./views/QaCapa.vue'), meta: { menu: 'capa', qa: true } },
   { path: '/qa/capa/:code(\\d+)/:batch(\\d+)/:docNo/:submission', component: () => import('./views/QaCapa.vue'), meta: { menu: 'capa', qa: true } },
   { path: '/qa/capa/:code(\\d+)/:batch(\\d+)/:docNo/:submission/evaluation/:runId', component: () => import('./views/QaCapaEvaluation.vue'), meta: { menu: 'capa', qa: true } },
@@ -37,31 +51,20 @@ const routes = [
   { path: '/:rest(.*)*', component: () => import('./views/NotFound.vue'), meta: { missing: true } },
 ]
 
-const router = createRouter({ history: createWebHashHistory(), routes })
-const KNOWN = [851] // 분석 결과 화면과 보고서 화면이 있는 배치
-router.beforeEach((to) => {
-  const redirect = roleRedirect(role.value, to)
-  if (redirect) return redirect
-  // 없는 주소의 404 화면은 로그인한 역할의 것으로 본다(윗줄의 종이 그 역할의 알림을 연다)
-  if (to.meta.missing) to.meta.qa = roleInfo(role.value)?.qa ?? false
-  if (to.meta.qa) return true // 제출본 유무는 API 조회로 구분한다. 역할 권한 검사가 아니다
-  const batch = to.params.batch
-  if (!batch) return true
-  const no = Number(batch)
-  // 0851처럼 적은 주소는 숫자 주소로 바꿔 보낸다(화면들이 같은 번호를 보게)
-  if (String(no) !== batch) return to.fullPath.replace('/' + batch, '/' + no)
-  const home = '/rca/' + no
-  if (to.meta.menu === 'reports') {
-    // 보고서 화면은 결과 화면이 있는 배치만. 조사 보고서는 분석이 끝나야 생긴다(그 전에는 분석 화면이나 발생 보고서로)
-    if (!KNOWN.includes(no)) return '/reports'
-    if (to.meta.needs && !flow[to.meta.needs]) return flow.confirmed ? home : '/reports/' + no
-    return true
-  }
-  // 결과 화면이 없는 배치는 분석 기록(/rca/850)만 볼 수 있다. 근거 자료는 결과 화면이 있는 배치만
-  if (!KNOWN.includes(no)) return to.path === home ? true : '/rca'
-  // 발생 보고서를 승인해야 분석이 생기고, 분석이 끝나야 근거 자료가 생긴다
-  if (!flow.confirmed) return '/rca'
-  if (to.meta.needs && !flow[to.meta.needs]) return home
-  return true
+// 다른 화면으로 옮기면 맨 위에서 시작한다(앞 화면에서 내려 둔 자리가 남아 새 화면이 중간부터 보이던 것을 막는다).
+// 뒤로 가기는 떠날 때의 자리로 돌아가고, 같은 화면에서 고른 값만 바뀔 때(배치 선택, 근거 자료의 탭)는 자리를 그대로 둔다
+const page = (route) => route.params.tab ? route.path.slice(0, route.path.lastIndexOf('/')) : route.path
+const scrollBehavior = (to, from, saved) => saved ?? (page(to) !== page(from) ? { top: 0, left: 0 } : false)
+const router = createRouter({ history: createWebHashHistory(), routes, scrollBehavior })
+const processGuard = createRouteGuard(role, flow, async no => {
+  const { api } = await import('./api')
+  return api.processRcaAccess(no)
+}, REAL_INCIDENT_REPORT)
+router.beforeEach(async to => {
+  await auth.ensure()
+  return authRouteBlocked(auth) ? false : processGuard(to)
 })
+// 역할은 지연 로딩 중에도 바뀔 수 있으므로 경로 확정 직전에 다시 확인한다.
+const resolveRole = finalRoleGuard(role)
+router.beforeResolve(to => authRouteBlocked(auth) ? false : resolveRole(to))
 export default router

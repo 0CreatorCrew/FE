@@ -1,9 +1,10 @@
 <script setup>
 // 옆 메뉴의 RCA 분석 아래에 붙는 배치 목록. 분석이 있는 배치만 한 줄씩 나온다. 누르면 그 배치의 분석 화면으로 간다.
-import { computed, defineAsyncComponent } from 'vue'
+import { computed, defineAsyncComponent, watch } from 'vue'
 import { runs } from '../runs'
 import { agent } from '../agent'
 import Sk from './Sk.vue'
+import { skCount, skSeen } from '../skCount'
 import AgentThinking from './AgentThinking.vue'
 
 // 구슬은 분석이 도는 동안에만 보인다. 옆 메뉴는 첫 묶음에 들어가므로 구슬은 그때 받는다
@@ -13,6 +14,8 @@ runs.load()
 defineProps({ batch: { type: Number, default: null } })
 // 분석 중인 배치는 맨 위의 분석 중 줄로만 보여 준다
 const rows = computed(() => runs.batches.filter((b) => !(agent.running && b.batch === agent.batch)))
+// 다음에 같은 줄 수만큼 스켈레톤을 그리려고, 다 받은 뒤의 줄 수를 적어 둔다
+watch(() => [runs.loading, rows.value.length], ([loading, count]) => { if (!loading) skSeen('rhist-rows', count) }, { immediate: true })
 </script>
 
 <template>
@@ -21,7 +24,7 @@ const rows = computed(() => runs.batches.filter((b) => !(agent.running && b.batc
       <AgentThinking :label="`Batch ${agent.batch} 분석 중`" :sub="agent.label" :value="agent.progress"><span class="rhist-orb"><AgentOrb :size="30" :state="agent.orb" /></span></AgentThinking>
     </RouterLink>
     <template v-if="runs.loading">
-      <Sk v-for="i in 2" :key="i" class="rhist-sk" w="calc(100% - 24px)" h="32px" />
+      <span v-for="i in skCount('rhist-rows', 1)" :key="i" class="rhist-sk" aria-hidden="true"><Sk w="72px" h="18px" /><Sk w="40px" h="14px" /></span>
     </template>
     <RouterLink v-for="b in rows" v-else :key="b.batch" class="rhist-row" :class="{ on: b.batch === batch }" :to="'/rca/' + b.batch" :aria-current="b.batch === batch ? 'page' : undefined">
       <span>Batch {{ b.batch }}</span><small>{{ b.type }}</small>
@@ -31,7 +34,9 @@ const rows = computed(() => runs.batches.filter((b) => !(agent.running && b.batc
 
 <style scoped>
 .rhist { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 10px 12px 12px 38px; padding: 0 0 0 12px; display: grid; gap: 4px; align-content: start; background: linear-gradient(var(--surface-muted), var(--surface-muted)) 0 0 / 2px 100% no-repeat; }
-.rhist-sk { margin: 4px 12px; }
+.rhist-sk { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); height: 40px; padding: 0 var(--space-12); }
+/* 메뉴가 가로로 눕는 폭에서는 이력 칸이 내용만큼 자리를 차지해야 한다(줄어들면 줄과 스켈레톤이 틀 밖으로 잘린다) */
+@media (max-width: 900px) { .rhist { flex: none; overflow: visible; } }
 .rhist-live { position: relative; overflow: hidden; display: flex; align-items: center; padding: 8px 12px 10px; border-radius: 12px; background: #f3f6ff; color: var(--text-primary); text-decoration: none; font-size: 14px; }
 .rhist-orb { flex: none; width: 30px; height: 30px; }
 .rhist-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; padding: 0 12px; border-radius: 12px; text-decoration: none; transition: background 0.12s ease; }

@@ -134,7 +134,7 @@ it('조회 행과 무관한 기준정보 선택지를 유지하고 복수 조건
   const options = qaReportFilterOptions([13, 17, 23])
   expect(options.find(item => item.key === 'code').values.map(item => item.value)).toEqual(['13', '17', '23'])
   expect(options.map(item => [item.key, item.label])).toEqual([['type', '사건 유형'], ['code', '제품'], ['progress', '상태']])
-  expect(options.find(item => item.key === 'progress').values.map(item => item.value)).toEqual(['발생보고서 확인 중', 'RCA 진행 중', 'RCA 보고서 검토 중', 'CAPA 진행 중', 'CAPA 보고서 작성 중', '완료보고서 작성 중', '완료'])
+  expect(options.find(item => item.key === 'progress').values.map(item => item.value)).toEqual(['발생보고서 확인 중', 'RCA 진행 중', 'RCA 보고서 검토 중', '보완 필요', '수정 중', '재검토 중', 'CAPA 진행 중', 'CAPA 보고서 작성 중', '완료보고서 작성 중', '완료'])
   for (const search of ['13', '851', 'capa-001']) expect(filterQaReports(groups, selected, search, 'capaPending')).toHaveLength(1)
   expect(filterQaReports(groups, selected, '없는 문서')).toHaveLength(0)
   expect(filterQaReports(groups, emptyQaReportFilters())).toHaveLength(2)

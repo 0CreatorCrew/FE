@@ -1,3 +1,4 @@
+import { reportRowDisplayValue } from './reportDatePresentation'
 import { RCA_FIELD } from './reportFields'
 
 const empty = '기록 없음'
@@ -9,7 +10,7 @@ const fieldOf = row => row.sourceRef?.field ?? row.k
 const item = (section, row) => ({ section, key: row.k, row, label: fieldOf(row) })
 const find = (report, no, field) => (report.sections.find(s => s.no === no)?.rows ?? []).filter(r => r.k === field || fieldOf(r) === field).map(r => item(no, r))
 function entry(k, parts, fallback = empty) {
-  return { k, parts: parts.length ? parts : [{ value: fallback }], v: parts.length ? parts.map(p => parts.length > 1 ? `${p.label}: ${p.row.v}` : p.row.v).join('\n') : fallback }
+  return { k, parts: parts.length ? parts : [{ value: fallback }], v: parts.length ? parts.map(p => parts.length > 1 ? `${p.label}: ${reportRowDisplayValue(p.row)}` : reportRowDisplayValue(p.row)).join('\n') : fallback }
 }
 function sourceValue(capa, key, fallback) {
   return capa?.source?.source?.incident?.sections.flatMap(s => s.rows).find(row => row.k === key)?.v ?? fallback
@@ -31,13 +32,14 @@ function actionRows(report) {
     .filter(row => row.k !== 'RCA 조사 결론' && !['조치 확인일', '조치 완료일', '실제 완료일', '최종 처분 상태', '제품 처분 상태'].includes(fieldOf(row)))
   const disposition = [...find(report, 4, '최종 처분 상태'), ...find(report, 4, '제품 처분 상태'), ...find(report, 2, '제품 처분 상태')]
   return [entry('시정 및 예방조치 (CAPA)', actions.map(row => item(4, row))), entry('조치 확인일', find(report, 4, '조치 확인일')),
-    entry('최종 처분 상태', disposition.slice(0, 1))]
+    ...(report.completionQaOnly ? [] : [entry('최종 처분 상태', disposition.slice(0, 1))])]
 }
 // 표시만 PDF 항목에 맞춘다. 각 부분은 원래 절·키·행을 가리켜 저장본과 권한을 보존한다.
 export function completionReportPresentation(report, capa) {
   if (!report) return null
   const rows = [basicRows(report, capa), detail.map(key => entry(key, find(report, 2, key))), rootRows(report), actionRows(report),
-    [entry('QA 검토 의견 및 종결 승인', [...find(report, 5, 'QA 검토 의견 및 종결 승인'), ...find(report, 5, 'QA 최종 검토 의견')].slice(0, 1))]]
+    [...(report.completionQaOnly ? [entry('최종 처분 상태', find(report, 5, '최종 처분 상태'))] : []),
+      entry('QA 검토 의견 및 종결 승인', [...find(report, 5, 'QA 검토 의견 및 종결 승인'), ...find(report, 5, 'QA 최종 검토 의견')].slice(0, 1))]]
   return rows.map((items, index) => ({ no: index + 1, name: COMPLETION_PDF_SECTIONS[index], rows: items }))
 }
 export function completionVisibleFields(report, capa) {

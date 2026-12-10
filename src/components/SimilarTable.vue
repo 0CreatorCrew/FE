@@ -1,10 +1,13 @@
 <script setup>
 // 유사 사례 비교 표: 이번 배치와 고른 배치를 같은 항목으로 나란히 놓는다. 고른 것이 없으면 그리지 않는다.
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { similar } from '../similar'
 
-const props = defineProps({ data: { type: Object, required: true } })
-const sim = computed(() => props.data.cases.find((k) => k.no === similar.no))
+const props = defineProps({ data: { type: Object, required: true }, selected: { type: [Number, String], default: undefined } })
+const folded = ref(false)
+const closed = computed(() => props.data.real ? folded.value : similar.shut)
+function toggle() { if (props.data.real) folded.value = !folded.value; else similar.shut = !similar.shut }
+const sim = computed(() => props.data.cases.find((k) => k.no === (props.selected === undefined ? similar.no : props.selected)))
 const fmt = (v) => (typeof v === 'number' && v >= 1000 ? v.toLocaleString('ko-KR') : v)
 // 수율은 값이 서로 가까워서 95부터 재고, 나머지는 0부터 잰다
 const base = (key) => (key === 'y' ? 95 : 0)
@@ -19,25 +22,31 @@ function gap(key) {
   const t = key === 'y' ? Math.abs(d).toFixed(3) : fmt(Math.abs(d))
   return (d > 0 ? '+' : '-') + t
 }
+const rows = computed(() => {
+  if (!sim.value) return []
+  if (props.data.real) return sim.value.rows
+  return props.data.rows.map(row => ({ key: row[2], name: row[0], unit: row[1], current: fmt(props.data.now[row[2]]), previous: fmt(sim.value[row[2]]),
+    difference: gap(row[2]), bad: worse(row[2]), widths: row[2] === 'lot' ? null : [w(row[2], props.data.now[row[2]]), w(row[2], sim.value[row[2]])] }))
+})
 </script>
 
 <template>
   <div v-if="sim" class="simtable">
-    <button type="button" class="simtable-hd" :aria-expanded="!similar.shut" :title="similar.shut ? '펴기' : '접기'" @click="similar.shut = !similar.shut">
+    <button type="button" class="simtable-hd" :aria-expanded="!closed" :title="closed ? '펴기' : '접기'" @click="toggle">
       <span>유사 사례 비교</span><b class="simtable-who"><i class="hot"></i>Batch {{ data.now.no }}<i></i>Batch {{ sim.no }}<small class="num">{{ sim.when }}, {{ sim.why }}</small></b><b class="hot">Batch {{ data.now.no }}</b><b>Batch {{ sim.no }}</b><em>차이</em>
-      <svg class="simtable-arrow" :class="{ shut: similar.shut }" width="18" height="11" viewBox="0 0 18 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9.5l7-7 7 7" /></svg>
+      <svg class="simtable-arrow" :class="{ shut: closed }" width="18" height="11" viewBox="0 0 18 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9.5l7-7 7 7" /></svg>
     </button>
-    <p v-for="r in data.rows" v-show="!similar.shut" :key="r[2]" class="num">
-      <span>{{ r[0] }}</span>
+    <p v-for="r in rows" v-show="!closed" :key="r.key" class="num">
+      <span>{{ r.name }}</span>
       <!-- 막대 둘을 위아래로 놓는다. 위가 이번 배치, 아래가 고른 배치. 같은 눈금이라 길이를 바로 견줄 수 있다 -->
-      <span v-if="r[2] !== 'lot'" class="simtable-track">
-        <i class="simtable-bar hot" :style="{ width: w(r[2], data.now[r[2]]) }"></i>
-        <i class="simtable-bar" :style="{ width: w(r[2], sim[r[2]]) }"></i>
+      <span v-if="r.widths" class="simtable-track">
+        <i class="simtable-bar hot" :style="{ width: r.widths[0] }"></i>
+        <i class="simtable-bar" :style="{ width: r.widths[1] }"></i>
       </span>
       <span v-else class="simtable-track none"></span>
-      <b class="hot">{{ fmt(data.now[r[2]]) }}<small>{{ r[1] }}</small></b>
-      <b>{{ fmt(sim[r[2]]) }}<small>{{ r[1] }}</small></b>
-      <em :class="{ bad: worse(r[2]) }">{{ gap(r[2]) }}</em>
+      <b class="hot">{{ r.current }}<small>{{ r.unit }}</small></b>
+      <b>{{ r.previous }}<small>{{ r.unit }}</small></b>
+      <em :class="{ bad: r.bad }">{{ r.difference }}</em>
     </p>
   </div>
 </template>
@@ -66,6 +75,6 @@ function gap(key) {
 .simtable em.bad { color: #f04452; font-weight: 700; }
 .simtable b.hot { color: #f04452; }
 .simtable b small { font-size: 13px; font-weight: 400; color: #8b95a1; }
-@keyframes in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .simtable { animation: none; } .simtable-bar { transition: none; } }
 </style>

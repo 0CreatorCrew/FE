@@ -1,4 +1,4 @@
-import { reviewKey } from './reviews'
+import { reviewKey, reviewLabel } from './reviews'
 
 export function qaViewKey(route) {
   return JSON.stringify([route.matched.at(-1)?.path ?? route.path, Object.entries(route.params).sort(([a], [b]) => a.localeCompare(b))])
@@ -6,7 +6,7 @@ export function qaViewKey(route) {
 
 const DASHBOARDS = ['/qa/monitoring', '/qa/monitoring/history']
 const LIST = '/qa/reports'
-const QUERY_KEYS = ['code', 'batch', 'submission', 'cause', 'analysis', 'month', 'capaRcaDoc', 'capaCause', 'capaRoot', 'capaDoc', 'capaPreview', 'capaDocSection', 'capaSimilar', 'capaSimilarShut', 'search', 'summary', 'filters', 'sort', 'direction', 'opened']
+const QUERY_KEYS = ['code', 'batch', 'submission', 'cause', 'analysis', 'month', 'from', 'to', 'span', 'capaRcaDoc', 'capaCause', 'capaRoot', 'capaDoc', 'capaPreview', 'capaDocSection', 'capaSimilar', 'capaSimilarShut', 'search', 'summary', 'filters', 'sort', 'direction', 'opened']
 const cleanQuery = query => Object.fromEntries(QUERY_KEYS.filter(key => typeof query?.[key] === 'string').map(key => [key, query[key]]))
 const plainIdentity = value => ({ code: String(value.code), batch: String(value.batch), docNo: String(value.docNo), submission: String(value.submission) })
 function validOrigin(origin, identity) {
@@ -28,6 +28,7 @@ export function reportBackLink(identity, stage, state, fallback, scope = null) {
     state: { qaCapaFocus: plainIdentity(identity), qaCapaFocusStage: stage, ...(scope ? { qaCapaFocusReport: { key: scope.key, revision: scope.revision } } : {}) } } }
 }
 
+export const qaReportStatus = (request, review, incident = false) => incident ? '읽기 전용' : reviewLabel(review, !!request?.parentSubmission)
 export const reportNotificationState = identity => reportEntryState(identity, { path: LIST, query: {} })
 export const reportFromDashboard = (identity, state) => DASHBOARDS.includes(reportNavigationState(identity, state).qaReportOrigin?.path)
 export function reportDashboardTarget(identity, stage, query = {}, scope = null) {

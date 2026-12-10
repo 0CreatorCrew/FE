@@ -1,3 +1,4 @@
+import { REAL_AUTH } from './authConfig'
 import { reactive } from 'vue'
 
 export const ROLE = { PROCESS: 'process', QUALITY: 'quality' }
@@ -6,8 +7,8 @@ export const ROLE_SELECTION = '/select-role'
 // 이전 yield-selected-role 값은 로그인으로 복원하지 않는다.
 export const ROLE_STORAGE_KEY = 'yield-login-role'
 export const ROLE_OPTIONS = [
-  { value: ROLE.PROCESS, label: '공정 엔지니어', name: '유경모', start: '/monitoring', qa: false },
-  { value: ROLE.QUALITY, label: '품질 담당자', name: '이품질', start: '/qa/monitoring', qa: true },
+  { value: ROLE.PROCESS, label: '공정 엔지니어', name: '김민준', start: '/monitoring', qa: false },
+  { value: ROLE.QUALITY, label: '품질 담당자', name: '이서연', start: '/qa/monitoring', qa: true },
 ]
 export const roleInfo = (value) => ROLE_OPTIONS.find((item) => item.value === value) ?? null
 export const validRole = (value) => roleInfo(value)?.value ?? null
@@ -31,20 +32,34 @@ export function createRoleSession(storage) {
   }
   return reactive({
     value: saved,
+    version: 0,
     login(value) {
       if (!validRole(value)) throw new Error('사용자 역할을 확인해 주세요')
       storage.setItem(ROLE_STORAGE_KEY, value)
       this.value = value
+      this.version++
     },
     clear() {
       storage.removeItem(ROLE_STORAGE_KEY)
       this.value = null
+      this.version++
     },
   })
 }
 
-export const role = createRoleSession({
+export const role = createRoleSession(REAL_AUTH ? {
+  getItem: () => null,
+  setItem: () => {},
+  removeItem: () => {},
+} : {
   getItem: (key) => sessionStorage.getItem(key),
   setItem: (key, value) => sessionStorage.setItem(key, value),
   removeItem: (key) => sessionStorage.removeItem(key),
 })
+
+// 같은 역할로 다시 로그인해도 이전 화면의 요청은 새 세션에 속하지 않는다.
+export function sessionScope(session) {
+  const version = session.version, value = session.value
+  return () => session.version === version && session.value === value
+}
+export const workspaceVisible = (session, route) => !!roleInfo(session.value) && route.path !== LOGIN_PATH && !roleRedirect(session.value, route)

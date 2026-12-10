@@ -1,7 +1,9 @@
+import { RCA_REVISION_STATUS } from './status'
 import { normalizeReportListStatuses } from './reportListStatus'
 
 export const QA_CASE_LABEL = { RCA: 'RCA 검토 대기', CHANGES: 'RCA 보완 요청', CAPA: 'CAPA 진행 중', COMPLETION: '일탈 완료 진행 중', DONE: '일탈 완료', ARCHIVED: '보관된 제출 건' }
 const QA_PROGRESS_VALUES = {
+  [QA_CASE_LABEL.CHANGES]: RCA_REVISION_STATUS.NEEDED,
   [QA_CASE_LABEL.RCA]: 'RCA 보고서 검토 중',
   [QA_CASE_LABEL.COMPLETION]: '완료보고서 작성 중',
   [QA_CASE_LABEL.DONE]: '완료',

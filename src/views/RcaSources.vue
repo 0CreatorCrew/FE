@@ -2,21 +2,39 @@
 // 근거 자료. 6M 여섯 탭마다 그래프 하나, 값 표, 기록 표가 나온다. 원인 후보가 쓴 값에는 그 번호(R1, R2)가 붙는다.
 // 그래프의 단위는 항목 이름에 적고(chart.unit, "경도 (N)") 값에는 숫자만 둔다.
 // 그래프 색: 그래프의 값이 원인 후보의 근거이면(chart.used) 이번 값이 빨강, 아니면 파랑, 평소와 견주는 값은 회색이다.
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, useLoad } from '../api'
 import TopBar from '../components/TopBar.vue'
 import Sk from '../components/Sk.vue'
+import { skCount, skSeen } from '../skCount'
 import LoadFail from '../components/LoadFail.vue'
 import CompareBars from '../components/CompareBars.vue'
+import RcaSeriesPlot from '../components/RcaSeriesPlot.vue'
+import { useRcaRead } from '../useRcaRead'
+import { RCA_CATEGORIES, rcaResultPath, rcaEvidencePath, rcaResultNotice } from '../rcaReadContract'
+import { RCA_CONNECTION, rcaProgressMessage } from '../rcaProgressContract'
 
 const route = useRoute()
+const realRoute = !!route.meta.rcaIncident
 const batch = Number(route.params.batch)
-const { data, loading, error, reload } = useLoad(() => api.rcaSources(batch))
-const tab = computed(() => data.value?.tabs.find((t) => t.id === (route.params.tab || 'material')) ?? data.value?.tabs[0])
+const remote = useRcaRead(() => realRoute ? route.params.incidentId : null, () => route.params.tab || 'material')
+const local = useLoad(() => realRoute ? Promise.resolve(null) : api.rcaSources(batch))
+const data = computed(() => local.data.value)
+const loading = computed(() => realRoute ? remote.loading : local.loading.value)
+const error = computed(() => realRoute ? remote.error : local.error.value)
+const reload = () => realRoute ? remote.reload() : local.reload()
+const result = computed(() => remote.data?.result)
+const notice = computed(() => rcaResultNotice(remote.progress.snapshot ?? result.value))
+const progressMessage = computed(() => rcaProgressMessage(remote.progress))
+const tab = computed(() => realRoute ? remote.data?.evidence : data.value?.tabs.find(t => t.id === (route.params.tab || 'material')) ?? data.value?.tabs[0])
+const selectedTab = computed(() => realRoute ? route.params.tab || 'material' : tab.value?.id)
+const tabs = computed(() => realRoute ? RCA_CATEGORIES.map(item => ({ ...item, usedBy: item.id === tab.value?.id ? tab.value.usedBy : [] })) : data.value?.tabs ?? [])
+const crumbs = computed(() => realRoute ? [{ label: 'RCA 분석', to: rcaResultPath(route.params.incidentId, !!route.meta.qa) },
+  { label: result.value ? 'Batch ' + result.value.batch : '사건 ' + route.params.incidentId, to: rcaResultPath(route.params.incidentId, !!route.meta.qa) }, { label: '근거 자료' }]
+  : [{ label: 'RCA 분석', to: '/rca/' + batch }, { label: 'Batch ' + batch, to: '/rca/' + batch }, { label: '근거 자료' }])
 const pct = (v, lo, hi) => ((v - lo) / (hi - lo)) * 100
 const comma = (v) => v.toLocaleString('ko-KR')
-const used = computed(() => tab.value?.chart?.used ?? [])
 
 // 그래프마다 미리 셈해 둔다(템플릿에서 줄마다 다시 세지 않게)
 const batches = computed(() => {
@@ -46,38 +64,69 @@ async function place() {
   const el = bar.value?.querySelector('[aria-current]')
   if (el) pill.value = { width: el.offsetWidth + 'px', transform: `translateX(${el.offsetLeft}px)` }
 }
-watch(() => tab.value?.id, place, { immediate: true })
+watch([selectedTab, loading], place, { immediate: true, flush: 'post' })
+// 좁은 폭에서는 카드 안의 글이 줄을 바꿔 높이가 달라진다. 왼쪽 두 카드와 아래 표 카드(2번)의 높이를 폭마다 적어 두었다가 다음 방문의 스켈레톤에 쓴다
+const grid = ref(null)
+// 탭마다 카드 높이가 다르므로(자재 432, 방법 237) 탭도 열쇠에 넣는다
+// 자료가 오기 전에도 같은 열쇠가 되도록 주소의 탭 값을 쓴다
+const cardKey = (i) => 'rsrc-card:' + (route.params.tab || 'material') + ':' + i + ':' + window.innerWidth
+const cardSeen = (i) => { const height = skCount(cardKey(i), 0, 5000); return height ? { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } : null }
+// 카드는 두 번에 걸쳐 자리를 잡는다(폭 320의 표 카드가 312였다가 8ms 뒤 360). 그려진 직후와 조금 뒤에 한 번 더 잰다
+let cardTimer = 0
+function recordCards() {
+  grid.value?.querySelectorAll('.rsrc-left > .card').forEach((card, i) => { if (i < 2) skSeen(cardKey(i), Math.round(card.offsetHeight), 5000) })
+  const table = grid.value?.querySelector('.card.rsrc-table')
+  if (table) skSeen(cardKey(2), Math.round(table.offsetHeight), 5000)
+}
+watch(loading, async (waiting) => {
+  clearTimeout(cardTimer)
+  if (waiting) return
+  await nextTick()
+  recordCards()
+  cardTimer = window.setTimeout(recordCards, 300)
+}, { immediate: true, flush: 'post' })
+onBeforeUnmount(() => clearTimeout(cardTimer))
 </script>
 
 <template>
-  <TopBar :crumbs="[{ label: 'RCA 분석', to: '/rca/' + batch }, { label: 'Batch ' + batch, to: '/rca/' + batch }, { label: '근거 자료' }]" />
+  <TopBar :crumbs="crumbs" />
   <div class="body">
-    <LoadFail v-if="error || (!loading && !tab)" @retry="reload" />
+    <p v-if="realRoute && progressMessage" class="rsrc-empty" role="status">{{ progressMessage }}<button v-if="remote.progress.connection === RCA_CONNECTION.ERROR" type="button" class="btn small" @click="remote.progress.reconnect">진행 다시 연결</button></p>
+    <LoadFail v-if="!realRoute && (error || (!loading && !tab))" :error="error" @retry="reload" />
     <template v-else>
       <nav ref="bar" class="rsrc-tabs" aria-label="6M">
         <span v-if="pill" class="rsrc-pill" :style="pill" aria-hidden="true"></span>
-        <template v-if="loading"><Sk v-for="i in 6" :key="i" w="56px" h="20px" /></template>
+        <template v-if="loading && !realRoute"><span v-for="i in 6" :key="i" class="rsrc-sk-tab" aria-hidden="true"><Sk :w="i % 2 ? '56px' : '36px'" h="20px" /></span></template>
         <template v-else>
-          <RouterLink v-for="t in data.tabs" :key="t.id" :to="`/rca/${batch}/sources/${t.id}`" :aria-current="t.id === tab.id ? 'page' : undefined" replace>
+          <RouterLink v-for="t in tabs" :key="t.id" :to="realRoute ? rcaEvidencePath(route.params.incidentId, t.id, !!route.meta.qa) : `/rca/${batch}/sources/${t.id}`" :aria-current="t.id === selectedTab ? 'page' : undefined" replace>
             {{ t.name }}<span v-for="r in t.usedBy" :key="r" class="rsrc-used">{{ r }}</span>
           </RouterLink>
         </template>
       </nav>
 
-      <div v-if="loading" class="rsrc-grid" aria-hidden="true">
-        <div class="rsrc-left"><div class="card sk-stack"><Sk w="200px" h="18px" /><Sk h="150px" /></div><div class="card sk-stack"><Sk w="100px" h="18px" /><Sk v-for="i in 3" :key="i" h="24px" /></div></div>
-        <div class="card sk-stack"><Sk v-for="i in 6" :key="i" h="28px" /></div>
+      <template v-if="realRoute && error">
+        <LoadFail :error="error" @retry="reload" />
+        <p v-if="remote.progress.snapshot" class="rsrc-empty">분석은 완료됐지만 결과·근거를 불러오지 못했습니다.</p>
+      </template>
+      <p v-else-if="realRoute && notice" class="rsrc-empty">{{ notice }}<button type="button" class="btn small" @click="reload">다시 불러오기</button></p>
+      <div v-else-if="loading" class="rsrc-grid" role="status" aria-label="근거 자료 불러오는 중">
+        <div class="rsrc-left" aria-hidden="true">
+          <div class="card rsrc-sk-card rsrc-sk-chart" :style="cardSeen(0)"><p><Sk w="200px" h="22px" /></p><Sk h="323px" /></div>
+          <div class="card rsrc-sk-card rsrc-sk-kv" :style="cardSeen(1)"><p><Sk w="100px" h="22px" /></p><span v-for="i in 3" :key="i"><Sk w="96px" h="18px" /><Sk w="160px" h="18px" /></span></div>
+        </div>
+        <div class="card rsrc-table rsrc-sk-table" :style="cardSeen(2)" aria-hidden="true"><p v-for="i in 6" :key="i"><Sk :w="i === 1 ? '48px' : '120px'" :h="i === 1 ? '14px' : '18px'" /><Sk :w="i === 1 ? '48px' : '72px'" :h="i === 1 ? '14px' : '18px'" /></p></div>
       </div>
 
-      <div v-else class="rsrc-grid" :class="{ single: !tab.table }">
+      <div v-else-if="tab" ref="grid" class="rsrc-grid" :class="{ single: !tab.table }">
         <div class="rsrc-left">
-          <section v-if="tab.chart" class="card">
-            <header><h2>{{ tab.chart.title }}</h2></header>
-            <div class="rsrc-chart" :class="{ cause: used.length }">
-              <p v-if="tab.chart.unit" class="rsrc-unit">{{ tab.chart.unit }}</p>
-              <CompareBars v-if="tab.chart.type === 'compare'" :bars="tab.chart.bars" :cause="used.length > 0" />
+          <section v-for="chart in (tab.charts ?? [tab.chart].filter(Boolean))" :key="chart.key ?? chart.title" class="card">
+            <header><h2>{{ chart.title ?? chart.name }}<template v-if="chart.real && chart.unit"> ({{ chart.unit }})</template></h2></header>
+            <div class="rsrc-chart" :class="{ cause: (chart.used ?? []).length }">
+              <p v-if="chart.unit && !chart.real" class="rsrc-unit">{{ chart.unit }}</p>
+              <RcaSeriesPlot v-if="chart.real" :chart="chart" />
+              <CompareBars v-else-if="chart.type === 'compare'" :bars="chart.bars" :cause="(chart.used ?? []).length > 0" />
 
-              <template v-else-if="tab.chart.type === 'batches'">
+              <template v-else-if="chart.type === 'batches'">
                 <div class="rsrc-cols">
                   <div v-for="b in batches.bars" :key="b.batch" class="rsrc-col" :class="{ now: b.now, other: b.other }">
                     <b class="num">{{ b.text }}</b><i :style="{ height: b.height }"></i><span class="num">Batch {{ b.batch }}</span>
@@ -86,17 +135,17 @@ watch(() => tab.value?.id, place, { immediate: true })
                 <div class="rsrc-groups"><span v-for="g in batches.groups" :key="g.name" :style="{ flex: g.span }">{{ g.name }}</span></div>
               </template>
 
-              <div v-else-if="tab.chart.type === 'segments'" class="rsrc-segs">
+              <div v-else-if="chart.type === 'segments'" class="rsrc-segs">
                 <div v-for="r in segments" :key="r.label" class="rsrc-seg" :class="{ cause: r.used }">
                   <p class="rsrc-seg-name"><b>{{ r.label }}</b><small class="num">{{ r.total }}</small></p>
                   <div>
                     <div class="rsrc-seg-bar" :style="{ width: r.width }"><i class="stop" :style="{ flex: r.stop }"></i><i class="run" :style="{ flex: r.run }"></i></div>
-                    <p class="rsrc-seg-key num"><b><i class="stop" aria-hidden="true"></i>멈춤 {{ r.stop }}<template v-if="r.used">{{ ' ' }}<em v-for="u in used" :key="u" class="rsrc-used">{{ u }}</em></template></b><span><i class="run" aria-hidden="true"></i>운전 {{ r.run }}</span></p>
+                    <p class="rsrc-seg-key num"><b><i class="stop" aria-hidden="true"></i>멈춤 {{ r.stop }}<template v-if="r.used">{{ ' ' }}<em v-for="u in chart.used" :key="u" class="rsrc-used">{{ u }}</em></template></b><span><i class="run" aria-hidden="true"></i>운전 {{ r.run }}</span></p>
                   </div>
                 </div>
               </div>
 
-              <div v-else-if="tab.chart.type === 'ranges'" class="rsrc-ranges">
+              <div v-else-if="chart.type === 'ranges'" class="rsrc-ranges">
                 <div v-for="r in ranges" :key="r.label" class="rsrc-range">
                   <b>{{ r.label }}</b>
                   <div class="rsrc-lines">
@@ -112,9 +161,9 @@ watch(() => tab.value?.id, place, { immediate: true })
                   </div>
                 </div>
               </div>
-              <p v-if="used.length || tab.chart.type === 'ranges'" class="rsrc-key">
-                <span v-if="used.length"><i class="red" aria-hidden="true"></i>원인 후보 {{ used.join(', ') }}의 근거</span>
-                <span v-if="tab.chart.type === 'ranges'"><i class="base" aria-hidden="true"></i>평소 최솟값</span>
+              <p v-if="(chart.used ?? []).length || chart.type === 'ranges'" class="rsrc-key">
+                <span v-if="(chart.used ?? []).length"><i class="red" aria-hidden="true"></i>원인 후보 {{ chart.used.join(', ') }}의 근거</span>
+                <span v-if="chart.type === 'ranges'"><i class="base" aria-hidden="true"></i>평소 최솟값</span>
               </p>
             </div>
           </section>
@@ -122,7 +171,7 @@ watch(() => tab.value?.id, place, { immediate: true })
           <section v-if="tab.extra" class="card">
             <header><h2>{{ tab.extra.title }}</h2></header>
             <dl class="rsrc-kv">
-              <template v-for="r in tab.extra.rows" :key="r.k">
+              <template v-for="(r, i) in tab.extra.rows" :key="r.k + i">
                 <dt>{{ r.k }}</dt>
                 <dd><span v-if="r.unconfirmed" class="rsrc-todo">확인할 것</span><b v-else>{{ r.v }}</b></dd>
               </template>
@@ -134,8 +183,9 @@ watch(() => tab.value?.id, place, { immediate: true })
           <table>
             <thead><tr><th scope="col"><span class="rsrc-hide">쓴 원인 후보</span></th><th v-for="h in tab.table.head" :key="h" scope="col">{{ h }}</th></tr></thead>
             <tbody>
-              <tr v-for="r in tab.table.rows" :key="r.cells[0]">
-                <td class="rsrc-mark"><span v-for="u in r.used" :key="u" class="rsrc-used">{{ u }}</span></td>
+              <tr v-if="realRoute && !tab.table.rows.length"><td colspan="4" class="rsrc-empty">연결된 근거 자료가 없습니다.</td></tr>
+              <tr v-for="(r, i) in tab.table.rows" :key="r.cells[0] + i">
+                <td class="rsrc-mark"><span v-if="r.statuses?.length" class="rsrc-ref">{{ r.statuses.join(', ') }}</span><span v-for="u in r.used" :key="u" class="rsrc-used">{{ u }}</span></td>
                 <td>{{ r.cells[0] }}</td><td class="num"><b>{{ r.cells[1] }}</b></td><td class="num rsrc-ref">{{ r.cells[2] }}</td>
               </tr>
             </tbody>
@@ -147,6 +197,7 @@ watch(() => tab.value?.id, place, { immediate: true })
 </template>
 
 <style scoped>
+.rsrc-empty { padding: var(--space-24); text-align: center; color: var(--text-secondary); }
 .rsrc-tabs { position: relative; display: flex; gap: 6px; padding: 5px; background: var(--surface-muted); border-radius: 24px; width: fit-content; max-width: 100%; overflow-x: auto; }
 .rsrc-tabs a { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 18px; border-radius: 19px; font-size: 17px; color: var(--text-sub-strong); white-space: nowrap; text-decoration: none; }
 .rsrc-tabs a:hover, .rsrc-tabs a[aria-current] { color: var(--text-primary); }
@@ -222,6 +273,16 @@ watch(() => tab.value?.id, place, { immediate: true })
 .rsrc-mark .rsrc-used + .rsrc-used { margin-left: 4px; }
 .rsrc-ref { color: var(--text-secondary); }
 .rsrc-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* 스켈레톤은 실제 크기를 그대로 쓴다: 탭 38, 그래프 카드 432, 값 카드 216, 표 머리 줄 46과 본문 줄 49 */
+.rsrc-sk-tab { display: inline-flex; align-items: center; height: 38px; padding: 0 18px; }
+.rsrc-sk-card { box-sizing: border-box; }
+.rsrc-sk-card p { display: flex; align-items: center; height: 61px; margin: 0; padding: 0 var(--space-24); }
+.rsrc-sk-chart { height: 432px; }
+.rsrc-sk-chart > :deep(.sk) { margin: 0 var(--space-24); width: auto !important; }
+.rsrc-sk-kv { height: 216px; }
+.rsrc-sk-kv span { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 var(--space-24); }
+.rsrc-sk-table p { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; height: 49px; margin: 0; border-top: 1px solid var(--border-line); }
+.rsrc-sk-table p:first-child { height: 46px; border-top: 0; }
 @media (max-width: 1100px) { .rsrc-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .rsrc-pill { transition: none; } }
 </style>

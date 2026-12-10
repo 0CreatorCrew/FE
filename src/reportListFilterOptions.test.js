@@ -4,9 +4,9 @@ import { processReportFilterOptions } from './processReportList'
 import { qaReportFilterOptions, qaReportGroups, filterQaReports } from './qaReports'
 import { emptyQaReportFilters } from './qaReportListState'
 
-const labels = ['발생 보고서 검토 중', 'RCA 진행 중', 'RCA 보고서 검토 중', 'CAPA 진행 중', 'CAPA 보고서 검토 중', '완료 보고서 검토 중', '완료']
+const labels = ['발생 보고서 검토 중', 'RCA 진행 중', 'RCA 보고서 검토 중', '보완 필요', '수정 중', '재검토 중', 'CAPA 진행 중', 'CAPA 보고서 검토 중', '완료 보고서 검토 중', '완료']
 
-it('조회 건이 없어도 두 역할에 같은 순서의 상태 7개와 사건 유형·제품 기준정보를 제공한다', () => {
+it('조회 건이 없어도 두 역할에 같은 순서의 상태 10개와 사건 유형·제품 기준정보를 제공한다', () => {
   const process = processReportFilterOptions(reportList.products), qa = qaReportFilterOptions(reportList.products)
   expect(process.map(item => item.label)).toEqual(['사건 유형', '제품', '상태'])
   expect(qa.map(item => item.label)).toEqual(process.map(item => item.label))

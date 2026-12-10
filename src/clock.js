@@ -1,17 +1,18 @@
-// 화면 오른쪽 위의 날짜와 시각. 이야기 속 지금(Batch 851이 끝난 2021년 1월 22일 새벽)에서 시작해 실제 시간만큼 흐른다.
-// 백엔드가 붙으면 서버 시각으로 바꾼다.
-import { ref } from 'vue'
+// 공통 메뉴 시계는 API 응답의 서버 Date 헤더를 한국 시간으로 표시한다.
+import { ref, watchEffect } from 'vue'
+import { currentServerTime } from './serverClock'
 
 const BASE = new Date('2021-01-22T04:12:00')
 const started = Date.now()
-const DAYS = ['일', '월', '화', '수', '목', '금', '토']
+const dateFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'short' })
+const timeFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', hour: 'numeric', minute: '2-digit', hour12: true })
 function text() {
-  const d = new Date(BASE.getTime() + (Date.now() - started))
-  const h = d.getHours(),
-    m = String(d.getMinutes()).padStart(2, '0')
-  return { date: `${d.getMonth() + 1}월 ${d.getDate()}일 (${DAYS[d.getDay()]})`, time: `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${m}` }
+  const timestamp = currentServerTime()
+  if (timestamp === null) return { date: '서버 시간 확인 중', time: '—' }
+  return { date: dateFormat.format(timestamp), time: timeFormat.format(timestamp) }
 }
 export const clock = ref(text())
+watchEffect(() => { clock.value = text() })
 // 이야기 속 지금의 시각(밀리초). 타정이 얼마나 진행됐는지 셀 때 쓴다.
 export const nowMs = ref(BASE.getTime())
 setInterval(() => {

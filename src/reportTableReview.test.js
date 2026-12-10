@@ -34,11 +34,18 @@ it('CAPA 행 검토 표시는 편집기에 전달하고 미리보기에서는 �
   expect(body.match(/<ReportReviewMark\b/g)).toHaveLength(3)
   expect(table).toContain('showReview && displayStates[rowIndex]?.[index]')
   expect(table).toContain('vertical-align: middle;')
-  for (const name of ['QaCapaReport', 'QaCompletionReport']) {
-    const source = read(`./views/${name}.vue`)
-    expect(source).toContain('@click="actions?.complete()">작성 완료</button>')
-    expect(source).toContain(':disabled="loading || state.processing || readOnly"')
-  }
+  const capa = read('./views/QaCapaReport.vue'), completion = read('./views/QaCompletionReport.vue')
+  expect(capa).toContain(':read-only="readOnly"')
+  expect(capa).toContain(':disabled="completeDisabled" @click="complete">{{ planStage ? \'CAPA 계획 승인\' : \'작성 완료\' }}</button>')
+  expect(capa).toContain('planStage.value ? planActual.completeDisabled.value : actual.disabled.value')
+  expect(capa).toContain('loading.value || state.value.processing || readOnly.value')
+  expect(capa).toContain('realQuery.value ? planStage.value ? planActual.complete() : actual.complete() : actions?.complete()')
+  expect(completion).toContain(':disabled="completeDisabled" @click="complete">작성 완료</button>')
+  expect(completion).toContain('realQuery.value ? actual.complete() : actions?.complete()')
+  expect(completion).toContain('loading.value || state.value.processing || readOnly.value')
+  expect(completion).toContain(':busy="editorBusy"')
+  expect(capa).toContain('!canWrite.value ? false :')
+  expect(completion).toContain('if (!canWrite.value) return false')
 })
 
 it('근거가 미확인인 표는 값과 개별 셀 확인이 있어도 채움으로 축소하지 않는다', () => {

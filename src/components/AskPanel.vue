@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
 import { LOST, chat } from '../chat'
 import { clock } from '../clock'
+import AssetIcon from './AssetIcon.vue'
 import { dragged, fitSize, nudged, shown, realScreen } from '../askView'
 
 // 얼굴(그리기 패키지 128 kB)은 나눈 말이 없는 창에서만 받는다
@@ -35,10 +36,11 @@ async function tell(line) {
   noticeTimer = setTimeout(() => (notice.value = ''), 2000)
 }
 // 화면마다 먼저 보여 주는 질문
+// q는 보내는 질문, sub는 그 위의 한 줄, icon은 AssetIcon.vue의 그림 이름
 const STARTS = {
-  monitoring: ['Batch 851이 왜 낮나요', 'Batch 850과 851 비교'],
-  reports: ['내가 처리할 보고서', '하한 97.684가 뭔가요'],
-  rca: ['지금 어디까지 했나요', '비슷한 배치가 있었나요'],
+  monitoring: [{ q: 'Batch 851이 왜 낮나요', sub: '하한 97.684 아래로 내려간', icon: 'alert' }, { q: 'Batch 850과 851 비교', sub: '같은 연속 생산의 앞뒤 배치', icon: 'compare' }],
+  reports: [{ q: '내가 처리할 보고서', sub: '지금 내 차례인 문서', icon: 'document' }, { q: '하한 97.684가 뭔가요', sub: '수율 일탈을 가르는 기준', icon: 'chart' }],
+  rca: [{ q: '지금 어디까지 했나요', sub: '원인 분석의 진행 단계', icon: 'search' }, { q: '비슷한 배치가 있었나요', sub: '지난 기록에서 찾기', icon: 'trend' }],
 }
 // 질문은 500자까지. 서버가 붙은 뒤에도 요청 크기를 막아 준다
 const MAX = 500
@@ -254,8 +256,14 @@ onBeforeUnmount(() => {
         <div class="askp-col">
           <!-- 얼굴은 쉬지 않고 그려진다. 기록 탭에 가려진 동안에는 내린다 -->
           <div v-if="!chat.log.length && tab === 'chat'" class="askp-hello">
-            <span class="askp-face"><AgentBot :size="72" /></span>
-            <p>무엇을 도와드릴까요</p>
+            <span class="askp-face"><AgentBot :size="96" /></span>
+            <p class="askp-lead">배치와 보고서를 같이 살펴봅니다</p>
+            <h3>무엇을 도와드릴까요</h3>
+            <div v-if="suggestions.length" class="askp-picks">
+              <button v-for="s in suggestions" :key="s.q" type="button" :disabled="waiting" @click="send(s.q)">
+                <span><small>{{ s.sub }}</small><b>{{ s.q }}</b></span><AssetIcon :name="s.icon" :size="48" />
+              </button>
+            </div>
           </div>
           <template v-for="(m, i) in chat.log" :key="i">
             <p v-if="m.me" class="askp-me"><span class="askp-who">내 질문</span>{{ m.text }}</p>
@@ -282,8 +290,8 @@ onBeforeUnmount(() => {
       </div>
       <div class="askp-foot">
         <div class="askp-col">
-          <div v-if="suggestions.length" class="askp-starts">
-            <button v-for="s in suggestions" :key="s" type="button" :disabled="waiting" @click="send(s)">{{ s }}</button>
+          <div v-if="suggestions.length && (chat.log.length || tab !== 'chat')" class="askp-starts">
+            <button v-for="s in suggestions" :key="s.q" type="button" :disabled="waiting" @click="send(s.q)">{{ s.q }}</button>
           </div>
           <form class="askp-form" @submit.prevent="send()">
             <textarea ref="input" v-model="text" rows="1" placeholder="무엇이든 물어보세요" aria-label="질문" :maxlength="MAX" @input="grow" @keydown="key"></textarea>
@@ -297,9 +305,10 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.askp-panel { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); width: min(var(--askp-w), calc(100vw - 300px)); height: min(var(--askp-h), calc(100vh - 112px)); border-radius: var(--radius-24); border: 1px solid var(--line); background: var(--card); box-shadow: 0 24px 56px rgba(15, 36, 26, 0.24); overflow: hidden; animation: askp-in 0.18s ease-out; }
+.askp-panel { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); width: min(var(--askp-w), calc(100vw - 300px)); height: min(var(--askp-h), calc(100vh - 112px - var(--toast-lift, 0px))); border-radius: var(--radius-24); border: 1px solid var(--line); background: var(--card); box-shadow: 0 24px 56px rgba(15, 36, 26, 0.24); overflow: hidden; animation: askp-in 0.18s ease-out; }
 /* 화면 가득: 옆 메뉴와 위의 종은 남기고 본문 자리를 다 쓴다 */
-.askp-panel.full { position: fixed; left: 272px; top: 84px; right: 16px; bottom: 16px; width: auto; height: auto; }
+/* 넓게 편 창은 가운데 아래에 뜨는 토스트와 어느 폭에서나 겹치므로, 토스트가 떠 있는 동안 아래를 그만큼 올린다 */
+.askp-panel.full { position: fixed; left: 272px; top: 84px; right: 16px; bottom: calc(16px + var(--toast-lift-full, 0px)); width: auto; height: auto; }
 @keyframes askp-in { from { opacity: 0; transform: translateY(8px); } }
 .askp-who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .askp-grip { position: absolute; left: 0; top: 0; z-index: 1; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-24) 0 var(--radius-8) 0; background: none; cursor: nwse-resize; touch-action: none; }
@@ -336,8 +345,21 @@ onBeforeUnmount(() => {
 .askp-panel.full .askp-log { padding: 32px 40px 12px; }
 .askp-hello { display: grid; justify-items: center; gap: 16px; margin: auto 0; text-align: center; }
 .askp-log .askp-col:has(.askp-hello) { margin: auto; }
-.askp-hello p { margin: 0; font-size: var(--font-18); font-weight: 500; }
-.askp-face { display: grid; place-items: center; width: 72px; height: 72px; }
+.askp-hello { gap: var(--space-8); width: 100%; }
+.askp-hello .askp-lead { margin: var(--space-20) 0 0; font-size: var(--font-15); color: var(--text-secondary); }
+.askp-hello h3 { margin: 0 0 var(--space-16); font-size: var(--font-24); font-weight: 700; color: var(--text-primary); }
+.askp-picks { display: grid; gap: var(--space-12); width: 100%; max-width: 420px; }
+.askp-picks button { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); padding: var(--space-16) var(--space-20); border: 0; border-radius: var(--radius-20); background: var(--surface-card); box-shadow: 0 0 0 1px var(--border-line); text-align: left; font: inherit; color: var(--text-primary); cursor: pointer; transition: transform 0.15s var(--ease-out), background 0.15s ease; animation: askp-pick 0.4s var(--ease-out) both; }
+.askp-picks button:nth-child(2) { animation-delay: 0.1s; }
+.askp-picks button:hover:not(:disabled) { background: var(--surface-sub); }
+.askp-picks button:active:not(:disabled) { transform: scale(var(--press-scale)); }
+.askp-picks span:first-child { display: grid; gap: var(--space-4); min-width: 0; }
+.askp-picks small { font-size: var(--font-13); color: var(--text-secondary); }
+.askp-picks b { font-size: var(--font-16); font-weight: 700; }
+@keyframes askp-pick { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .askp-picks button { animation: none; transition: none; } }
+/* 얼굴은 96으로 그려진다. 틀도 같은 크기로 잡아 아래 글과 겹치지 않게 한다 */
+.askp-face { display: grid; place-items: center; width: 96px; height: 96px; }
 .askp-me, .askp-bot p { margin: 0; font-size: var(--font-15); line-height: 1.6; overflow-wrap: anywhere; }
 .askp-me { position: relative; align-self: flex-end; max-width: 78%; padding: 10px 16px; border-radius: var(--radius-20) var(--radius-20) var(--radius-8) var(--radius-20); background: var(--sunken); color: var(--ink); white-space: pre-wrap; }
 /* 답은 말풍선에 가두지 않고 본문처럼 둔다 */
