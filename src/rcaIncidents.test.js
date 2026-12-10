@@ -42,3 +42,10 @@ it('목록을 받지 못하면 실패로 두고 앞의 줄은 지우지 않는�
   expect(list.failed).toBe(true)
   expect(list.rows).toHaveLength(1)
 })
+
+it('원인까지 읽는 요청이 뒤에 온 요청에 밀려도 원인 읽기는 이어받는다', async () => {
+  const get = vi.fn(async (path) => path === '/incidents' ? { items: [incident(1, '717', '완료')] } : { cause_candidates: [{ title: '혼합분말 개방 대기' }] })
+  const list = createRcaIncidents({ get })
+  await Promise.all([list.load({ causes: true }), list.load()])
+  expect(list.rows[0].cause).toBe('혼합분말 개방 대기')
+})
