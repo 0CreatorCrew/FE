@@ -64,8 +64,15 @@ function stop() {
   cancelAnimationFrame(frame)
   clearTimeout(later)
 }
-let rest = 0
 let restSim
+// 쉬는 자세로 돌아가는 데 쓰는 시간. 벽시계가 아니라 그린 프레임이 나아간 시간으로 센다(프레임이 느려도 끝까지 섞인 뒤에 바뀐다)
+const SETTLE_SECONDS = 0.6
+let settle = -1
+const mixPose = (from, to, t) => {
+  const out = {}
+  for (const key of Object.keys(to)) out[key] = Array.isArray(to[key]) ? to[key].map((value, i) => (from[key]?.[i] ?? value) + (value - (from[key]?.[i] ?? value)) * t) : from[key] + (to[key] - from[key]) * t
+  return out
+}
 function start() {
   stop()
   const ready = setUp()
@@ -85,9 +92,18 @@ function start() {
   }
   last = performance.now()
   const loop = (now) => {
-    sim.update(Math.min(0.05, (now - last) / 1000))
+    const step = Math.min(0.05, (now - last) / 1000)
+    sim.update(step)
     last = now
-    paint()
+    if (settle < 0) paint()
+    else {
+      // 웃음이 그친 뒤: 뛰던 자세에서 쉬는 자세로 조금씩 섞어 간다. 다 섞이면 멈춘 그림으로 바꾼다(그 그림과 같은 자세라 튀지 않는다)
+      settle += step
+      const t = Math.min(1, settle / SETTLE_SECONDS)
+      restSim ??= new BotAvatarSim(0.37, 'default')
+      drawBotAvatarFrame(ready.ctx, props.size, mixPose(sim.pose, restSim.pose, t * t * (3 - 2 * t)), cfg)
+      if (t >= 1) { settle = -1; return start() }
+    }
     frame = requestAnimationFrame(loop)
   }
   frame = requestAnimationFrame(loop)
@@ -100,13 +116,12 @@ watch(() => props.happy, (happy) => {
   if (cfg.still) return start()
   sim.setState(happy ? 'working' : 'default')
   if (!props.calm) return
-  // 웃기 시작하면 고리를 돌리고, 그치면 제자리로 돌아올 0.6초만 더 돌린 뒤 멈춘 그림으로 바꾼다
-  clearTimeout(rest)
-  if (happy) start()
-  else rest = setTimeout(start, 600)
+  // 웃기 시작하면 고리를 돌리고, 그치면 쉬는 자세로 섞어 간 뒤 멈춘 그림으로 바꾼다
+  if (happy) { settle = -1; start() }
+  else settle = 0
 })
 onMounted(start)
-onBeforeUnmount(() => { stop(); clearTimeout(rest) })
+onBeforeUnmount(stop)
 </script>
 
 <template>
