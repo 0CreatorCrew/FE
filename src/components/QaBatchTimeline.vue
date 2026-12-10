@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { dashboardStages, monitoringAnalysis, dashboardFocusTarget, rcaReportPrimary, QA_STAGE } from '../qaDashboard'
 import { submissionPath } from '../submissions'
@@ -17,6 +17,7 @@ import waitIcon from '../assets/qa-stage-wait.svg'
 import { unknownQaStages, unavailableYieldAction } from '../yieldBatchCard'
 import LoadFail from './LoadFail.vue'
 import { reportEntryState } from '../qaReportNavigation'
+import { cascadeDelays, cascadeFilled, DOT_SECONDS, LINE_SECONDS } from '../timelineCascade'
 
 const props = defineProps({ batch: { type: Object, required: true }, code: String, request: Object, capa: { type: Object, required: true }, loading: Boolean, failed: Boolean, focusRequest: Number, recordState: Object })
 const route = useRoute(), router = useRouter()
@@ -26,6 +27,21 @@ const stages = computed(() => props.recordState ? props.recordState.data?.workfl
 const displayCapaState = computed(() => props.recordState ? { ...capa.state, unavailableReason: '연결된 CAPA 분석 자료가 없습니다.' } : capa.state)
 const progress = computed(() => qaReportProgress(capa.state.record))
 const rcaPrimary = computed(() => rcaReportPrimary(props.request, capa.state.record))
+// 왼쪽 표시와 선은 지금 단계까지 채워져 있다. 다른 단계에 마우스를 올리거나 초점이 가면 그 단계까지 차례로 채워지고, 벗어나면 차례로 돌아간다
+const reached = computed(() => { const list = stages.value; const now = list.findIndex((s) => s.state === QA_STAGE.CURRENT); return now >= 0 ? now : list.findLastIndex((s) => s.state === QA_STAGE.DONE) })
+const lit = ref({ active: null, prev: null })
+// 마우스가 올라간 단계와 자판 초점이 있는 단계는 따로 적는다(하나가 떠나도 다른 하나가 남아 있으면 그 단계까지 채운다). 마우스가 먼저다
+let over = null, keyed = null
+const apply = () => { const active = over ?? keyed ?? (reached.value >= 0 ? reached.value : null); if (lit.value.active !== active) lit.value = { active, prev: lit.value.active } }
+const hover = (index) => { over = index; apply() }
+// Tab으로 옮겨 온 초점만 센다. 프로그램이 준 초점(보고서에서 돌아왔을 때의 도착 초점)과 마우스로 누른 초점은 채움을 바꾸지 않는다
+let tabbedAt = -Infinity
+const onKey = (event) => { if (event.key === 'Tab') tabbedAt = performance.now() }
+onMounted(() => window.addEventListener('keydown', onKey, true))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
+const focusAt = (index) => { keyed = index != null && performance.now() - tabbedAt < 200 ? index : null; apply() }
+watch(reached, apply, { immediate: true })
+const cascade = (index) => { const filled = cascadeFilled(index, lit.value.active), late = cascadeDelays(index, lit.value.active, lit.value.prev); return { class: { 'qbatch-dot-on': filled.dot, 'qbatch-line-on': filled.line }, dot: { '--qbatch-dot-late': late.dot + 's' }, line: { '--qbatch-line-late': late.line + 's' } } }
 const stageStatus = { [QA_STAGE.CURRENT]: '진행 중', [QA_STAGE.DONE]: '완료', [QA_STAGE.WAIT]: '예정' }
 const selected = computed(() => analysis.value?.result.cards.some((c) => c.id === route.query.cause) ? route.query.cause : '')
 const expanded = computed(() => route.query.analysis === '1')
@@ -53,12 +69,13 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
 </script>
 
 <template>
-  <section ref="root" class="qbatch" :aria-label="'Code ' + code + ', Batch ' + batch.no + ' 업무 진행'">
+  <section ref="root" class="qbatch" :style="{ '--qbatch-dot-time': DOT_SECONDS + 's', '--qbatch-line-time': LINE_SECONDS + 's' }" :aria-label="'Code ' + code + ', Batch ' + batch.no + ' 업무 진행'" @pointerleave="hover(null)" @focusout="!$event.currentTarget.contains($event.relatedTarget) && focusAt(null)">
     <Sk v-if="loading" h="360px" />
     <template v-else-if="!failed">
-    <section v-for="stage in stages" :key="stage.id" class="qbatch-stage" :class="[stage.state, 'qbatch-' + stage.id]" :aria-current="stage.state === 'current' ? 'step' : undefined">
+    <section v-for="(stage, index) in stages" :key="stage.id" class="qbatch-stage" :class="[stage.state, 'qbatch-' + stage.id, cascade(index).class]" :aria-current="stage.state === 'current' ? 'step' : undefined" @pointerenter="hover(index)" @focusin="focusAt(index)">
+      <i class="qbatch-fill" :style="cascade(index).line" aria-hidden="true"></i>
       <div class="qbatch-track">
-        <span class="qbatch-mark" aria-hidden="true">
+        <span class="qbatch-mark" :style="cascade(index).dot" aria-hidden="true">
           <img v-if="stage.state === 'current'" class="qbatch-icon" :src="currentIcon" alt="" />
           <template v-else-if="stage.state === 'done'"><img class="qbatch-icon" :src="doneIcon" alt="" /><svg class="qbatch-check" width="10" height="8" viewBox="0 0 10 8"><path d="M1 4l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" /></svg></template>
           <img v-else class="qbatch-icon" :src="waitIcon" alt="" />
@@ -102,6 +119,10 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
 .qbatch-stage::after { content: ''; position: absolute; left: calc(var(--space-16) + var(--qbatch-marker-size) / 2 - 0.5px); top: calc(var(--qbatch-marker-offset) + var(--qbatch-marker-size) / 2); bottom: calc(-1 * var(--qbatch-stage-gap) - var(--qbatch-stage-border)); border-left: 1px solid var(--border-qa-timeline); z-index: 1; pointer-events: none; }
 .qbatch-stage.wait::after { border-left-style: dashed; border-color: var(--border-line); }
 .qbatch-complete::after { display: none; }
+/* 차례로 채워지는 선: 바탕 선과 같은 자리에 겹쳐 두고 위에서부터 편다 */
+.qbatch-fill { position: absolute; left: calc(var(--space-16) + var(--qbatch-marker-size) / 2 - 1px); top: calc(var(--qbatch-marker-offset) + var(--qbatch-marker-size) / 2); bottom: calc(-1 * var(--qbatch-stage-gap) - var(--qbatch-stage-border)); width: 2px; border-radius: 1px; background: var(--action-primary); transform: scaleY(0); transform-origin: top; transition: transform var(--qbatch-line-time) ease-in-out var(--qbatch-line-late, 0s); z-index: 2; pointer-events: none; }
+.qbatch-line-on > .qbatch-fill { transform: scaleY(1); }
+.qbatch-complete > .qbatch-fill { display: none; }
 .qbatch-track { position: relative; display: flex; gap: var(--qbatch-marker-gap); align-items: flex-start; padding-top: var(--space-12); }
 .qbatch-labels { display: grid; flex: 1; align-content: start; gap: calc(var(--space-4) / 2); min-width: 0; padding-right: var(--space-12); }
 .qbatch-labels > b { font-size: var(--font-17); font-weight: 500; line-height: normal; white-space: nowrap; }
@@ -109,7 +130,8 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
 .qbatch-stage.current .qbatch-labels > b { font-weight: 700; }
 .qbatch-stage.current .qbatch-labels small { color: var(--action-primary-pressed); }
 .qbatch-stage.current .qbatch-track { color: var(--action-primary-pressed); }
-.qbatch-mark { position: relative; z-index: 2; width: var(--qbatch-marker-size); height: var(--qbatch-marker-size); flex: none; color: var(--text-on-accent); }
+.qbatch-mark { position: relative; z-index: 2; width: var(--qbatch-marker-size); height: var(--qbatch-marker-size); flex: none; color: var(--text-on-accent); border-radius: 50%; transition: transform var(--qbatch-dot-time) ease var(--qbatch-dot-late, 0s), box-shadow var(--qbatch-dot-time) ease var(--qbatch-dot-late, 0s); }
+.qbatch-dot-on .qbatch-mark { transform: scale(1.1); box-shadow: 0 0 0 2px var(--action-primary); }
 .qbatch-icon, .qbatch-check { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
 .qbatch-stage.current .qbatch-mark::after { content: ''; position: absolute; inset: -1px; border: 1px solid var(--action-primary); border-radius: 50%; pointer-events: none; animation: qbatch-current-ring 2.6s var(--ease-out) infinite; }
 @keyframes qbatch-current-ring { 0% { transform: scale(0.85); opacity: 0.6; } 85%, 100% { transform: scale(1.6); opacity: 0; } }
@@ -124,5 +146,5 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
 .qbatch-focus:focus-visible { position: static; width: auto; height: auto; clip-path: none; font-size: var(--font-18); }
 .qbatch-content :deep(.rp) { padding: 0; border: 0; background: var(--surface-card); animation: none; }
 @media (max-width: 760px) { .qbatch-stage { grid-template-columns: 1fr; gap: var(--space-16); } .qbatch-content { padding: var(--space-12); margin-left: calc(var(--qbatch-marker-size) + var(--qbatch-marker-gap)); } }
-@media (prefers-reduced-motion: reduce) { .qbatch-stage.current .qbatch-mark::after { animation: none; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .qbatch-stage.current .qbatch-mark::after { animation: none; opacity: 0; } .qbatch-fill, .qbatch-mark { transition: none; } }
 </style>
