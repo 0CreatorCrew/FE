@@ -81,7 +81,7 @@ const cascade = (index) => { const filled = cascadeFilled(index, lit.value.activ
 .btimeline-stage.wait { padding-block: var(--space-8); --btimeline-marker-offset: calc(var(--space-8) + var(--space-12) + var(--space-4) / 2 + var(--btimeline-marker-size) / 2); }
 .btimeline-stage.wait .btimeline-track { padding-top: calc(var(--space-12) + var(--space-4) / 2); }
 .btimeline-stage.wait .btimeline-content { min-height: 44px; padding: var(--space-12) var(--space-16); align-content: center; }
-@media (max-width: 760px) { .btimeline-stage { grid-template-columns: 1fr; gap: var(--space-16); } .btimeline-content { padding: var(--space-12); margin-left: calc(var(--btimeline-marker-size) + var(--btimeline-marker-gap)); } }
+@media (max-width: 760px) { .btimeline-content { padding: var(--space-12); } }
 @media (prefers-reduced-motion: reduce) { .btimeline-stage { animation: none; } .btimeline-stage.current .btimeline-mark::after { animation: none; opacity: 0; } .btimeline-fill, .btimeline-mark { transition: none; } }
 /* 단계마다 옅은 틀로 영역을 나눈다. 지금 단계의 틀만 키 컬러의 옅은 파랑으로 켠다(번쩍이는 색은 쓰지 않는다) */
 .btimeline { --btimeline-marker-size: 28px; --btimeline-stage-gap: var(--space-12); }
@@ -89,7 +89,9 @@ const cascade = (index) => { const filled = cascadeFilled(index, lit.value.activ
 .btimeline .btimeline-stage.current { --stage-bg: color-mix(in srgb, var(--action-primary) 2.5%, var(--surface-card)); border-color: color-mix(in srgb, var(--action-primary) 18%, var(--border-line)); background: var(--stage-bg); }
 /* 틀 안쪽 좌우를 넉넉히 두고, 왼쪽 단계 칸을 넓혀 제목과 내용이 붙지 않게 한다 */
 .btimeline .btimeline-stage { padding-inline: var(--space-24); }
-@media (min-width: 761px) { .btimeline .btimeline-stage { grid-template-columns: 184px minmax(0, 1fr); } }
+@media (min-width: 1181px) { .btimeline .btimeline-stage { grid-template-columns: 184px minmax(0, 1fr); } }
+/* 폭이 좁으면 제목을 내용 위로 올려 한 칸으로 쌓는다(왼쪽 칸이 공정 띠를 눌러 글이 겹치던 것). 쌓였을 때는 잇는 선을 두지 않는다 */
+@media (max-width: 1180px) { .btimeline .btimeline-stage { grid-template-columns: minmax(0, 1fr); gap: var(--space-12); } .btimeline .btimeline-stage::after, .btimeline .btimeline-fill { display: none; } .btimeline .btimeline-stage:not(.wait) .btimeline-track { padding-top: 0; } }
 .btimeline .btimeline-stage::after { border-color: var(--border-line); border-left-width: 2px; left: calc(var(--space-24) + var(--btimeline-marker-size) / 2 - 1px); }
 .btimeline .btimeline-fill { left: calc(var(--space-24) + var(--btimeline-marker-size) / 2 - 1px); }
 .btimeline .btimeline-track { gap: var(--space-8); }
@@ -99,8 +101,8 @@ const cascade = (index) => { const filled = cascadeFilled(index, lit.value.activ
 .btimeline .btimeline-labels { padding-top: calc(var(--space-4) / 2); }
 .btimeline .btimeline-labels > b { font-size: var(--font-17); font-weight: 700; color: var(--text-primary); }
 .btimeline .btimeline-labels small { font-size: var(--font-13); color: var(--text-secondary); }
-.btimeline .btimeline-stage.current .btimeline-labels small { color: var(--action-primary); font-weight: 600; }
-.btimeline .btimeline-stage.wait .btimeline-labels > b { color: var(--text-tertiary); font-weight: 500; }
+.btimeline .btimeline-stage.current .btimeline-labels small { color: color-mix(in srgb, var(--action-primary-pressed) 70%, var(--text-primary)); font-weight: 600; }
+.btimeline .btimeline-stage.wait .btimeline-labels > b { color: color-mix(in srgb, var(--text-secondary) 80%, var(--text-primary)); font-weight: 500; }
 .btimeline .btimeline-mark { font-size: var(--font-14); }
 /* 지금 단계는 번지는 고리를 되풀이하지 않고, 번호 원 둘레에 옅은 테를 한 겹 두르는 것으로 알린다 */
 .btimeline .btimeline-stage.current .btimeline-mark::after { animation: none; inset: -4px; border: 0; background: none; box-shadow: 0 0 0 4px var(--action-primary-tint); opacity: 1; transform: none; }

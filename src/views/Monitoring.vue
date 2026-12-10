@@ -61,7 +61,7 @@ function placeTip() {
   if (!hoverEl?.isConnected) return
   const box = (hoverEl.querySelector('.hit') ?? hoverEl).getBoundingClientRect()
   const middle = Math.max(8 + TIP_HALF, Math.min(window.innerHeight - 8 - TIP_HALF, box.top + box.height / 2))
-  hoverBox.value = { left: box.left, right: box.right, middle }
+  hoverBox.value = { left: box.left, right: box.right, bottom: box.bottom, middle }
 }
 function hoverOn(b, event) { hoverEl = event.currentTarget; placeTip(); hover.value = b.no }
 // 풍선이 떠 있는 동안 화면이나 차트가 스크롤되면 칸을 따라가게 다시 잰다
@@ -71,7 +71,11 @@ onBeforeUnmount(() => window.removeEventListener('scroll', followTip, { capture:
 // 값 풍선을 그릴 배치: 이 줄에 올려 둔 배치가 있으면 그것 하나, 없으면 없음
 const tipOf = (r) => {
   const i = r.batches.findIndex((b) => b.no === hover.value)
-  return i < 0 ? [] : [{ b: r.batches[i], ...yieldTooltipLayout(hoverBox.value, { left: 8, width: window.innerWidth - 16 }) }]
+  if (i < 0) return []
+  const box = hoverBox.value, at = yieldTooltipLayout(box, { left: 8, width: window.innerWidth - 16 })
+  // 양쪽 옆에 자리가 없으면(좁은 화면) 올린 칸을 덮지 않게 칸 아래에 둔다
+  const beside = at.left >= box.right || at.left + at.width <= box.left
+  return [{ b: r.batches[i], ...at, top: beside ? box.middle : Math.min(window.innerHeight - 8 - TIP_HALF, box.bottom + 8 + TIP_HALF) }]
 }
 
 const product = computed(() => data.value?.products[code.value])
@@ -774,10 +778,10 @@ v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month
                     <text :x="x(i, r)" :y="H - 19" text-anchor="middle" class="no num">{{ b.no }}</text>
                   </g>
                 </svg>
-                <template v-for="{ b, left, width } in tipOf(r)" :key="'t' + b.no">
+                <template v-for="{ b, left, width, top } in tipOf(r)" :key="'t' + b.no">
                   <div
 class="tip btip"
-                    :style="{ position: 'fixed', left: left + 'px', width: width + 'px', top: hoverBox.middle + 'px', transform: 'translateY(-50%)' }">
+                    :style="{ position: 'fixed', left: left + 'px', width: width + 'px', top: top + 'px', transform: 'translateY(-50%)' }">
                     <p class="btip-hd"><b class="num">Batch {{ b.no }}</b><em :class="tipTone(b)">{{ tipState(b) }}</em></p>
                     <template v-if="b.yield != null">
                       <p><span>타정 수율</span><b class="num" :class="{ bad: below(b) }">{{ fx(b.yield) }}</b></p>

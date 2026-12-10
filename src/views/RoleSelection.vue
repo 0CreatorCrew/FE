@@ -235,6 +235,8 @@ const cut = computed(() => time.value > TOTAL - 0.45 || time.value < 0.25)
 .rselect-welcome::after { content: ''; position: absolute; inset: 0; background: var(--surface-muted); opacity: 0; pointer-events: none; transition: opacity 0.3s ease; }
 .rselect-welcome.leaving::after { opacity: 1; }
 .rselect-badge { min-height: 0; }
+/* 짙은 바탕 위라 초점 테를 흰색으로 둔다 */
+.rselect-hello .btn:focus-visible { outline: 2px solid var(--text-on-accent); outline-offset: 3px; }
 .rselect-hello { display: grid; justify-items: center; gap: var(--space-8); padding: 0 var(--space-24) calc(var(--space-24) * 2); text-align: center; }
 .rselect-hello h2 { font-size: var(--font-28); color: var(--text-on-accent); }
 .rselect-hello p { color: color-mix(in srgb, var(--text-on-accent) 72%, transparent); font-size: var(--font-16); letter-spacing: 0.08em; }

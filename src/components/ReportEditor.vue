@@ -351,7 +351,7 @@ async function submit() {
                   <th scope="row"><span class="redit-row-label">{{ entry.k }}<ReportReviewMark v-if="bodyReviewVisible" :label="completionRowState(entry)" /></span></th>
                   <td><div class="redit-completion-parts"><div v-for="(part, index) in entry.parts" :key="index" class="redit-completion-part">
                     <template v-if="part.row && canEditRow(part.row, part.section)">
-                      <textarea v-fit :value="part.row.v" rows="1" :data-row-key="part.key" :disabled="submitting || busy" :aria-label="entry.k + ' ' + part.label" :aria-invalid="validationError?.section === part.section && validationError?.key === part.key || undefined" @input="inputRow(part.row, $event, part.section)"></textarea>
+                      <textarea v-fit :class="{ edited: part.row.v !== part.row.first }" :value="part.row.v" rows="1" :data-row-key="part.key" :disabled="submitting || busy" :aria-label="entry.k + ' ' + part.label" :aria-invalid="validationError?.section === part.section && validationError?.key === part.key || undefined" @input="inputRow(part.row, $event, part.section)"></textarea>
                       <small v-if="validationError?.section === part.section && validationError?.key === part.key" class="redit-row-error" role="alert">{{ validationError.message }}</small>
                       <small v-if="part.row.v !== part.row.first" class="redit-by">고침</small>
                     </template>

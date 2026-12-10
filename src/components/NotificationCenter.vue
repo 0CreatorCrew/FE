@@ -125,8 +125,8 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
 .nc-header { display: flex; align-items: center; justify-content: space-between; padding: var(--space-24) var(--space-24) var(--space-12); }
 .nc-title { font-size: var(--font-20); font-weight: 500; }
 /* 닫기 단추는 그림 부품의 틀과 같은 모양: 테두리 없는 옅은 회색 원 */
-.nc-close { width: var(--btn-h-sm); height: var(--btn-h-sm); border-radius: 50%; border: 0; background: var(--surface-muted); color: var(--text-sub-strong); display: grid; place-items: center; transition: background 0.15s ease; }
-.nc-close:hover { background: var(--action-neutral); }
+.nc-close { width: var(--btn-h-sm); height: var(--btn-h-sm); border-radius: 50%; border: 0; background: var(--action-neutral); color: var(--text-sub-strong); display: grid; place-items: center; transition: background 0.15s ease; }
+.nc-close:hover { background: color-mix(in srgb, var(--text-primary) 10%, transparent); }
 .nc-list { position: relative; overflow-y: auto; overflow-x: hidden; padding: var(--space-4) var(--space-16) var(--space-20); display: flex; flex-direction: column; gap: var(--space-12); }
 .nc-day { font-size: var(--font-13); font-weight: 500; color: var(--text-sub-strong); padding: var(--space-4) var(--space-8) 0; }
 .nc-empty { margin: var(--space-24) auto; padding: var(--space-16); color: var(--text-secondary); display: grid; justify-items: center; gap: var(--space-12); }

@@ -13,6 +13,11 @@ const faceReady = ref(false)
 // 창을 마우스로 닫아 프로그램이 돌려준 초점은 테두리도 없으므로 웃지 않는다
 const over = ref(false), keyed = ref(false)
 const happy = computed(() => over.value || keyed.value)
+// 자판 초점으로 웃는 것은 잠깐만 한다. 초점이 단추에 오래 남아도(창을 닫고 돌아온 때처럼) 얼굴이 쉬지 않고 뛰지 않게 한다
+let keyTimer = 0
+const onKeyFocus = (event) => { clearTimeout(keyTimer); keyed.value = event.target.matches(':focus-visible'); if (keyed.value) keyTimer = setTimeout(() => { keyed.value = false }, 2400) }
+const onKeyBlur = () => { clearTimeout(keyTimer); keyed.value = false }
+onBeforeUnmount(() => clearTimeout(keyTimer))
 // 화면이 자료를 기다리는 동안은 주 스레드가 비어 있어 쉬는 틈이 바로 온다. 화면 조각과 첫 자료 요청이 먼저 나가도록 1.2초를 기다린 뒤 쉬는 틈을 찾는다
 let wait = 0, idle = 0
 onMounted(() => {
@@ -33,7 +38,7 @@ async function close() {
 <template>
   <div class="ask" :class="{ open }" @keydown.esc="open && close()">
     <AskPanel v-if="open" id="ask-panel" @close="close" />
-    <button v-show="!open" ref="launch" type="button" class="ask-launch" aria-haspopup="dialog" :aria-expanded="open" @click="open = true; over = false; keyed = false" @pointerenter="over = true" @pointerleave="over = false" @focus="keyed = $event.target.matches(':focus-visible')" @blur="keyed = false">
+    <button v-show="!open" ref="launch" type="button" class="ask-launch" aria-haspopup="dialog" :aria-expanded="open" @click="open = true; over = false; keyed = false" @pointerenter="over = true" @pointerleave="over = false" @focus="onKeyFocus" @blur="onKeyBlur">
       <span class="ask-face" aria-hidden="true">
         <svg v-if="!faceReady" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v10.5H10l-4.5 3.5V16H4z" /></svg>
         <AgentBot v-if="faceWanted" v-show="faceReady" :size="34" :happy="happy" calm />
