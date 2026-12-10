@@ -6,9 +6,9 @@ const RETRY_MIN_MS = 1000, RETRY_MAX_MS = 30000, RETRY_DEFAULT_MS = 3000
 const retryable = error => error instanceof ApiError && (error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500)
 export const notificationRetry = (value, failures = 0) => Math.min(RETRY_MAX_MS, Math.max(RETRY_MIN_MS, value) * 2 ** Math.min(failures, 5))
 
-export function createNotificationSubscription(transport, requests) {
+export function createNotificationSubscription(transport, requests, { received = () => {} } = {}) {
   const error = shallowRef(null)
-  const context = { transport, requests, error, job: null, cursor: null, retry: RETRY_DEFAULT_MS, failures: 0 }
+  const context = { transport, requests, received, error, job: null, cursor: null, retry: RETRY_DEFAULT_MS, failures: 0 }
   return {
     get error() { return error.value },
     start: () => start(context),
@@ -74,6 +74,7 @@ function handlers(context, job) {
       if (context.requests.receiveNotification(event)) {
         context.cursor = event.notification.id
         context.failures = 0
+        context.received(context.requests.items.find(item => item.id === event.notification.id))
       }
     },
   }

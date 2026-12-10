@@ -5,7 +5,7 @@ import { parse, compileScript } from '@vue/compiler-sfc'
 import { baseParse } from '@vue/compiler-dom'
 import { canApproveFinalReport } from './capaFinalReportActions'
 import { completion, rawCompletion, closedCompletion } from '../tools/fixtures/completionWrite'
-import { completionWriteState, completionSnapshot, acceptCompletion, completionCanEdit } from './completionWriteData'
+import { completionWriteState, completionSnapshot, acceptCompletion, completionCanEdit, completionApprovalReason } from './completionWriteData'
 import { createCompletionWriteActions } from './completionWriteActions'
 
 const view = name => parse(readFileSync(new URL(`./views/${name}.vue`, import.meta.url), 'utf8')).descriptor
@@ -70,7 +70,7 @@ function completionPage(data = completion()) {
   const actions = createCompletionWriteActions(state, 29, transport, { isCurrent: () => current })
   const descriptor = view('QaCompletionReport'), ast = compileScript(descriptor, { id: 'completion-click' }).scriptSetupAst
   const declaration = ast.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'complete')
-  const click = evaluate(descriptor.scriptSetup.content.slice(declaration.start, declaration.end), { realQuery: { value: true }, actual: actions, actions: null })
+  const click = evaluate(descriptor.scriptSetup.content.slice(declaration.start, declaration.end), { realQuery: { value: true }, actual: { ...actions, state: { value: state } }, actions: null, completeDisabled: { get value() { return state.processing || !state.needsApprovalCheck && !!completionApprovalReason(state, { required: false }) } }, toast: { show: vi.fn() }, editor: { value: null } })
   return { state, transport, click, actions, leave: () => { current = false; actions.dispose() } }
 }
 it.each([completion(rawCompletion({ can_edit: false, can_approve: false })), closedCompletion()])('편집·승인 불가 또는 종결한 완료보고서는 업무 버튼이 없다', data => {

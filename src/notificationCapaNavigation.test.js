@@ -43,11 +43,12 @@ it.each([['capa', 'report', 'capaReport'], ['effectiveness', 'evaluation', 'capa
   expect(back(document(kind), target.state, { personId: 9, role: 'quality' }).to).toEqual({ path: '/qa/reports' })
   expect(back(document(kind), target.state, { ...owner, role: 'process' }).to).toEqual({ path: '/qa/reports' })
 })
-it.each(['capa', 'effectiveness', 'completion'])('%s는 공정 사용자를 QA 경로로 보내거나 문서 조회하지 않는다', async kind => {
-  const { api, resolve } = setup(kind)
-  expect(await resolve({ ...item(kind), recipientId: 7 }, { personId: 7, role: 'process' })).toBeNull()
-  Object.values(api).forEach(fn => expect(fn).not.toHaveBeenCalled())
+it.each(['capa', 'effectiveness', 'completion'])('%s 공정은 QA 경로로 보내지 않는다', async kind => {
+  const { resolve } = setup(kind)
+  const result = await resolve({ ...item(kind), recipientId: 7 }, { personId: 7, role: 'process' })
+  expect(result?.path.startsWith('/qa/')).not.toBe(true)
 })
+
 it.each(['capa', 'effectiveness', 'completion'])('%s의 null 사건은 단일 관계로만 해소하며 잘못된 식별자는 차단한다', async kind => {
   const { api, resolve } = setup(kind)
   expect((await resolve({ ...item(kind), target: { ...item(kind).target, incidentId: null } })).path).toContain('/27/')
@@ -152,4 +153,24 @@ it.each(['capa', 'effectiveness', 'completion'])('%s의 null 공정도 확정 �
   const value = document(kind); value.documents[0].available = false
   api[kind === 'capa' ? 'capaReport' : kind === 'effectiveness' ? 'capaEffectiveness' : 'completionReport'].mockResolvedValueOnce(value)
   expect(await resolve(notice)).toBeNull()
+})
+
+it.each([['CAPA 승인','capa','/monitoring'], ['CAPA 보고서 승인','capa','/reports/incidents/27/capa'], ['완료보고서 승인','completion','/reports/incidents/27/completion']])('%s 공정 목적지를 구분한다', async (type, kind, path) => {
+  const { resolve } = setup(kind)
+  const target = await resolve({ ...item(kind), recipientId: 7, type }, { personId: 7, role: 'process' }, { path: '/reports', query: {} })
+  expect(target.path).toBe(path); expect(target.query).toMatchObject({ code: '0017', batch: 'LOT-0007' })
+})
+it('공정 CAPA 승인 알림은 검증한 사건의 CAPA 대시보드 초점을 전달한다', async () => {
+  const { resolve } = setup('capa'), user = { personId: 7, role: 'process' }
+  const target = await resolve({ ...item('capa'), recipientId: 7, type: 'CAPA 승인' }, user)
+  expect(target).toEqual({ path: '/monitoring', query: { code: '0017', batch: 'LOT-0007' }, state: { processCapaFocus: { ...user, incidentId: 27, code: '0017', batch: 'LOT-0007', stage: 'capa' } } })
+})
+it.each(['quality', 'process'])('%s CAPA 분석 완료는 해당 배치 대시보드 CAPA 영역으로 이동한다', async role => {
+ const { resolve } = setup('capa')
+ const user = { personId: role === 'quality' ? 8 : 7, role }
+ const notice = { ...item('capa'), recipientId: user.personId, type: 'CAPA 완료' }
+ const target = await resolve(notice, user)
+ expect(target.path).toBe(`${role === 'quality' ? '/qa' : ''}/monitoring`)
+ expect(target.query).toEqual({ code: '0017', batch: 'LOT-0007' })
+ expect(target.state[role === 'quality' ? 'qaServerWorkflowFocus' : 'processCapaFocus']).toMatchObject({ ...user, incidentId: 27, code: '0017', batch: 'LOT-0007', stage: 'capa' })
 })

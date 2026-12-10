@@ -55,3 +55,12 @@ it.each([
   () => readNotificationItem(item({ yield_detail: { ...item().yield_detail, yield_pct: '' } })),
   () => readNotificationReceipt({ notification: item(), unread_count: 0 }),
 ])('잘못된 응답을 빈 목록이나 성공으로 바꾸지 않는다', (read) => expect(read).toThrow('응답'))
+
+it.each([
+  ['RCA 완료', 'RCA 보고서 작성 완료', 7],
+  ['RCA 승인', 'RCA 보고서 승인 완료', 7],
+])('A 작업 계약의 %s는 서버 표시·수신자·rca target을 그대로 보존한다 (fixture)', (type, label, recipient) => {
+  const raw = item({ notification_type: type, type_label: label, title: label, popup_title: label, recipient_id: recipient, yield_detail: null })
+  raw.target = { ...raw.target, incident_id: 27, report: 'rca' }
+  expect(readNotificationItem(raw)).toMatchObject({ type, typeLabel: label, title: label, popupTitle: label, recipientId: recipient, target: { incidentId: 27, report: 'rca' } })
+})

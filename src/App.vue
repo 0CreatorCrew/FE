@@ -25,6 +25,7 @@ import { capaPath, CAPA_MENU_LABEL } from './qaCapa'
 import { createAuthenticatedLogout } from './logout'
 import { qaViewKey } from './qaReportNavigation'
 import { REAL_NOTIFICATIONS } from './notificationConfig'
+import { useReportEvents } from './useReportEvents'
 import { serverNotifications, useNotificationSession } from './notificationUi'
 import logo from './assets/login/sk-ax-logo.png'
 import { FACES } from './faces'
@@ -47,6 +48,10 @@ function refreshQaNotices() {
   if (!REAL_NOTIFICATIONS && qaNotify.active && !qaNotify.item && !qaNotify.loading && !qaNotify.processing && !document.hidden) void qaNotify.load()
 }
 const stopNotifications = REAL_NOTIFICATIONS ? useNotificationSession(auth, serverNotifications, AUTH_STATE.READY) : () => {}
+// RCA 제출은 새 알림 대신 사건 상태를 변경한다. 기존 QA 알림의 검토 요청 상태도 갱신한다.
+useReportEvents(() => REAL_NOTIFICATIONS && workspace.value && qa.value ? { personId: auth.user?.personId, role: auth.user?.role, version: auth.version() } : null, () => {
+  if (workspace.value && qa.value && !serverNotifications.updating) void serverNotifications.load()
+})
 let noticeTimer
 onMounted(() => {
   window.addEventListener('focus', refreshQaNotices)
@@ -143,6 +148,7 @@ watch(() => welcoming.value || logoutState.authenticating || logoutState.process
     <NotificationCenter v-if="workspace && REAL_NOTIFICATIONS" :center="serverNotifications" panel-id="server-notification-panel" />
     <NotificationCenter v-if="workspace && !REAL_NOTIFICATIONS && !qa" />
     <QaNotifications v-if="workspace && !REAL_NOTIFICATIONS && qa" />
+    <Alarm v-if="workspace && REAL_NOTIFICATIONS" :source="serverNotifications.alarm" />
     <Alarm v-if="workspace && !REAL_NOTIFICATIONS && qa" :source="qaNotify" review />
     <Ask v-if="workspace" />
     <Toast />

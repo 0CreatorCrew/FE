@@ -7,7 +7,7 @@ import { useTextareaFit } from '../useTextareaFit'
 const { vFit, fit } = useTextareaFit()
 import ReportLockedValue from './ReportLockedValue.vue'
 import ReportReviewMark from './ReportReviewMark.vue'
-const props = defineProps({ columns: { type: Array, required: true }, rows: { type: Array, required: true }, cellLabels: Object, showReview: { type: Boolean, default: true }, evidenceTable: Boolean, paragraphValues: Boolean, rowStates: Array, rowGroups: Array, whyTable: Boolean, rcaWhyTable: Boolean, rootTable: Boolean, causeTable: Boolean, rowReviewOnly: Boolean, cellStates: Array, cellEditable: Array, reviewBusy: Boolean, highlightColumn: { type: Number, default: -1 }, actionColumn: { type: Number, default: -1 }, endActions: Boolean, emptyText: String })
+const props = defineProps({ columns: { type: Array, required: true }, rows: { type: Array, required: true }, cellLabels: Object, showReview: { type: Boolean, default: true }, actionRecords: Boolean, evidenceTable: Boolean, paragraphValues: Boolean, rowStates: Array, rowGroups: Array, whyTable: Boolean, rcaWhyTable: Boolean, rootTable: Boolean, causeTable: Boolean, rowReviewOnly: Boolean, cellStates: Array, cellEditable: Array, reviewBusy: Boolean, highlightColumn: { type: Number, default: -1 }, actionColumn: { type: Number, default: -1 }, endActions: Boolean, emptyText: String })
 defineEmits(['open-document', 'edit-cell'])
 function displayCell(cell, row, column) {
   const value = reportCellDisplayValue(cell, row, column, props.columns)
@@ -20,7 +20,7 @@ const displayStates = computed(() => reportTableReviewMarks(props.rows, props.ro
 
 <template>
   <div class="rreadonly-scroll">
-    <table class="rreadonly-table" :class="{ 'rreadonly-pair': !grouped && columns.length === 2, 'rreadonly-why': grouped, 'rreadonly-with-actions': actionColumn >= 0, 'rreadonly-end-actions': endActions, 'rreadonly-evidence': evidenceTable, 'rreadonly-rca-why': rcaWhyTable }">
+    <table class="rreadonly-table" :class="{ 'rreadonly-action-records': actionRecords, 'rreadonly-pair': !grouped && columns.length === 2, 'rreadonly-why': grouped, 'rreadonly-with-actions': actionColumn >= 0, 'rreadonly-end-actions': endActions, 'rreadonly-evidence': evidenceTable, 'rreadonly-rca-why': rcaWhyTable }">
       <colgroup v-if="grouped"><col class="rreadonly-why-cause" /><col class="rreadonly-why-stage" /><col v-for="column in columns.slice(1)" :key="column" /></colgroup>
       <colgroup v-else-if="rcaWhyTable"><col v-for="column in columns" :key="column" /></colgroup>
       <colgroup v-else-if="actionColumn >= 0"><col v-for="column in columns" :key="column" /></colgroup>
@@ -31,7 +31,7 @@ const displayStates = computed(() => reportTableReviewMarks(props.rows, props.ro
           <th v-if="grouped && (rowGroups?.[rowIndex]?.groupLabel || !rowGroups?.[rowIndex]?.causeId)" class="rreadonly-cause-cell" scope="rowgroup" :rowspan="rowGroups?.[rowIndex]?.rowSpan || 1">{{ rowGroups?.[rowIndex]?.groupLabel }}</th>
           <template v-for="(cell, index) in row" :key="index">
             <th v-if="index === 0" scope="row">
-              <span class="rreadonly-label">
+              <span class="rreadonly-label" :class="{ 'rreadonly-review-first': rowReviewOnly }">
                 <textarea v-if="cellEditable?.[rowIndex]?.[index]" v-fit :value="cell" rows="1" :disabled="reviewBusy" :aria-label="columns[index] + ' ' + (rowIndex + 1)" @input="fit($event.target); $emit('edit-cell', { row: rowIndex, column: index, value: $event.target.value })"></textarea>
                 <ReportLockedValue v-else-if="cellEditable">{{ displayCell(cell, row, index) }}</ReportLockedValue>
                 <span v-else>{{ displayCell(cell, row, index) }}</span>
@@ -75,11 +75,15 @@ const displayStates = computed(() => reportTableReviewMarks(props.rows, props.ro
 .rreadonly-why-stage { width: calc(var(--space-20) * 8); }
 .rreadonly-table.rreadonly-why tbody th { width: auto; min-width: 0; }
 .rreadonly-why .rreadonly-cause-cell { border-right: 1px solid var(--border-line); vertical-align: middle; text-align: center; font-weight: 700; }
-.rreadonly-why .rreadonly-label { min-width: 0; }
+.rreadonly-why .rreadonly-review-first { justify-content: flex-start !important; }
+.rreadonly-review-first > .rreadonly-review { order: -1; flex: none; }
+.rreadonly-label { min-width: 0; }
 .rreadonly-why .rreadonly-review { flex: none; }
 .rreadonly-table textarea { display: block; width: 100%; min-width: 0; padding: var(--space-8); border: 1px solid var(--border-line); border-radius: var(--radius-10); background: var(--surface-card); color: var(--text-primary); font: inherit; line-height: 1.6; resize: none; overflow: hidden; }
 .rreadonly-table textarea:focus-visible { outline: 2px solid var(--action-primary); outline-offset: 1px; }
 .rreadonly-review { display: inline-flex; align-items: center; gap: var(--space-8); }
+.rreadonly-review-first { justify-content: flex-start !important; }
+.rreadonly-review-first > .rreadonly-review { order: -1; flex: none; }
 .rreadonly-label { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .rreadonly-scroll { min-width: 0; overflow-x: auto; }
 .rreadonly-table { width: 100%; border-collapse: collapse; font-size: var(--font-14); line-height: 1.6; text-align: left; }
@@ -115,4 +119,13 @@ const displayStates = computed(() => reportTableReviewMarks(props.rows, props.ro
 .rreadonly-evidence thead th:last-child, .rreadonly-evidence .rreadonly-action-cell { text-align: left; }
 @media (max-width: 760px) { .rreadonly-evidence col:first-child { width: calc(var(--space-16) * 7); } }
 @media (max-width: 760px) { .rreadonly-pair tbody th { width: 110px; } }
+.rreadonly-table.rreadonly-action-records { table-layout: fixed; min-width: 900px; }
+.rreadonly-action-records col:first-child { width: 150px; }
+.rreadonly-action-records col:nth-child(2) { width: auto; }
+.rreadonly-action-records col:nth-child(3) { width: 112px; }
+.rreadonly-action-records col:nth-child(4) { width: 100px; }
+.rreadonly-action-records col:nth-child(5) { width: 132px; }
+.rreadonly-action-records col:last-child { width: 136px; }
+.rreadonly-action-records tbody th, .rreadonly-action-records td:not(:nth-child(2)) { white-space: nowrap; overflow-wrap: normal; }
+.rreadonly-action-records td:nth-child(2) { white-space: pre-wrap; word-break: keep-all; }
 </style>

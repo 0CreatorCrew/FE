@@ -1,3 +1,6 @@
+import { createRouter, createMemoryHistory } from 'vue-router'
+import { toast } from './toast'
+import { createNotificationReentry, notificationReentry } from './notificationReentry'
 import { afterEach, expect, it, vi } from 'vitest'
 import { notificationDocumentTarget, captureNotificationNavigation } from './notificationNavigation'
 import { incidentRouteIdentity, serverIncidentBack } from './incidentReportNavigation'
@@ -128,4 +131,41 @@ it('공정 null은 누락 필드와 다르며 실제 문서·available·권한 �
   const unavailable = report(); unavailable.serverIncident.documents[0].available = false; f.api.incidentReport.mockResolvedValueOnce(unavailable)
   expect(await f.resolve(notice({ stepNo: null }))).toBeNull()
   f.api.incidentReport.mockRejectedValueOnce({ status: 403 }); await expect(f.resolve(notice({ stepNo: null }))).rejects.toMatchObject({ status: 403 })
+})
+
+it('같은 실제 문서는 재조회하지 않고 현재 페이지 토스트를 표시하며 계정 전환을 차단한다', async () => {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/reports/incidents/:incidentId/rca', component: {} }] })
+  await router.push('/reports/incidents/27/rca')
+  const route = { get path() { return router.currentRoute.value.path }, get fullPath() { return router.currentRoute.value.fullPath }, get query() { return router.currentRoute.value.query } }
+  const session = { status: 'ready', user: owner, version: () => 1 }
+  const reload = vi.fn(async () => ({ incidentId: 27 }))
+  const stop = notificationReentry.register(() => ({ ...owner, version: 1, path: route.path, incidentId: 27 }), reload)
+  try {
+    const nav = captureNotificationNavigation({}, router, session, route, () => true, 'ready')
+    expect(await nav.navigate({ path: route.path })).toBe(true); expect(reload).not.toHaveBeenCalled(); expect(toast.items.at(-1)?.text).toBe('현재 해당 페이지에 있습니다.')
+    session.user = { personId: 8, role: 'quality' }; expect(await nav.navigate({ path: route.path })).toBe(false)
+  } finally { stop() }
+})
+it('재진입 대상이 없거나 조회 중 사용자가 바뀌면 성공으로 처리하지 않는다', async () => {
+  const registry = createNotificationReentry(), actor = { ...owner, version: 1 }, target = { path: '/reports/incidents/27/rca', params: { incidentId: '27' } }
+  await expect(registry.request(target, actor)).rejects.toThrow('새로 불러올 수 없습니다')
+  let identity = { ...actor, path: target.path, incidentId: 27 }; const pending = Promise.withResolvers()
+  const stop = registry.register(() => identity, () => pending.promise), task = registry.request(target, actor)
+  identity = { ...identity, personId: 8 }; pending.resolve({ incidentId: 27 }); expect(await task).toBe(false); stop()
+})
+it('가드 차단은 중복 이동과 구분하며 실제 오류로 남긴다', async () => {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/reports', component: {} }, { path: '/target', component: {} }] })
+  await router.push('/reports'); router.beforeEach(() => false)
+  const route = router.currentRoute.value, session = { status: 'ready', user: owner, version: () => 1 }
+  const nav = captureNotificationNavigation({}, router, session, route, () => true, 'ready')
+  await expect(nav.navigate({ path: '/target' })).rejects.toThrow('화면 이동이 중단')
+})
+it('더 새 navigation에 취소된 이동은 가드 차단이나 성공으로 처리하지 않는다', async () => {
+  const router = createRouter({ history: createMemoryHistory(), routes: ['/reports','/target','/other'].map(path => ({ path, component: {} })) })
+  await router.push('/reports'); const pending = Promise.withResolvers()
+  router.beforeEach(to => to.path === '/target' ? pending.promise : undefined)
+  const route = { get path() { return router.currentRoute.value.path }, get fullPath() { return router.currentRoute.value.fullPath }, get query() { return router.currentRoute.value.query } }
+  const nav = captureNotificationNavigation({}, router, { status: 'ready', user: owner, version: () => 1 }, route, () => true, 'ready')
+  const task = nav.navigate({ path: '/target' }); await Promise.resolve(); await router.push('/other'); pending.resolve()
+  await expect(task).rejects.toMatchObject({ name: 'AbortError' })
 })

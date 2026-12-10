@@ -1,23 +1,34 @@
-import { reactive } from 'vue'
+import { reportListChanges } from './reportListChanges'
+import { reactive, watch } from 'vue'
+import { notificationVisible, visibleNotificationTransport } from './notificationVisibility'
 import { createNotificationState } from './notificationState'
 import { notificationRow, notificationEntryMessage, supportedNotificationReport } from './notificationPresentation'
 import { createNotificationSubscription } from './notificationSubscription'
+import { createNotificationAlarm } from './notificationAlarm'
 
 const SESSION_REQUIRED = new Error('실제 서버 로그인을 먼저 확인해 주세요')
 
 export function createNotificationCenter(transport, { live = false } = {}) {
-  const requests = createNotificationState(transport)
-  const subscription = live ? createNotificationSubscription(transport, requests) : null
+  let context
+  const visibleApi = visibleNotificationTransport(transport, () => ({ personId: context?.requests.personId, role: context?.role }))
+  const requests = createNotificationState(visibleApi)
+  const subscription = live ? createNotificationSubscription(visibleApi, requests, { received: item => { reportListChanges.invalidate(); if (item?.type !== 'CAPA 보고서' && notificationVisible(item, context.role) && !(context.role === 'process' && ['RCA 승인', 'CAPA 승인', 'CAPA 보고서 승인', '완료보고서 승인'].includes(item?.type))) context.alarm.receive(item) } }) : null
   const load = () => {
     if (!context.ui.active) return Promise.resolve(null)
     const pending = requests.load(); subscription?.start(); return pending
   }
-  const context = { requests, transport, subscription, load, version: null, role: null, epoch: 0, entry: null,
+  context = { requests, transport, subscription, load, version: null, role: null, epoch: 0, entry: null,
     ui: reactive({ open: false, active: false, processing: false, messages: {} }) }
+  context.alarm = createNotificationAlarm(requests, context.ui, (item, navigation) => visit(context, item, navigation), id => requests.readErrors[id]?.message || context.ui.messages[id])
+  watch(() => requests.items.filter(item => item.reviewRequestConfirmed === true && !item.read).map(item => item.id).join(','), () => {
+    if (!context.ui.active || context.role !== 'quality') return
+    for (const item of requests.items) if (item.reviewRequestConfirmed === true && notificationVisible(item, context.role)) context.alarm.receive(item)
+  }, { flush: 'sync' })
   return reactive({
     server: true,
+    alarm: context.alarm,
     get open() { return context.ui.open },
-    get items() { return context.ui.active ? requests.items.map(notificationRow) : [] },
+    get items() { return context.ui.active ? requests.items.filter(item => notificationVisible(item, context.role)).map(notificationRow) : [] },
     get unread() { return context.ui.active ? requests.unreadCount : null },
     get loading() { return requests.loading && !requests.loaded },
     get updating() { return requests.loading },
@@ -29,7 +40,7 @@ export function createNotificationCenter(transport, { live = false } = {}) {
     setUser: (id, version, role = null) => bindUser(context, id, version, role),
     suspend: (id, version, role = context.role) => {
       if (requests.personId !== id || context.version !== version || context.role !== role) { bindUser(context, null, version); return }
-      ++context.epoch; context.subscription?.pause(); requests.suspend()
+      ++context.epoch; context.subscription?.pause(); requests.suspend(); context.alarm.suspend()
       context.entry?.controller.abort(); context.entry = null
       Object.assign(context.ui, { open: false, active: false, processing: false, messages: {} })
     },
@@ -45,6 +56,7 @@ export function createNotificationCenter(transport, { live = false } = {}) {
 function resetUi(context) {
   ++context.epoch
   context.subscription?.reset()
+  context.alarm.reset()
   context.entry?.controller.abort()
   context.entry = null
   Object.assign(context.ui, { open: false, active: false, processing: false, messages: {} })
@@ -69,7 +81,7 @@ function bindUser(context, id, version, role = null) {
 
 function visit(context, item, navigation) {
   if (navigation && !navigation.valid()) return Promise.resolve(null)
-  if (!context.ui.active) return Promise.resolve(null)
+  if (!context.ui.active || !notificationVisible(item, context.role)) return Promise.resolve(null)
   if (context.entry) return context.entry.id === item.id ? context.entry.promise : Promise.resolve(null)
   const entry = { id: item.id, navigation, epoch: context.epoch, controller: new AbortController() }
   context.entry = entry
@@ -90,8 +102,9 @@ async function openEntry(context, entry) {
       if (target && await entry.navigation.navigate(target)) {
         if (!current()) return null
         context.ui.open = false
+        context.alarm.remove(item.id)
         return item
-      } else if (current()) context.ui.messages[item.id] = notificationEntryMessage(item)
+      } else if (current() && entry.navigation.valid()) context.ui.messages[item.id] = notificationEntryMessage(item)
       return current() ? item : null
     }
     const batch = item.target.incidentId === null && supportedNotificationReport(item)
@@ -100,7 +113,7 @@ async function openEntry(context, entry) {
     context.ui.messages[item.id] = notificationEntryMessage(item, batch)
     return item
   } catch (error) {
-    if (current()) context.ui.messages[entry.id] = error.message || '알림의 이동 대상을 확인하지 못했습니다'
+    if (current() && error.name !== 'AbortError') context.ui.messages[entry.id] = error.message || '알림의 이동 대상을 확인하지 못했습니다'
     return null
   } finally {
     if (context.entry === entry) { context.entry = null; context.ui.processing = false }

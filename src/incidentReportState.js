@@ -44,6 +44,7 @@ export function createServerIncidentState(state, api, session) {
     const turn = ++loadTurn
     const report = await api.incidentReport({ incidentId: baseline.incidentId, code: baseline.code, batch: baseline.batch, docNo: baseline.docNo }, { signal })
     if (!current(mine, signal) || turn !== loadTurn) return null
+    if (report.incidentId !== baseline.incidentId || report.code !== baseline.code || report.batch !== baseline.batch || report.docNo !== baseline.docNo) throw new Error('다른 사건의 보고서 응답을 반영하지 않았습니다')
     reconcile(report)
     return report
   }
@@ -148,13 +149,18 @@ export function createServerIncidentState(state, api, session) {
       return !state.dirty && !state.needsRefresh
     } catch { return false }
   }
-  async function reload() {
+  async function reload({ quiet = false } = {}) {
     if (!state.report) return open(target)
-    if (approving) return approving
-    if (saving) return saving
+    if (approving || saving) {
+      if (!quiet) return approving ?? saving
+      const mine = epoch
+      await (approving ?? saving).catch(() => {})
+      if (mine !== epoch || owner !== session().key || !session().ready) return null
+      return reload({ quiet: true })
+    }
     if (owner !== session().key || !session().ready) return null
     const mine = epoch, signal = controller.signal
-    state.processing = true
+    if (!quiet) state.processing = true
     const task = refresh(mine, signal)
     saving = task
     try { return await task }

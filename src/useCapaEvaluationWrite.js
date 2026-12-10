@@ -51,6 +51,6 @@ export function useCapaEvaluationWrite(route, router) {
     loading: computed(() => load.loading.value && !state.value.server), error: computed(() => state.value.server ? null : load.error.value), reload: load.reload,
     readOnly: computed(() => !evaluationCanEdit(state.value)), inputLocked: computed(() => evaluationInputLocked(state.value)),
     saveDisabled: computed(() => !evaluationCanEdit(state.value) || state.value.processing || state.value.needsApprovalCheck || !evaluationDirty(state.value).length),
-    approveDisabled: computed(() => state.value.processing || !owner.value || (!state.value.needsApprovalCheck && !!evaluationApprovalReason(state.value))),
+    approveDisabled: computed(() => state.value.processing || !owner.value || (!state.value.needsApprovalCheck && !!evaluationApprovalReason(state.value, { required: false }))),
     edit: (field, value) => actions?.edit(field, value), save: () => actions?.save(), complete: () => actions?.complete() }
 }

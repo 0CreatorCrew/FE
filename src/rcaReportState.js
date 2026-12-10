@@ -52,8 +52,8 @@ export function createRcaReportState(state, api, session, invalidate = reportLis
       if (restore && report.id !== restore.base.id) { edits.clear(); state.approvalReceipt = null; state.approvalAttempted = false; state.uncertain = null; state.blocked = false }
       if (state.approvalReceipt || state.approvalAttempted && rcaApprovalReflected(base)) assertApprovalProgress(base, report)
       reconcile(report)
-      if (restore && state.dirty) state.notice = '복구된 입력을 확인해 주세요. 저장과 제출을 자동 반복하지 않습니다.'
-      if (state.uncertain) state.notice = '인증 중단 당시 요청의 처리 여부는 미확정입니다. 최신 조회만 수행했으며 작업은 반복하지 않습니다.'
+      if (restore && state.dirty) state.notice = '미저장 입력을 확인해 주세요.'
+      if (state.uncertain) state.notice = '요청 처리 여부를 확인하지 못했습니다. 내용을 확인해 주세요.'
     } catch (error) {
       if (current(mine)) {
         if (restore) { project(); state.blocked = true; state.error = '최신 조회를 완료하지 못했습니다. 복구한 문서와 입력을 유지하며 작업을 자동 반복하지 않습니다.' }
@@ -84,7 +84,7 @@ export function createRcaReportState(state, api, session, invalidate = reportLis
     const mine = epoch
     state.loading = true; state.loadError = null
     const task = refresh(mine).then(report => {
-      if (current(mine)) { state.error = ''; if (!state.uncertain) state.blocked = false; state.notice = state.uncertain ? '최신 서버 상태를 조회했습니다. 앞선 요청의 처리 여부는 미확정입니다.' : '' }
+      if (current(mine)) { state.error = ''; if (!state.uncertain) state.blocked = false; state.notice = state.uncertain ? '앞선 요청 처리 여부를 확인하지 못했습니다.' : '' }
       return report
     }).catch(error => { if (current(mine)) { state.error = errorText(error); if ([401, 403, 404, 409].includes(error.status)) state.blocked = true; if (!state.report) state.loadError = error }; return null })
     loading = task
@@ -136,7 +136,7 @@ export function createRcaReportState(state, api, session, invalidate = reportLis
       state.posting = true; state.postingOperation = 'submit'
       const report = await api.submitServerRcaReport(clone(base), options())
       if (!current(mine)) return null
-      reconcile(report); invalidate(); state.error = ''; state.notice = '서버가 제출 요청을 처리했습니다.'
+      reconcile(report); invalidate(); state.error = ''; state.notice = ''
       return report
     } catch (error) {
       if (current(mine)) {
@@ -170,7 +170,7 @@ export function createRcaReportState(state, api, session, invalidate = reportLis
   function discard() {
     if (!current(epoch) || state.saving || state.submitting || state.approving || state.loading) return
     edits.clear(); project(); state.error = ''
-    state.notice = '입력 변경을 취소했습니다. 서버에 변경 요청을 보내지 않았습니다.'
+    state.notice = ''
   }
   return { open, edit, save, submit, reload, dispose, leave, discard, approve: approval.approve }
 }

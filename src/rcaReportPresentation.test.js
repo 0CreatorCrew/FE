@@ -79,3 +79,14 @@ it.each([
   expect(body).toEqual(before)
   expect(report.serverRcaReport).toEqual(before)
 })
+
+it('실제 RCA 명칭은 제목·Raw/미리보기의 공통 제목과 같고 중복 종류 표시는 실제 RCA에서만 생략한다', () => {
+  const body = rcaReportFixture(), before = structuredClone(body), report = readRcaReport(body, { incidentId: 2 })
+  expect(report).toMatchObject({ type: 'RCA 보고서', title: 'RCA 보고서' }); expect(report.serverRcaReport).toEqual(before)
+  const part = parse(readFileSync(new URL('./components/ReportEditor.vue', import.meta.url), 'utf8')).descriptor
+  const find = node => node.props?.some(prop => prop.name === 'class' && prop.value?.content === 'redit-type') ? node : node.children?.map(find).find(Boolean)
+  const branch = find(baseParse(part.template.content)).props.find(prop => prop.type === 7 && prop.name === 'if').exp.content
+  const visible = new Function('doc', 'title', `return (${branch})`)
+  expect(visible(report, report.title)).toBe(false)
+  expect(visible({ type: '다른 문서', title: '다른 문서' }, '다른 문서')).toBe(true)
+})

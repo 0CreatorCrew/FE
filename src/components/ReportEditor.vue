@@ -1,4 +1,5 @@
 <script setup>
+import CompletionDisposition from './CompletionDisposition.vue'
 import { rcaReportLinkedTables } from '../rcaReportPresentation'
 import { reportValueParagraphs } from '../reportEvidence'
 import { reportRowDisplayValue, reportTableDisplayRows } from '../reportDatePresentation'
@@ -131,7 +132,7 @@ async function focusRow(no, key) {
   selectSection(destination ?? no)
   selectedMode.value = 'edit'
   await nextTick()
-  const input = [...(root.value?.querySelectorAll('textarea') ?? [])].find(node => node.dataset.rowKey === key)
+  const input = [...(root.value?.querySelectorAll('textarea, input[type=radio]') ?? [])].find(node => node.dataset.rowKey === key)
   input?.focus({ preventScroll: true })
   input?.scrollIntoView({ block: 'center' })
 }
@@ -186,10 +187,11 @@ const rowTables = computed(() => reportRowTables(rowGroups.value).map(table => (
   rowStates: reviewVisible.value ? table.rows.map(item => policyRowReview(section.value.rows[item.index], current.value, reviewPolicy.value, reviewScope.value)) : undefined,
 })))
 const linkedTables = computed(() => rcaReportLinkedTables(doc.value, section.value).map(({ table, index, key, readOnly }) => {
-  const states = reviewVisible.value && !readOnly ? cellStates(table, index) : undefined
+  const states = reviewVisible.value && (!readOnly || doc.value.realRcaReport) ? cellStates(table, index) : undefined
   const editable = !readOnly && mode.value === 'edit' && !editingLocked.value && states
     ? states.map(row => row.map(state => canEditReportField(actor.value, reviewType.value, finished.value, state))) : undefined
-  return { table, index, key, states, editable }
+  const rowStates = doc.value.realRcaReport && states ? states.map(row => row.includes(FIELD_REVIEW.NEEDED) ? FIELD_REVIEW.NEEDED : FIELD_REVIEW.FILLED) : undefined
+  return { table, index, key, states, editable, rowStates }
 }))
 const following = computed(() => props.readOnly && !completionSections.value ? (doc.value?.sections.filter(s => doc.value.followingSections?.[current.value]?.includes(s.no)) ?? []).map(s => ({ ...s, tableRows: s.rows.map(row => [row.displayLabel ?? row.k, displayRowValue(row)]) })) : [])
 // 승인했거나 보낸 보고서는 더 고치지 못한다
@@ -283,7 +285,7 @@ async function submit() {
         </template>
         <template v-else>
           <div class="redit-what">
-            <span class="redit-type"><i class="redit-dia" aria-hidden="true"></i>{{ doc.type }}</span>
+            <span v-if="!doc.realRcaReport || doc.type !== title" class="redit-type"><i class="redit-dia" aria-hidden="true"></i>{{ doc.type }}</span>
             <h2>{{ title }}</h2>
             <span class="redit-meta num">{{ (doc.displayDocNo ?? doc.docNo) ? (doc.displayDocNo ?? doc.docNo) + ', ' : '' }}Code {{ doc.code }}, Batch {{ doc.batch }}</span>
           </div>
@@ -364,10 +366,11 @@ async function submit() {
               <table v-else class="redit-completion-table">
                 <thead><tr><th scope="col">항목</th><th scope="col">내용</th></tr></thead>
                 <tbody><tr v-for="entry in section.rows" :key="entry.k">
-                  <th scope="row"><span class="redit-row-label">{{ entry.k }}<ReportReviewMark v-if="bodyReviewVisible" :label="completionRowState(entry)" /></span></th>
+                  <th scope="row"><span class="redit-row-label" :class="{ 'redit-review-first': doc.realRcaReport }">{{ entry.k }}<ReportReviewMark v-if="bodyReviewVisible" :label="completionRowState(entry)" /></span></th>
                   <td><div class="redit-completion-parts"><div v-for="(part, index) in entry.parts" :key="index" class="redit-completion-part">
                     <template v-if="part.row && canEditRow(part.row, part.section)">
-                      <textarea v-fit :class="{ edited: part.row.v !== part.row.first }" :value="part.row.v" rows="1" :data-row-key="part.key" :disabled="submitting || busy" :aria-label="entry.k + ' ' + part.label" :aria-invalid="validationError?.section === part.section && validationError?.key === part.key || undefined" @input="inputRow(part.row, $event, part.section)"></textarea>
+                      <CompletionDisposition v-if="doc.completionQaOnly && part.section === 5 && part.key === '최종 처분 상태'" :model-value="part.row.v" :row-key="part.key" :disabled="submitting || busy" :invalid="validationError?.section === part.section && validationError?.key === part.key" @update:model-value="editCapaRow({ section: part.section, key: part.key, value: $event })" />
+                      <textarea v-else v-fit :value="part.row.v" rows="1" :data-row-key="part.key" :disabled="submitting || busy" :aria-label="entry.k + ' ' + part.label" :aria-invalid="validationError?.section === part.section && validationError?.key === part.key || undefined" @input="inputRow(part.row, $event, part.section)"></textarea>
                       <small v-if="validationError?.section === part.section && validationError?.key === part.key" class="redit-row-error" role="alert">{{ validationError.message }}</small>
                       <small v-if="part.row.v !== part.row.first" class="redit-by">고침</small>
                     </template>
@@ -385,7 +388,7 @@ async function submit() {
                   <tbody>
                     <tr v-for="item in table.entries" :key="item.key">
                       <th v-if="table.grouped && (item.groupLabel || !item.causeId)" class="redit-cause-cell" scope="rowgroup" :rowspan="item.rowSpan || 1">{{ item.groupLabel }}</th>
-                      <th scope="row"><span class="redit-row-label">{{ item.label }}<span v-if="bodyReviewVisible" class="redit-row-review"><ReportReviewMark :label="policyRowReview(item.row, current, reviewPolicy, reviewScope)" /></span></span></th>
+                      <th scope="row"><span class="redit-row-label" :class="{ 'redit-review-first': doc.realRcaReport }">{{ item.label }}<span v-if="bodyReviewVisible" class="redit-row-review"><ReportReviewMark :label="policyRowReview(item.row, current, reviewPolicy, reviewScope)" /></span></span></th>
                       <td>
                         <template v-if="!canEditRow(item.row)">
                           <ReportLockedValue><template v-if="doc.realRcaReport && item.row.evidenceValue"><span v-for="(paragraph, pi) in reportValueParagraphs(displayRowValue(item.row))" :key="pi" class="redit-value-paragraph">{{ paragraph }}</span></template><template v-else>{{ displayRowValue(item.row) }}</template></ReportLockedValue>
@@ -404,7 +407,7 @@ async function submit() {
               </div>
             </template>
             <p v-if="!section.rows.length" class="redit-notice">연결된 본문 자료가 없습니다.</p>
-            <section v-for="item in linkedTables" :key="item.key" class="redit-linked-table"><h3 v-if="item.table.title">{{ item.table.title }}</h3><ReportReadOnlyTable v-bind="item.table" :show-review="bodyReviewVisible" :cell-states="item.states" :cell-editable="item.editable" :review-busy="busy" :cell-labels="tableLabels" :end-actions="section.no === endActionsSection" @edit-cell="editCell(item.index, $event)" @open-document="emit('open-document', $event)" /></section>
+            <section v-for="item in linkedTables" :key="item.key" class="redit-linked-table"><h3 v-if="item.table.title">{{ item.table.title }}</h3><ReportReadOnlyTable v-bind="item.table" :show-review="bodyReviewVisible" :row-review-only="doc.realRcaReport" :row-states="item.rowStates" :cell-states="item.states" :cell-editable="item.editable" :review-busy="busy" :cell-labels="tableLabels" :end-actions="section.no === endActionsSection" @edit-cell="editCell(item.index, $event)" @open-document="emit('open-document', $event)" /></section>
             <figure v-for="figure in trailingFigures" :key="figure.id" class="redit-source-figure">
               <img :src="figure.asset === 'rca-sim02-six' ? sixFigure : undefined" :alt="figure.alt" />
               <figcaption v-if="bodyReviewVisible"><ReportReviewMark :label="figureState(figure)" />{{ figureState(figure) }}</figcaption>
@@ -419,6 +422,8 @@ async function submit() {
 </template>
 
 <style scoped>
+.redit-review-first { justify-content: flex-start !important; }
+.redit-review-first > .redit-row-review { order: -1; flex: none; }
 .redit-ai-label { display: inline-block; margin: var(--space-4) var(--space-16); color: var(--action-primary); font-size: var(--font-12); font-weight: 700; }
 .redit-doc td textarea.redit-ai-revision { border: 2px solid var(--action-primary); }
 .redit-completion-table th, .redit-completion-table td { vertical-align: middle; }

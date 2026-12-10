@@ -10,7 +10,7 @@ vi.mock('./auth', async () => {
     get recoveryIdentity() { return this.recoverable && this.user ? { personId: this.user.personId, role: this.user.role, version: 1 } : null }, version: () => 1 }) }
 })
 afterEach(() => { scopes.splice(0).forEach(scope => scope.stop()); notificationStops.splice(0).forEach(stop => stop()); vi.unstubAllEnvs(); vi.resetModules(); vi.resetAllMocks() })
-async function setup(mode = 'real', withTab = false) {
+async function setup(mode = 'real', withTab = false, waiting = () => false) {
   vi.stubEnv('VITE_AUTH_MODE', mode)
   const { effectScope, ref } = await import('vue')
   const { auth } = await import('./auth')
@@ -18,7 +18,7 @@ async function setup(mode = 'real', withTab = false) {
   const { useRcaRead } = await import('./useRcaRead')
   const id = ref(null), tab = ref(withTab ? 'method' : null), scope = effectScope()
   scopes.push(scope)
-  const state = scope.run(() => useRcaRead(() => id.value, () => tab.value))
+  const state = scope.run(() => useRcaRead(() => id.value, () => tab.value, { awaitingRun: waiting }))
   return { id, tab, scope, state, auth }
 }
 it('실제 화면 composable은 route 사건 ID로 API를 읽고 인증 해제 시 자료를 비운다', async () => {
@@ -207,4 +207,22 @@ it('전역 알림 SSE와 RCA SSE는 범주 전환·재연결·인증 복구에�
   expect(calls[2].options.signal.aborted).toBe(true); expect(noticeCalls[1].options.signal.aborted).toBe(false)
   auth.user = null
   expect(noticeCalls[1].options.signal.aborted).toBe(true)
+})
+
+it('진행 중 최초 404는 소유 구독만 유한 재연결하고 화면 이탈 시 예약을 취소한다', async () => {
+ vi.stubEnv('VITE_RCA_READ_API', 'real')
+ vi.useFakeTimers()
+ try {
+  transport.rcaEvents.mockRejectedValue({ status: 404 })
+  const { id, scope, state } = await setup('real', false, () => true)
+  id.value = '9'
+  await vi.advanceTimersByTimeAsync(0)
+  expect(state.progress.connection).toBe('missing')
+  expect(transport.rcaResult).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(transport.rcaEvents).toHaveBeenCalledTimes(2)
+  scope.stop()
+  await vi.advanceTimersByTimeAsync(20000)
+  expect(transport.rcaEvents).toHaveBeenCalledTimes(2)
+ } finally { vi.useRealTimers() }
 })

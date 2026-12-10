@@ -1,4 +1,4 @@
-import { createRcaReadApi } from './rcaReadApi'
+import { restartRcaAnalysis, createRcaReadApi } from './rcaReadApi'
 import { createRcaReportApi } from './rcaReportApi'
 import { REAL_RCA_REPORT } from './rcaReportConfig'
 import { REAL_RCA_READ } from './rcaReadContract'
@@ -548,6 +548,7 @@ const unavailable = async () => {
 }
 export const api = Object.fromEntries(Object.keys(mock).map((name) => [name, REAL.has('all') || REAL.has(name) ? (real[name] ?? unavailable) : mock[name]]))
 const rcaRead = createRcaReadApi()
+api.restartRcaAnalysis = (...args) => REAL_RCA_READ ? restartRcaAnalysis(...args) : unavailable()
 api.rcaResult = (...args) => REAL_RCA_READ ? rcaRead.result(...args) : unavailable()
 api.rcaEvidence = (...args) => REAL_RCA_READ ? rcaRead.evidence(...args) : unavailable()
 api.rcaEvents = (...args) => REAL_RCA_READ ? streamRcaProgress(...args) : unavailable()
