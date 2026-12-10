@@ -60,14 +60,21 @@ function setUp() {
   return { ctx, still }
 }
 
+// mix: 0이면 뛰는 자세 그대로, 1이면 쉬는 자세. toward: 섞여 가는 쪽(1 쉬는 쪽, -1 뛰는 쪽, 0 섞지 않음). looping: 그리는 고리가 도는 중인지
+let mix = 0
+let toward = 0
+let looping = false
+let lively = false
 function stop() {
   cancelAnimationFrame(frame)
+  looping = false
   clearTimeout(later)
 }
 let restSim
 // 쉬는 자세로 돌아가는 데 쓰는 시간. 벽시계가 아니라 그린 프레임이 나아간 시간으로 센다(프레임이 느려도 끝까지 섞인 뒤에 바뀐다)
 const SETTLE_SECONDS = 0.6
-let settle = -1
+// 다시 웃을 때 뛰는 자세로 들어가는 시간(짧게, 올리자마자 반응하는 느낌이 들게)
+const RISE_SECONDS = 0.25
 const mixPose = (from, to, t) => {
   const out = {}
   for (const key of Object.keys(to)) out[key] = Array.isArray(to[key]) ? to[key].map((value, i) => (from[key]?.[i] ?? value) + (value - (from[key]?.[i] ?? value)) * t) : from[key] + (to[key] - from[key]) * t
@@ -84,10 +91,12 @@ function start() {
     restSim ??= new BotAvatarSim(0.37, 'default')
     const still = () => drawBotAvatarFrame(ready.ctx, props.size, restSim.pose, cfg)
     still()
-    // 털은 쉬는 틈에 조금씩 구워진다. 다 구워질 때까지 몇 번 더 그려, 처음 그림과 올렸다 뗀 뒤의 그림이 같게 한다
+    // 털은 쉬는 틈에 조금씩 구워진다. 다 구워질 때까지 몇 번 더 그려, 처음 그림과 올렸다 뗀 뒤의 그림이 같게 한다.
+    // 느린 기기에서는 굽는 데 3초가 넘게 걸리므로, 0.4초마다 여덟 번 그린 뒤에도 1, 2, 4, 8, 16초 뒤에 한 번씩 더 그리고 끝낸다
+    const waits = [400, 400, 400, 400, 400, 400, 400, 400, 1000, 2000, 4000, 8000, 16000]
     let again = 0
-    const more = () => { still(); if (++again < 8) later = setTimeout(more, 400) }
-    later = setTimeout(more, 400)
+    const more = () => { still(); if (++again < waits.length) later = setTimeout(more, waits[again]) }
+    later = setTimeout(more, waits[0])
     return
   }
   last = performance.now()
@@ -95,17 +104,19 @@ function start() {
     const step = Math.min(0.05, (now - last) / 1000)
     sim.update(step)
     last = now
-    if (settle < 0) paint()
+    if (!toward && mix <= 0) paint()
     else {
-      // 웃음이 그친 뒤: 뛰던 자세에서 쉬는 자세로 조금씩 섞어 간다. 다 섞이면 멈춘 그림으로 바꾼다(그 그림과 같은 자세라 튀지 않는다)
-      settle += step
-      const t = Math.min(1, settle / SETTLE_SECONDS)
+      // 웃음이 그치면 뛰던 자세에서 쉬는 자세로 조금씩 섞어 가고, 다 섞이면 멈춘 그림으로 바꾼다(그 그림과 같은 자세라 튀지 않는다).
+      // 섞는 도중이나 멈춘 그림에서 다시 웃으면 거꾸로 뛰는 자세 쪽으로 섞어 간다(바로 뛰는 자세로 바꾸면 한 프레임에 튄다)
+      mix = Math.min(1, Math.max(0, mix + toward * step / (toward < 0 ? RISE_SECONDS : SETTLE_SECONDS)))
       restSim ??= new BotAvatarSim(0.37, 'default')
-      drawBotAvatarFrame(ready.ctx, props.size, mixPose(sim.pose, restSim.pose, t * t * (3 - 2 * t)), cfg)
-      if (t >= 1) { settle = -1; return start() }
+      drawBotAvatarFrame(ready.ctx, props.size, mixPose(sim.pose, restSim.pose, mix * mix * (3 - 2 * mix)), cfg)
+      if (toward > 0 && mix >= 1) { toward = 0; mix = 0; looping = false; return start() }
+      if (toward < 0 && mix <= 0) toward = 0
     }
     frame = requestAnimationFrame(loop)
   }
+  looping = true
   frame = requestAnimationFrame(loop)
 }
 
@@ -114,11 +125,12 @@ watch(() => props.happy, (happy) => {
   if (!cfg || !sim) return
   cfg.face = happy ? 'mouth' : 'eyes'
   if (cfg.still) return start()
-  sim.setState(happy ? 'working' : 'default')
-  if (!props.calm) return
+  if (!props.calm) return sim.setState(happy ? 'working' : 'default')
+  // 쉬다가 웃는 단추에서는 한번 뛰기 시작한 뒤로 뛰는 상태를 그대로 둔다. 상태를 바꿀 때마다 자세가 처음으로 돌아가 한 프레임에 튀기 때문이다(쉬는 그림은 따로 둔 쉬는 자세로 그린다)
+  if (happy && !lively) { sim.setState('working'); lively = true }
   // 웃기 시작하면 고리를 돌리고, 그치면 쉬는 자세로 섞어 간 뒤 멈춘 그림으로 바꾼다
-  if (happy) { settle = -1; start() }
-  else settle = 0
+  if (happy) { toward = -1; if (!looping) { mix = 1; start() } }
+  else toward = 1
 })
 onMounted(start)
 onBeforeUnmount(stop)
