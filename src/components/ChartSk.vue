@@ -24,7 +24,7 @@ const line = computed(() => pts.value.map((p) => p.x + ',' + p.y).join(' '))
 
 <style scoped>
 /* 실제 줄(.run)과 같은 크기: 높이 226, 왼쪽 정보 168, 그래프 184 */
-.csk { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: var(--space-12); box-sizing: border-box; height: 226px; margin: 0 0 var(--space-16); padding: 20px var(--space-24) 22px; border-radius: var(--radius-24); background: var(--surface-sub); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-primary) 6%, transparent); animation: cskin 0.2s ease 0.15s both; }
+.csk { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: var(--space-12); box-sizing: border-box; height: 226px; margin: 0 0 var(--space-16); padding: var(--space-20) var(--space-24) 22px; border-radius: var(--radius-24); background: var(--surface-sub); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-primary) 6%, transparent); animation: cskin 0.2s ease 0.15s both; }
 .info { display: grid; grid-template-rows: 32px 24px 32px; gap: var(--space-8); align-items: center; align-content: start; justify-items: start; padding-top: 14px; }
 .plot { position: relative; height: 184px; margin-left: 102px; overflow: hidden; border-radius: var(--radius-14); }
 svg { position: absolute; left: 0; top: 0; width: 100%; height: 120px; overflow: visible; }
@@ -44,5 +44,5 @@ svg * { vector-effect: non-scaling-stroke; fill: none; }
 @keyframes sweep { 0%, 50% { transform: translateX(-100%); } 90%, 100% { transform: translateX(100%); } }
 .csk:last-child { margin-bottom: 0; }
 @media (max-width: 1000px) { .csk { grid-template-columns: 1fr; height: auto; } .plot { margin-left: 0; } }
-@media (prefers-reduced-motion: reduce) { .csk { animation: none; } .reveal { animation: none; } .dot, .tag { animation: none; transform: translate(-50%, -50%); } .sweep { display: none; } }
+@media (prefers-reduced-motion: reduce) { .csk { animation: cskin 0.01s linear 0.15s both; } .reveal { animation: none; } .dot, .tag { animation: none; transform: translate(-50%, -50%); } .sweep { display: none; } }
 </style>
