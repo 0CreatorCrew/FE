@@ -11,9 +11,6 @@ import RcaPanel from './RcaPanel.vue'
 import SimilarTable from './SimilarTable.vue'
 import { similar } from '../similar'
 import Sk from './Sk.vue'
-import currentIcon from '../assets/qa-stage-current.svg'
-import doneIcon from '../assets/qa-stage-done.svg'
-import waitIcon from '../assets/qa-stage-wait.svg'
 import { unknownQaStages, unavailableYieldAction } from '../yieldBatchCard'
 import LoadFail from './LoadFail.vue'
 import { reportEntryState } from '../qaReportNavigation'
@@ -76,9 +73,8 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
       <i class="qbatch-fill" :style="cascade(index).line" aria-hidden="true"></i>
       <div class="qbatch-track">
         <span class="qbatch-mark" :style="cascade(index).dot" aria-hidden="true">
-          <img v-if="stage.state === 'current'" class="qbatch-icon" :src="currentIcon" alt="" />
-          <template v-else-if="stage.state === 'done'"><img class="qbatch-icon" :src="doneIcon" alt="" /><svg class="qbatch-check" width="10" height="8" viewBox="0 0 10 8"><path d="M1 4l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" /></svg></template>
-          <img v-else class="qbatch-icon" :src="waitIcon" alt="" />
+          <svg v-if="stage.state === 'done'" class="qbatch-check" width="12" height="10" viewBox="0 0 10 8"><path d="M1 4l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <b v-else class="num">{{ index + 1 }}</b>
         </span>
         <div class="qbatch-labels">
           <b>{{ stage.label }}</b>
@@ -108,7 +104,7 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
 </template>
 
 <style scoped>
-.qbatch { --qbatch-marker-size: 22px; --qbatch-marker-gap: calc(var(--space-12) / 2); --qbatch-stage-border: 1px; --qbatch-stage-gap: var(--space-12); --qbatch-marker-offset: calc(var(--space-16) + var(--space-12) + var(--qbatch-marker-size) / 2); grid-column: 1 / -1; min-width: 0; isolation: isolate; }
+.qbatch { --qbatch-marker-size: 24px; --qbatch-marker-gap: calc(var(--space-12) / 2); --qbatch-stage-border: 1px; --qbatch-stage-gap: var(--space-12); --qbatch-marker-offset: calc(var(--space-16) + var(--space-12) + var(--qbatch-marker-size) / 2); grid-column: 1 / -1; min-width: 0; isolation: isolate; }
 .qbatch-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: center; margin-left: auto; }
 .qbatch-complete-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-8); min-width: 0; }
 .qbatch-actions .btn:not(.btn-lg) { height: var(--btn-h-md); border-radius: var(--radius-12); font-size: var(--font-14); padding: 0 var(--space-16); white-space: nowrap; }
@@ -132,7 +128,13 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
 .qbatch-stage.current .qbatch-track { color: var(--action-primary-pressed); }
 .qbatch-mark { position: relative; z-index: 2; width: var(--qbatch-marker-size); height: var(--qbatch-marker-size); flex: none; color: var(--text-on-accent); border-radius: 50%; transition: transform var(--qbatch-dot-time) ease var(--qbatch-dot-late, 0s), box-shadow var(--qbatch-dot-time) ease var(--qbatch-dot-late, 0s); }
 .qbatch-dot-on .qbatch-mark { transform: scale(1.1); box-shadow: 0 0 0 2px var(--action-primary); }
-.qbatch-icon, .qbatch-check { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+.qbatch-mark { display: grid; place-items: center; background: var(--action-primary); font-size: var(--font-13); }
+.qbatch-mark b { font-weight: 700; line-height: 1; }
+.qbatch-stage.wait .qbatch-mark { background: var(--border-line); color: var(--text-secondary); }
+/* 단계가 위에서부터 0.1초 간격으로 차례로 들어온다 */
+.qbatch-stage { animation: qbatch-in 0.4s var(--ease-out) both; }
+.qbatch-stage:nth-child(2) { animation-delay: 0.1s; } .qbatch-stage:nth-child(3) { animation-delay: 0.2s; } .qbatch-stage:nth-child(4) { animation-delay: 0.3s; } .qbatch-stage:nth-child(n + 5) { animation-delay: 0.4s; }
+@keyframes qbatch-in { from { opacity: 0; transform: translateY(10px); } }
 .qbatch-stage.current .qbatch-mark::after { content: ''; position: absolute; inset: -1px; border: 1px solid var(--action-primary); border-radius: 50%; pointer-events: none; animation: qbatch-current-ring 2.6s var(--ease-out) infinite; }
 @keyframes qbatch-current-ring { 0% { transform: scale(0.85); opacity: 0.6; } 85%, 100% { transform: scale(1.6); opacity: 0; } }
 .qbatch-content { min-width: 0; border: 1px solid var(--border-line); border-radius: var(--radius-14); background: var(--surface-card); padding: var(--space-20); display: grid; gap: var(--space-24); }
@@ -146,5 +148,5 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
 .qbatch-focus:focus-visible { position: static; width: auto; height: auto; clip-path: none; font-size: var(--font-18); }
 .qbatch-content :deep(.rp) { padding: 0; border: 0; background: var(--surface-card); animation: none; }
 @media (max-width: 760px) { .qbatch-stage { grid-template-columns: 1fr; gap: var(--space-16); } .qbatch-content { padding: var(--space-12); margin-left: calc(var(--qbatch-marker-size) + var(--qbatch-marker-gap)); } }
-@media (prefers-reduced-motion: reduce) { .qbatch-stage.current .qbatch-mark::after { animation: none; opacity: 0; } .qbatch-fill, .qbatch-mark { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .qbatch-stage { animation: none; } .qbatch-stage.current .qbatch-mark::after { animation: none; opacity: 0; } .qbatch-fill, .qbatch-mark { transition: none; } }
 </style>
