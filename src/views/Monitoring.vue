@@ -979,7 +979,6 @@ g.act .pt { fill: var(--status-danger); stroke: var(--surface-card); stroke-widt
 .st { font-size: 13px; fill: var(--mid); }
 .st.running { fill: var(--accent-ink); font-weight: 700; }
 .stem { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
-g.sel .tag { stroke: var(--primary); stroke-width: 2; fill: var(--primary-tint); }
 g.pick.act .no, g.pick.running .no { fill: inherit; }
 /* 하한 아래로 떨어진 점에서 파장이 천천히 계속 퍼진다 */
 g.act .no { fill: #fff; font-weight: 700; }
@@ -1079,8 +1078,6 @@ g.b.off { opacity: 0.32; }
 .tag { fill: #f2f4f6; stroke: none; stroke-width: 0; }
 .no { fill: #4e5968; font-weight: 600; }
 g.b:hover .tag, g.b:focus-visible .tag { fill: #e5e8eb; stroke: none; }
-g.sel .tag, g.pick .tag { fill: #e8f3ff; stroke: none; }
-g.sel .no, g.pick .no { fill: #2272eb; font-weight: 700; }
 g.low .tag { fill: #ffeeee; stroke: none; }
 g.low .no { fill: #d22030; }
 g.act .tag, g.pick.act .tag, g.sel.act .tag { fill: #f04452; stroke: none; }
@@ -1120,19 +1117,16 @@ g.b:focus-visible .tag { stroke: #3182f6; stroke-width: 2.5; }
 .yline { stroke: var(--action-primary); }
 .rising .yline { stroke: var(--border-line); }
 .tag { transform-box: fill-box; transform-origin: center; transition: fill 0.15s ease, transform 0.2s var(--ease-out); }
-g.sel .tag, g.pick .tag { fill: var(--action-primary-tint); }
-g.sel .no, g.pick .no { fill: var(--action-primary-pressed); font-weight: 700; }
 g.act .tag, g.pick.act .tag, g.sel.act .tag { fill: var(--status-danger); }
 g.sel .halo, g.pick .halo { opacity: 0; }
 g.b:hover .halo, g.b:focus-visible .halo { opacity: 0.14; }
 g.act .halo { opacity: 0; }
-g.sel .pt, g.pick .pt { stroke: var(--surface-card); stroke-width: 3; r: 7px; }
 @media (prefers-reduced-motion: reduce) { .tag { transition: none; } }
 /* 스켈레톤이 걷히면 한 줄을 바로 그리고 곧바로 제 모양으로 바뀐다. 다 바뀐 뒤에야 고리와 깜빡임이 시작된다 */
 .moving .wave { animation: none; opacity: 0; }
 .moving g.running .tag { animation: none; }
 /* 고른 배치는 올렸을 때보다 조금 더 짙은 바탕을 칸 전체에 깐다(테두리와 글은 두지 않는다) */
 g.sel .hit, g.pick .hit, g.sel:hover .hit, g.pick:hover .hit { fill: var(--action-neutral); }
-/* 고른 배치가 든 연속 생산은 테두리를 옅은 파랑으로 은은하게 두른다 */
-.chartcard .run.open { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--action-primary) 26%, transparent), 0 10px 24px -18px color-mix(in srgb, var(--action-primary) 55%, transparent); transition: box-shadow 0.2s ease; }
+/* 고른 배치가 든 연속 생산은 테두리를 옅은 회색으로 은은하게 두른다. 고른 배치의 번호 원과 점은 색도 크기도 바꾸지 않는다(칸 바탕만 조금 짙어진다) */
+.chartcard .run.open { box-shadow: 0 0 0 1.5px var(--border-control); transition: box-shadow 0.2s ease; }
 </style>
