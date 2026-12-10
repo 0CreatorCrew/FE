@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
+import { role, ROLE } from '../role'
 import { EVALUATION_DECISION, EVALUATION_STATE } from '../qaCapaEvaluation'
 import { useTextareaFit } from '../useTextareaFit'
 import ReportLockedValue from './ReportLockedValue.vue'
@@ -22,7 +23,7 @@ defineExpose({ focusOpinion })
 
 <template>
   <section class="card qceform" :class="{ 'qceform-completed-fields': completed }" aria-labelledby="qceform-title">
-    <header class="qceform-header"><div class="qceform-heading" :title="readOnly ? state.reason : undefined"><h2 id="qceform-title">품질 담당자 유효성 평가</h2><span v-if="readOnly || serverState" class="qceform-completed" role="status">{{ state.statusLabel }}</span><span v-else-if="completed" class="qceform-completed" role="status">평가 완료</span><span v-else class="status draft">AI 초안</span></div><div class="qceform-actions">
+    <header class="qceform-header"><div class="qceform-heading" :title="readOnly ? state.reason : undefined"><h2 id="qceform-title">품질 담당자 유효성 평가</h2></div><div v-if="role.value === ROLE.QUALITY" class="qceform-actions">
         <button class="btn qceform-regenerate" type="button" aria-label="AI 초안 다시 생성" :title="regenerateDisabled ? '평가 재생성은 사용할 수 없습니다.' : readOnly ? state.reason : 'AI 초안 다시 생성'" :aria-busy="state.generating" :disabled="disabled || state.generating || regenerateDisabled" @click="$emit('regenerate')"><span v-if="state.generating" class="spin" aria-hidden="true"></span><svg v-else width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.4-6.4L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.4 6.4L3 16M3 21v-5h5" /></svg></button>
         <button v-if="showSave" class="btn" type="button" :disabled="readOnly || saveDisabled" :title="readOnly ? state.reason : undefined" @click="$emit('save')">{{ state.processing ? '저장 중' : '임시저장' }}</button>
       </div></header>
@@ -47,7 +48,6 @@ defineExpose({ focusOpinion })
 .qceform-actions .qceform-regenerate { flex: none; width: var(--btn-h-md); padding: 0; border-color: transparent; background: var(--action-neutral); color: var(--action-primary-pressed); }
 .qceform-header .qceform-regenerate:hover:not(:disabled) { background: var(--action-primary-tint); }
 .qceform-header .qceform-regenerate:disabled { color: var(--text-secondary); }
-.qceform-completed { color: var(--action-primary-pressed); font-size: var(--font-12); line-height: 1.5; }
 .qceform-body { display: grid; gap: var(--space-20); align-items: start; }
 .qceform-inputs { display: grid; gap: var(--space-12); min-width: 0; }
 .qceform-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: var(--space-20); }

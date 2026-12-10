@@ -40,7 +40,7 @@ export function useCompletionWrite(route, router) {
         if (ownerTurn === mine && auth.user?.personId === personId && auth.user.role === ROLE.QUALITY && auth.version() === version &&
           auth.status === 'ready' && !auth.recoverable && !auth.pending && !auth.reloading &&
           router.currentRoute.value.path === target.path && !route.meta.capaCompletionQuery)
-          toast.show('ok', newlyApproved ? '완료보고서를 승인하고 사건을 종결했습니다' : '서버의 기존 사건 종결 기록을 확인했습니다')
+          toast.show('ok', newlyApproved ? '일탈이 완료되었습니다!' : '서버의 기존 사건 종결 기록을 확인했습니다')
       },
     })
   }, { immediate: true, flush: 'sync' })

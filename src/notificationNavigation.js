@@ -1,5 +1,6 @@
 import { isNavigationFailure, NavigationFailureType } from 'vue-router'
-import { notificationReentry } from './notificationReentry'
+import { toast } from './toast'
+import { qaServerWorkflowTarget, repeatQaServerWorkflowFocus } from './qaServerWorkflowNavigation'
 import { ROLE } from './role'
 import { repeatProcessCapaFocus } from './processCapaFocus'
 import { REAL_INCIDENT_REPORT } from './incidentReportConfig'
@@ -42,6 +43,24 @@ export async function notificationDocumentTarget(api, router, item, owner, origi
   if (batch.orderId !== target.orderId || batch.batchNo !== target.batchNo || !batch.productCode) throw identityError()
   const incident = await findIncident(api, target, batch, options)
   options.signal.throwIfAborted()
+  if (kind === 'incident' && item.type === '수율 일탈') {
+    const identity = { incidentId: incident.incidentId, code: batch.productCode, batch: batch.batchNo }
+    const destination = owner.role === ROLE.QUALITY
+      ? qaServerWorkflowTarget(identity, owner, {}, 'incident')
+      : { path: '/monitoring', query: { code: identity.code, batch: identity.batch }, state: { processIncidentFocus: { code: identity.code, batch: identity.batch, docNo: incident.incidentNo } } }
+    return router.resolve(destination).matched?.some(record => record.meta?.menu === 'monitoring' && Boolean(record.meta.qa) === (owner.role === ROLE.QUALITY)) ? destination : null
+  }
+  if (kind === 'rca' && item.type === 'RCA 완료' && !item.reviewRequestConfirmed) {
+    let report
+    try { report = await api.serverRcaReport({ incidentId: incident.incidentId, code: batch.productCode, batch: batch.batchNo }, options) }
+    catch (error) { if ([403, 404].includes(error.status)) return null; throw error }
+    options.signal.throwIfAborted()
+    if (!report?.realRcaReport || report.incidentId !== incident.incidentId || report.code !== batch.productCode || report.batch !== batch.batchNo || !report.docNo) throw identityError()
+    const destination = owner.role === ROLE.QUALITY
+      ? qaServerWorkflowTarget({ incidentId: incident.incidentId, code: batch.productCode, batch: batch.batchNo }, owner, {}, 'rca')
+      : { path: '/monitoring', query: { code: batch.productCode, batch: batch.batchNo }, state: { processRcaFocus: { code: batch.productCode, batch: batch.batchNo, docNo: report.docNo } } }
+    return router.resolve(destination).matched?.some(record => !record.redirect && record.components?.default && record.meta?.missing !== true) ? destination : null
+  }
   if (kind === 'rca') return notificationRcaTarget(api, router, target, owner, origin, incident, batch, options)
   if (kind !== 'incident') return notificationCapaTarget(api, router, target, owner, origin, incident, batch, options, item.type)
   const report = await api.incidentReport({ incidentId: incident.incidentId, code: batch.productCode, batch: target.batchNo, docNo: incident.incidentNo }, options)
@@ -75,9 +94,15 @@ export function captureNotificationNavigation(api, router, session, route, visib
       if (isNavigationFailure(failure, NavigationFailureType.duplicated)) {
         const resolved = router.resolve(target)
         if (router.currentRoute.value.fullPath !== resolved.fullPath || route.fullPath !== origin.fullPath) return false
+        if (target.state?.processIncidentFocus && typeof window !== 'undefined' && target.path === '/monitoring') {
+          window.history.replaceState({ ...window.history.state, ...target.state }, '')
+          window.dispatchEvent(new Event('process-incident-focus'))
+          return current()
+        }
         if (target.state?.processCapaFocus && typeof window !== 'undefined' && repeatProcessCapaFocus(target, owner, window.history, window)) return current()
-        const refreshed = await notificationReentry.request(resolved, owner)
-        return current() && route.fullPath === origin.fullPath && refreshed
+        if (target.state?.qaServerWorkflowFocus && typeof window !== 'undefined' && repeatQaServerWorkflowFocus(target, owner, window.history, window)) return current()
+        toast.show('ok', '현재 해당 페이지에 있습니다.')
+        return current() && route.fullPath === origin.fullPath
       }
       if (failure || router.currentRoute.value.path !== target.path) throw new Error('문서로 이동하지 못했습니다. 읽음 상태는 유지됩니다')
       return true

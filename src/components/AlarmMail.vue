@@ -48,7 +48,8 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
         </svg>
       </div>
       <div class="amail-note">
-        <svg v-if="request" viewBox="0 0 116 60" width="116" height="60" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M38 2h26l14 14v42H38zM64 2v15h14M46 29h24M46 38h24M46 47h16" /></svg>
+        <svg v-if="request?.category === 'analysis'" viewBox="0 0 116 60" width="116" height="60" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="52" cy="24" r="18" /><path d="m65 37 19 19M40 29l9-12 9 7 7-11" /></svg>
+        <svg v-else-if="request" viewBox="0 0 116 60" width="116" height="60" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M38 2h26l14 14v42H38zM64 2v15h14M46 29h24M46 38h24M46 47h16" /></svg>
         <svg v-else viewBox="0 0 116 60" width="116" height="60">
           <defs><linearGradient id="amail-u1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity="0.16" /><stop offset="1" stop-color="currentColor" stop-opacity="0" /></linearGradient></defs>
           <rect class="amail-under" x="-14" :y="limitY" width="144" :height="64 - limitY" fill="url(#amail-u1)" />

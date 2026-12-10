@@ -15,7 +15,8 @@ export async function loadYieldCapa(api, card, signal, enabled = REAL_YIELD_CAPA
     joined.capa = data
   } catch (error) {
     if (signal?.aborted || error.status === 401) throw error
-    joined.capaError = error
+    if (error.status === 404 && (card.workflow?.status ?? card.incident.status) === 'CAPA 보고서 작성 중') joined.capaPending = true
+    else joined.capaError = error
   }
   return joined
 }

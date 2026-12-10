@@ -51,3 +51,17 @@ it('D CAPA 포커스는 로딩 중 보존하고 다른 계정·사건·배치에
   expect(yieldWorkflowFocusMatches(focus, { ...owner, personId: 7 }, selection, 3)).toBe(false)
   expect(yieldWorkflowFocusMatches(focus, owner, { ...selection, batch: '717' }, 3)).toBe(false)
 })
+
+ it('보고서 생성 전 404는 작성 중에만 대기로 처리하고 다른 단계의 오류는 유지한다', async () => {
+  const api = { capaReport: vi.fn().mockRejectedValue({ status: 404 }) }
+  const writing = card()
+  writing.incident.status = 'CAPA 보고서 작성 중'
+  const pending = await loadYieldCapa(api, writing, undefined, true)
+  expect(pending.capaPending).toBe(true)
+  expect(pending.capaError).toBeNull()
+  expect((await loadYieldCapa(api, card(), undefined, true)).capaError.status).toBe(404)
+  api.capaReport.mockResolvedValue({ ...report(), status: writing.incident.status })
+  const ready = await loadYieldCapa(api, writing, undefined, true)
+  expect(ready.capa).not.toBeNull()
+  expect(ready.capaPending).toBeUndefined()
+})

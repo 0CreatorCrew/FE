@@ -21,12 +21,13 @@ const identity = computed(previous => {
   const next = props.headless ? (REAL_RCA_READ && valid ? id : null) : REAL_RCA_READ ? rcaDashboardIdentity(props.recordState, route.query) : null
   return previous && next && previous.incidentId === next.incidentId && previous.code === next.code && previous.batch === next.batch ? previous : next
 })
-const remote = useRcaRead(() => identity.value?.incidentId ?? null)
+const awaitingRun = () => (props.context?.status ?? props.recordState?.data?.incident?.status) === INCIDENT_STATUS.RCA_RUNNING
+const remote = useRcaRead(() => identity.value?.incidentId ?? null, () => null, { awaitingRun })
 const result = computed(() => rcaDashboardResult(remote.data?.result, identity.value))
-const waitingForRun = computed(() => props.recordState?.data?.incident?.status === INCIDENT_STATUS.RCA_RUNNING && !remote.progress.snapshot && !result.value?.run)
+const waitingForRun = computed(() => awaitingRun() && !remote.progress.snapshot && !result.value?.run)
 const presentation = computed(() => ({ ...remote, data: result.value && !waitingForRun.value ? { ...remote.data, result: result.value } : null,
   error: remote.error ?? (remote.data?.result && !result.value ? new Error('선택한 사건·제품·배치와 RCA 결과가 일치하지 않습니다.') : null) }))
-const reportTo = computed(() => serverRcaReportTarget(presentation.value.data?.result, !!route.meta.qa, auth.user?.personId, route))
+const reportTo = computed(() => route.meta.qa && !['RCA 보고서 검토 중', 'CAPA 보고서 작성 중', 'CAPA 진행 중', '완료보고서 작성 중', '완료'].includes(props.context?.status ?? props.recordState?.data?.incident?.status) ? null : serverRcaReportTarget(presentation.value.data?.result, !!route.meta.qa, auth.user?.personId, route))
 watchEffect(() => emit('owner-state', identity.value && auth.user ? {
   owner: { personId: auth.user.personId, role: auth.user.role, version: auth.version() },
   identity: identity.value, remote: presentation.value,

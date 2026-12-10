@@ -11,7 +11,7 @@ export function qaTimelineRca(recordState, query) {
   const sameRun = !snapshot || result?.run?.run_id === snapshot.run.run_id && result.run.run_no === snapshot.run.run_no && result.run.status === snapshot.run.status
   const error = !matched || card.result && (!result || !sameRun) ? new Error('선택한 사건과 RCA 실행 결과가 일치하지 않습니다.') : source.error
   return { identity, result: error ? null : result,
-    remote: { data: !error && result && sameRun ? { result } : null, loading: !!source.loading, error,
+    remote: { awaitingRun: card.incident.status === 'RCA 진행 중' && !snapshot, data: !error && result && sameRun ? { result } : null, loading: !!source.loading, error,
       reload: () => recordState.reload?.(), progress: { snapshot: matched ? snapshot : null,
         connection: source.connection ?? RCA_CONNECTION.IDLE, error, reconnects: source.reconnects ?? 0,
         reconnect: () => recordState.reload?.() } } }

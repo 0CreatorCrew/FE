@@ -1,3 +1,5 @@
+import { reportListChanges } from './reportListChanges'
+import { createReportQueryRefresh } from './reportQueryRefresh'
 import { computed, onBeforeUnmount, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, useLoad } from './api'
@@ -46,6 +48,7 @@ export function useYieldLoad(key, fetch) {
     loading: load.loading,
     error: load.error,
     reload: load.reload,
+    refresh: load.refresh,
   }
 }
 export function useYieldDashboard(code, context) {
@@ -63,6 +66,12 @@ export function useYieldDashboard(code, context) {
       : '',
   )
   const active = useYieldLoad(activeKey, (signal) => api.monitoring({ code: code.value, signal }))
+  const refresh = createReportQueryRefresh(() => active.refresh(),
+    () => activeKey.value ? { personId: auth.user?.personId, role: role.value, version: session.value } : null,
+    () => ({ code: code.value }))
+  watch(reportListChanges.version, refresh.refresh)
+  watch(activeKey, refresh.reset, { flush: 'sync' })
+  onBeforeUnmount(refresh.dispose)
   const data = computed(() => {
     const products = catalog.data.value
     if (!products) return null

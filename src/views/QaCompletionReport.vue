@@ -115,7 +115,7 @@ function editCell({ section, table, row, column, value }) {
   editTableField(state.value.report, { section, table, row, column, value })
 }
 
-const statusLabel = computed(() => realQuery.value ? [data.value?.status_label, !processMode.value && actual.dirty.value ? '미저장 입력 있음' : ''].filter(Boolean).join(' / ') : completionReportLabel(state.value))
+const statusLabel = computed(() => realQuery.value ? data.value?.status_label : completionReportLabel(state.value))
 const batchLabel = computed(() => realQuery.value ? data.value?.report.batch ?? '' : identity.batch)
 </script>
 

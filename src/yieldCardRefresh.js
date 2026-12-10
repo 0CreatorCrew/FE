@@ -9,10 +9,10 @@ export function createYieldCardRefresh(state, fetch, target) {
   const request = createYieldRequest()
   let generation = 0, selected = null, disposed = false, signals = 0
   const current = (mine, key) => !disposed && mine === generation && key === keyOf(target())
-  async function read(quiet) {
+  async function read() {
     const source = target(), mine = generation, key = keyOf(source), seen = signals
     if (!source || disposed) return
-    const keep = quiet && state.data !== null
+    const keep = state.data !== null
     Object.assign(state, { loading: !keep, refreshing: keep, error: null, current: false })
     try {
       const data = await request.read(signal => fetch(source, signal), () => current(mine, key))

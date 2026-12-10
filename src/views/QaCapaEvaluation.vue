@@ -1,4 +1,5 @@
 <script setup>
+import { formatCapaActionText } from '../capaActionText'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, useLoad } from '../api'
@@ -120,7 +121,7 @@ function closeRecords() { router.replace({ query: { ...route.query, capaRecords:
       <div class="qceval-main">
         <QaCapaYieldComparison v-if="comparison" :comparison="comparison" />
         <section v-else class="card qceval-empty"><h2>조치 전후 타정 수율</h2><p>연결된 비교 기록이 없습니다.</p></section>
-        <section class="card qceval-actions"><h2>적용한 시정조치</h2><div class="qceval-action-body"><ul><li v-for="point in correctivePoints" :key="point.key">{{ point.text }}</li></ul><button v-if="comparison" class="btn qceval-record-button" type="button" @click="openDocument('records')"><span>조치 이행 기록 보기</span><svg width="6" height="10" viewBox="0 0 6 10" fill="none" aria-hidden="true"><path d="m1 1 4 4-4 4" stroke="currentColor" stroke-width="1.5" /></svg></button></div></section>
+        <section class="card qceval-actions"><h2>적용한 시정조치</h2><div class="qceval-action-body"><ul><li v-for="point in correctivePoints" :key="point.key">{{ formatCapaActionText(point.text) }}</li></ul><button v-if="comparison" class="btn qceval-record-button" type="button" @click="openDocument('records')"><span>조치 이행 기록 보기</span><svg width="6" height="10" viewBox="0 0 6 10" fill="none" aria-hidden="true"><path d="m1 1 4 4-4 4" stroke="currentColor" stroke-width="1.5" /></svg></button></div></section>
       </div>
       <div v-if="comparison" class="qceval-metrics">
         <div v-if="comparison.metrics.length" class="qceval-metric-cards"><QaCapaMetricComparison v-for="metric in comparison.metrics" :key="metric.id + metric.causeId" :metric="metric" :comparison="comparison" /></div>
@@ -160,4 +161,8 @@ function closeRecords() { router.replace({ query: { ...route.query, capaRecords:
 .qceval-empty p { margin: 0; color: var(--text-secondary); font-size: var(--font-14); }
 @media (max-width: 1100px) { .qceval-metrics { grid-template-columns: minmax(0, 1fr); } .qceval-metrics > .qceval-evidence { grid-column: 1; } }
 @media (max-width: 760px) { .qceval-main { grid-template-columns: minmax(0, 1fr); } .qceval-metric-cards > * { flex-basis: 100%; } }
+</style>
+
+<style scoped>
+.qceval-action-body li { white-space: pre-line; }
 </style>

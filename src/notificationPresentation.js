@@ -5,8 +5,11 @@ const REPORT_NAMES = new Map([['incident', '발생 보고서'], ['rca', 'RCA 보
   ['effectiveness', '유효성 평가'], ['completion', '완료 보고서']])
 
 export function notificationRow(item) {
+  if (item.type === 'CAPA 보고서 승인') item = { ...item, title: item.title?.replace('CAPA 보고서 승인 완료', 'CAPA 보고서 작성 완료'), popupTitle: item.popupTitle?.replace('CAPA 보고서 승인 완료', 'CAPA 보고서 작성 완료') }
+  if (item.type === '완료보고서 승인') item = { ...item, title: item.title?.replace('완료보고서 승인 완료', '완료 보고서 작성 완료'), popupTitle: item.popupTitle?.replace('완료보고서 승인 완료', '완료 보고서 작성 완료') }
   const date = reportListDate(Date.parse(item.createdAt))
-  return { ...item, day: date === '기록 없음' ? date : date.slice(0, 10),
+  const analysisComplete = item.type === 'RCA 완료' && !item.reviewRequestConfirmed
+  return { ...item, category: ['수율 일탈', '수율 이상'].includes(item.type) ? 'yield' : ['RCA 완료', 'CAPA 완료', '유효성 평가'].includes(item.type) && !item.reviewRequestConfirmed ? 'analysis' : 'report', ...(analysisComplete ? { title: item.title.replace('RCA 보고서 작성 완료', 'RCA 분석 완료'), popupTitle: item.popupTitle?.replace('RCA 보고서 작성 완료', 'RCA 분석 완료') } : {}), day: date === '기록 없음' ? date : date.slice(0, 10),
     time: date === '기록 없음' ? '' : date.slice(11), more: [], action: '지금 확인하기' }
 }
 

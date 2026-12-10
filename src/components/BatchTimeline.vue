@@ -20,7 +20,7 @@ const items = computed(() => props.stages.map(timelineStageView))
         </span>
         <div class="btimeline-labels"><b>{{ stage.label }}</b><small>{{ stage.status }}</small></div>
       </div>
-      <div v-bind="contentAttrs[stage.id]" class="btimeline-content"><slot :stage="stage" /></div>
+      <div v-bind="contentAttrs[stage.id]" class="btimeline-content"><slot v-if="stage.state === 'current' || stage.state === 'done'" :stage="stage" /></div>
     </section>
   </div>
 </template>

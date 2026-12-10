@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { dashboardStages, monitoringAnalysis, dashboardFocusTarget, rcaReportPrimary, QA_STAGE } from '../qaDashboard'
 import { submissionPath } from '../submissions'
@@ -20,21 +20,24 @@ import { unknownQaStages, unavailableYieldAction } from '../yieldBatchCard'
 import LoadFail from './LoadFail.vue'
 import { useQaCapaDashboard } from '../useQaCapaDashboard'
 import { auth } from '../auth'
-import { qaServerWorkflowFocus, consumeQaServerWorkflowFocus } from '../qaServerWorkflowNavigation'
+import { qaServerWorkflowFocus, consumeQaServerWorkflowFocus, QA_SERVER_FOCUS_EVENT } from '../qaServerWorkflowNavigation'
 import { reportEntryState } from '../qaReportNavigation'
 
 const props = defineProps({ batch: { type: Object, required: true }, code: String, request: Object, capa: { type: Object, required: true }, loading: Boolean, failed: Boolean, focusRequest: Number, recordState: Object })
 const route = useRoute(), router = useRouter()
-const capa = props.capa, root = ref(null)
+const capa = props.capa, root = ref(null), notificationFocus = ref(0)
+const repeatFocus = () => { notificationFocus.value++ }
+onMounted(() => window.addEventListener(QA_SERVER_FOCUS_EVENT, repeatFocus))
+onBeforeUnmount(() => window.removeEventListener(QA_SERVER_FOCUS_EVENT, repeatFocus))
 const server = useQaCapaDashboard(() => props.recordState, route)
 const serverRca = computed(() => qaTimelineRca(props.recordState, route.query))
-const serverRcaReport = computed(() => serverRcaReportTarget(serverRca.value?.result, true, auth.user?.personId, route))
+const serverRcaReport = computed(() => ['RCA 보고서 검토 중', 'CAPA 보고서 작성 중', 'CAPA 진행 중', '완료보고서 작성 중', '완료'].includes(props.recordState?.data?.incident?.status) ? serverRcaReportTarget(serverRca.value?.result, true, auth.user?.personId, route) : null)
 const analysis = computed(() => monitoringAnalysis(props.request, capa.state.record))
 const stages = computed(() => props.recordState ? props.recordState.data?.workflow?.stages ?? unknownQaStages() : dashboardStages(props.request, capa.state.record))
 const displayCapaState = computed(() => props.recordState ? server.state : capa.state)
 const progress = computed(() => qaReportProgress(capa.state.record))
 const rcaPrimary = computed(() => rcaReportPrimary(props.request, capa.state.record))
-watch([() => props.recordState?.data, () => props.recordState?.loading, () => server.state.loading, () => props.focusRequest, () => route.fullPath, () => auth.user, () => auth.status, () => auth.pending, () => auth.reloading, () => auth.recoverable], async () => {
+watch([notificationFocus, () => props.recordState?.data, () => props.recordState?.loading, () => server.state.loading, () => props.focusRequest, () => route.fullPath, () => auth.user, () => auth.status, () => auth.pending, () => auth.reloading, () => auth.recoverable], async () => {
   const card = props.recordState?.data, user = auth.user
   if (props.recordState?.loading || props.recordState?.error || server.state.loading || auth.status !== 'ready' || auth.recoverable || auth.pending || auth.reloading) return
   const focus = qaServerWorkflowFocus(window.history.state, card, user)

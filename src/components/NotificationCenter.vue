@@ -81,8 +81,9 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
         <template v-for="r in rows" :key="r.key">
           <p v-if="r.day" class="nc-day">{{ r.day }}</p>
           <article v-else class="nc-card" :class="[r.n.kind, { 'nc-unread-card': r.n.unread, 'nc-revision': r.n.revision }]">
-            <span class="nc-icon" :class="r.n.kind ? 'nc-warn' : 'nc-unlinked'" aria-hidden="true">
-              <svg v-if="r.n.kind" width="30" height="28" viewBox="0 0 52 48"><path class="nc-tri" d="M26 3.5c1.600 0 3 .8 3.800 2.200l19.600 34c1.700 3-.4 6.800-3.900 6.800h-39c-3.500 0-5.600-3.800-3.900-6.800l19.600-34C23 4.300 24.400 3.500 26 3.500z" /><path class="nc-bang" d="M26 17v13" /><circle class="nc-bang-dot" cx="26" cy="37.500" r="2.600" /></svg>
+            <span class="nc-icon" :class="r.n.kind && (!r.n.category || r.n.category === 'yield') ? 'nc-warn' : 'nc-unlinked'" aria-hidden="true">
+              <svg v-if="r.n.kind && (!r.n.category || r.n.category === 'yield')" width="30" height="28" viewBox="0 0 52 48"><path class="nc-tri" d="M26 3.5c1.600 0 3 .8 3.800 2.200l19.600 34c1.700 3-.4 6.800-3.900 6.800h-39c-3.500 0-5.600-3.800-3.900-6.800l19.600-34C23 4.300 24.400 3.500 26 3.500z" /><path class="nc-bang" d="M26 17v13" /><circle class="nc-bang-dot" cx="26" cy="37.500" r="2.600" /></svg>
+              <svg v-else-if="r.n.category === 'analysis'" width="30" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6" /><path d="m15 15 6 6M6 12l3-4 3 2 2-3" /></svg>
               <svg v-else width="30" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6" /></svg>
             </span>
             <div class="nc-text">

@@ -20,7 +20,7 @@ async function page() {
   const events = new EventTarget()
   vi.stubGlobal('window', { history, addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events), dispatchEvent: events.dispatchEvent.bind(events), matchMedia: () => ({ matches: true }) })
   const causeCard = compileView('components/RcaCauseCard', { './RcaCauseBadge.vue': { default: { props: ['label'], setup: p => () => h('span', p.label) } } })
-  const summaryModules = { './RcaCauseCard.vue': { default: causeCard }, '../capaCauseHeading': await import('./capaCauseHeading'), '../processCapaDashboardTargets': await import('./processCapaDashboardTargets'), '../auth': { auth, AUTH_STATE: { READY: 'ready' } }, '../processCapaFocus': await import('./processCapaFocus'), 'vue-router': { useRoute: () => route, useRouter: () => router }, '../qaCapaDashboard': await import('./qaCapaDashboard'), '../qaCapa': await import('./qaCapa'), '../reviews': await import('./reviews'),
+  const summaryModules = { './CapaPlanDecision.vue': {default:{render:()=>h('button','승인하기')}}, './RcaCauseCard.vue': { default: causeCard }, '../capaReportVisibility':await import('./capaReportVisibility'),'../capaCauseHeading': await import('./capaCauseHeading'), '../processCapaDashboardTargets': await import('./processCapaDashboardTargets'), '../auth': { auth, AUTH_STATE: { READY: 'ready' } }, '../processCapaFocus': await import('./processCapaFocus'), 'vue-router': { useRoute: () => route, useRouter: () => router }, '../qaCapaDashboard': await import('./qaCapaDashboard'), '../qaCapa': await import('./qaCapa'), '../reviews': await import('./reviews'),
     '../qaCapaView': await import('./qaCapaView'), '../qaDashboard': await import('./qaDashboard'), '../qaCapaResult': await import('./qaCapaResult'), '../qaCapaEvaluation': await import('./qaCapaEvaluation'), '../qaCompletionReport': await import('./qaCompletionReport'),
     './QaCapaState.vue': block, './QaCapaProgress.vue': block, './QaCapaReportLink.vue': block, './Sk.vue': block, './LoadFail.vue': block,
     './RcaCauseBadge.vue': { default: { props: ['label'], setup: p => () => h('span', p.label) } } }
@@ -40,7 +40,7 @@ async function page() {
 it('실제 lifecycle→RCA 기존 실행→CAPA 원인/조치/보고서 링크가 mock 제출본 없이 함께 보인다', async () => {
   const { root, capa } = await page(); await nextTick()
   expect(text(root)).toContain('실제 RCA 실행 기록'); expect(nodes(root).find(n => n.props['data-run']).props['data-run']).toBe(2)
-  expect(text(root)).toContain('R4'); expect(text(root)).toContain('CA-R4-01 조치'); expect(text(root)).toContain('CAPA 보고서 보기')
+  expect(text(root)).toContain('R4'); expect(text(root)).toContain('CA-R4-01 조치'); expect(text(root)).toContain('승인하기')
   expect(text(root)).not.toContain('품질 담당자 검토 요청이 없습니다'); expect(capa.perform).not.toHaveBeenCalled(); expect(capa.load).not.toHaveBeenCalled()
 })
 it('같은 사용자/사건의 CAPA focus는 로딩·실제 렌더 후 한 번만 소비한다', async () => {

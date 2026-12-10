@@ -11,9 +11,9 @@ function page(operation = 'submit') {
   const navigate = vi.fn(), workflow = createRcaReportWorkflow({ state, actions, session, route: { meta: { qa: operation === 'approve' }, params: { incidentId: '2' } }, history: () => ({}), context: () => key, navigate })
   return { state, actions, navigate, workflow, change: () => { key = 'account9:incident1' } }
 }
-it('저장은 최신 GET만 반영하고 제출은 최신 조회 뒤 기존 목록으로 복귀한다', async () => {
+it('저장은 최신 GET만 반영하고 제출은 최신 조회 뒤 해당 배치 대시보드 RCA 영역으로 복귀한다', async () => {
   const p = page(); await p.workflow.save(); expect(p.actions.reload).toHaveBeenCalledTimes(1); expect(p.navigate).not.toHaveBeenCalled()
-  await p.workflow.submit(); expect(p.actions.reload).toHaveBeenCalledTimes(2); expect(p.navigate).toHaveBeenCalledWith({ path: '/reports' })
+  await p.workflow.submit(); expect(p.actions.reload).toHaveBeenCalledTimes(2); expect(p.navigate).toHaveBeenCalledWith({ path: '/monitoring', query: { code: p.state.report.code, batch: p.state.report.batch }, state: { processRcaFocus: { code: p.state.report.code, batch: p.state.report.batch, docNo: p.state.report.docNo } } })
 })
 it('QA 승인 뒤 확인한 같은 사건 CAPA만 기존 목적지로 연결하며 추가 시작 API는 없다', async () => {
   const p = page('approve'); await p.workflow.approve()

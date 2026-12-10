@@ -46,7 +46,8 @@ export function incidentApprovalDestination(state, actor) {
   const result = state.approval, report = state.report
   if (actor !== ROLE.PROCESS || !result || state.approvalUncertain || state.needsRefresh || state.error || result.rcaError ||
       !['running', 'done'].includes(result.rca?.run?.status) || !report?.realIncident || !report.incidentApproved || report.incidentId !== result.incidentId) return null
-  return serverIncidentDashboard(report, false)
+  const target = serverIncidentDashboard(report, false)
+  return { ...target, state: { ...target.state, processApprovalRcaFocus: { incidentId: report.incidentId, code: report.code, batch: report.batch } } }
 }
 export function incidentApprovalNotice(state) {
   if (state.approvalUncertain) return '승인 결과를 확인하지 못했습니다. 다시 승인하지 말고 보고서를 불러와 주세요.'

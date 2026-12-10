@@ -29,7 +29,9 @@ import { useYieldDashboard, useYieldSession, useYieldBatchCard } from '../useYie
 import { batchLowerLimit, belowYieldLimit, YIELD_STATE } from '../yieldDashboardApi'
 import { incidentIsApproved } from '../incidentReport'
 import { serverIncidentTarget } from '../incidentReportNavigation'
-import { REAL_INCIDENT_REPORT, INCIDENT_APPROVAL_UNAVAILABLE } from '../incidentReportConfig'
+import DashboardIncidentApproval from '../components/DashboardIncidentApproval.vue'
+import { INCIDENT_STATUS } from '../incidentQuery'
+import { REAL_INCIDENT_REPORT } from '../incidentReportConfig'
 import { createProcessIncidentFocus, processIncidentSelection } from '../processIncidentNavigation'
 import { yieldRcaTargets, yieldWorkflowFocusMatches } from '../yieldDocumentTargets'
 import { createProcessRcaFocus, processRcaSelection } from '../processRcaNavigation'
@@ -292,7 +294,7 @@ const emit = defineEmits(['rca-context'])
 const selectedCard = useYieldBatchCard(cardSelection, { externalOnly: props.readOnly, external: () => props.rcaOwnerState })
 watch(() => {
   const card = selectedCard.data.value
-  return session.value && card?.incident?.incident_id ? JSON.stringify({ owner: { personId: auth.user?.personId, role: role.value, version: auth.version() }, identity: { incidentId: card.incident.incident_id, code: card.code, batch: card.no } }) : null
+  return session.value && card?.incident?.incident_id ? JSON.stringify({ status: card.incident.status, owner: { personId: auth.user?.personId, role: role.value, version: auth.version() }, identity: { incidentId: card.incident.incident_id, code: card.code, batch: card.no } }) : null
 }, value => emit('rca-context', value ? JSON.parse(value) : null), { immediate: true, flush: 'sync' })
 const selectedCardState = computed(() => REAL_YIELD ? { data: selectedCard.data.value, loading: selectedCard.loading.value, error: selectedCard.error.value, current: selectedCard.current.value, refreshing: selectedCard.refreshing.value, reload: selectedCard.reload } : undefined)
 const detailGap = computed(() => detail.value?.yield == null || detailLimit.value == null ? null : Math.abs(detail.value.yield - detailLimit.value).toFixed(3))
@@ -421,7 +423,7 @@ async function approve(no) {
   } catch (error) { toast.show('fail', toastFor(error, globalThis.navigator?.onLine !== false)) }
   finally { approvingIncident.value = false }
 }
-// 승인하기, RCA 분석 중, RCA 분석하기, RCA 분석 확인은 같은 자리에서 바뀌는 단추다. 초점이 그 단추에 있었으면 바뀐 단추로 옮겨 준다
+// 승인하기, RCA 분석 중, RCA 분석하기는 같은 자리에서 바뀌는 단추다. 초점이 그 단추에 있었으면 바뀐 단추로 옮겨 준다
 const rcaBtn = ref(null) // 연속 생산 줄을 도는 v-for 안이라 배열로 온다(열린 카드는 하나)
 const rcaEl = () => [rcaBtn.value].flat()[0]
 watch([rcaRunning, () => flow.confirmed, () => flow.analysed], async () => {
@@ -429,12 +431,6 @@ watch([rcaRunning, () => flow.confirmed, () => flow.analysed], async () => {
   await nextTick()
   rcaEl()?.focus()
 })
-// 분석 결과로 내려가고 초점도 그 제목으로 옮긴다
-function toRca() {
-  const el = document.querySelector('.rp h3')
-  el?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
-  el?.focus({ preventScroll: true })
-}
 // 배치 카드가 열려 있는 동안에는 그 배치가 든 연속 생산만 남긴다. 접으면 다시 다 보인다
 const alone = (sec, r) => !sec.opened || sec.opened === r
 const route = useRoute()
@@ -740,7 +736,7 @@ class="tip btip"
 
           <!-- 배치를 눌렀을 때 -->
           <Transition name="unfold">
-            <div v-if="detail" class="detail" :class="[detail.kind, { 'monitoring-qa-detail': readOnly && batchLayout }]">
+            <div v-if="detail" class="detail" :class="[detail.kind, { 'monitoring-timeline-detail': detail.real || readOnly && batchLayout }]">
               <!-- 펼친 칸의 맨 윗줄: 왼쪽에 배치와 판정, 오른쪽에 단추. 내리지 않아도 단추가 보인다 -->
               <div class="dhead">
                 <p class="who"><b>Batch {{ detail.no }}</b><span v-if="detail.verdict" class="chip" :class="{ danger: detail.kind === 'active', ok: detail.kind === 'ok' }">{{ detail.verdict }}</span></p>
@@ -749,11 +745,11 @@ class="tip btip"
                 <template v-if="!readOnly && (detail.kind === 'active' || detail.real && incidentReportTarget)">
                   <RouterLink v-if="incidentReportTarget" class="btn btn-lg" :to="incidentReportTarget">발생 보고서 보기</RouterLink>
                   <button v-else type="button" class="btn btn-lg" disabled :title="unavailableYieldAction">발생 보고서 보기</button>
-                  <template v-if="detail.kind === 'active' && !batchCase[detail.no]?.rcaWorkflow?.status">
-                  <button v-if="!incidentApproved" ref="rcaBtn" class="btn primary btn-lg" type="button" :disabled="REAL_INCIDENT_REPORT || approvingIncident || !batchCase[detail.no]?.incidentIdentity" :title="REAL_INCIDENT_REPORT ? INCIDENT_APPROVAL_UNAVAILABLE : detail.actions?.reason" @click="approve(detail.no)">승인하기</button>
+                  <DashboardIncidentApproval v-if="detail.real && REAL_INCIDENT_REPORT && selectedCardState?.data && [INCIDENT_STATUS.DRAFT, INCIDENT_STATUS.REVIEW].includes(selectedCardState.data.incident?.status)" :key="selectedCardState.data.incident.incident_id" :card="selectedCardState.data" @approved="selectedCard.reload()" />
+                  <template v-else-if="!detail.real && detail.kind === 'active' && !batchCase[detail.no]?.rcaWorkflow?.status">
+                  <button v-if="!incidentApproved" ref="rcaBtn" class="btn primary btn-lg" type="button" :disabled="REAL_INCIDENT_REPORT || approvingIncident || !batchCase[detail.no]?.incidentIdentity" :title="detail.actions?.reason" @click="approve(detail.no)">승인하기</button>
                   <button v-else-if="rcaRunning" ref="rcaBtn" class="btn btn-lg tonal think-btn" type="button" aria-disabled="true"><AgentThinking label="RCA 분석 중" /></button>
                   <button v-else-if="!flow.analysed" ref="rcaBtn" class="btn btn-lg tonal" type="button" @click="agent.start(detail.no)"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0l1.8 5.2a1.6 1.6 0 0 0 1 1L16 8l-5.2 1.8a1.6 1.6 0 0 0-1 1L8 16l-1.8-5.2a1.6 1.6 0 0 0-1-1L0 8l5.2-1.8a1.6 1.6 0 0 0 1-1z" /></svg>RCA 분석하기</button>
-                  <button v-else ref="rcaBtn" class="btn primary btn-lg" type="button" @click="toRca">RCA 분석 확인</button>
                   </template>
                 </template>
                 </slot>
@@ -968,8 +964,8 @@ g.running .tag { transform-box: fill-box; transform-origin: center; }
 .chartcard { margin-bottom: 0 !important; }
 .pickedcard { padding: 26px 28px 28px; scroll-margin-top: 20px; }
 .pickedcard .detail { border: 0 !important; background: none; box-shadow: none; padding: 0; margin: 0; border-radius: 0; }
-.monitoring-qa-detail { row-gap: var(--space-12); }
-.monitoring-qa-detail > .dhead { margin-bottom: 0; }
+.monitoring-timeline-detail { row-gap: var(--space-12); }
+.monitoring-timeline-detail > .dhead { margin-bottom: 0; }
 .pickedcard .pending { padding: 0; margin: 0; background: none; border: 0; }
 article.run.open { box-shadow: 0 0 0 1.5px var(--cta); background: #f5f8fd; }
 /* 실시간과 과거 이력 */

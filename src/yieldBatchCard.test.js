@@ -136,10 +136,10 @@ it.each([false, true])('공정·QA의 실제 완료 상세는 같은 BatchCase�
   context.detail = { real: true, kind: 'active', no: '851' }
   const active = render(context, [])
   expect(active.type).toBe(component); expect(active.props.summary).toBeUndefined()
-  const opening = batchCaseSource.match(/<section v-if="[^"]*analysisVisible[^"]*"[^>]*>/)?.[0]
+  const opening = batchCaseSource.match(/<section v-else-if="[^"]*analysisVisible[^"]*"[^>]*>/)?.[0]?.replace('v-else-if=', 'v-if=')
   const section = new Function('Vue', compile(opening + '</section>', { mode: 'function' }).code)(Vue)
-  expect(section({ analysisVisible: false, running: false }, []).type).toBe(Vue.Comment)
-  expect(section({ analysisVisible: true, running: false }, []).type).toBe('section')
+  expect(section({ recordState: null, analysisVisible: false, running: false }, []).type).toBe(Vue.Comment)
+  expect(section({ recordState: null, analysisVisible: true, running: false }, []).type).toBe('section')
 })
 it.each(['수율 일탈', '이상 추세'])('진행 중 사건의 기존 %s 문구와 배지 종류를 유지한다', type_label => {
   const card = readYieldBatchCard(body({ incident: { incident_id: 4, status: 'RCA 진행 중', type_label } }), identity)

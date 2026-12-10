@@ -31,7 +31,7 @@ const displayStates = computed(() => reportTableReviewMarks(props.rows, props.ro
           <th v-if="grouped && (rowGroups?.[rowIndex]?.groupLabel || !rowGroups?.[rowIndex]?.causeId)" class="rreadonly-cause-cell" scope="rowgroup" :rowspan="rowGroups?.[rowIndex]?.rowSpan || 1">{{ rowGroups?.[rowIndex]?.groupLabel }}</th>
           <template v-for="(cell, index) in row" :key="index">
             <th v-if="index === 0" scope="row">
-              <span class="rreadonly-label">
+              <span class="rreadonly-label" :class="{ 'rreadonly-review-first': rowReviewOnly }">
                 <textarea v-if="cellEditable?.[rowIndex]?.[index]" v-fit :value="cell" rows="1" :disabled="reviewBusy" :aria-label="columns[index] + ' ' + (rowIndex + 1)" @input="fit($event.target); $emit('edit-cell', { row: rowIndex, column: index, value: $event.target.value })"></textarea>
                 <ReportLockedValue v-else-if="cellEditable">{{ displayCell(cell, row, index) }}</ReportLockedValue>
                 <span v-else>{{ displayCell(cell, row, index) }}</span>
@@ -75,11 +75,15 @@ const displayStates = computed(() => reportTableReviewMarks(props.rows, props.ro
 .rreadonly-why-stage { width: calc(var(--space-20) * 8); }
 .rreadonly-table.rreadonly-why tbody th { width: auto; min-width: 0; }
 .rreadonly-why .rreadonly-cause-cell { border-right: 1px solid var(--border-line); vertical-align: middle; text-align: center; font-weight: 700; }
-.rreadonly-why .rreadonly-label { min-width: 0; }
+.rreadonly-why .rreadonly-review-first { justify-content: flex-start !important; }
+.rreadonly-review-first > .rreadonly-review { order: -1; flex: none; }
+.rreadonly-label { min-width: 0; }
 .rreadonly-why .rreadonly-review { flex: none; }
 .rreadonly-table textarea { display: block; width: 100%; min-width: 0; padding: var(--space-8); border: 1px solid var(--border-line); border-radius: var(--radius-10); background: var(--surface-card); color: var(--text-primary); font: inherit; line-height: 1.6; resize: none; overflow: hidden; }
 .rreadonly-table textarea:focus-visible { outline: 2px solid var(--action-primary); outline-offset: 1px; }
 .rreadonly-review { display: inline-flex; align-items: center; gap: var(--space-8); }
+.rreadonly-review-first { justify-content: flex-start !important; }
+.rreadonly-review-first > .rreadonly-review { order: -1; flex: none; }
 .rreadonly-label { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .rreadonly-scroll { min-width: 0; overflow-x: auto; }
 .rreadonly-table { width: 100%; border-collapse: collapse; font-size: var(--font-14); line-height: 1.6; text-align: left; }

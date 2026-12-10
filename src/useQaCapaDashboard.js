@@ -23,7 +23,7 @@ export function useQaCapaDashboard(recordState, route) {
     if ('capaExpected' in selected) {
       try {
         if (selected.capaError) {
-          if (state.phase !== 'writing' || selected.capaError.status !== 404 || selected.capaError.code !== 'capa_not_found') throw selected.capaError
+          if (state.phase !== 'writing' || selected.capaError.status !== 404) throw selected.capaError
         } else if (selected.capa) { state.data = readQaCapaDashboard(selected.capa, target); state.phase = 'ready' }
       } catch (error) { state.error = error; state.phase = 'error' }
       return state.data
@@ -43,7 +43,7 @@ export function useQaCapaDashboard(recordState, route) {
     await recordState()?.reload?.()
     return before === recordState()?.data ? load() : state.data
   }, () => identity.value ? session.value : null, () => identity.value)
-  useReportEvents(() => identity.value ? session.value : null, refresh.refresh)
+  useReportEvents(() => recordState()?.data?.incident?.incident_id ? session.value : null, refresh.refresh)
   watch([identity, () => recordState()?.data], () => { refresh.reset(); void load() }, { immediate: true, flush: 'sync' })
   watch(() => reportListChanges.version.value, refresh.refresh)
   onBeforeUnmount(() => { turn++; request.cancel(); refresh.dispose() })

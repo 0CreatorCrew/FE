@@ -1,4 +1,5 @@
-import { reactive } from 'vue'
+import { reportListChanges } from './reportListChanges'
+import { reactive, watch } from 'vue'
 import { notificationVisible, visibleNotificationTransport } from './notificationVisibility'
 import { createNotificationState } from './notificationState'
 import { notificationRow, notificationEntryMessage, supportedNotificationReport } from './notificationPresentation'
@@ -11,7 +12,7 @@ export function createNotificationCenter(transport, { live = false } = {}) {
   let context
   const visibleApi = visibleNotificationTransport(transport, () => ({ personId: context?.requests.personId, role: context?.role }))
   const requests = createNotificationState(visibleApi)
-  const subscription = live ? createNotificationSubscription(transport, requests, { received: item => { if (notificationVisible(item, context.role)) context.alarm.receive(item) } }) : null
+  const subscription = live ? createNotificationSubscription(visibleApi, requests, { received: item => { reportListChanges.invalidate(); if (item?.type !== 'CAPA 보고서' && notificationVisible(item, context.role) && !(context.role === 'process' && ['RCA 승인', 'CAPA 승인', 'CAPA 보고서 승인', '완료보고서 승인'].includes(item?.type))) context.alarm.receive(item) } }) : null
   const load = () => {
     if (!context.ui.active) return Promise.resolve(null)
     const pending = requests.load(); subscription?.start(); return pending
@@ -19,6 +20,10 @@ export function createNotificationCenter(transport, { live = false } = {}) {
   context = { requests, transport, subscription, load, version: null, role: null, epoch: 0, entry: null,
     ui: reactive({ open: false, active: false, processing: false, messages: {} }) }
   context.alarm = createNotificationAlarm(requests, context.ui, (item, navigation) => visit(context, item, navigation), id => requests.readErrors[id]?.message || context.ui.messages[id])
+  watch(() => requests.items.filter(item => item.reviewRequestConfirmed === true && !item.read).map(item => item.id).join(','), () => {
+    if (!context.ui.active || context.role !== 'quality') return
+    for (const item of requests.items) if (item.reviewRequestConfirmed === true && notificationVisible(item, context.role)) context.alarm.receive(item)
+  }, { flush: 'sync' })
   return reactive({
     server: true,
     alarm: context.alarm,

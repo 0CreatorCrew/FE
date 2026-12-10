@@ -1,7 +1,7 @@
 <script setup>
 // 수율 대시보드의 배치 카드 안쪽. 위: 알람 직후에 보는 것(타정 수율과 하한의 차이, 모자란 양품 수, 설비와 타정 시각, 원료 번호)과 유사 사례 표. 셋업 값은 유사 사례 표에 나온다.
 // 아래: 발생 보고서를 승인하면 같은 카드에 이어지는 RCA Agent 분석(진행 줄, 6M 여섯 칸, 원인 후보).
-import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { auth } from '../auth'
 import { api, useLoad } from '../api'
@@ -10,7 +10,10 @@ import LoadFail from './LoadFail.vue'
 import { agent } from '../agent'
 import { flow } from '../flow'
 import RcaPanel from './RcaPanel.vue'
+import RcaExecutionPanel from './RcaExecutionPanel.vue'
+import { qaTimelineRca } from '../qaTimelineRca'
 import QaCapaSummary from './QaCapaSummary.vue'
+import CapaGenerationPending from './CapaGenerationPending.vue'
 import { yieldCapaTarget } from '../yieldDocumentTargets'
 import BatchTimeline from './BatchTimeline.vue'
 import TimelineCompletionSummary from './TimelineCompletionSummary.vue'
@@ -36,21 +39,36 @@ watch(() => [props.no, props.code], () => { if (!props.recordState) local.reload
 watch([got, loading], () => emit('loaded', loading.value ? null : got.value), { immediate: true })
 const c = computed(() => (loading.value ? null : got.value))
 const analysisState = computed(() => yieldAnalysisState(c.value, { real: !!props.recordState, analysed: flow.analysed, agentRunning: agent.running && Number(agent.batch) === props.no }))
+const actualRca = computed(() => props.recordState ? qaTimelineRca(props.recordState, route.query) : null)
 const capaTo = computed(() => yieldCapaTarget(c.value, route, auth.user, false))
 const running = computed(() => analysisState.value.running)
 const done = computed(() => analysisState.value.done)
 const analysisMissing = computed(() => !!c.value?.actions && !c.value.result && !c.value?.rca?.running)
 const analysisVisible = computed(() => props.recordState ? !props.readOnly && !!c.value?.rca?.expected : !props.summary && !props.readOnly && (running.value || done.value || analysisMissing.value))
 const analysisLabel = computed(() => props.recordState ? c.value?.rca?.snapshot?.stage_label ?? 'RCA 분석' : agent.label)
-const incidentTitle = ref(null)
-watch([c, incidentTitle], async () => {
+const incidentTitle = ref(null), incidentFocusRequest = ref(0)
+const repeatIncidentFocus = () => { incidentFocusRequest.value++ }
+onMounted(() => window.addEventListener('process-incident-focus', repeatIncidentFocus))
+onBeforeUnmount(() => window.removeEventListener('process-incident-focus', repeatIncidentFocus))
+watch([c, incidentTitle, incidentFocusRequest], async () => {
   const source = c.value
   await nextTick()
   const element = incidentTitle.value, identity = source?.incidentIdentity
   if (props.readOnly || source !== c.value || !element?.isConnected || String(identity?.code) !== props.code || String(identity?.batch) !== String(props.no)) return
   emit('incident-ready', { identity, element })
 }, { flush: 'post' })
-const rcaPanel = ref(null)
+const rcaPanel = ref(null), approvalRcaAnchor = ref(null)
+watch([c, approvalRcaAnchor], async () => {
+  const card = c.value
+  await nextTick()
+  const focus = window.history.state?.processApprovalRcaFocus, element = approvalRcaAnchor.value
+  if (props.readOnly || !focus || card !== c.value || !element?.isConnected || auth.user?.role !== 'process' ||
+      focus.incidentId !== card?.incident?.incident_id || focus.code !== card.code || focus.batch !== card.no) return
+  element.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  element.focus({ preventScroll: true })
+  const state = { ...window.history.state }; delete state.processApprovalRcaFocus
+  window.history.replaceState(state, '')
+}, { flush: 'post' })
 watch([c, done, rcaPanel], async () => {
   const source = c.value
   await nextTick()
@@ -139,7 +157,9 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       </template>
       <template v-if="(!stage || stage.id === 'rca') && !loading && !error">
     <!-- 승인하면 Agent가 돈다. 6M 여섯 칸이 차례로 채워지고, 끝나면 그 아래에 원인 후보와 조치가 붙는다 -->
-    <section v-if="analysisVisible" class="bcase-rca" :class="{ 'bcase-run': running }">
+    <span v-if="recordState && actualRca && !readOnly" ref="approvalRcaAnchor" tabindex="-1" aria-label="RCA 영역" style="scroll-margin-top: 24px; outline: none"></span>
+    <RcaExecutionPanel v-if="recordState && actualRca && !readOnly" ref="rcaPanel" :remote="actualRca.remote" dashboard :quality="readOnly" :report-to="reportTo" :analysis-to="analysisTo" />
+    <section v-else-if="!recordState && analysisVisible" class="bcase-rca" :class="{ 'bcase-run': running }">
       <div class="bcase-think" :class="{ 'bcase-think-run': running }">
         <button class="bcase-th" type="button" :disabled="running || !lines.length" :aria-expanded="running || openLog" @click="openLog = !openLog">
           <span v-if="!analysisMissing" class="bcase-orb"><AgentOrb :size="32" :state="running ? (recordState ? 'working' : agent.orb) : 'working'" :still="!running" /></span>
@@ -176,7 +196,8 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
     </section>
       </template>
       <template v-if="(!stage || stage.id === 'capa') && recordState && !readOnly && c?.capaExpected">
-        <LoadFail v-if="c.capaError" :error="c.capaError" @retry="reload" />
+        <section v-if="c.capaPending" class="bcase-capa-pending"><h3>CAPA 분석</h3><CapaGenerationPending :incident-id="c.incident.incident_id" @reload="reload" /></section>
+        <LoadFail v-else-if="c.capaError" :error="c.capaError" @retry="reload" />
         <p v-else-if="c.capaNotice" role="status">{{ c.capaNotice }}</p>
         <QaCapaSummary v-else-if="c.capa" :state="{}" :server="c.capa" :rca-result="c.result" :rca-context="c" :document-to="capaTo" />
       </template>
@@ -189,6 +210,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 <style scoped>
 .bcase-revision-status { color: var(--text-sub-strong); font-size: var(--font-14); margin: var(--space-12) 0; }
 .bcase-incident-title { grid-column: 1 / -1; margin: 0; font-size: var(--font-18); color: var(--text-primary); scroll-margin-top: var(--space-24); }
+.bcase-timeline :deep(.rp) { padding: 0; border: 0; background: var(--surface-card); animation: none; }
 .bcase-timeline :deep(.bcase-incident-title) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .bcase-timeline :deep(.bcase-incident-title:focus-visible) { position: static; width: auto; height: auto; clip-path: none; }
 .bcase-empty { grid-column: 1 / -1; color: var(--text-sub-strong); font-size: var(--font-14); }

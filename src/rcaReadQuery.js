@@ -4,7 +4,7 @@ const execution = result => JSON.stringify([result.incident_id, result.rca_id, r
 function check(signal) { if (signal?.aborted) throw signal.reason }
 function checkRun(result, expected) {
   if (expected && (result.run?.run_id !== expected.run_id || result.run?.run_no !== expected.run_no || result.run?.status !== expected.status))
-    throw new Error('완료된 RCA 실행과 조회 결과가 일치하지 않습니다. 결과를 다시 불러와 주세요.')
+    throw Object.assign(new Error('완료된 RCA 실행과 조회 결과가 일치하지 않습니다. 결과를 다시 불러와 주세요.'), { code: 'rca_run_mismatch' })
 }
 export async function loadRcaRead(api, { id, category, expectedRun }, options) {
   if (category) rcaCategory(category)

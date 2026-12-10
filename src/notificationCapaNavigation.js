@@ -1,3 +1,4 @@
+import { qaServerWorkflowTarget } from './qaServerWorkflowNavigation'
 import { ROLE } from './role'
 import { capaIncidentTarget } from './capaFinalReportNavigation'
 
@@ -29,6 +30,13 @@ export async function notificationCapaTarget(api, router, target, owner, origin,
   catch (error) { if ([403, 404].includes(error.status)) return null; throw error }
   options.signal.throwIfAborted()
   if (!matchDocument(value, kind, incident, batch)) return null
+  if (kind === 'capa' && type === 'CAPA 완료') {
+    const selection = { incidentId: incident.incidentId, code: batch.productCode, batch: batch.batchNo }
+    const destination = owner.role === ROLE.QUALITY
+      ? qaServerWorkflowTarget(selection, owner, {}, 'capa')
+      : { path: '/monitoring', query: { code: selection.code, batch: selection.batch }, state: { processCapaFocus: { ...selection, personId: owner.personId, role: owner.role, stage: 'capa' } } }
+    return router.resolve(destination).matched?.some(record => record.meta?.menu === 'monitoring' && Boolean(record.meta.qa) === (owner.role === ROLE.QUALITY)) ? destination : null
+  }
   if (owner.role === ROLE.PROCESS) {
     const destination = { path: type === 'CAPA 승인' ? '/monitoring' : `/reports/incidents/${incident.incidentId}/${kind === 'capa' ? 'capa' : suffix}`,
       query: { code: batch.productCode, batch: batch.batchNo, ...(type === 'CAPA 승인' ? {} : { docNo: kind === 'completion' ? value.completion_no : value.capa_no }) } }

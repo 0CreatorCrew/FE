@@ -11,6 +11,7 @@ import { role, LOGIN_PATH, ROLE_SELECTION } from './role'
 const routes = [
   ...rcaReadRoutes,
   ...capaProcessRoutes,
+  ...[false, true].map(qa => ({ path: `${qa ? '/qa' : ''}/capa/incidents/:incidentId([1-9]\\d*)/analysis`, component: () => import('./views/ServerCapaAnalysis.vue'), meta: { menu: qa ? 'capa' : 'monitoring', qa, capaAnalysis: true } })),
   ...['/reports', '/qa/reports'].map(path => ({ path: path + '/incidents/:incidentId(\\d+)/incident', component: () => import('./views/IncidentReport.vue'), meta: { menu: 'reports', qa: path.startsWith('/qa/'), serverIncident: true } })),
   ...['/reports', '/qa/reports'].map(path => ({ path: path + '/incidents/:incidentId(\\d+)/:kind(rca|capa|completion)', component: () => import('./views/ReportQueryBoundary.vue'), meta: { menu: 'reports', qa: path.startsWith('/qa/'), serverReport: true } })),
   { path: LOGIN_PATH, component: () => import('./views/RoleSelection.vue') },

@@ -20,7 +20,11 @@ export function createRcaReportWorkflow({ state, actions, session, route, histor
     if (!current(before) || state.error || state.uncertain || state.dirty || !state.report) return null
     if (operation === 'save') return state.report
     const back = serverRcaReportBack(state.report, route, history(), session().personId)
-    const target = operation === 'submit' ? back.to : state.approvalReceipt
+    const target = operation === 'submit' ? {
+      path: ['/monitoring', '/monitoring/history'].includes(back.to.path) ? back.to.path : '/monitoring',
+      query: { ...(['/monitoring', '/monitoring/history'].includes(back.to.path) ? back.to.query : {}), code: state.report.code, batch: state.report.batch },
+      state: { processRcaFocus: { code: state.report.code, batch: state.report.batch, docNo: state.report.docNo } },
+    } : state.approvalReceipt
       ? qaServerWorkflowTarget({ incidentId: state.report.incidentId, code: state.report.code, batch: state.report.batch },
         { personId: session().personId, role: session().actor }, back.to, 'capa') : null
     if (target && actions.leave()) {

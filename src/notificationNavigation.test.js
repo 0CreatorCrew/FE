@@ -1,4 +1,5 @@
 import { createRouter, createMemoryHistory } from 'vue-router'
+import { toast } from './toast'
 import { createNotificationReentry, notificationReentry } from './notificationReentry'
 import { afterEach, expect, it, vi } from 'vitest'
 import { notificationDocumentTarget, captureNotificationNavigation } from './notificationNavigation'
@@ -132,7 +133,7 @@ it('공정 null은 누락 필드와 다르며 실제 문서·available·권한 �
   f.api.incidentReport.mockRejectedValueOnce({ status: 403 }); await expect(f.resolve(notice({ stepNo: null }))).rejects.toMatchObject({ status: 403 })
 })
 
-it('같은 실제 문서의 중복 navigation은 등록된 최신 조회를 사용하고 계정·사건 전환을 차단한다', async () => {
+it('같은 실제 문서는 재조회하지 않고 현재 페이지 토스트를 표시하며 계정 전환을 차단한다', async () => {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/reports/incidents/:incidentId/rca', component: {} }] })
   await router.push('/reports/incidents/27/rca')
   const route = { get path() { return router.currentRoute.value.path }, get fullPath() { return router.currentRoute.value.fullPath }, get query() { return router.currentRoute.value.query } }
@@ -141,7 +142,7 @@ it('같은 실제 문서의 중복 navigation은 등록된 최신 조회를 사�
   const stop = notificationReentry.register(() => ({ ...owner, version: 1, path: route.path, incidentId: 27 }), reload)
   try {
     const nav = captureNotificationNavigation({}, router, session, route, () => true, 'ready')
-    expect(await nav.navigate({ path: route.path })).toBe(true); expect(reload).toHaveBeenCalledOnce()
+    expect(await nav.navigate({ path: route.path })).toBe(true); expect(reload).not.toHaveBeenCalled(); expect(toast.items.at(-1)?.text).toBe('현재 해당 페이지에 있습니다.')
     session.user = { personId: 8, role: 'quality' }; expect(await nav.navigate({ path: route.path })).toBe(false)
   } finally { stop() }
 })

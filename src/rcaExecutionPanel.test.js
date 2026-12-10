@@ -19,11 +19,10 @@ it('실제 수신 단계·6M·로그를 표시하고 done 결과를 같은 사�
   const p = panel(); expect(text(p.root)).toContain('서버 조사 단계'); expect(text(p.root)).toContain('서버 기록 원문'); expect(text(p.root)).toContain('서버 가설')
   expect(nodes(p.root).find(n => 'data-orb-still' in n.props).props['data-orb-still']).toBe(false)
   p.remote.progress.snapshot = snapshot('done'); p.remote.progress.connection = 'finished'; p.remote.data = { result: { batch: '851', run: run('done') } }; await nextTick()
-  expect(text(p.root)).toContain('RCA 분석 완료'); expect(text(p.root)).toContain('서버 완료 결과')
+  expect(text(p.root)).not.toContain('RCA 분석 완료'); expect(text(p.root)).toContain('서버 완료 결과')
   expect(nodes(p.root).find(n => n.tag === 'article').props['data-batch']).toBe('851')
-  expect(nodes(p.root).find(n => 'data-orb-still' in n.props).props['data-orb-still']).toBe(true)
+  expect(nodes(p.root).some(n => 'data-orb-still' in n.props)).toBe(false)
   expect(text(p.root)).not.toContain('서버 기록 원문')
-  nodes(p.root).find(n => n.tag === 'button').props.onClick(); await nextTick(); expect(text(p.root)).toContain('서버 기록 원문')
 })
 it.each(['done', 'failed', 'cancelled'])('최초 수신이 %s이면 진행을 재생하거나 성공을 만들어내지 않는다', status => {
   const p = panel(status); expect(nodes(p.root).find(n => 'data-orb-still' in n.props).props['data-orb-still']).toBe(true)

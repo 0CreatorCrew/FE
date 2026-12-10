@@ -7,7 +7,7 @@ import LoadFail from '../components/LoadFail.vue'
 import RcaDashboard from '../components/RcaDashboard.vue'
 import { REAL_YIELD } from '../yieldConfig'
 import { api, useLoad } from '../api'
-import { requestForBatch, monitoringAnalysis, monitoringTarget, sameCapaCase } from '../qaDashboard'
+import { requestForBatch, monitoringTarget, sameCapaCase } from '../qaDashboard'
 import { qaReportProgress } from '../qaCompletionReport'
 import { monitoringResultContext, monitoringCaseRequest } from '../qaMonitoring'
 import { submissionPath } from '../submissions'
@@ -29,7 +29,6 @@ const monitoring = ref(null), focusRequest = ref(0)
 const capaStarted = computed(() => hasStartedCapa(request.value, capa.state.record))
 const reportProgress = computed(() => qaReportProgress(sameCapaCase(request.value, capa.state.record) ? capa.state.record : null))
 const monitoringContext = computed(() => monitoringResultContext(monitoringRequest.value, capa.state.record, route.query))
-const analysis = computed(() => monitoringAnalysis(request.value, capa.state.record))
 const incident = computed(() => ({ path: submissionPath(request.value) + '/incident', query: route.query, state: reportEntryState(capaIdentity(request.value), route) }))
 async function showAnalysis() {
   const current = request.value
@@ -61,8 +60,7 @@ watch([data, () => route.query.batch], ([requests, batch], [previousRequests]) =
       <RouterLink v-if="incidentReportTo" class="btn btn-lg" :to="incidentReportTo">발생 보고서 보기</RouterLink>
       <RouterLink v-else-if="request?.incident" class="btn btn-lg" :to="incident">발생 보고서 보기</RouterLink>
       <button v-if="!request && detail.actions && !incidentReportTo" class="btn btn-lg" type="button" disabled title="연결된 발생 보고서 경로가 없습니다.">발생 보고서 보기</button>
-      <button v-if="!request && detail.actions" class="btn btn-lg" type="button" disabled title="연결된 RCA 분석 자료가 없습니다.">RCA 분석 확인</button>
-      <button v-if="request && !reportProgress.completed" class="btn btn-lg" type="button" :disabled="(!capaStarted && (!analysis || capa.state.loading)) || loading || !!error" @click="showAnalysis">{{ capaStarted ? 'CAPA 분석 확인' : 'RCA 분석 확인' }}</button>
+      <button v-if="request && capaStarted && !reportProgress.completed" class="btn btn-lg" type="button" :disabled="loading || !!error" @click="showAnalysis">CAPA 분석 확인</button>
     </template>
   </Monitoring>
 </template>

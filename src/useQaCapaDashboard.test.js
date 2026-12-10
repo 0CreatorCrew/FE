@@ -59,3 +59,12 @@ it('A가 받은 같은 사건 CAPA 본문을 소비하고 중복 GET을 만들�
   fixture.get.mockClear(); record.data = { ...card(), capaExpected: true, capa: planData() }; await flush()
   expect(page.state.phase).toBe('ready'); expect(page.state.data.causes[0].id).toBe('R4'); expect(fixture.get).not.toHaveBeenCalled()
 })
+it('문서 미생성 단계의 코드 없는 404는 대기이며 문서 존재 후 404는 오류로 유지한다', async () => {
+  fixture.get.mockClear()
+  record.data = { ...card(29, false), capaExpected: true, capa: null, capaError: Object.assign(new Error('찾을 수 없습니다'), { status: 404 }) }
+  await flush()
+  expect(page.state.phase).toBe('writing'); expect(page.state.error).toBeNull()
+  expect(fixture.get).not.toHaveBeenCalled()
+  record.data = { ...card(), capaExpected: true, capa: null, capaError: Object.assign(new Error('찾을 수 없습니다'), { status: 404 }) }
+  await flush(); expect(page.state.phase).toBe('error')
+})

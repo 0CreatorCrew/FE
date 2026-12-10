@@ -244,3 +244,12 @@ it('C/D가 재진입 접점을 등록하면 기존 C state의 최신 조회·권
   expect(transport.serverRcaReport).toHaveBeenCalledTimes(2)
   stop(); actions.dispose()
 })
+
+it('공정 분석 완료 알림은 해당 배치 대시보드 RCA 포커스로 연결한다', async () => {
+ const f = setup('process')
+ f.notice.type = 'RCA 완료'
+ f.router.resolve.mockImplementation(to => ({ path: to.path, matched: [{ components: { default: {} } }] }))
+ const destination = await f.run()
+ expect(destination).toMatchObject({ path: '/monitoring', query: { code: '0017', batch: 'LOT-0007' }, state: { processRcaFocus: { code: '0017', batch: 'LOT-0007' } } })
+ expect(f.api.serverRcaReport).toHaveBeenCalledOnce()
+})

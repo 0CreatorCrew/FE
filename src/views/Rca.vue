@@ -28,8 +28,15 @@ const router = useRouter()
 const realRoute = !!route.meta.rcaIncident
 const remote = useRcaRead(() => realRoute ? route.params.incidentId : null)
 const result = computed(() => remote.data?.result)
+const reanalysisReport = useLoad(() => realRoute && !route.meta.qa ? api.serverRcaReport({ incidentId: Number(route.params.incidentId) }) : Promise.resolve(null))
+const reanalysisAllowed = computed(() => !reanalysisReport.loading.value && !reanalysisReport.error.value && [INCIDENT_STATUS.RCA_RUNNING, INCIDENT_STATUS.RCA_WRITING].includes(reanalysisReport.data.value?.serverRcaReport.status))
 const realReportTarget = computed(() => !remote.loading && !remote.error && serverRcaReportTarget(result.value, !!route.meta.qa, auth.user?.personId, route))
-const crumbs = computed(() => realRoute ? [{ label: 'RCA 분석' }, { label: result.value ? 'Batch ' + result.value.batch : '사건 ' + route.params.incidentId }] : [{ label: 'RCA 분석', to: '/rca' }, { label: 'Batch ' + batch }])
+const dashboardBack = computed(() => {
+  const prefix = route.meta.qa ? '/qa' : '', origin = window.history.state?.rcaAnalysisOrigin
+  if (origin?.incidentId === Number(route.params.incidentId) && [prefix + '/monitoring', prefix + '/monitoring/history'].includes(origin.path) && String(origin.query?.batch) === String(route.query.batch) && String(origin.query?.code) === String(route.query.code)) return { path: origin.path, query: { ...origin.query } }
+  return { path: prefix + '/monitoring', query: { code: route.query.code, batch: route.query.batch ?? result.value?.batch } }
+})
+const crumbs = computed(() => realRoute ? [{ label: '수율 대시보드', to: dashboardBack.value }, { label: result.value ? 'Batch ' + result.value.batch : '사건 ' + route.params.incidentId }] : [{ label: 'RCA 분석', to: '/rca' }, { label: 'Batch ' + batch }])
 const batch = Number(route.params.batch)
 const { data: bc, loading: bcLoading, error: bcError, reload: reloadBc } = useLoad(() => realRoute ? Promise.resolve(null) : api.batchCase(batch))
 const { data, loading, error, reload } = useLoad(() => realRoute ? Promise.resolve(null) : api.rca(batch))
@@ -46,16 +53,28 @@ watch([busy, failed, data, run, () => runs.loaded], () => {
 })
 
 // 분석은 사람이 단추를 눌렀을 때만 시작한다. 누른 단추는 사라지므로 초점을 분석 중 제목으로 옮긴다
-const runTitle = ref(null), checkingReanalysis = ref(false)
+const runTitle = ref(null), checkingReanalysis = ref(false), reanalysisSent = ref(false)
 async function checkRealReanalysis() {
-  if (!realRoute || route.meta.qa || auth.user?.role !== 'process' || auth.status !== AUTH_STATE.READY || auth.pending || auth.reloading || auth.recoverable || checkingReanalysis.value || remote.loading || remote.progress.snapshot?.run.status === 'running') return
+  if (!realRoute || !reanalysisAllowed.value || route.meta.qa || auth.user?.role !== 'process' || auth.status !== AUTH_STATE.READY || auth.pending || auth.reloading || auth.recoverable || checkingReanalysis.value || reanalysisSent.value || remote.loading || remote.progress.snapshot?.run.status === 'running') return
   const owner = auth.user, version = auth.version(), path = route.fullPath
   checkingReanalysis.value = true
   try {
     const report = await api.serverRcaReport({ incidentId: Number(route.params.incidentId) })
     if (auth.user !== owner || auth.version() !== version || route.fullPath !== path) return
-    toast.show('fail', report.serverRcaReport.status === INCIDENT_STATUS.CLOSED ? '이미 완료된 일탈입니다.' : '분석 실행은 후속 연결 범위입니다.')
-  } catch { if (auth.user === owner && auth.version() === version && route.fullPath === path) toast.show('fail', '현재 일탈 상태를 확인하지 못했습니다.') }
+    if (![INCIDENT_STATUS.RCA_RUNNING, INCIDENT_STATUS.RCA_WRITING].includes(report.serverRcaReport.status)) {
+      toast.show('fail', '현재 단계에서는 RCA를 다시 분석할 수 없습니다.'); return
+    }
+    reanalysisSent.value = true
+    await api.restartRcaAnalysis(Number(route.params.incidentId))
+    if (auth.user !== owner || auth.version() !== version || route.fullPath !== path) return
+    remote.progress.reconnect()
+    await remote.reload()
+    toast.show('ok', 'RCA 분석을 다시 시작했습니다.')
+  } catch (error) {
+    if (error.code === 'rca_running') remote.progress.reconnect()
+    if (error.status && error.status < 500) reanalysisSent.value = false
+    if (auth.user === owner && auth.version() === version && route.fullPath === path) toast.show('fail', error.message || 'RCA 재분석 요청 상태를 확인하지 못했습니다. 중복 실행하지 말고 진행 상태를 확인해 주세요.')
+  }
   finally { checkingReanalysis.value = false }
 }
 async function startRun() {
@@ -73,9 +92,9 @@ const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes
 <template>
   <TopBar :crumbs="crumbs">
     <template v-if="realRoute">
-      <button class="btn btn-lg" type="button" :disabled="!!route.meta.qa || remote.loading || checkingReanalysis || remote.progress.snapshot?.run.status === 'running'" @click="checkRealReanalysis">다시 분석</button>
-      <RouterLink v-if="realReportTarget" class="btn btn-lg primary" :to="realReportTarget">RCA 보고서 열기</RouterLink>
-      <button v-else class="btn btn-lg primary" type="button" disabled title="연결된 실제 RCA 보고서 조회를 확인해 주세요.">RCA 보고서 열기</button>
+      <button class="btn btn-lg" type="button" :disabled="!reanalysisAllowed || !!route.meta.qa || remote.loading || checkingReanalysis || reanalysisSent || remote.progress.snapshot?.run.status === 'running'" @click="checkRealReanalysis">다시 분석</button>
+      <RouterLink v-if="realReportTarget" class="btn btn-lg primary" :to="realReportTarget">승인하기</RouterLink>
+      <button v-else class="btn btn-lg primary" type="button" disabled title="연결된 실제 RCA 보고서 조회를 확인해 주세요.">승인하기</button>
     </template>
     <template v-else-if="data && bc && flow.analysed && !analysing">
       <button v-if="!flow.sent" class="btn btn-lg" type="button" @click="startRun">다시 분석</button>

@@ -1,3 +1,4 @@
+import { receiveServerTime } from './serverClock'
 // 서버를 부르는 한 곳. 화면과 api.js는 fetch를 직접 쓰지 않고 이 파일의 함수만 쓴다.
 // 주소는 화면과 같은 호스트의 /api/v1 이다(인그레스가 /api를 백엔드로 보낸다). 그래서 운영에서는 CORS가 없다.
 // 개발할 때는 vite.config.js의 proxy가 /api를 로컬 백엔드(8000)로 넘긴다.
@@ -70,6 +71,7 @@ async function request(path, { method = 'GET', body, query, signal, timeout = TI
       headers: { Accept: accept, 'X-Request-ID': requestId, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
+    receiveServerTime(res.headers.get('Date'))
     await requireSuccess(res, authentication, authVersion, requestId, signals)
     return await readResponse(res)
   } catch (error) {
