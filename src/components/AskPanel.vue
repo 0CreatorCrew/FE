@@ -346,7 +346,7 @@ onBeforeUnmount(() => {
 .askp-hello { display: grid; justify-items: center; gap: 16px; margin: auto 0; text-align: center; }
 .askp-log .askp-col:has(.askp-hello) { margin: auto; }
 .askp-hello { gap: var(--space-8); width: 100%; }
-.askp-hello .askp-lead { margin: var(--space-12) 0 0; font-size: var(--font-15); color: var(--text-secondary); }
+.askp-hello .askp-lead { margin: var(--space-20) 0 0; font-size: var(--font-15); color: var(--text-secondary); }
 .askp-hello h3 { margin: 0 0 var(--space-16); font-size: var(--font-24); font-weight: 700; color: var(--text-primary); }
 .askp-picks { display: grid; gap: var(--space-12); width: 100%; max-width: 420px; }
 .askp-picks button { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); padding: var(--space-16) var(--space-20); border: 0; border-radius: var(--radius-20); background: var(--surface-card); box-shadow: 0 0 0 1px var(--border-line); text-align: left; font: inherit; color: var(--text-primary); cursor: pointer; transition: transform 0.15s var(--ease-out), background 0.15s ease; animation: askp-pick 0.4s var(--ease-out) both; }
@@ -358,7 +358,8 @@ onBeforeUnmount(() => {
 .askp-picks b { font-size: var(--font-16); font-weight: 700; }
 @keyframes askp-pick { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { .askp-picks button { animation: none; transition: none; } }
-.askp-face { display: grid; place-items: center; width: 72px; height: 72px; }
+/* 얼굴은 96으로 그려진다. 틀도 같은 크기로 잡아 아래 글과 겹치지 않게 한다 */
+.askp-face { display: grid; place-items: center; width: 96px; height: 96px; }
 .askp-me, .askp-bot p { margin: 0; font-size: var(--font-15); line-height: 1.6; overflow-wrap: anywhere; }
 .askp-me { position: relative; align-self: flex-end; max-width: 78%; padding: 10px 16px; border-radius: var(--radius-20) var(--radius-20) var(--radius-8) var(--radius-20); background: var(--sunken); color: var(--ink); white-space: pre-wrap; }
 /* 답은 말풍선에 가두지 않고 본문처럼 둔다 */
