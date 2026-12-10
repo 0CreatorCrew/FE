@@ -549,16 +549,21 @@ const route = useRoute()
 // 그래프가 새로 보일 때마다 편다: 스켈레톤이 걷힐 때, 제품을 바꿀 때, 실시간과 과거 이력을 오갈 때, 달이나 기간을 바꿀 때, 과거 이력 자료가 도착할 때
 // 다만 같은 화면에서 자료만 다시 받은 것(승인 뒤 새로 고침 같은 것)이면 다시 펴지 않는다. 전면 알림에서 확인하러 오면 한 번 더 편다
 const chartShown = () => !loading.value && !firstAll.value && (!onHistory.value || pastReady.value)
-const chartPath = route.path
+// 이 화면이 마지막으로 보던 주소. 실시간과 과거 이력은 같은 화면이 주소만 바꿔 쓰므로 따라가며 기억한다
+let chartPath = route.path
 watch([chartShown, code, () => route.path, () => route.query.month, () => past.key], ([shown]) => {
-  if (shown && shouldPlayChart(JSON.stringify([route.path, code.value, route.query.month ?? null, past.key ?? null]))) playRise()
+  if (/\/monitoring(\/history)?$/.test(route.path)) chartPath = route.path
+  if (!shown) return
+  if (shouldPlayChart(JSON.stringify([route.path, code.value, route.query.month ?? null, past.key ?? null]))) playRise()
+  // 펴지 않기로 했는데 선이 아직 시작 자리(하한선 위 한 줄)에 있으면 바로 끝 모양으로 둔다. 같은 주소에서 화면만 다시 만들어진 경우다
+  else if (!growFrame && grow.value === 0) grow.value = RISE_SECONDS
 }, { immediate: true, flush: 'post' })
 watch(() => chartReplay.asked, () => {
   if (chartShown()) playRise()
   else chartReplay.played = null
 }, { flush: 'post' })
-onBeforeUnmount(() => leaveChart(chartPath, router.currentRoute.value.path))
 const router = useRouter()
+onBeforeUnmount(() => leaveChart(chartPath, router.currentRoute.value.path))
 // 배치 카드 머리의 유사 사례 고르기에 쓰는 값. 배치 카드(BatchCase)가 받은 것을 올려 준다(호출은 한 번)
 const batchCase = reactive({})
 watch(() => [route.query.span, route.query.from, route.query.to], () => {
