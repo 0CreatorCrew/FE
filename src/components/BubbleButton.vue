@@ -1,7 +1,7 @@
 <script setup>
 // 주 단추에 방울 효과를 더한 것. 마우스를 올리거나 자판 초점이 가면 단추에서 방울 여섯 개가 왼쪽 위와 오른쪽 아래로 튀어 나갔다 사라진다.
 // 방울은 단추 뒤 겹에 있고 SVG 필터가 끈적하게 잇는다. 색은 주 단추 토큰을 그대로 쓴다. 한 번 시작한 효과는 끝까지 돈다
-import { nextTick, ref, useId } from 'vue'
+import { ref, useId, watch } from 'vue'
 
 // 부품에 준 그 밖의 속성(id, aria-describedby 등)은 겉 틀이 아니라 단추가 받는다
 defineOptions({ inheritAttrs: false })
@@ -11,12 +11,12 @@ const props = defineProps({
 })
 const goo = 'bubble-goo-' + useId()
 const playing = ref(false)
-async function play() {
-  if (props.disabled || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  playing.value = false
-  await nextTick()
+// 도는 중에는 다시 시작하지 않는다. 비활성이 되면 거기서 끝낸다(다시 켜질 때 처음부터 돌지 않게)
+function play() {
+  if (props.disabled || playing.value || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
   playing.value = true
 }
+watch(() => props.disabled, (off) => { if (off) playing.value = false })
 </script>
 
 <template>
@@ -70,13 +70,14 @@ async function play() {
   100% { opacity: 0; transform: translate(var(--ex), var(--ey)) scale(0.1); }
 }
 /* 단추는 살짝 늘었다가 튕기며 돌아온다 */
-.playing .bubble-btn:not(:active) { animation: bubble-squash 0.9s ease-out both; }
+/* 늘었다 돌아오는 움직임은 scale 속성으로 준다. 누를 때의 transform과 따로 놀아, 누르고 떼도 끊기거나 다시 시작하지 않는다 */
+.playing .bubble-btn { animation: bubble-squash 0.9s ease-out both; }
 @keyframes bubble-squash {
-  0% { transform: scale(1); }
-  22% { transform: scale(1, 1.08); }
-  50% { transform: scale(0.985, 0.97); }
-  70% { transform: scale(1.006, 1.02); }
-  100% { transform: scale(1); }
+  0% { scale: 1; }
+  22% { scale: 1 1.08; }
+  50% { scale: 0.985 0.97; }
+  70% { scale: 1.006 1.02; }
+  100% { scale: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .playing .bubble-dot, .playing .bubble-btn { animation: none; } }
 </style>
