@@ -21,7 +21,7 @@ const setRca = (el) => { rcaSlot.value = el }
           <svg v-if="stage.state === 'done'" width="12" height="10" viewBox="0 0 10 8"><path d="M1 4l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
           <b v-else class="num">{{ index + 1 }}</b>
         </span>
-        <div class="prail-labels"><b>{{ stage.label }}</b><small>{{ PROCESS_STAGE_TEXT[stage.state] }}</small></div>
+        <div class="prail-labels"><b>{{ stage.label }}</b><small v-if="stage.state === 'current'">{{ PROCESS_STAGE_TEXT[stage.state] }}</small></div>
       </div>
       <div v-if="stage.id === 'incident'" class="prail-content prail-body"><slot /></div>
       <div v-else-if="stage.id === 'rca'" :ref="setRca" class="prail-content"></div>
@@ -35,7 +35,7 @@ const setRca = (el) => { rcaSlot.value = el }
 .prail { grid-column: 1 / -1; display: grid; gap: var(--space-12); min-width: 0; }
 /* 단계마다 옅은 틀로 영역을 나눈다. 지금 단계의 틀만 키 컬러의 옅은 파랑으로 켠다 */
 .prail-stage { --stage-bg: var(--surface-sub); --gauge-bg: var(--stage-bg); }
-.prail-stage.current { --stage-bg: color-mix(in srgb, var(--action-primary) 5%, var(--surface-card)); border-color: color-mix(in srgb, var(--action-primary) 28%, var(--border-line)); background: var(--stage-bg); }
+.prail-stage.current { --stage-bg: color-mix(in srgb, var(--action-primary) 2.5%, var(--surface-card)); border-color: color-mix(in srgb, var(--action-primary) 18%, var(--border-line)); background: var(--stage-bg); }
 .prail-stage { position: relative; display: grid; grid-template-columns: 156px minmax(0, 1fr); min-width: 0; padding: var(--space-20) var(--space-24); border: 1px solid var(--border-line); border-radius: var(--radius-16); background: var(--surface-sub); animation: prail-in 0.4s var(--ease-out) both; }
 @keyframes prail-in { from { opacity: 0; } }
 .prail-body { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--space-24) calc(var(--space-16) * 2); align-content: start; }

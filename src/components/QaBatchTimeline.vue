@@ -78,7 +78,8 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
         </span>
         <div class="qbatch-labels">
           <b>{{ stage.label }}</b>
-          <small>{{ stageStatus[stage.state] ?? '기록 없음' }}</small>
+          <!-- 상태 글은 지금 단계에만 둔다. 끝난 단계는 체크 표시가, 아직 오지 않은 단계는 옅은 색이 알린다 -->
+          <small v-if="stage.state === 'current' || !stageStatus[stage.state]">{{ stageStatus[stage.state] ?? '기록 없음' }}</small>
         </div>
       </div>
       <div :id="stage.id === 'complete' ? 'qa-deviation-complete' : stage.id === 'incident' ? 'qa-incident-stage' : undefined" class="qbatch-content" :tabindex="['complete', 'incident'].includes(stage.id) ? -1 : undefined" :aria-label="stage.id === 'complete' ? '일탈 완료' : undefined">
@@ -152,7 +153,7 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
 /* 단계마다 옅은 틀로 영역을 나눈다. 지금 단계의 틀만 키 컬러의 옅은 파랑으로 켠다(번쩍이는 색은 쓰지 않는다) */
 .qbatch { --qbatch-marker-size: 28px; --qbatch-stage-gap: var(--space-12); }
 .qbatch .qbatch-stage { --stage-bg: var(--surface-sub); --gauge-bg: var(--stage-bg); }
-.qbatch .qbatch-stage.current { --stage-bg: color-mix(in srgb, var(--action-primary) 5%, var(--surface-card)); border-color: color-mix(in srgb, var(--action-primary) 28%, var(--border-line)); background: var(--stage-bg); }
+.qbatch .qbatch-stage.current { --stage-bg: color-mix(in srgb, var(--action-primary) 2.5%, var(--surface-card)); border-color: color-mix(in srgb, var(--action-primary) 18%, var(--border-line)); background: var(--stage-bg); }
 /* 틀 안쪽 좌우를 넉넉히 두고, 왼쪽 단계 칸을 넓혀 제목과 내용이 붙지 않게 한다 */
 .qbatch .qbatch-stage { padding-inline: var(--space-24); }
 @media (min-width: 761px) { .qbatch .qbatch-stage { grid-template-columns: 156px minmax(0, 1fr); } }
