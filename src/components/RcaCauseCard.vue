@@ -1,14 +1,14 @@
 <script setup>
 import RcaCauseBadge from './RcaCauseBadge.vue'
 import { computed } from 'vue'
-const props = defineProps({ candidate: { type: Object, required: true }, selectable: Boolean, selected: String, comparison: Object })
+const props = defineProps({ candidate: { type: Object, required: true }, top: Boolean, selectable: Boolean, selected: String, comparison: Object })
 defineEmits(['select'])
 const k = computed(() => props.candidate)
 </script>
 <template>
       <component :is="selectable ? 'button' : 'article'" class="rp-cause" :class="{ open: k.open }" :type="selectable ? 'button' : undefined" :aria-pressed="selectable ? selected === k.id : undefined" @click="selectable && $emit('select', selected === k.id ? '' : k.id)">
         <RcaCauseBadge :label="k.id" :muted="!!k.open" />
-        <div class="rp-tx"><b>{{ k.name }}<em v-if="k.stage">{{ k.stage }}</em></b><small class="num">{{ k.sub }}</small><small v-if="comparison?.causes?.some(c => c.id === k.id)" class="rp-similar-cause">유사 사례 · {{ k.name }}<br />{{ comparison.causes.find(c => c.id === k.id).text }}</small></div>
+        <div class="rp-tx"><b>{{ k.name }}<em v-if="k.stage">{{ k.stage }}</em><em v-if="top" class="rp-top-cause">가장 유력</em></b><small class="num">{{ k.sub }}</small><small v-if="comparison?.causes?.some(c => c.id === k.id)" class="rp-similar-cause">유사 사례 · {{ k.name }}<br />{{ comparison.causes.find(c => c.id === k.id).text }}</small></div>
         <p v-if="k.value != null || k.unit" class="rp-val"><strong class="num">{{ k.value }}</strong><span>{{ k.unit }}</span></p>
       </component>
 </template>
@@ -20,6 +20,8 @@ const k = computed(() => props.candidate)
 .rp-tx b { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; font-size: 16px; font-weight: 700; color: #191f28; }
 .rp-tx small { font-size: 13px; line-height: 18px; color: #6b7684; }
 .rp-tx em { font-style: normal; font-size: 14px; font-weight: 500; height: 24px; padding: 0 9px; border-radius: 12px; display: inline-flex; align-items: center; background: #eef1f6; color: #4e5968; }
+/* 서버가 매긴 우선순위가 가장 앞선 후보 */
+.rp-tx em.rp-top-cause { background: var(--action-primary-tint); color: var(--action-primary-pressed); font-weight: 600; }
 .rp-val { margin: 0 0 0 auto; display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
 .rp-val strong { font-size: 30px; font-weight: 300; line-height: 1.15; letter-spacing: -0.02em; color: #191f28; }
 .rp-val span { font-size: 13px; color: #6b7684; }
