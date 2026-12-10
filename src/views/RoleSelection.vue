@@ -226,8 +226,10 @@ const cut = computed(() => time.value > TOTAL - 0.45 || time.value < 0.25)
 
 /* 로그인이 끝난 뒤: 화면을 덮고 명찰을 가운데 건다. 인사는 아래에 둔다 */
 /* 바탕은 앞의 영상 장면과 같은 결: 멈춘 영상을 흐리고 짙은 파랑으로 누른 위에 흰 글 */
-.rselect-welcome { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: minmax(0, 1fr) auto; color: var(--text-on-accent); background: linear-gradient(160deg, color-mix(in srgb, color-mix(in srgb, var(--action-primary-pressed) 55%, var(--text-primary)) 86%, transparent), color-mix(in srgb, var(--text-primary) 92%, transparent)); backdrop-filter: blur(18px); animation: rselect-welcome 0.35s ease both; transition: opacity 0.32s ease, transform 0.32s var(--ease-out); }
-.rselect-welcome.leaving { opacity: 0; transform: scale(1.03); }
+.rselect-welcome { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: minmax(0, 1fr) auto; color: var(--text-on-accent); background: linear-gradient(160deg, color-mix(in srgb, color-mix(in srgb, var(--action-primary-pressed) 55%, var(--text-primary)) 86%, transparent), color-mix(in srgb, var(--text-primary) 92%, transparent)); backdrop-filter: blur(18px); animation: rselect-welcome 0.35s ease both; }
+/* 넘어갈 때 장면을 투명하게 걷으면 뒤의 로그인 영상이 잠깐 비친다. 대신 첫 화면의 바탕색을 위에 덮어 가며 넘어간다 */
+.rselect-welcome::after { content: ''; position: absolute; inset: 0; background: var(--surface-muted); opacity: 0; pointer-events: none; transition: opacity 0.3s ease; }
+.rselect-welcome.leaving::after { opacity: 1; }
 .rselect-badge { min-height: 0; }
 .rselect-hello { display: grid; justify-items: center; gap: var(--space-8); padding: 0 var(--space-24) calc(var(--space-24) * 2); text-align: center; }
 .rselect-hello h2 { font-size: var(--font-28); color: var(--text-on-accent); }
