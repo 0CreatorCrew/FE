@@ -473,6 +473,7 @@ function closeSelection() {
   if (props.readOnly) router.replace({ query: selectionQuery(undefined) })
 }
 function toggle(b) {
+  if (b.filler) return // 화면을 채우는 만든 배치는 서버에 카드가 없어 열지 않는다
   clearProcessReturn()
   picked.value = b.no
   if (b.state === 'done') open.value = open.value === b.no ? null : b.no
