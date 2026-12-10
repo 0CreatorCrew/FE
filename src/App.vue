@@ -93,7 +93,7 @@ watch(() => welcoming.value || logoutState.authenticating || logoutState.process
   <div class="shell" :class="{ 'app-qa': qa, 'app-entry': !workspace, 'app-report-list': reportListLayout }">
     <aside v-if="workspace" class="side">
       <div class="brand"><img :src="logo" alt="SK AX" width="81" height="46" /></div>
-      <p class="service"><span>수율 분석</span><b>AI Agent</b></p>
+      <p class="service">수율 분석 AI Agent</p>
       <p class="when"><time class="num">{{ clock.date }}</time><b class="num">{{ clock.time }}</b></p>
       <nav>
         <span v-if="menu" class="blob" :class="{ moving }" :style="{ '--i': index }" aria-hidden="true" @animationend="moving = false"></span>

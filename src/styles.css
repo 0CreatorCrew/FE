@@ -259,6 +259,8 @@ body { font-family: 'Lufga', 'Outfit', 'Noto Sans KR', system-ui, sans-serif; ba
 .axmark { width: 46px; height: 46px; border-radius: 15px; background: var(--cta); color: #fff; display: grid; place-items: center; font-family: 'Lufga', 'Outfit', sans-serif; font-weight: 600; font-size: 17px; letter-spacing: 0.02em; }
 .side .service span { font-family: inherit; font-size: 18px; font-weight: 500; }
 .side .service b { background: var(--cta); color: #fff; font-weight: 500; }
+/* 서비스 이름은 칩 없이 글자로만 둔다 */
+.side .service { display: block; font-size: 18px; font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; }
 .side nav a.on { color: #fff; }
 .side nav a.on svg { color: #fff; }
 .blob { background: var(--cta) !important; box-shadow: 0 12px 22px -12px rgba(49, 130, 246, 0.55) !important; border: 0 !important; }
