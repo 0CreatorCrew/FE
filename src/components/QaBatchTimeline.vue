@@ -146,5 +146,5 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
 .qbatch-focus:focus-visible { position: static; width: auto; height: auto; clip-path: none; font-size: var(--font-18); }
 .qbatch-content :deep(.rp) { padding: 0; border: 0; background: var(--surface-card); animation: none; }
 @media (max-width: 760px) { .qbatch-stage { grid-template-columns: 1fr; gap: var(--space-16); } .qbatch-content { padding: var(--space-12); margin-left: calc(var(--qbatch-marker-size) + var(--qbatch-marker-gap)); } }
-@media (prefers-reduced-motion: reduce) { .qbatch-stage.current .qbatch-mark::after { animation: none; opacity: 0; } .qbatch-fill, .qbatch-mark, .qbatch-labels > b { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .qbatch-stage.current .qbatch-mark::after { animation: none; opacity: 0; } .qbatch-fill, .qbatch-mark { transition: none; } }
 </style>
