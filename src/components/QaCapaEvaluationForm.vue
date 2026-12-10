@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { EVALUATION_DECISION, EVALUATION_STATE } from '../qaCapaEvaluation'
 import { useTextareaFit } from '../useTextareaFit'
 import ReportLockedValue from './ReportLockedValue.vue'
@@ -10,6 +10,14 @@ const completed = computed(() => props.state.status === EVALUATION_STATE.COMPLET
 const locked = computed(() => props.inputLocked ?? props.state.processing)
 const disabled = computed(() => props.readOnly || completed.value || locked.value)
 const summaryEditable = computed(() => props.editSummary && !props.readOnly && !completed.value)
+const opinion = ref(null)
+function focusOpinion() {
+  if (disabled.value || !opinion.value) return false
+  opinion.value.scrollIntoView({ block: 'center' })
+  opinion.value.focus({ preventScroll: true })
+  return true
+}
+defineExpose({ focusOpinion })
 </script>
 
 <template>
@@ -21,7 +29,7 @@ const summaryEditable = computed(() => props.editSummary && !props.readOnly && !
     <div class="qceform-body">
       <div class="qceform-inputs">
         <div class="qceform-row"><label v-if="summaryEditable" for="qceform-summary">평가 근거 요약</label><h3 v-else id="qceform-summary-label">평가 근거 요약</h3><textarea v-if="summaryEditable" id="qceform-summary" v-fit class="qceform-summary" :value="state.summary" :disabled="locked" rows="1" @input="fit($event.target); $emit('edit-summary', $event.target.value)"></textarea><p v-else class="qceform-summary" aria-labelledby="qceform-summary-label">{{ completed ? state.summary || '기록 없음' : state.summary }}</p></div>
-        <div class="qceform-row"><h3 v-if="completed" id="qceform-opinion-label">평가 의견</h3><label v-else for="qceform-opinion">평가 의견</label><ReportLockedValue v-if="completed" id="qceform-opinion" class="qceform-opinion" :muted="false" role="textbox" aria-readonly="true" aria-multiline="true" aria-labelledby="qceform-opinion-label" :title="readOnly ? state.reason : undefined">{{ state.opinion || '기록 없음' }}</ReportLockedValue><textarea v-else id="qceform-opinion" v-fit :value="state.opinion" :readonly="readOnly" :placeholder="readOnly ? '기록 없음' : undefined" :title="readOnly ? state.reason : undefined" :disabled="locked" :aria-invalid="!!state.error" :aria-describedby="state.error ? 'qceform-error' : undefined" rows="4" @input="fit($event.target); $emit('edit-opinion', $event.target.value)"></textarea></div>
+        <div class="qceform-row"><h3 v-if="completed" id="qceform-opinion-label">평가 의견</h3><label v-else for="qceform-opinion">평가 의견</label><ReportLockedValue v-if="completed" id="qceform-opinion" class="qceform-opinion" :muted="false" role="textbox" aria-readonly="true" aria-multiline="true" aria-labelledby="qceform-opinion-label" :title="readOnly ? state.reason : undefined">{{ state.opinion || '기록 없음' }}</ReportLockedValue><textarea v-else id="qceform-opinion" ref="opinion" v-fit :value="state.opinion" :readonly="readOnly" :placeholder="readOnly ? '기록 없음' : undefined" :title="readOnly ? state.reason : undefined" :disabled="locked" :aria-invalid="!!state.error" :aria-describedby="state.error ? 'qceform-error' : undefined" rows="4" @input="fit($event.target); $emit('edit-opinion', $event.target.value)"></textarea></div>
         <div class="qceform-row"><span id="qceform-decision-label">종합 판정</span><fieldset class="qceform-decisions" :disabled="disabled" :title="readOnly ? state.reason : undefined" aria-labelledby="qceform-decision-label"><div class="qceform-options"><label v-for="option in EVALUATION_DECISION" :key="option.value"><input type="radio" name="qa-capa-evaluation-decision" :value="option.value" :checked="state.decision === option.value" @change="$emit('edit-decision', option.value)" /><span>{{ option.label }}</span></label></div></fieldset></div>
       </div>
     </div>

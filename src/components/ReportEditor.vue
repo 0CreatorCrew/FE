@@ -1,4 +1,5 @@
 <script setup>
+import CompletionDisposition from './CompletionDisposition.vue'
 import { rcaReportLinkedTables } from '../rcaReportPresentation'
 import { reportValueParagraphs } from '../reportEvidence'
 import { reportRowDisplayValue, reportTableDisplayRows } from '../reportDatePresentation'
@@ -97,7 +98,7 @@ async function focusRow(no, key) {
   selectSection(destination ?? no)
   selectedMode.value = 'edit'
   await nextTick()
-  const input = [...(root.value?.querySelectorAll('textarea') ?? [])].find(node => node.dataset.rowKey === key)
+  const input = [...(root.value?.querySelectorAll('textarea, input[type=radio]') ?? [])].find(node => node.dataset.rowKey === key)
   input?.focus({ preventScroll: true })
   input?.scrollIntoView({ block: 'center' })
 }
@@ -250,7 +251,7 @@ async function submit() {
         </template>
         <template v-else>
           <div class="redit-what">
-            <span class="redit-type"><i class="redit-dia" aria-hidden="true"></i>{{ doc.type }}</span>
+            <span v-if="!doc.realRcaReport || doc.type !== title" class="redit-type"><i class="redit-dia" aria-hidden="true"></i>{{ doc.type }}</span>
             <h2>{{ title }}</h2>
             <span class="redit-meta num">{{ (doc.displayDocNo ?? doc.docNo) ? (doc.displayDocNo ?? doc.docNo) + ', ' : '' }}Code {{ doc.code }}, Batch {{ doc.batch }}</span>
           </div>
@@ -331,7 +332,8 @@ async function submit() {
                   <th scope="row"><span class="redit-row-label">{{ entry.k }}<ReportReviewMark v-if="bodyReviewVisible" :label="completionRowState(entry)" /></span></th>
                   <td><div class="redit-completion-parts"><div v-for="(part, index) in entry.parts" :key="index" class="redit-completion-part">
                     <template v-if="part.row && canEditRow(part.row, part.section)">
-                      <textarea v-fit :value="part.row.v" rows="1" :data-row-key="part.key" :disabled="submitting || busy" :aria-label="entry.k + ' ' + part.label" :aria-invalid="validationError?.section === part.section && validationError?.key === part.key || undefined" @input="inputRow(part.row, $event, part.section)"></textarea>
+                      <CompletionDisposition v-if="doc.completionQaOnly && part.section === 5 && part.key === '최종 처분 상태'" :model-value="part.row.v" :row-key="part.key" :disabled="submitting || busy" :invalid="validationError?.section === part.section && validationError?.key === part.key" @update:model-value="editCapaRow({ section: part.section, key: part.key, value: $event })" />
+                      <textarea v-else v-fit :value="part.row.v" rows="1" :data-row-key="part.key" :disabled="submitting || busy" :aria-label="entry.k + ' ' + part.label" :aria-invalid="validationError?.section === part.section && validationError?.key === part.key || undefined" @input="inputRow(part.row, $event, part.section)"></textarea>
                       <small v-if="validationError?.section === part.section && validationError?.key === part.key" class="redit-row-error" role="alert">{{ validationError.message }}</small>
                       <small v-if="part.row.v !== part.row.first" class="redit-by">고침</small>
                     </template>

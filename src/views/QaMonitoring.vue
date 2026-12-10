@@ -1,9 +1,10 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Monitoring from './Monitoring.vue'
 import QaBatchTimeline from '../components/QaBatchTimeline.vue'
 import LoadFail from '../components/LoadFail.vue'
+import RcaDashboard from '../components/RcaDashboard.vue'
 import { REAL_YIELD } from '../yieldConfig'
 import { api, useLoad } from '../api'
 import { requestForBatch, monitoringAnalysis, monitoringTarget, sameCapaCase } from '../qaDashboard'
@@ -15,6 +16,7 @@ import { capaIdentity, QA_FOCUS_STAGE } from '../qaCapa'
 import { hasStartedCapa } from '../qaCapaView'
 import { reportEntryState } from '../qaReportNavigation'
 
+const rcaOwnerState = shallowRef(null), rcaContext = shallowRef(null)
 const route = useRoute(), router = useRouter()
 const { data, loading, error, reload } = useLoad(() => REAL_YIELD ? Promise.resolve(null) : api.qaSubmissions())
 const request = computed(() => requestForBatch(data.value ?? [], route.query.code, route.query.batch, route.query.submission))
@@ -49,10 +51,10 @@ watch([data, () => route.query.batch], ([requests, batch], [previousRequests]) =
 </script>
 
 <template>
-  <Monitoring ref="monitoring" read-only :monitoring-context="monitoringContext" :batch-layout="QaBatchTimeline" :batch-layout-props="{ request, capa: selectedCapa, loading, failed: !!error, focusRequest }">
+  <RcaDashboard v-if="REAL_YIELD" :context="rcaContext" headless @owner-state="rcaOwnerState = $event" />
+  <Monitoring ref="monitoring" :rca-owner-state="rcaOwnerState" read-only :monitoring-context="monitoringContext" :batch-layout="QaBatchTimeline" :batch-layout-props="{ request, capa: selectedCapa, loading, failed: !!error, focusRequest }" @rca-context="rcaContext = $event">
     <template #selection-status>
       <div v-if="error" class="qamon-state"><LoadFail plain :error="error" @retry="reload" /></div>
-      <p v-else-if="!loading && data === null" class="qamon-state" role="status">연결된 품질 담당자 검토 기록이 없습니다.</p>
       <p v-else-if="!loading && data && !data.length" class="qamon-state" role="status">품질 담당자 검토 요청이 없습니다.</p>
     </template>
     <template #batch-actions="{ detail, incidentReportTo }">

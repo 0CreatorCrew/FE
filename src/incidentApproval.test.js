@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { approvalResponse, incidentResponse, incidentTarget } from '../tools/fixtures/incidentReport'
 import { createIncidentReportApi } from './incidentReportApi'
 import { canApproveServerIncident, canEditServerIncident, readIncidentReport } from './incidentReportData'
-import { incidentApprovalNotice, readIncidentApproval } from './incidentApproval'
+import { incidentApprovalDestination, incidentApprovalNotice, readIncidentApproval, approvedIncidentSnapshot } from './incidentApproval'
 import { ROLE } from './role'
 
 const report = changes => readIncidentReport(incidentResponse(changes), incidentTarget)
@@ -51,9 +51,9 @@ it.each([
 })
 it('rca_error와 승인 유지·202의 실행 상태를 분리해 표시한다', () => {
   const failed = readIncidentApproval(approvalResponse({ rca: null, rca_error: '시작 실패' }), 27)
-  expect(incidentApprovalNotice({ approval: failed })).toContain('승인은 반영됐지만 RCA 자동 시작에 실패')
-  expect(incidentApprovalNotice({ approval: readIncidentApproval(approvalResponse(), 27) })).toContain('실행 상태: 진행 중')
-  expect(incidentApprovalNotice({ approvalUncertain: true })).toContain('불명확')
+  expect(incidentApprovalNotice({ approval: failed })).toContain('승인은 반영됐지만 RCA를 시작하지 못했습니다')
+  expect(incidentApprovalNotice({ approval: readIncidentApproval(approvalResponse(), 27) })).toBe('')
+  expect(incidentApprovalNotice({ approvalUncertain: true })).toContain('다시 승인하지 말고')
 })
 it.each([401, 403, 404, 409, 422])('%s 오류 코드와 missing_fields를 공통 HTTP에서 보존한다', async status => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ detail: 'failure', code: 'rca_running', missing_fields: ['reported_at'] }), { status })))
@@ -74,4 +74,16 @@ it('timeout은 반영 여부를 모르는 status=0으로 처리하고 transport�
   const check = expect(task).rejects.toMatchObject({ status: 0 })
   await vi.advanceTimersByTimeAsync(15000); await check
   expect(fetch).toHaveBeenCalledTimes(1)
+})
+
+it('확인된 정상 승인만 기존 제품·배치 대시보드 helper로 이동하고 별도 RCA 시작은 하지 않는다', () => {
+  const approval = readIncidentApproval(approvalResponse(), 27)
+  const state = { approval, report: approvedIncidentSnapshot(report(), approval), error: '', needsRefresh: false }
+  expect(incidentApprovalDestination(state, ROLE.PROCESS)).toEqual({ path: '/monitoring', query: { code: '0017', batch: 'LOT-0007' } })
+  expect(incidentApprovalNotice(state)).toBe('')
+  for (const change of [{ approvalUncertain: true }, { needsRefresh: true }, { error: 'GET 실패' }, { report: { ...state.report, incidentId: 999 } },
+    { approval: { ...approval, rcaError: '실패' } }, { approval: { ...approval, rca: null } }, { approval: { ...approval, rca: { run: { status: 'failed' } } } }]) {
+    expect(incidentApprovalDestination({ ...state, ...change }, ROLE.PROCESS)).toBeNull()
+  }
+  expect(incidentApprovalDestination(state, ROLE.QUALITY)).toBeNull()
 })

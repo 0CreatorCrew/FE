@@ -2,12 +2,16 @@
 // 수율 대시보드의 배치 카드 안쪽. 위: 알람 직후에 보는 것(타정 수율과 하한의 차이, 모자란 양품 수, 설비와 타정 시각, 원료 번호)과 유사 사례 표. 셋업 값은 유사 사례 표에 나온다.
 // 아래: 발생 보고서를 승인하면 같은 카드에 이어지는 RCA Agent 분석(진행 줄, 6M 여섯 칸, 원인 후보).
 import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { auth } from '../auth'
 import { api, useLoad } from '../api'
 import Sk from './Sk.vue'
 import LoadFail from './LoadFail.vue'
 import { agent } from '../agent'
 import { flow } from '../flow'
 import RcaPanel from './RcaPanel.vue'
+import QaCapaSummary from './QaCapaSummary.vue'
+import { yieldCapaTarget } from '../yieldDocumentTargets'
 import SimilarTable from './SimilarTable.vue'
 import { yieldGaugePosition, yieldSummaryGlance } from '../yieldBatchCard'
 import { yieldAnalysisState } from '../yieldPresentation'
@@ -18,6 +22,7 @@ const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
 const props = defineProps({ readOnly: Boolean, code: String, reportTo: [String, Object], analysisTo: [String, Object], recordState: Object, summary: Object, extraInfo: { type: Array, default: () => [] }, no: { type: [Number, String], required: true } })
 // 배치 카드의 값은 api로 받는다. 받는 동안에는 같은 자리에 같은 모양의 스켈레톤을 보여 준다
 const emit = defineEmits(['loaded', 'rca-ready', 'incident-ready'])
+const route = useRoute()
 const local = useLoad(() => props.recordState ? Promise.resolve(null) : props.readOnly ? api.qaBatchCase(props.code, props.no) : api.batchCase(props.no))
 const got = computed(() => props.recordState ? props.recordState.data : local.data.value)
 const loading = computed(() => props.recordState ? props.recordState.loading : local.loading.value)
@@ -28,9 +33,12 @@ watch(() => [props.no, props.code], () => { if (!props.recordState) local.reload
 watch([got, loading], () => emit('loaded', loading.value ? null : got.value), { immediate: true })
 const c = computed(() => (loading.value ? null : got.value))
 const analysisState = computed(() => yieldAnalysisState(c.value, { real: !!props.recordState, analysed: flow.analysed, agentRunning: agent.running && Number(agent.batch) === props.no }))
+const capaTo = computed(() => yieldCapaTarget(c.value, route, auth.user, false))
 const running = computed(() => analysisState.value.running)
 const done = computed(() => analysisState.value.done)
-const analysisMissing = computed(() => !!c.value?.actions && !c.value.result)
+const analysisMissing = computed(() => !!c.value?.actions && !c.value.result && !c.value?.rca?.running)
+const analysisVisible = computed(() => props.recordState ? !props.readOnly && !!c.value?.rca?.expected : !props.summary && !props.readOnly && (running.value || done.value || analysisMissing.value))
+const analysisLabel = computed(() => props.recordState ? c.value?.rca?.snapshot?.stage_label ?? 'RCA 분석' : agent.label)
 const incidentTitle = ref(null)
 watch([c, incidentTitle], async () => {
   const source = c.value
@@ -48,7 +56,7 @@ watch([c, done, rcaPanel], async () => {
   emit('rca-ready', { identity, element })
 }, { flush: 'post' })
 const openLog = ref(false)
-const lines = computed(() => (Number(agent.batch) === props.no ? [...agent.log].reverse() : []))
+const lines = computed(() => props.recordState ? (c.value?.rca?.steps ?? []).map((step, index) => ({ id: index, text: step.text })) : (Number(agent.batch) === props.no ? [...agent.log].reverse() : []))
 // 도는 동안에는 방금 한 일 네 줄만, 끝난 뒤 펼치면 전부
 const shown = computed(() => (running.value ? lines.value.slice(-4) : lines.value))
 const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
@@ -67,6 +75,7 @@ const short = computed(() => g.value.shortQty !== undefined ? g.value.shortQty :
 const gp = v => yieldGaugePosition(g.value.y, g.value.limit, v)
 // 6M 한 칸의 지금 상태. Agent가 나아간 만큼 바뀐다(자료 모으기, 가설, 5 Why, 수율과의 관계, 겹침 확인, 번호 매기기)
 function cell(h, i) {
+  if (props.recordState) return { text: h.status ?? h.result ?? '대기', tone: 'plain' }
   // 마지막 단계(원인 번호 매기기)에서는 원인으로 남은 칸만 아직 도는 중이다. 번호는 끝난 뒤 아래 결과에 나온다
   if (agent.step >= 5) return h.tone === 'cause' ? { text: '번호 매기는 중', tone: 'busy', busy: true } : { text: h.result, tone: h.tone }
   if (agent.step < 2 || i > agent.whyDone) return { text: '대기', tone: 'wait' }
@@ -120,21 +129,24 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
     <SimilarTable v-if="!readOnly && c?.result?.similar && similar.no != null" class="simrow" :data="c.result.similar" />
 
     <!-- 승인하면 Agent가 돈다. 6M 여섯 칸이 차례로 채워지고, 끝나면 그 아래에 원인 후보와 조치가 붙는다 -->
-    <section v-if="!summary && !readOnly && (running || done || analysisMissing)" class="bcase-rca" :class="{ 'bcase-run': running }">
+    <section v-if="analysisVisible" class="bcase-rca" :class="{ 'bcase-run': running }">
       <div class="bcase-think" :class="{ 'bcase-think-run': running }">
         <button class="bcase-th" type="button" :disabled="running || !lines.length" :aria-expanded="running || openLog" @click="openLog = !openLog">
-          <span v-if="!analysisMissing" class="bcase-orb"><AgentOrb :size="32" :state="running ? agent.orb : 'working'" :still="!running" /></span>
+          <span v-if="!analysisMissing" class="bcase-orb"><AgentOrb :size="32" :state="running ? (recordState ? 'working' : agent.orb) : 'working'" :still="!running" /></span>
           <span v-if="running">RCA Agent가 분석하는 중</span>
           <span v-else-if="analysisMissing">연결된 RCA 분석 자료가 없습니다.</span>
-          <span v-else>{{ agent.took ? `RCA Agent가 ${agent.took}초 동안 분석함` : 'RCA Agent 분석 끝' }}</span>
+          <span v-else>{{ !recordState && agent.took ? `RCA Agent가 ${agent.took}초 동안 분석함` : 'RCA Agent 분석 끝' }}</span>
           <svg v-if="!running && lines.length" class="bcase-chev" :class="{ up: openLog }" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3 5l4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </button>
         <TransitionGroup v-if="running || (openLog && lines.length)" name="bcase-ln" tag="ol" class="bcase-lines">
           <li v-for="l in shown" :key="l.id" class="num">{{ l.text }}</li>
-          <li v-if="running" key="now" class="now num">{{ agent.label }}</li>
+          <li v-if="running" key="now" class="now num">{{ analysisLabel }}</li>
         </TransitionGroup>
       </div>
 
+      <LoadFail v-if="c.rca?.error" :error="c.rca.error" @retry="reload" />
+      <p v-else-if="c.rca?.notice" role="status">{{ c.rca.notice }}</p>
+      <Sk v-else-if="c.rca?.loading && !running" h="56px" />
       <div v-if="running" class="bcase-six">
         <div v-for="h in cells" :key="h.m" class="bcase-m6" :class="[h.tone, { 'wave-once': h.tone !== 'wait' && !h.busy }]">
           <span v-if="h.beam" class="bcase-beam" aria-hidden="true"><i></i></span>
@@ -146,8 +158,17 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       </div>
 
       <p v-if="c.rcaWorkflow?.status" class="bcase-revision-status" role="status">{{ c.rcaWorkflow.status }}</p>
-      <RcaPanel v-if="done" ref="rcaPanel" :no="no" :data="c.rcaWorkflow?.status ? c.rcaWorkflow.analysis?.result ?? c.result : c.result" :report-to="c.rcaWorkflow?.status ? c.rcaWorkflow.to : reportTo" :analysis-to="analysisTo" />
+      <RcaPanel v-if="done" ref="rcaPanel" :quality="readOnly" :six="c.six" :no="no" :data="c.rcaWorkflow?.status ? c.rcaWorkflow.analysis?.result ?? c.result : c.result" :report-to="c.rcaWorkflow?.status ? c.rcaWorkflow.to : reportTo"  :analysis-to="analysisTo">
+        <template v-if="recordState" #actions>
+          <p class="rp-acts"><RouterLink v-if="reportTo" class="btn" :to="reportTo">RCA 보고서 열기</RouterLink><RouterLink v-if="analysisTo" class="btn primary" :to="analysisTo">자세히 보기</RouterLink></p>
+        </template>
+      </RcaPanel>
     </section>
+    <template v-if="recordState && !readOnly && c?.capaExpected">
+      <LoadFail v-if="c.capaError" :error="c.capaError" @retry="reload" />
+      <p v-else-if="c.capaNotice" role="status">{{ c.capaNotice }}</p>
+      <QaCapaSummary v-else-if="c.capa" :state="{}" :server="c.capa" :rca-result="c.result" :rca-context="c" :document-to="capaTo" />
+    </template>
   </template>
 </template>
 

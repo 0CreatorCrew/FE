@@ -1,3 +1,5 @@
+import { createReportEventsSubscription } from './reportEventsSubscription'
+import { createReportQueryRefresh } from './reportQueryRefresh'
 import { expect, it, vi } from 'vitest'
 import { ROLE } from './role'
 import { createServerIncidentState, emptyIncidentState, incidentEditLocation } from './incidentReportState'
@@ -143,4 +145,72 @@ it('PATCH 뒤 늦은 GET은 새 사건과 재진입한 같은 사건에도 적�
   expect(signal.aborted).toBe(true)
   expect(incidentAssessment(state.report).v).toBe('new A')
   expect(state).toMatchObject({ processing: false, dirty: false })
+})
+
+it('조용한 사건 갱신은 QA의 승인 정보·권한을 최신 GET으로 바꾸고 업무 요청을 보내지 않는다', async () => {
+  const { actions, state, api, session } = setup(); session.actor = ROLE.QUALITY
+  await actions.open({ incidentId: 27 })
+  api.incidentReport.mockResolvedValueOnce(report('최신 본문', 27, { approved_at: '2026-12-10T12:00:00+09:00', can_edit: false, can_approve: false, status: 'RCA 진행 중' }))
+  await actions.reload({ quiet: true })
+  expect(state.report.incidentApproved).toBe(true)
+  expect(state.report.serverIncident).toMatchObject({ can_edit: false, can_approve: false })
+  expect(state.processing).toBe(false); expect(api.saveIncidentReport).not.toHaveBeenCalled()
+})
+it('실시간 GET의 권한 상실과 공정의 미저장 입력을 구분해 보존한다', async () => {
+  const { actions, state, api, edit } = setup(); await actions.open({ incidentId: 27 }); edit('로컬 입력')
+  const pending = Promise.withResolvers(); api.incidentReport.mockReturnValueOnce(pending.promise)
+  const task = actions.reload({ quiet: true }); expect(state.processing).toBe(false)
+  edit('조회 중 추가 입력')
+  pending.resolve(report('서버 최신', 27, { can_edit: false, can_approve: false })); await task
+  expect(incidentAssessment(state.report).v).toBe('조회 중 추가 입력')
+  expect(state.dirty).toBe(true); expect(state.report.serverIncident.can_edit).toBe(false)
+  expect(api.saveIncidentReport).not.toHaveBeenCalled()
+})
+it('저장 중 받은 변경 신호는 쓰기를 반복하지 않고 저장 뒤 최신 GET을 수행한다', async () => {
+  const { actions, state, api, edit } = setup(); await actions.open({ incidentId: 27 }); edit('저장 값')
+  const pending = Promise.withResolvers(); api.saveIncidentReport.mockReturnValueOnce(pending.promise)
+  const save = actions.save(), refresh = actions.reload({ quiet: true })
+  api.incidentReport.mockResolvedValueOnce(report('저장 값')).mockResolvedValueOnce(report('외부 변경'))
+  pending.resolve(report('저장 값')); await save; await refresh
+  expect(api.saveIncidentReport).toHaveBeenCalledTimes(1)
+  expect(api.incidentReport).toHaveBeenCalledTimes(3)
+  expect(incidentAssessment(state.report).v).toBe('외부 변경')
+})
+it('조용한 GET의 다른 사건 응답·계정 변경 후 늦은 응답은 반영하지 않는다', async () => {
+  const { actions, state, api, session } = setup(); await actions.open({ incidentId: 27 })
+  api.incidentReport.mockResolvedValueOnce(report('다른 사건', 28)); await actions.reload({ quiet: true })
+  expect(state.report.incidentId).toBe(27); expect(state.error).toContain('다른 사건')
+  const pending = Promise.withResolvers(); api.incidentReport.mockReturnValueOnce(pending.promise)
+  const task = actions.reload({ quiet: true }); session.key = '새 계정'
+  api.incidentReport.mockResolvedValueOnce(report('새 사건', 28)); await actions.open({ incidentId: 28 }); pending.resolve(report('늦은 이전 응답')); await task
+  expect(state.report.incidentId).toBe(28)
+  expect(incidentAssessment(state.report).v).not.toBe('늦은 이전 응답')
+})
+
+it('실제 사건 신호 구독·재조회 병합을 결합해 QA의 연속 신호와 조회 중 추가 신호를 반영한다 (transport fixture)', async () => {
+  vi.useFakeTimers()
+  const { actions, state, api, session } = setup(); session.actor = ROLE.QUALITY
+  await actions.open({ incidentId: 27 })
+  const handlers = [], signals = []
+  api.incidentEvents = vi.fn((value, options) => { handlers.push(value); signals.push(options.signal); return new Promise(() => {}) })
+  const owner = () => session.ready ? { personId: 7, role: session.actor, version: session.key } : null
+  const refresh = createReportQueryRefresh(() => actions.reload({ quiet: true }), owner, () => [state.report?.incidentId])
+  const subscription = createReportEventsSubscription(api, owner, refresh.refresh)
+  try {
+    subscription.sync(); subscription.sync(); expect(api.incidentEvents).toHaveBeenCalledTimes(1)
+    const pending = Promise.withResolvers(); api.incidentReport.mockReturnValueOnce(pending.promise)
+    handlers[0].onChange(); handlers[0].onChange(); await vi.advanceTimersByTimeAsync(50)
+    expect(api.incidentReport).toHaveBeenCalledTimes(2)
+    handlers[0].onChange(); handlers[0].onChange()
+    api.incidentReport.mockResolvedValueOnce(report('후속 최신', 27, { approved_at: '2026-12-10T12:00:00+09:00', can_edit: false, can_approve: false }))
+    pending.resolve(report('먼저 완료')); await vi.advanceTimersByTimeAsync(50)
+    expect(api.incidentReport).toHaveBeenCalledTimes(3)
+    expect(state.report.incidentApproved).toBe(true)
+    expect(incidentAssessment(state.report).v).toBe('후속 최신')
+    expect(api.saveIncidentReport).not.toHaveBeenCalled()
+    session.ready = false; subscription.sync(); refresh.reset()
+    expect(signals[0].aborted).toBe(true)
+    handlers[0].onChange(); await vi.advanceTimersByTimeAsync(100)
+    expect(api.incidentReport).toHaveBeenCalledTimes(3)
+  } finally { subscription.dispose(); refresh.dispose(); actions.dispose(); vi.useRealTimers() }
 })

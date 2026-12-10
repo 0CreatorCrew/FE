@@ -1,3 +1,4 @@
+import { visibleNotificationTransport } from './notificationVisibility'
 import { expect, it, vi } from 'vitest'
 import { createNotificationCenter } from './notificationCenter'
 import { notificationBadge } from './notificationPresentation'
@@ -58,7 +59,7 @@ it('읽음 실패 후 재시도와 중복 클릭에서 최신 notification·targ
   const { api, center } = setup(), pending = Promise.withResolvers()
   api.notificationPage.mockResolvedValue(page([notice(91, 42, false)], 19))
   await login(center)
-  api.readNotification.mockRejectedValueOnce(new Error('읽음 실패')).mockReturnValueOnce(pending.promise)
+  api.readNotification.mockRejectedValueOnce(Object.assign(new Error('읽음 실패'), { status: 403 })).mockReturnValueOnce(pending.promise)
   const item = center.items[0]
   expect(await center.visit(item)).toBeNull()
   expect(center.message(91)).toBe('읽음 실패')
@@ -134,4 +135,30 @@ it('A→B→A와 먼저 시작한 목록의 역전 응답은 현재 배지·읽�
   expect(center.unread).toBe(0)
   center.dispose()
   expect(center.items).toEqual([])
+})
+
+it('공정 숨김은 전체 페이지 미읽음·센터·팝업에 적용하고 QA는 보존한다', async () => {
+  let handlers
+  const n = (id, type) => ({ id, type, recipientId: 7, read: false, target: { report: 'capa', incidentId: 27, batchNo: '851' } })
+  const api = { notificationPage: vi.fn(async q => q?.beforeId ? { items: [n(98, '유효성 평가'), n(97, 'RCA 승인')], unreadCount: 4, nextBeforeId: null } : { items: [n(100, 'CAPA 완료'), n(99, '수율 일탈')], unreadCount: 4, nextBeforeId: 99 }),
+    notificationUnreadCount: vi.fn(async () => 4), notificationEvents: vi.fn(h => { handlers = h; return new Promise(() => {}) }) }
+  const center = createNotificationCenter(api, { live: true }); center.setUser(7, 1, 'process')
+  try {
+    await center.load(); await Promise.resolve(); expect(center.unread).toBe(2); expect(center.items.map(x => x.id)).toEqual([99])
+    await center.loadMore(); expect(center.items.map(x => x.id)).toEqual([99,97])
+    handlers.onEvent({ notification: n(200, 'CAPA 완료'), unreadCount: 999 }); expect(center.alarm.item).toBeNull()
+    handlers.onEvent({ notification: n(201, 'RCA 승인'), unreadCount: 999 }); expect(center.alarm.item.id).toBe(201)
+    center.setUser(7, 2, 'quality'); await center.load(); expect(center.unread).toBe(4); expect(center.items.some(x => x.type === 'CAPA 완료')).toBe(true)
+  } finally { center.dispose() }
+})
+it('QA 승인 요청 표시는 실제 검토 상태 GET에서만 바꾸며 새 알림을 만들지 않는다', async () => {
+  vi.stubEnv('VITE_RCA_REPORT_API', 'real')
+  const item = { id: 9, recipientId: 8, type: 'RCA 완료', title: '분석 완료', target: { report: 'rca', incidentId: 27, batchNo: '851' } }
+  const api = { notificationPage: vi.fn(async () => ({ items: [item], unreadCount: 1, nextBeforeId: null })), serverRcaReport: vi.fn(async () => ({ realRcaReport: true, incidentId: 27, batch: '851', serverRcaReport: { status: 'RCA 보고서 검토 중', can_approve: true } })) }
+  try {
+    const wrapper = visibleNotificationTransport(api, () => ({ personId: 8, role: 'quality' }))
+    expect((await wrapper.notificationPage({}, {})).items[0]).toMatchObject({ id: 9, type: 'RCA 완료', reviewRequestConfirmed: true })
+    api.serverRcaReport.mockResolvedValueOnce({ realRcaReport: true, incidentId: 27, batch: '851', serverRcaReport: { status: 'RCA 보고서 작성 중', can_approve: false } })
+    expect((await wrapper.notificationPage({}, {})).items[0].title).toBe('분석 완료')
+  } finally { vi.unstubAllEnvs() }
 })

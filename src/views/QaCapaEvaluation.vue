@@ -8,6 +8,7 @@ import { auth } from '../auth'
 import { capaEvaluationBack } from '../capaEvaluationNavigation'
 import { useCapaEvaluationWrite } from '../useCapaEvaluationWrite'
 import { EVALUATION_JUDGMENTS } from '../capaEvaluationWriteData'
+import CapaEvidencePreview from '../components/CapaEvidencePreview.vue'
 import QaCapaActionPreview from '../components/QaCapaActionPreview.vue'
 import { capaPath, CAPA_MENU_LABEL } from '../qaCapa'
 import { capaCorrectivePoints, capaResultDocuments } from '../qaCapaResult'
@@ -24,7 +25,7 @@ import QaCapaMetricComparison from '../components/QaCapaMetricComparison.vue'
 import QaCapaEvaluationForm from '../components/QaCapaEvaluationForm.vue'
 import { qaViewKey } from '../qaReportNavigation'
 
-const route = useRoute(), router = useRouter()
+const route = useRoute(), router = useRouter(), evaluationForm = ref(null)
 const realQuery = computed(() => !!route.meta.capaQuery)
 const qaActual = useCapaEvaluationWrite(route, router)
 const process = useProcessCapaQuery(route, 'effectiveness'), processMode = process.process
@@ -65,6 +66,9 @@ const busy = computed(() => realQuery.value || loading.value || !!error.value ||
 const correctivePoints = computed(() => realQuery.value ? data.value?.correctivePoints ?? [] : capaCorrectivePoints(data.value))
 const comparison = computed(() => realQuery.value ? data.value?.comparison : data.value?.actionResult.comparison)
 const documents = computed(() => realQuery.value ? [] : comparison.value ? capaResultDocuments(data.value) : [])
+const evidenceKey = ref(null)
+const selectedEvidence = computed(() => realQuery.value ? comparison.value?.evidence.find(item => item.ref === evidenceKey.value) : null)
+watch(() => [route.params.incidentId, auth.user?.personId, role.value], () => { evidenceKey.value = null })
 const previewKey = ref(null)
 const preview = computed(() => documents.value.find(document => document.id === previewKey.value))
 const recordsOpen = computed(() => realQuery.value && route.query.capaRecords === '1')
@@ -83,14 +87,23 @@ const approveDisabled = computed(() => realQuery.value ? actual.value.approveDis
 const inputReadOnly = computed(() => realQuery.value && actual.value.readOnly.value)
 const saveDisabled = computed(() => realQuery.value ? actual.value.saveDisabled.value : busy.value)
 const inputLocked = computed(() => realQuery.value ? actual.value.inputLocked.value : undefined)
-function complete() { if (!canWrite.value) return false; return realQuery.value ? actual.value.complete() : actions?.complete() }
+function complete() {
+  if (!canWrite.value || approveDisabled.value) return false
+  const confirming = realQuery.value && actual.value.state.value.needsApprovalCheck
+  if (!confirming && !formState.value.opinion?.trim()) {
+    toast.show('fail', '평가 의견을 채워주세요')
+    evaluationForm.value?.focusOpinion()
+    return false
+  }
+  return realQuery.value ? actual.value.complete() : actions?.complete()
+}
 function save() { if (!canWrite.value) return false; return realQuery.value ? actual.value.save() : actions?.save() }
 async function openDocument(key, section) {
   if (realQuery.value && key === 'records') {
     await router.replace({ query: { ...route.query, capaRecords: '1', capaAction: undefined, capaDocSection: '1' } })
     return
   }
-  if (realQuery.value) return
+  if (realQuery.value) { evidenceKey.value = key; return }
   await router.replace({ query: { ...route.query, capaDocSection: section?.toString() } })
   previewKey.value = key
 }
@@ -111,9 +124,10 @@ function closeRecords() { router.replace({ query: { ...route.query, capaRecords:
       </div>
       <div v-if="comparison" class="qceval-metrics">
         <div v-if="comparison.metrics.length" class="qceval-metric-cards"><QaCapaMetricComparison v-for="metric in comparison.metrics" :key="metric.id + metric.causeId" :metric="metric" :comparison="comparison" /></div>
-        <section class="card qceval-evidence"><h3>근거 자료</h3><button v-for="document in comparison.evidence" :key="realQuery ? document.ref : document.id" class="btn small qceval-evidence-button" type="button" :disabled="realQuery" :title="realQuery ? [document.detail ?? '기록 없음', '문서 본문·다운로드는 연결되지 않았습니다.'].join(' / ') : undefined" @click="openDocument(realQuery ? document.ref : document.id)"><span>{{ document.label }}</span><svg width="6" height="10" viewBox="0 0 6 10" fill="none" aria-hidden="true"><path d="m1 1 4 4-4 4" stroke="currentColor" stroke-width="1.5" /></svg></button></section>
+        <section class="card qceval-evidence"><h3>근거 자료</h3><button v-for="document in comparison.evidence" :key="realQuery ? document.ref : document.id" class="btn small qceval-evidence-button" type="button"  @click="openDocument(realQuery ? document.ref : document.id)"><span>{{ document.label }}</span><svg width="6" height="10" viewBox="0 0 6 10" fill="none" aria-hidden="true"><path d="m1 1 4 4-4 4" stroke="currentColor" stroke-width="1.5" /></svg></button></section>
       </div>
-      <QaCapaEvaluationForm :state="formState" :server-state="realQuery" :read-only="inputReadOnly" :edit-summary="realQuery" :regenerate-disabled="realQuery" :input-locked="inputLocked" :save-disabled="saveDisabled" :show-save="realQuery || !completed" @save="save" @edit-summary="editSummary" @edit-opinion="editOpinion" @edit-decision="editDecision" @regenerate="canWrite && !realQuery && actions?.regenerate()" />
+      <QaCapaEvaluationForm ref="evaluationForm" :state="formState" :server-state="realQuery" :read-only="inputReadOnly" :edit-summary="realQuery" :regenerate-disabled="realQuery" :input-locked="inputLocked" :save-disabled="saveDisabled" :show-save="realQuery || !completed" @save="save" @edit-summary="editSummary" @edit-opinion="editOpinion" @edit-decision="editDecision" @regenerate="canWrite && !realQuery && actions?.regenerate()" />
+      <CapaEvidencePreview v-if="selectedEvidence" :key="selectedEvidence.ref" :evidence="selectedEvidence" :result="data" @close="evidenceKey = null" />
       <QaCapaActionPreview v-if="recordsOpen" :key="data.incident_id" :result="data" @close="closeRecords" />
       <QaCapaPreview v-if="preview || report" :document="preview" :report="report" :subtitle="preview?.subtitle" :compact="!!preview" approved-rca @open-document="openDocument($event.id, $event.section)" @close="previewKey = null" />
     </template>

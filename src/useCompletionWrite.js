@@ -52,7 +52,7 @@ export function useCompletionWrite(route, router) {
     loading: computed(() => load.loading.value && !state.value.server), error: computed(() => state.value.server ? null : load.error.value), reload: load.reload,
     readOnly: computed(() => !completionCanEdit(state.value)), inputLocked: computed(() => completionInputLocked(state.value)),
     saveDisabled: computed(() => !completionCanEdit(state.value) || state.value.processing || state.value.needsApprovalCheck || !completionDirty(state.value).length),
-    completeDisabled: computed(() => state.value.processing || !owner.value || !state.value.needsApprovalCheck && !!completionApprovalReason(state.value)),
+    completeDisabled: computed(() => state.value.processing || !owner.value || !state.value.needsApprovalCheck && !!completionApprovalReason(state.value, { required: false })),
     reason: computed(() => completionApprovalReason(state.value)), dirty: computed(() => completionDirty(state.value).length > 0),
     editRow: ({ section, key, value }) => actions?.edit(completionRowField(section, key), value),
     save: () => actions?.save(), complete: () => actions?.complete() }

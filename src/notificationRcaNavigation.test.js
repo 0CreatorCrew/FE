@@ -130,7 +130,7 @@ it.each(['account', 'role', 'version', 'offline', 'dispose'])('%s 경계 후 늦
   expect(f.router.push).not.toHaveBeenCalled(); expect(f.center.open).toBe(false)
 })
 it('읽음 실패·이동 실패는 기존 읽음·패널 정책을 유지한다', async () => {
-  const f = await visitSetup(); f.api.readNotification.mockRejectedValueOnce(new Error('읽음 실패'))
+  const f = await visitSetup(); f.api.readNotification.mockRejectedValueOnce(Object.assign(new Error('읽음 실패'), { status: 403 }))
   await f.center.visit(f.center.items[0], f.nav); expect(f.api.serverRcaReport).not.toHaveBeenCalled(); expect(f.center.items[0].read).toBe(false)
   f.router.push.mockRejectedValueOnce(new Error('이동 실패')); await f.center.visit(f.center.items[0], f.nav)
   expect(f.center.items[0].read).toBe(true); expect(f.center.open).toBe(true); expect(f.center.message(91)).toBe('이동 실패')
@@ -221,4 +221,26 @@ it.each([['capa','capa'],['evaluation','effectiveness'],['completion','completio
   expect(resolved.meta.serverReport).toBeUndefined();expect(resolved.params.incidentId).toBe('27')
   expect(f.roleRedirect('process',resolved)).toBeNull();expect(f.roleRedirect('quality',resolved)).toBe('/qa/monitoring')
   expect(f.fetch).not.toHaveBeenCalled()
+})
+
+it('C/D가 재진입 접점을 등록하면 기존 C state의 최신 조회·권한과 입력 보존을 재사용한다 (fixture)', async () => {
+  const { createNotificationReentry } = await import('./notificationReentry')
+  const { createRcaReportState, emptyRcaReportState } = await import('./rcaReportState')
+  const { readRcaReport } = await import('./rcaReportData')
+  const raw = rcaReportFixture(27), state = emptyRcaReportState()
+  const session = { key: 'person7-generation1', personId: 7, actor: 'process', ready: true }
+  const transport = { serverRcaReport: vi.fn(async () => readRcaReport(raw, { incidentId: 27 })) }
+  const actions = createRcaReportState(state, transport, () => session)
+  await actions.open({ incidentId: 27 })
+  const registry = createNotificationReentry(), owner = { personId: 7, role: 'process', version: 1 }
+  const target = { path: '/reports/incidents/27/rca', params: { incidentId: '27' } }
+  const stop = registry.register(() => ({ ...owner, path: target.path, incidentId: state.report?.incidentId }), actions.reload)
+  raw.can_edit = raw.can_submit = raw.can_approve = false
+  expect(await registry.request(target, owner)).toBe(true)
+  expect(state.report.serverRcaReport.can_edit).toBe(false)
+  expect(transport.serverRcaReport).toHaveBeenCalledTimes(2)
+  state.saving = true
+  await expect(registry.request(target, owner)).rejects.toThrow('처리 상태')
+  expect(transport.serverRcaReport).toHaveBeenCalledTimes(2)
+  stop(); actions.dispose()
 })

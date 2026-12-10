@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { useRoute, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
+import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { auth } from '../auth'
 import { ROLE, role } from '../role'
 import { useServerRcaReport } from '../useServerRcaReport'
@@ -10,10 +10,11 @@ import { rcaApprovalNotice, rcaApprovalCapaNotice } from '../rcaReportApproval'
 import TopBar from '../components/TopBar.vue'
 import ReportEditor from '../components/ReportEditor.vue'
 
-const route = useRoute(), editor = ref(null)
-const { state, actions, session } = useServerRcaReport(route)
+const route = useRoute(), router = useRouter(), editor = ref(null)
+const { state, actions, session } = useServerRcaReport(route, router)
 const editable = computed(() => !state.blocked && canEditRcaReport(state.report, session()))
 const submittable = computed(() => !state.blocked && canSubmitRcaReport(state.report, session()))
+const approvalTarget = computed(() => canApproveRcaReport(state.report, session()))
 const approvable = computed(() => canApproveRcaReport(state.report, session()) && !state.blocked && !state.uncertain && !state.approving && !state.loading && !state.saving && !state.submitting && !state.capaChecking)
 const back = computed(() => serverRcaReportBack(state.report, route, window.history.state, auth.user?.personId))
 const approvalNotice = computed(() => rcaApprovalNotice(state))
@@ -33,7 +34,7 @@ onBeforeRouteUpdate(actions.leave)
         <button class="btn" type="button" :disabled="!editable || !state.dirty || state.saving || state.submitting || state.loading" @click="save">{{ state.saving ? '저장 중' : '저장' }}</button>
         <button class="btn primary" type="button" :disabled="!submittable || state.submitting || state.loading" @click="actions.submit">{{ state.submitting ? '보내는 중' : '품질 담당자에게 보내기' }}</button>
       </template>
-      <button v-if="state.report && role.value === ROLE.QUALITY" class="btn primary" type="button" :disabled="!approvable" @click="actions.approve">{{ state.approving ? '승인 확인 중' : '승인하기' }}</button>
+      <button v-if="role.value === ROLE.QUALITY && approvalTarget" class="btn primary" type="button" :disabled="!approvable" @click="actions.approve">{{ state.approving ? '승인 확인 중' : '승인하기' }}</button>
       <RouterLink v-if="capaTarget" class="btn" :to="capaTarget">CAPA 보고서 보기</RouterLink>
     </template>
     <template #feedback>

@@ -14,10 +14,11 @@ import LoadFail from '../components/LoadFail.vue'
 import { processReportTarget } from '../processReportNavigation'
 import { runs } from '../runs'
 import { useRcaRead } from '../useRcaRead'
-import { rcaResultNotice, RCA_RUN_STATUS } from '../rcaReadContract'
-import { RCA_CONNECTION, rcaProgressTitle, rcaProgressMessage } from '../rcaProgressContract'
+import RcaExecutionPanel from '../components/RcaExecutionPanel.vue'
 import { serverRcaReportTarget } from '../rcaReportNavigation'
-import { auth } from '../auth'
+import { toast } from '../toast'
+import { INCIDENT_STATUS } from '../incidentQuery'
+import { auth, AUTH_STATE } from '../auth'
 
 // 구슬은 그릴 때 받는다(엔진이 따로 떨어진 묶음이다). 받는 동안에도 자리는 잡아 둔다
 const AgentOrb = defineAsyncComponent(() => import('../components/AgentOrb.vue'))
@@ -28,10 +29,6 @@ const realRoute = !!route.meta.rcaIncident
 const remote = useRcaRead(() => realRoute ? route.params.incidentId : null)
 const result = computed(() => remote.data?.result)
 const realReportTarget = computed(() => !remote.loading && !remote.error && serverRcaReportTarget(result.value, !!route.meta.qa, auth.user?.personId, route))
-const notice = computed(() => rcaResultNotice(result.value))
-const progress = remote.progress
-const progressMessage = computed(() => rcaProgressMessage(progress))
-const showResult = computed(() => !progress.snapshot || progress.snapshot.run.status === RCA_RUN_STATUS.DONE)
 const crumbs = computed(() => realRoute ? [{ label: 'RCA 분석' }, { label: result.value ? 'Batch ' + result.value.batch : '사건 ' + route.params.incidentId }] : [{ label: 'RCA 분석', to: '/rca' }, { label: 'Batch ' + batch }])
 const batch = Number(route.params.batch)
 const { data: bc, loading: bcLoading, error: bcError, reload: reloadBc } = useLoad(() => realRoute ? Promise.resolve(null) : api.batchCase(batch))
@@ -49,7 +46,18 @@ watch([busy, failed, data, run, () => runs.loaded], () => {
 })
 
 // 분석은 사람이 단추를 눌렀을 때만 시작한다. 누른 단추는 사라지므로 초점을 분석 중 제목으로 옮긴다
-const runTitle = ref(null)
+const runTitle = ref(null), checkingReanalysis = ref(false)
+async function checkRealReanalysis() {
+  if (!realRoute || route.meta.qa || auth.user?.role !== 'process' || auth.status !== AUTH_STATE.READY || auth.pending || auth.reloading || auth.recoverable || checkingReanalysis.value || remote.loading || remote.progress.snapshot?.run.status === 'running') return
+  const owner = auth.user, version = auth.version(), path = route.fullPath
+  checkingReanalysis.value = true
+  try {
+    const report = await api.serverRcaReport({ incidentId: Number(route.params.incidentId) })
+    if (auth.user !== owner || auth.version() !== version || route.fullPath !== path) return
+    toast.show('fail', report.serverRcaReport.status === INCIDENT_STATUS.CLOSED ? '이미 완료된 일탈입니다.' : '분석 실행은 후속 연결 범위입니다.')
+  } catch { if (auth.user === owner && auth.version() === version && route.fullPath === path) toast.show('fail', '현재 일탈 상태를 확인하지 못했습니다.') }
+  finally { checkingReanalysis.value = false }
+}
 async function startRun() {
   if (realRoute) return
   agent.start(batch)
@@ -65,7 +73,7 @@ const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes
 <template>
   <TopBar :crumbs="crumbs">
     <template v-if="realRoute">
-      <button class="btn btn-lg" type="button" disabled title="분석 실행은 후속 연결 범위입니다.">다시 분석</button>
+      <button class="btn btn-lg" type="button" :disabled="!!route.meta.qa || remote.loading || checkingReanalysis || remote.progress.snapshot?.run.status === 'running'" @click="checkRealReanalysis">다시 분석</button>
       <RouterLink v-if="realReportTarget" class="btn btn-lg primary" :to="realReportTarget">RCA 보고서 열기</RouterLink>
       <button v-else class="btn btn-lg primary" type="button" disabled title="연결된 실제 RCA 보고서 조회를 확인해 주세요.">RCA 보고서 열기</button>
     </template>
@@ -77,31 +85,7 @@ const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes
 
   <div class="body">
     <template v-if="realRoute">
-      <section v-if="progress.snapshot" class="card rca-run" aria-label="RCA 실행 진행">
-        <header><h2>{{ rcaProgressTitle(progress.snapshot) }}</h2></header>
-        <p class="rca-closed">실행 {{ progress.snapshot.run.run_no }} / {{ progress.snapshot.stage_label }}</p>
-        <p class="rca-closed">5 Why {{ progress.snapshot.five_why_done }} / {{ progress.snapshot.five_why_total }}</p>
-        <ol class="rca-steps">
-          <li v-for="(step, i) in progress.snapshot.steps" :key="i">
-            <span class="rca-state">{{ step.stage }}</span><p class="rca-what"><b>{{ step.text }}</b></p>
-          </li>
-        </ol>
-        <dl class="rca-progress-six">
-          <div v-for="cell in progress.snapshot.six_m" :key="cell.category_6m"><dt>{{ cell.category_6m }}</dt><dd>{{ cell.status }}<template v-if="cell.title"> / {{ cell.title }}</template><template v-if="cell.detail"> / {{ cell.detail }}</template></dd></div>
-        </dl>
-      </section>
-      <p v-if="progressMessage" :class="progress.connection === RCA_CONNECTION.MISSING ? 'rca-closed' : 'rca-idle'" role="status">{{ progressMessage }}<button v-if="progress.connection === RCA_CONNECTION.ERROR" type="button" class="btn small" @click="progress.reconnect">진행 다시 연결</button></p>
-      <template v-if="showResult">
-      <p v-if="remote.error && progress.snapshot" class="rca-closed">분석은 완료됐지만 결과를 불러오지 못했습니다.</p>
-      <LoadFail v-if="remote.error" :error="remote.error" @retry="remote.reload" />
-      <RcaSk v-else-if="remote.loading" />
-      <p v-else-if="notice" class="rca-idle">{{ notice }}<button type="button" class="btn small" @click="remote.reload">다시 불러오기</button></p>
-      <template v-else-if="result">
-        <RcaPanel detail :no="result.batch" :data="result" :whys="result.whys" :six="result.six" :quality="!!route.meta.qa" />
-        <p v-if="!result.run && progress.connection !== RCA_CONNECTION.MISSING" class="rca-closed">실행 기록 없음</p>
-        <p v-if="result.limitations" class="rca-closed">{{ result.limitations }}</p>
-      </template>
-      </template>
+      <RcaExecutionPanel :remote="remote" :quality="!!route.meta.qa" :report-to="realReportTarget" />
     </template>
     <template v-else>
     <!-- 분석 중: 여섯 단계가 어디까지 갔는지 -->

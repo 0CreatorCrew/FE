@@ -6,6 +6,8 @@ import { REAL_AUTH } from './authConfig'
 import { REAL_YIELD } from './yieldConfig'
 import { createYieldRequest } from './yieldRequest'
 import { useYieldCardRefresh } from './useYieldCardRefresh'
+import { loadYieldCapa } from './yieldCapaCard'
+import { useYieldRca } from './useYieldRca'
 import { role } from './role'
 
 export function useYieldSession() {
@@ -79,11 +81,12 @@ export function useYieldDashboard(code, context) {
   }
 }
 
-export function useYieldBatchCard(selection) {
+export function useYieldBatchCard(selection, { externalOnly = false, external = () => null } = {}) {
   const session = useYieldSession(), route = useRoute()
   const owner = computed(() => REAL_YIELD && session.value
     ? { personId: auth.user?.personId ?? null, role: role.value, version: session.value } : null)
-  return useYieldCardRefresh(selection, owner, computed(() => route.path),
-    (source, signal) => api.yieldBatchCard({ code: source.code, batch: source.batch, signal }),
+  const card = useYieldCardRefresh(selection, owner, computed(() => route.path),
+    async (source, signal) => loadYieldCapa(api, await api.yieldBatchCard({ code: source.code, batch: source.batch, signal }), signal),
     () => REAL_AUTH ? auth.ensure(true) : Promise.resolve())
+  return { ...card, data: useYieldRca(card.data, card.reload, { externalOnly, external, owner: () => session.value ? { personId: auth.user?.personId, role: role.value, version: auth.version() } : null }) }
 }

@@ -22,13 +22,23 @@ function matchDocument(value, kind, incident, batch) {
   if (documents[0].document_no !== number) fail()
   return true
 }
-export async function notificationCapaTarget(api, router, target, owner, origin, incident, batch, options) {
+export async function notificationCapaTarget(api, router, target, owner, origin, incident, batch, options, type) {
   const kind = target.report, [method, suffix, flag] = kinds[kind]
   let value
   try { value = await api[method](incident.incidentId, options) }
   catch (error) { if ([403, 404].includes(error.status)) return null; throw error }
   options.signal.throwIfAborted()
   if (!matchDocument(value, kind, incident, batch)) return null
+  if (owner.role === ROLE.PROCESS) {
+    const destination = { path: type === 'CAPA 승인' ? '/monitoring' : `/reports/incidents/${incident.incidentId}/${kind === 'capa' ? 'capa' : suffix}`,
+      query: { code: batch.productCode, batch: batch.batchNo, ...(type === 'CAPA 승인' ? {} : { docNo: kind === 'completion' ? value.completion_no : value.capa_no }) } }
+    if (type === 'CAPA 승인') destination.state = { processCapaFocus: { personId: owner.personId, role: owner.role, incidentId: incident.incidentId, code: batch.productCode, batch: batch.batchNo, stage: 'capa' } }
+    if (type === 'CAPA 승인') return router.resolve(destination).matched?.some(record => record.meta?.menu === 'monitoring' && !record.meta.qa) ? destination : null
+    if (!router.resolve(destination).matched?.some(record => record.meta?.processCapaQuery === kind && !record.meta.qa)) return null
+    destination.state = { processCapaOrigin: { personId: owner.personId, role: owner.role, incidentId: incident.incidentId, kind,
+      code: batch.productCode, batch: batch.batchNo, docNo: destination.query.docNo, returnTo: { path: origin.path, query: cloneQuery(origin.query) } } }
+    return destination
+  }
   const destination = capaIncidentTarget(incident.incidentId, suffix, { code: batch.productCode, batch: batch.batchNo, docNo: kind === 'completion' ? value.completion_no : value.capa_no })
   const resolved = router.resolve(destination)
   if (!resolved?.matched?.some(record => record.meta?.qa === true && record.meta.capaQuery === true && record.meta[flag] === true && !record.redirect && record.path.endsWith('/' + suffix))) return null

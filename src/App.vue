@@ -139,6 +139,7 @@ watch(() => logoutState.authenticating || logoutState.processing || logoutState.
     <NotificationCenter v-if="workspace && REAL_NOTIFICATIONS" :center="serverNotifications" panel-id="server-notification-panel" />
     <NotificationCenter v-if="workspace && !REAL_NOTIFICATIONS && !qa" />
     <QaNotifications v-if="workspace && !REAL_NOTIFICATIONS && qa" />
+    <Alarm v-if="workspace && REAL_NOTIFICATIONS" :source="serverNotifications.alarm" />
     <Alarm v-if="workspace && !REAL_NOTIFICATIONS && qa" :source="qaNotify" review />
     <Ask v-if="workspace" />
     <Toast />

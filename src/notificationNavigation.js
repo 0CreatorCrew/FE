@@ -1,4 +1,7 @@
+import { isNavigationFailure, NavigationFailureType } from 'vue-router'
+import { notificationReentry } from './notificationReentry'
 import { ROLE } from './role'
+import { repeatProcessCapaFocus } from './processCapaFocus'
 import { REAL_INCIDENT_REPORT } from './incidentReportConfig'
 import { serverIncidentTarget } from './incidentReportNavigation'
 import { notificationCapaEnabled, notificationCapaTarget } from './notificationCapaNavigation'
@@ -29,7 +32,7 @@ async function findIncident(api, target, batch, options) {
 }
 export async function notificationDocumentTarget(api, router, item, owner, origin, options, enabled = REAL_INCIDENT_REPORT) {
   const kind = item.target?.report
-  if (kind === 'incident' ? !enabled : kind === 'rca' ? !notificationRcaEnabled(api) : owner.role !== ROLE.QUALITY || !notificationCapaEnabled(kind)) return null
+  if (kind === 'incident' ? !enabled : kind === 'rca' ? !notificationRcaEnabled(api) : !notificationCapaEnabled(kind)) return null
   if (![ROLE.PROCESS, ROLE.QUALITY].includes(owner.role)) throw identityError()
   const target = validate(item, owner)
   // 사건과 공정이 모두 없으면 배치 검색의 단일 결과도 알림의 사건 근거가 아니다.
@@ -40,7 +43,7 @@ export async function notificationDocumentTarget(api, router, item, owner, origi
   const incident = await findIncident(api, target, batch, options)
   options.signal.throwIfAborted()
   if (kind === 'rca') return notificationRcaTarget(api, router, target, owner, origin, incident, batch, options)
-  if (kind !== 'incident') return notificationCapaTarget(api, router, target, owner, origin, incident, batch, options)
+  if (kind !== 'incident') return notificationCapaTarget(api, router, target, owner, origin, incident, batch, options, item.type)
   const report = await api.incidentReport({ incidentId: incident.incidentId, code: batch.productCode, batch: target.batchNo, docNo: incident.incidentNo }, options)
   options.signal.throwIfAborted()
   if (!report.realIncident || report.incidentId !== incident.incidentId || report.code !== batch.productCode || report.batch !== target.batchNo || report.docNo !== incident.incidentNo) throw identityError()
@@ -57,7 +60,7 @@ export async function notificationDocumentTarget(api, router, item, owner, origi
 export function captureNotificationNavigation(api, router, session, route, visible, readyStatus) {
   const key = () => session.status === readyStatus && positive(session.user?.personId) && [ROLE.PROCESS, ROLE.QUALITY].includes(session.user.role) && !session.pending && !session.reloading && !session.recoverable
     ? JSON.stringify([session.user.personId, session.user.role, session.version()]) : null
-  const captured = key(), owner = { personId: session.user?.personId, role: session.user?.role }
+  const captured = key(), owner = { personId: session.user?.personId, role: session.user?.role, version: session.version() }
   const origin = { path: route.path, query: cloneQuery(route.query), fullPath: route.fullPath }
   const current = () => !!captured && captured === key() && visible()
   return {
@@ -67,6 +70,15 @@ export function captureNotificationNavigation(api, router, session, route, visib
       if (!current() || route.fullPath !== origin.fullPath) return false
       const failure = await router.push(target)
       if (!current()) return false
+      if (isNavigationFailure(failure, NavigationFailureType.cancelled)) throw new DOMException('화면 이동이 취소됐습니다', 'AbortError')
+      if (isNavigationFailure(failure, NavigationFailureType.aborted)) throw new Error('화면 이동이 중단됐습니다. 입력과 현재 화면을 확인해 주세요')
+      if (isNavigationFailure(failure, NavigationFailureType.duplicated)) {
+        const resolved = router.resolve(target)
+        if (router.currentRoute.value.fullPath !== resolved.fullPath || route.fullPath !== origin.fullPath) return false
+        if (target.state?.processCapaFocus && typeof window !== 'undefined' && repeatProcessCapaFocus(target, owner, window.history, window)) return current()
+        const refreshed = await notificationReentry.request(resolved, owner)
+        return current() && route.fullPath === origin.fullPath && refreshed
+      }
       if (failure || router.currentRoute.value.path !== target.path) throw new Error('문서로 이동하지 못했습니다. 읽음 상태는 유지됩니다')
       return true
     },

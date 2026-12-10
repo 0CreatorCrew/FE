@@ -1,8 +1,11 @@
 <script setup>
 import { hasPendingCapaFocus, withoutCapaContext } from '../qaCapa'
+import { processCapaFocus } from '../processCapaFocus'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
+import { auth } from '../auth'
+import { role } from '../role'
 import ChartSk from '../components/ChartSk.vue'
 import LoadFail from '../components/LoadFail.vue'
 import TopBar from '../components/TopBar.vue'
@@ -27,9 +30,10 @@ import { incidentIsApproved } from '../incidentReport'
 import { serverIncidentTarget } from '../incidentReportNavigation'
 import { REAL_INCIDENT_REPORT, INCIDENT_APPROVAL_UNAVAILABLE } from '../incidentReportConfig'
 import { createProcessIncidentFocus, processIncidentSelection } from '../processIncidentNavigation'
+import { yieldRcaTargets, yieldWorkflowFocusMatches } from '../yieldDocumentTargets'
 import { createProcessRcaFocus, processRcaSelection } from '../processRcaNavigation'
 
-const props = defineProps({ readOnly: Boolean, monitoringContext: Object, batchLayout: [Object, Function], batchLayoutProps: Object })
+const props = defineProps({ readOnly: Boolean, rcaOwnerState: Object, monitoringContext: Object, batchLayout: [Object, Function], batchLayoutProps: Object })
 // 레이아웃을 지정하지 않은 공정 화면에서는 감싸는 DOM 없이 원래 콘텐츠 순서를 유지한다.
 const PlainBatchContent = (_, { slots }) => slots.default?.()
 const code = ref(String(useRoute().query.code ?? ''))
@@ -283,7 +287,12 @@ const cardSelection = computed(() => {
   const batch = picked.value == null ? null : batchesOf(code.value).find(item => item.no === picked.value)
   return batch && (open.value != null || batch.state !== 'done') ? { code: code.value, batch: batch.no } : null
 })
-const selectedCard = useYieldBatchCard(cardSelection)
+const emit = defineEmits(['rca-context'])
+const selectedCard = useYieldBatchCard(cardSelection, { externalOnly: props.readOnly, external: () => props.rcaOwnerState })
+watch(() => {
+  const card = selectedCard.data.value
+  return session.value && card?.incident?.incident_id ? JSON.stringify({ owner: { personId: auth.user?.personId, role: role.value, version: auth.version() }, identity: { incidentId: card.incident.incident_id, code: card.code, batch: card.no } }) : null
+}, value => emit('rca-context', value ? JSON.parse(value) : null), { immediate: true, flush: 'sync' })
 const selectedCardState = computed(() => REAL_YIELD ? { data: selectedCard.data.value, loading: selectedCard.loading.value, error: selectedCard.error.value, current: selectedCard.current.value, refreshing: selectedCard.refreshing.value, reload: selectedCard.reload } : undefined)
 const detailGap = computed(() => detail.value?.yield == null || detailLimit.value == null ? null : Math.abs(detail.value.yield - detailLimit.value).toFixed(3))
 const detailLimit = computed(() => selectedCardState.value?.data?.steps.find(step => step.name === '타정')?.limit ?? (detail.value ? lowerOf(detail.value) : null))
@@ -322,8 +331,8 @@ const pickedNo = computed(() => {
 // 배치를 고르면 그 배치가 든 구역이 보이게 부드럽게 옮긴다
 async function focusRun() {
   // 다음 DOM 갱신에서 단계 포커스가 소비되어도 일반 배치 스크롤이 덮어쓰지 않는다.
-  const processStage = !props.readOnly && blocksProcessScroll()
-  const stageFocus = props.readOnly && hasPendingCapaFocus(window.history.state, { ...route.query, docNo: route.query.capaRcaDoc })
+  const processStage = !props.readOnly && (blocksProcessScroll() || session.value && processCapaFocus(window.history.state, auth.user, { code: code.value, batch: open.value ?? route.query.batch }, selectedCard.data.value?.incident?.incident_id))
+  const stageFocus = props.readOnly && (hasPendingCapaFocus(window.history.state, { ...route.query, docNo: route.query.capaRcaDoc }) || session.value && yieldWorkflowFocusMatches(window.history.state?.qaServerWorkflowFocus, auth.user, { code: code.value, batch: open.value ?? route.query.batch }, selectedCard.data.value?.incident?.incident_id))
   await nextTick()
   if (stageFocus || processStage || !props.readOnly && blocksProcessScroll()) return
   const sec = sections.value.find((q) => q.has)
@@ -459,11 +468,12 @@ function blocksProcessScroll() {
   return processFocus.blocksBatchScroll(window.history.state, selection) || incidentFocus.blocksBatchScroll(window.history.state, selection)
 }
 const processReportTarget = computed(() => {
-  if (detail.value?.real) return detail.value.actions.reportTo
+  if (detail.value?.real) return yieldRcaTargets(selectedCardState.value?.data, route, props.readOnly).report
   const report = batchCase[detail.value?.no]?.reportIdentity
   return report ? reportNavigationTarget(report, '/reports/' + report.batch + '/rca', { path: route.path, query: { ...route.query, code: code.value, batch: String(detail.value.no), month: month.value || undefined, from: from.value, to: to.value, span: span.value == null ? undefined : String(span.value) } }) : null
 })
 const processAnalysisTarget = computed(() => {
+  if (detail.value?.real) return yieldRcaTargets(selectedCardState.value?.data, route, props.readOnly).analysis
   const report = batchCase[detail.value?.no]?.reportIdentity
   return report && processReportTarget.value ? { ...processReportTarget.value, path: '/rca/' + report.batch } : null
 })
@@ -733,7 +743,7 @@ class="tip btip"
               <div class="dhead">
                 <p class="who"><b>Batch {{ detail.no }}</b><span v-if="detail.verdict" class="chip" :class="{ danger: detail.kind === 'active', ok: detail.kind === 'ok' }">{{ detail.verdict }}</span></p>
                 <span class="sp"></span>
-                <slot name="batch-actions" :detail="detail" :code="code" :record-state="selectedCardState" :incident-report-to="incidentReportTarget">
+                <slot name="batch-actions" :detail="detail" :code="code" :record-state="selectedCardState" :incident-report-to="incidentReportTarget" :rca-analysis-to="processAnalysisTarget">
                 <template v-if="!readOnly && (detail.kind === 'active' || detail.real && incidentReportTarget)">
                   <RouterLink v-if="incidentReportTarget" class="btn btn-lg" :to="incidentReportTarget">발생 보고서 보기</RouterLink>
                   <button v-else type="button" class="btn btn-lg" disabled :title="unavailableYieldAction">발생 보고서 보기</button>
