@@ -160,10 +160,4 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 @media (prefers-reduced-motion: reduce) { .alarm-enter-active .box, .alarm-leave-active .box { transition: none; } }
 /* .aura를 켜는 규칙이 위쪽 끄는 묶음보다 뒤에 있어서, 움직임 줄이기 설정의 끔은 맨 끝에 둔다 */
 @media (prefers-reduced-motion: reduce) { .aura { animation: none; } }
-/* 확인 단추는 처음에는 가장자리만 색이고, 올리거나 초점이 가면 색이 채워진다(수율 일탈은 빨강, 이상 추세는 노랑). 번쩍임과 두근거림은 두지 않는다 */
-.acts .go { background: var(--surface-card); color: var(--edge-ink, var(--b2)); box-shadow: inset 0 0 0 1.5px var(--b2); animation: none; transition: background 0.18s ease, color 0.18s ease; }
-.veil.trend .go { --edge-ink: var(--text-primary); }
-.acts .go::before { display: none; }
-.acts .go:hover, .acts .go:focus-visible { background: var(--b2); color: var(--on, var(--text-on-accent)); transform: none; box-shadow: inset 0 0 0 1.5px var(--b2); }
-@media (prefers-reduced-motion: reduce) { .acts .go { transition: none; } }
 </style>
