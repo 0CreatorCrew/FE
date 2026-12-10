@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { parse, compileScript } from '@vue/compiler-sfc'
+import { baseParse } from '@vue/compiler-dom'
+import { computed } from 'vue'
 import { expect, it } from 'vitest'
 import { rcaReportLinkedTables } from './rcaReportPresentation'
 import { readRcaReport, rcaReportPatch } from './rcaReportData'
@@ -47,4 +51,31 @@ it('실제 원인의 범주·가설·원인·근거는 기존 R번호 묶음 하
   expect(rows.map(row => row.key)).toEqual(section.rows.map(row => row.k))
   expect(section.rows[1].serverField.key).toBe('root_cause:7:cause_desc')
   expect(section.rows[2].serverField.writable).toBe(false); expect(report).toEqual(before)
+})
+
+// 실제 RCA DTO → 화면의 status-label → 공통 편집기 배지까지 검증한다.
+it.each([
+  ['RCA 보고서 작성 중', '공정 엔지니어 작성 중'],
+  ['RCA 보고서 검토 중', '품질 담당자 검토 중'],
+  ['CAPA 보고서 작성 중', '승인 완료'],
+  ['완료', '승인 완료'],
+])('읽기 전용 RCA의 서버 상태 %s를 배지에 보존한다', (status, label) => {
+  const body = { ...rcaReportFixture(), status, status_label: label }, before = structuredClone(body)
+  const report = readRcaReport(body, { incidentId: body.incident_id })
+  const page = parse(readFileSync(new URL('./views/ServerRcaReport.vue', import.meta.url), 'utf8')).descriptor
+  const findEditor = node => node.tag === 'ReportEditor' ? node : node.children?.map(findEditor).find(Boolean)
+  const editor = findEditor(baseParse(page.template.content))
+  const binding = editor.props.find(prop => prop.type === 7 && prop.name === 'bind' && prop.arg?.content === 'status-label')
+  expect(binding).toBeDefined()
+  const statusLabel = new Function('state', `return (${binding.exp.content})`)({ report })
+  const component = parse(readFileSync(new URL('./components/ReportEditor.vue', import.meta.url), 'utf8')).descriptor
+  const script = compileScript(component, { id: 'rca-status-regression' })
+  const declaration = script.scriptSetupAst.flatMap(node => node.type === 'VariableDeclaration' ? node.declarations : []).find(node => node.id.name === 'status')
+  const expression = component.scriptSetup.content.slice(declaration.init.start, declaration.init.end)
+  for (const readOnly of [true, false]) {
+    const badge = new Function('props', 'finished', 'doc', 'computed', `return (${expression})`)({ statusLabel }, { value: readOnly }, { value: report }, computed)
+    expect(badge.value).toBe(label)
+  }
+  expect(body).toEqual(before)
+  expect(report.serverRcaReport).toEqual(before)
 })

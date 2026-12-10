@@ -27,7 +27,7 @@ onBeforeRouteUpdate(actions.leave)
 
 <template>
   <TopBar :crumbs="[back, { label: state.report ? `Code ${state.report.code}, Batch ${state.report.batch}` : 'RCA 보고서' }]" />
-  <ReportEditor ref="editor" :key="state.report?.id ?? route.fullPath" :report="state.report" :actor="role.value" review-type="rca" managed :read-only="!editable" :show-completeness="false" :busy="state.posting || state.blocked" :failed="!!state.loadError" :error="state.loadError" :validation-error="state.validationError" @retry="actions.reload" @edit-row="actions.edit">
+  <ReportEditor ref="editor" :key="state.report?.id ?? route.fullPath" :report="state.report" :actor="role.value" review-type="rca" managed :read-only="!editable" :status-label="state.report?.status" :show-completeness="false" :busy="state.posting || state.blocked" :failed="!!state.loadError" :error="state.loadError" :validation-error="state.validationError" @retry="actions.reload" @edit-row="actions.edit">
     <template #header-actions>
       <template v-if="state.report && role.value === ROLE.PROCESS && state.report.serverRcaReport.status !== '완료'">
         <button class="btn" type="button" :disabled="!editable || !state.dirty || state.saving || state.submitting || state.loading" @click="save">{{ state.saving ? '저장 중' : '저장' }}</button>
