@@ -7,14 +7,24 @@ const run = status => ({ run_id: '00112233-4455-6677-8899-aabbccddeeff', run_no:
 const snapshot = status => ({ run: run(status), stage_label: '서버 조사 단계', five_why_done: 2, five_why_total: 3,
   steps: [{ stage: 1, text: '서버 기록 원문' }], six_m: [{ category_6m: '방법', status: '5 Why 중', title: '서버 가설' }] })
 const empty = { default: { render: () => null } }
-function panel(status = 'running') {
-  const remote = reactive({ data: null, error: null, loading: false, reload: vi.fn(), progress: { snapshot: snapshot(status), connection: status === 'running' ? 'connected' : 'finished', reconnects: 0, error: null, reconnect: vi.fn() } })
+function panel(status = 'running', extra = {}) {
+  const remote = reactive({ ...extra, data: null, error: null, loading: false, reload: vi.fn(), progress: { snapshot: snapshot(status), connection: status === 'running' ? 'connected' : 'finished', reconnects: 0, error: null, reconnect: vi.fn() } })
   const view = compileView('components/RcaExecutionPanel', { vue: { defineAsyncComponent: () => ({ props: ['still', 'state'], setup: props => () => h('span', { 'data-orb-still': props.still, 'data-orb-state': props.state }) }) },
     './RcaPanel.vue': { default: { props: ['no', 'data'], setup: props => () => h('article', { 'data-batch': props.no }, '서버 완료 결과') } },
-    './RcaSk.vue': empty, './LoadFail.vue': empty, '../rcaReadContract': contract, '../rcaProgressContract': progressContract })
+    './RcaSk.vue': empty, './LoadFail.vue': empty, './AgentBeam.vue': { default: { render: () => h('i', { 'data-beam': true }) } }, '../rcaReadContract': contract, '../rcaProgressContract': progressContract })
   return { remote, root: mount(view, { remote, quality: true }) }
 }
 afterEach(unmountViews)
+it('5 Why 중인 칸에만 도는 빛이 붙고, 승인 직후 첫 진행 전에는 여섯 칸이 대기로 먼저 보인다', () => {
+  const p = panel(); expect(nodes(p.root).filter(n => n.props?.['data-beam']).length).toBe(1)
+  const q = panel('running', { awaitingRun: true }); q.remote.progress.snapshot = null; q.remote.progress.connection = 'connecting'
+  return nextTick().then(() => {
+    expect(text(q.root)).toContain('RCA Agent가 분석하는 중'); expect(text(q.root)).toContain('분석을 시작하는 중')
+    expect(text(q.root).match(/대기/g).length).toBe(6); expect(text(q.root)).not.toContain('아직 받지 못했습니다')
+    q.remote.progress.connection = 'missing'
+    return nextTick()
+  }).then(() => { expect(text(q.root)).not.toContain('RCA Agent가 분석하는 중'); expect(text(q.root)).toContain('아직 받지 못했습니다') })
+})
 it('실제 수신 단계·6M·로그를 표시하고 done 결과를 같은 사건으로 이어 표시한다', async () => {
   const p = panel(); expect(text(p.root)).toContain('서버 조사 단계'); expect(text(p.root)).toContain('서버 기록 원문'); expect(text(p.root)).toContain('서버 가설')
   expect(nodes(p.root).find(n => 'data-orb-still' in n.props).props['data-orb-still']).toBe(false)
