@@ -37,9 +37,9 @@ const cells = computed(() => (snapshot.value?.six_m ?? RCA_CATEGORIES.map(item =
         </button>
         <template v-if="running || starting || openLog">
           <p v-if="snapshot" class="rca-meta num">실행 {{ snapshot.run.run_no }}, 5 Why {{ snapshot.five_why_done }} / {{ snapshot.five_why_total }}</p>
-          <ol class="rca-lines">
+          <ol class="rca-lines" role="log" aria-live="polite">
             <li v-for="(step, i) in lines" :key="i" class="num">{{ step.text }}</li>
-            <li v-if="running || starting" class="now num">{{ starting ? '분석을 시작하는 중' : snapshot.stage_label }}</li>
+            <li v-if="running || starting" class="now num" aria-current="step">{{ starting ? '분석을 시작하는 중' : snapshot.stage_label }}</li>
           </ol>
         </template>
       </div>
@@ -85,13 +85,13 @@ const cells = computed(() => (snapshot.value?.six_m ?? RCA_CATEGORIES.map(item =
 .rca-lines li::before { content: ''; position: absolute; left: -22.5px; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--border-control); box-shadow: 0 0 0 3px var(--surface-card); }
 .rca-lines li.now { font-weight: 500; color: var(--action-primary-pressed); }
 .rca-lines li.now::before { background: var(--action-primary); }
-.rca-progress-six { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
-.rca-progress-cell { position: relative; min-width: 0; padding: 14px 14px var(--space-12); border: 1px solid var(--border-line); border-radius: var(--radius-16); background: var(--surface-muted); display: grid; gap: 3px; align-content: start; word-break: keep-all; overflow-wrap: anywhere; transition: background 0.3s, box-shadow 0.3s, opacity 0.3s; }
+.rca-progress-six { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-12); }
+.rca-progress-cell { position: relative; min-width: 0; padding: var(--space-12); border: 1px solid var(--border-line); border-radius: var(--radius-16); background: var(--surface-muted); display: grid; gap: var(--space-4); align-content: start; word-break: keep-all; overflow-wrap: anywhere; transition: background 0.3s, box-shadow 0.3s, opacity 0.3s; }
 .rca-progress-cell dt { margin-bottom: var(--space-4); font-size: var(--font-13); font-weight: 600; color: var(--text-sub-strong); }
-.rca-progress-cell dd { display: grid; gap: 3px; margin: 0; }
+.rca-progress-cell dd { display: grid; gap: var(--space-4); margin: 0; }
 .rca-progress-cell dd b { font-size: var(--font-16); font-weight: 600; line-height: 22px; }
 .rca-progress-cell dd p { margin: 0; font-size: var(--font-13); color: var(--text-sub-strong); line-height: 18px; }
-.rca-progress-status { justify-self: start; margin-top: var(--space-8); max-width: 100%; min-height: 26px; padding: 3px 10px; border-radius: 13px; background: var(--border-line); color: var(--text-sub-strong); font-size: var(--font-13); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.rca-progress-status { justify-self: start; margin-top: var(--space-8); max-width: 100%; min-height: 26px; padding: var(--space-4) var(--space-12); border-radius: var(--radius-14); background: var(--border-line); color: var(--text-sub-strong); font-size: var(--font-13); font-weight: 600; display: inline-flex; align-items: center; gap: var(--space-4); }
 .rca-progress-status .spin { width: 11px; height: 11px; border-width: 2px; }
 .rca-progress-cell.wait { opacity: 0.55; }
 /* 지금 보는 칸만 떠오른다 */

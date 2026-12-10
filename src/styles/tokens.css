@@ -29,6 +29,11 @@
   --border-line: #e5e8eb;
   --border-control: #b0b8c1;
   --border-qa-timeline: #568b9e;
+  /* Agent가 지금 보는 칸의 테두리를 도는 빛(AgentBeam). 배치 카드의 6M 칸에 쓰던 네 색 */
+  --agent-beam-1: #00b3ff;
+  --agent-beam-2: #00f5d4;
+  --agent-beam-3: #b6ff00;
+  --agent-beam-4: #ff2bd6;
   /* 모서리 */
   --radius-8: 8px;
   --radius-10: 10px;
