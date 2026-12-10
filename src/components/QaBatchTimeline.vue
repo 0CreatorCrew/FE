@@ -156,7 +156,7 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
 .qbatch .qbatch-stage.current { --stage-bg: color-mix(in srgb, var(--action-primary) 2.5%, var(--surface-card)); border-color: color-mix(in srgb, var(--action-primary) 18%, var(--border-line)); background: var(--stage-bg); }
 /* 틀 안쪽 좌우를 넉넉히 두고, 왼쪽 단계 칸을 넓혀 제목과 내용이 붙지 않게 한다 */
 .qbatch .qbatch-stage { padding-inline: var(--space-24); }
-@media (min-width: 761px) { .qbatch .qbatch-stage { grid-template-columns: 156px minmax(0, 1fr); } }
+@media (min-width: 761px) { .qbatch .qbatch-stage { grid-template-columns: 184px minmax(0, 1fr); } }
 .qbatch .qbatch-stage::after { border-color: var(--border-line); border-left-width: 2px; left: calc(var(--space-24) + var(--qbatch-marker-size) / 2 - 1px); }
 .qbatch .qbatch-fill { left: calc(var(--space-24) + var(--qbatch-marker-size) / 2 - 1px); }
 .qbatch .qbatch-track { gap: var(--space-8); }
