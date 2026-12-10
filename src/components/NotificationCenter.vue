@@ -134,7 +134,8 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
 .nc-card.deviation { --nc-accent: var(--status-danger-strong); --nc-soft: var(--status-danger-surface); }
 .nc-card.trend { --nc-accent: var(--status-warn); --nc-soft: var(--status-warn-surface); --nc-on: var(--text-primary); }
 .nc-card.nc-revision { --nc-accent: var(--action-primary-pressed); --nc-soft: var(--action-primary-tint); }
-.nc-card:hover, .nc-card:focus-within { background: var(--nc-soft); }
+/* 올리거나 초점이 가면 그 알림의 옅은 색이 조금 더 짙게 켜진다 */
+.nc-card:hover, .nc-card:focus-within { background: color-mix(in srgb, var(--nc-accent) 9%, var(--nc-soft)); }
 .nc-card :deep(.nc-asset) { background: var(--nc-soft); transition: background 0.18s ease; }
 .nc-card:hover :deep(.nc-asset), .nc-card:focus-within :deep(.nc-asset) { background: var(--surface-card); }
 .nc-text { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-8); }
