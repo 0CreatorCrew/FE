@@ -83,7 +83,7 @@ const ariaSort = key => props.sortKey === key ? (props.direction === 'asc' ? 'as
                 <th scope="col"><span class="rlp-hidden">펼치기</span></th>
               </tr>
             </thead>
-            <tbody v-if="loading || refreshing" aria-hidden="true"><tr v-for="i in skCount(idPrefix + ':rows', 2)" :key="i" class="rlp-sk-row"><td v-for="column in columns" :key="column.key"><Sk w="72px" h="16px" /></td><td><Sk w="10px" /></td></tr></tbody>
+            <tbody v-if="loading || refreshing" aria-hidden="true"><tr v-for="i in skCount(idPrefix + ':rows', idPrefix.startsWith('qa') ? 1 : 2)" :key="i" class="rlp-sk-row"><td v-for="column in columns" :key="column.key"><Sk w="72px" h="16px" /></td><td><Sk w="10px" /></td></tr></tbody>
             <tbody v-else>
               <template v-for="row in rows" :key="row.id">
                 <tr :data-report-row="row.id" class="rlp-row" :class="{ 'rlp-open': opened.has(row.id) }">

@@ -9,7 +9,7 @@ import { roleInfo } from '../role'
 const router = useRouter()
 const username = ref(''), password = ref('')
 const error = ref(''), submitting = ref(false)
-const { loading } = useLoad(() => auth.ensure())
+const { loading } = useLoad(() => auth.ensure(), { sk: false })
 const retrySession = () => auth.ensure(true)
 let active = true
 onBeforeUnmount(() => { active = false; password.value = '' })

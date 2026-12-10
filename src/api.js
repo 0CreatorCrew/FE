@@ -664,7 +664,8 @@ api.resetQaSubmissions = (...args) => { const result = resetReports(...args); re
 const LASTING = new Set([401, 403])
 const SK_SHOW = 150, SK_HOLD = 300
 
-export function useLoad(fn) {
+// sk: 화면이 받는 동안 스켈레톤을 그리지 않으면 false를 준다(붙잡아 둘 까닭이 없다)
+export function useLoad(fn, { sk = true } = {}) {
   const data = ref(null)
   const loading = ref(true)
   const error = ref(null) // 실패하면 스켈레톤을 멈추고 화면이 이 값을 본다
@@ -688,7 +689,7 @@ export function useLoad(fn) {
     if (mine !== turn) return
     // 스켈레톤은 0.15초 뒤에 나타난다(styles.css). 막 나타난 참에 자료가 오면 번쩍이고 사라지므로, 한번 보였으면 0.3초는 둔다
     const shown = Date.now() - began - SK_SHOW
-    if (!keep && shown > 0 && shown < SK_HOLD) {
+    if (sk && !keep && shown > 0 && shown < SK_HOLD) {
       await new Promise((resolve) => setTimeout(resolve, SK_HOLD - shown))
       if (mine !== turn) return
     }
