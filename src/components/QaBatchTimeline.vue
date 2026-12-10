@@ -152,7 +152,11 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
 /* 단계마다 옅은 틀로 영역을 나눈다. 지금 단계의 틀만 키 컬러의 옅은 파랑으로 켠다(번쩍이는 색은 쓰지 않는다) */
 .qbatch { --qbatch-marker-size: 28px; --qbatch-stage-gap: var(--space-12); }
 .qbatch .qbatch-stage.current { border-color: color-mix(in srgb, var(--action-primary) 45%, var(--border-line)); background: var(--action-primary-tint); }
-.qbatch .qbatch-stage::after { border-color: var(--border-line); border-left-width: 2px; left: calc(var(--space-16) + var(--qbatch-marker-size) / 2 - 1px); }
+/* 틀 안쪽 좌우를 넉넉히 두고, 왼쪽 단계 칸을 넓혀 제목과 내용이 붙지 않게 한다 */
+.qbatch .qbatch-stage { padding-inline: var(--space-24); }
+@media (min-width: 761px) { .qbatch .qbatch-stage { grid-template-columns: 156px minmax(0, 1fr); } }
+.qbatch .qbatch-stage::after { border-color: var(--border-line); border-left-width: 2px; left: calc(var(--space-24) + var(--qbatch-marker-size) / 2 - 1px); }
+.qbatch .qbatch-fill { left: calc(var(--space-24) + var(--qbatch-marker-size) / 2 - 1px); }
 .qbatch .qbatch-track { gap: var(--space-8); }
 .qbatch .qbatch-labels { padding-top: calc(var(--space-4) / 2); }
 .qbatch .qbatch-labels > b { font-size: var(--font-17); font-weight: 700; color: var(--text-primary); }

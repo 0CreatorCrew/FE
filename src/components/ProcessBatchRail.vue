@@ -35,7 +35,7 @@ const setRca = (el) => { rcaSlot.value = el }
 .prail { grid-column: 1 / -1; display: grid; gap: var(--space-12); min-width: 0; }
 /* 단계마다 옅은 틀로 영역을 나눈다. 지금 단계의 틀만 키 컬러의 옅은 파랑으로 켠다 */
 .prail-stage.current { border-color: color-mix(in srgb, var(--action-primary) 45%, var(--border-line)); background: var(--action-primary-tint); }
-.prail-stage { position: relative; display: grid; grid-template-columns: 124px minmax(0, 1fr); min-width: 0; padding: var(--space-16); border: 1px solid var(--border-line); border-radius: var(--radius-16); background: var(--surface-sub); animation: prail-in 0.4s var(--ease-out) both; }
+.prail-stage { position: relative; display: grid; grid-template-columns: 156px minmax(0, 1fr); min-width: 0; padding: var(--space-20) var(--space-24); border: 1px solid var(--border-line); border-radius: var(--radius-16); background: var(--surface-sub); animation: prail-in 0.4s var(--ease-out) both; }
 @keyframes prail-in { from { opacity: 0; } }
 .prail-body { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--space-24) calc(var(--space-16) * 2); align-content: start; }
 .prail-content { min-width: 0; }
@@ -43,7 +43,7 @@ const setRca = (el) => { rcaSlot.value = el }
 .prail-body :deep(.bcase-incident-title) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .prail-track { display: flex; gap: var(--space-8); align-items: flex-start; padding-top: var(--space-4); }
 /* 다음 단계로 이어지는 선. 끝난 단계 아래는 파란 실선 */
-.prail-stage:not(:last-child)::after { content: ''; position: absolute; left: calc(var(--space-16) + 13px); top: calc(var(--space-16) + var(--space-4) + 28px); bottom: calc(-1 * var(--space-12) - var(--space-16) - var(--space-4) - 1px); z-index: 1; border-left: 2px solid var(--action-primary); }
+.prail-stage:not(:last-child)::after { content: ''; position: absolute; left: calc(var(--space-24) + 13px); top: calc(var(--space-20) + var(--space-4) + 28px); bottom: calc(-1 * var(--space-12) - var(--space-20) - var(--space-4) - 1px); z-index: 1; border-left: 2px solid var(--action-primary); }
 .prail-mark { position: relative; z-index: 1; width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--action-primary); color: var(--text-on-accent); font-size: var(--font-13); }
 .prail-mark b { font-weight: 700; line-height: 1; }
 /* 지금 단계는 되풀이되는 움직임 없이 옅은 테 한 겹으로만 알린다 */
