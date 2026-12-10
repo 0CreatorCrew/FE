@@ -68,7 +68,11 @@ async function greet(value) {
   film.value?.pause()
   cancelAnimationFrame(clock)
   welcome.value = { role: value, name: person + ' 프로', label: info.label, settings: { ...images, anchor: 'center', size: 0.62, strapLength: 0.42, breeze: 0.3 } }
-  for (const matched of router.resolve(info.start).matched) { const load = matched.components?.default; if (typeof load === 'function') Promise.resolve(load()).catch(() => {}) }
+  // 다음 화면의 파일은 명찰이 떨어져 자리를 잡은 뒤에 미리 받는다. 떨어지는 순간에 같이 받으면 그 파일을 읽고 푸는 일이 겹쳐 움직임이 끊긴다
+  setTimeout(() => {
+    if (!active) return
+    for (const matched of router.resolve(info.start).matched) { const load = matched.components?.default; if (typeof load === 'function') Promise.resolve(load()).catch(() => {}) }
+  }, 1800)
   nextTick(() => enterButton.value?.focus())
 }
 const enterButton = ref(null)

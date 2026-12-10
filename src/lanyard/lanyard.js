@@ -1190,7 +1190,8 @@ export function mountLanyard(container, settingsRef) {
     const resize = () => {
       view.width = Math.max(1, container.clientWidth);
       view.height = Math.max(1, container.clientHeight);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      // 화면 전체를 덮는 장면이라 점 수가 곧 부하다. 1.5배까지만 그린다(2배 화면에서 그리는 점이 44% 준다)
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.setSize(view.width, view.height, false);
       apply();
       render();
