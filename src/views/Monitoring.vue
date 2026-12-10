@@ -734,7 +734,6 @@ v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month
                     :tabindex="0" role="button" :aria-label="'Batch ' + b.no + (b.yield != null ? ', 수율 ' + fx(b.yield) : '')"
                     @click="toggle(b)" @keydown.enter="toggle(b)" @keydown.space.prevent="toggle(b)" @mouseenter="hoverOn(b, $event)" @mouseleave="hover = null" @focus="hoverOn(b, $event)" @blur="hover = null">
                     <rect class="hit" :x="i * cw(r) + 3" y="0" :width="cw(r) - 6" :height="H" rx="14" />
-                      <text v-if="b.state !== 'running' && (b.no === open || b.no === pickedNo)" :x="x(i, r)" :y="TOP - 2" text-anchor="middle" class="picked-mark">선택 중</text>
                     <template v-if="b.yield != null">
                       <line v-if="!below(b) && TOP + PLOT + 8 - y(b.yield) > 16" class="drop" :x1="x(i, r)" :x2="x(i, r)" :y1="yy(b, i, r)" :y2="TOP + PLOT + 8" />
                       <template v-if="active(b)">
@@ -1112,11 +1111,9 @@ g.b:focus-visible .tag { stroke: #3182f6; stroke-width: 2.5; }
 .yline { stroke: var(--action-primary); }
 .rising .yline { stroke: var(--border-line); }
 .tag { transform-box: fill-box; transform-origin: center; transition: fill 0.15s ease, transform 0.2s var(--ease-out); }
-g.sel .tag, g.pick .tag { fill: var(--text-primary); }
-g.sel .no, g.pick .no { fill: var(--text-on-accent); font-weight: 700; }
-g.sel.low .tag, g.pick.low .tag { fill: var(--text-primary); }
+g.sel .tag, g.pick .tag { fill: var(--action-primary-tint); }
+g.sel .no, g.pick .no { fill: var(--action-primary-pressed); font-weight: 700; }
 g.act .tag, g.pick.act .tag, g.sel.act .tag { fill: var(--status-danger); }
-g.sel.act .tag, g.pick.act .tag { transform: scale(1.14); }
 g.sel .halo, g.pick .halo { opacity: 0; }
 g.b:hover .halo, g.b:focus-visible .halo { opacity: 0.14; }
 g.act .halo { opacity: 0; }
@@ -1125,8 +1122,9 @@ g.sel .pt, g.pick .pt { stroke: var(--surface-card); stroke-width: 3; r: 7px; }
 /* 스켈레톤이 걷히면 먼저 회색 한 줄이 떠오르고, 이어서 줄 전체가 제 모양으로 바뀌며 색과 점이 들어온다 */
 .yline { animation: yline-in 0.3s ease both; }
 @keyframes yline-in { from { opacity: 0; } }
-/* 고른 배치는 칸 전체를 옅게 깔고 가장자리에 선을 둘러, 번호와 함께 "선택 중"임을 알린다 */
-g.sel .hit, g.pick .hit, g.sel:hover .hit, g.pick:hover .hit { fill: var(--action-neutral); stroke: var(--text-primary); stroke-width: 1.5; }
-.picked-mark { font-size: var(--font-12); font-weight: 700; fill: var(--text-primary); }
+/* 고른 배치는 올렸을 때보다 조금 더 짙은 바탕을 칸 전체에 깐다(테두리와 글은 두지 않는다) */
+g.sel .hit, g.pick .hit, g.sel:hover .hit, g.pick:hover .hit { fill: var(--action-neutral); }
+/* 고른 배치가 든 연속 생산은 테두리를 옅은 파랑으로 은은하게 두른다 */
+.chartcard .run.open { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--action-primary) 26%, transparent), 0 10px 24px -18px color-mix(in srgb, var(--action-primary) 55%, transparent); transition: box-shadow 0.2s ease; }
 @media (prefers-reduced-motion: reduce) { .yline { animation: none; } }
 </style>
