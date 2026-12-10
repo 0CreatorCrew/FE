@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { reportListScrollTop } from '../reportListScroll'
 import Sk from './Sk.vue'
+import { skCount, skSeen } from '../skCount'
 import LoadFail from './LoadFail.vue'
 import ReportListFilters from './ReportListFilters.vue'
 
@@ -17,6 +18,8 @@ const props = defineProps({
 const root = ref(null)
 const page = computed(() => props.pagination ? Math.floor(props.pagination.offset / props.pagination.limit) + 1 : 1)
 const pages = computed(() => props.pagination ? Math.max(1, Math.ceil(props.pagination.total / props.pagination.limit)) : 1)
+// 다음에 같은 줄 수만큼 스켈레톤을 그리려고, 다 받은 뒤의 줄 수를 적어 둔다
+watch(() => [props.loading, props.error, props.rows.length], ([loading, error, count]) => { if (!loading && !error) skSeen(props.idPrefix + ':rows', count) }, { immediate: true })
 function scrollToRow(id) {
   const row = [...(root.value?.querySelectorAll('[data-report-row]') ?? [])].find(el => el.dataset.reportRow === String(id))
   if (!row) return false
@@ -54,7 +57,7 @@ const ariaSort = key => props.sortKey === key ? (props.direction === 'asc' ? 'as
       <div class="rlp-cards" :style="{ '--rlp-cards': cards.length }">
         <template v-if="loading">
           <div v-for="card in cards" :key="card.key" class="card rlp-summary" aria-hidden="true">
-            <Sk w="52px" h="52px" /><span class="rlp-text"><Sk w="110px" h="18px" /><Sk w="48px" h="30px" /></span>
+            <Sk w="52px" h="52px" /><span class="rlp-text"><Sk w="110px" h="25px" /><Sk w="48px" h="35px" /></span>
           </div>
         </template>
         <template v-else>
@@ -68,7 +71,7 @@ const ariaSort = key => props.sortKey === key ? (props.direction === 'asc' ? 'as
       <section class="card rlp-list" aria-label="보고서 목록">
         <div class="rlp-scroll">
           <table class="rlp-table" :class="{ 'rlp-table-empty': !loading && !refreshing && !rows.length }">
-            <thead v-if="loading" aria-hidden="true"><tr><th v-for="column in columns" :key="column.key"><Sk w="56px" h="12px" /></th><th><Sk w="10px" h="12px" /></th></tr></thead>
+            <thead v-if="loading" aria-hidden="true"><tr class="rlp-sk-head"><th v-for="column in columns" :key="column.key"><Sk w="56px" h="12px" /></th><th><Sk w="10px" h="12px" /></th></tr></thead>
             <thead v-else>
               <tr>
                 <th v-for="column in columns" :key="column.key" scope="col" :aria-sort="ariaSort(column.key)">
@@ -80,7 +83,7 @@ const ariaSort = key => props.sortKey === key ? (props.direction === 'asc' ? 'as
                 <th scope="col"><span class="rlp-hidden">펼치기</span></th>
               </tr>
             </thead>
-            <tbody v-if="loading || refreshing" aria-hidden="true"><tr v-for="i in 2" :key="i"><td v-for="column in columns" :key="column.key"><Sk w="72px" /></td><td><Sk w="10px" /></td></tr></tbody>
+            <tbody v-if="loading || refreshing" aria-hidden="true"><tr v-for="i in skCount(idPrefix + ':rows', idPrefix.startsWith('qa') ? 1 : 2)" :key="i" class="rlp-sk-row"><td v-for="column in columns" :key="column.key"><Sk w="72px" h="16px" /></td><td><Sk w="10px" /></td></tr></tbody>
             <tbody v-else>
               <template v-for="row in rows" :key="row.id">
                 <tr :data-report-row="row.id" class="rlp-row" :class="{ 'rlp-open': opened.has(row.id) }">
@@ -159,6 +162,9 @@ button.rlp-summary:active { transform: scale(var(--press-scale)); }
 .rlp-table-empty { flex: 1 0 auto; }
 .rlp-table-empty > thead { height: 0; }
 .rlp-table-empty > tbody { height: 100%; }
+/* 스켈레톤 줄은 실제 머리 줄(54)과 본문 줄(61)의 높이를 그대로 쓴다 */
+.rlp-sk-head { height: 54px; }
+.rlp-sk-row { height: 61px; }
 .rlp-list th { padding: var(--space-8) var(--space-12); font-size: var(--font-15); font-weight: 500; color: var(--text-sub-strong); text-align: left; }
 .rlp-sort { display: inline-flex; align-items: center; gap: var(--space-8); padding: var(--space-8) 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
 .rlp-sort:focus-visible, .rlp-go:focus-visible { outline: 2px solid var(--action-primary); outline-offset: 2px; border-radius: var(--radius-8); }

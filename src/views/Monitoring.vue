@@ -14,6 +14,7 @@ import { toast } from '../toast'
 import { toastFor } from '../oops'
 import AgentThinking from '../components/AgentThinking.vue'
 import Sk from '../components/Sk.vue'
+import { skAllIn, skCount, skSeen } from '../skCount'
 import { nowMs } from '../clock'
 import { monitoringSelectionContext } from '../qaMonitoring'
 import { yieldProcessSteps, yieldBatchDetail, unavailableYieldAction } from '../yieldBatchCard'
@@ -29,7 +30,7 @@ import { REAL_INCIDENT_REPORT, INCIDENT_APPROVAL_UNAVAILABLE } from '../incident
 import { createProcessIncidentFocus, processIncidentSelection } from '../processIncidentNavigation'
 import { createProcessRcaFocus, processRcaSelection } from '../processRcaNavigation'
 
-const props = defineProps({ readOnly: Boolean, monitoringContext: Object, batchLayout: [Object, Function], batchLayoutProps: Object })
+const props = defineProps({ readOnly: Boolean, monitoringContext: Object, batchLayout: [Object, Function], batchLayoutProps: Object, hold: Boolean })
 // 레이아웃을 지정하지 않은 공정 화면에서는 감싸는 DOM 없이 원래 콘텐츠 순서를 유지한다.
 const PlainBatchContent = (_, { slots }) => slots.default?.()
 const code = ref(String(useRoute().query.code ?? ''))
@@ -134,6 +135,14 @@ const pastRuns = computed(() => hotFirst(pastExtra.value ? [...past.runs, pastEx
 const pastStat = computed(() => { const b = pastExtra.value?.batches ?? []; return { n: past.count + b.length, low: past.below + b.filter((v) => v.yield < limit.value).length } })
 // 받은 것이 지금 고른 제품과 기간의 것인지. 아니면 아직 받는 중이다
 const pastReady = computed(() => !onHistory.value || (!past.loading && past.key === pastKey.value))
+// 제품 목록(머리 줄), 연속 생산, 과거 이력은 따로 온다. 처음에는 셋이 다 온 뒤에만 머리 줄과 본문의 스켈레톤을 함께 걷는다
+const firstLoad = skAllIn(() => catalogLoading.value || loading.value || !pastReady.value)
+// 처음 들어올 때 배치 하나가 저절로 펼쳐지는 경우(알림에서 배치 번호를 달고 옴, 품질 화면의 검토 요청)에는 그 배치 카드의 값까지 온 뒤에 걷는다.
+// hold는 이 화면을 감싼 화면이 아직 받는 중이라는 뜻(품질 화면의 검토 요청 목록). 그동안 목록과 카드는 보이지 않게 그려 두어 카드가 받기를 시작한다
+const caseSettled = ref(null)
+const caseWait = computed(() => !!detail.value && (detail.value.real || detail.value.kind === 'active') && caseSettled.value !== detail.value.no)
+const firstAll = skAllIn(() => catalogLoading.value || loading.value || !pastReady.value || props.hold || caseWait.value, { late: true })
+const caseHold = computed(() => firstAll.value && !firstLoad.value && !error.value && !(onHistory.value && past.error))
 // 배치 수 글은 받는 동안 앞 값을 그대로 둔다(돌아온 연속 생산을 뺀 중간 숫자가 읽히지 않게)
 const pastShown = ref({ n: 0, low: 0 })
 // 달 보기: 주소에 ?month=2021-01 이 있을 때. 그 달에 걸친 연속 생산만 카드 하나에 모아 한 화면에 보여 준다
@@ -574,6 +583,8 @@ watch([sections, pastReady], ([ss]) => {
 // 최초 응답이나 기간 전환으로 그래프가 생긴 뒤 실제 표시 폭을 다시 읽는다.
 watch([sections, loading, () => past.loading], measurePlot, { flush: 'post' })
 // 처음에는 아무 배치도 펼치지 않는다. 배치를 누르거나 알림에서 배치 번호를 달고 들어왔을 때만 펼친다
+// 다음에 같은 줄 수만큼 스켈레톤을 그리려고, 다 받은 뒤의 줄 수를 적어 둔다
+watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.value && !error.value && (sec.kind !== 'past' || (pastReady.value && !past.error))]), (list) => list.forEach(([kind, n, ready]) => ready && skSeen('runs:' + kind, n)), { immediate: true })
 </script>
 
 <template>
@@ -590,10 +601,17 @@ watch([sections, loading, () => past.loading], measurePlot, { flush: 'post' })
     <template v-for="sec in sections" :key="sec.kind">
     <section class="card chartcard" :class="sec.kind" :data-sec="sec.kind" :style="{ order: sec.kind === 'past' ? 3 : 1 }">
       <!-- 제품 목록과 하한선도 서버에서 온다. 받기 전에는 머리 줄 전체가 스켈레톤이다 -->
-      <header v-if="catalogLoading" class="chart-head" aria-hidden="true">
-        <Sk w="64px" h="24px" />
-        <span class="sk-tabs"><Sk v-for="i in 3" :key="i" w="76px" h="28px" /></span>
-        <span class="legend"><Sk v-for="i in (sec.kind === 'live' ? 5 : 2)" :key="i" w="64px" h="14px" /></span>
+      <header v-if="catalogLoading || firstAll" class="chart-head" aria-hidden="true">
+        <template v-if="sec.kind === 'past'">
+          <Sk class="sk-h2" w="78px" h="30px" /><Sk w="57px" h="23px" />
+          <span class="sk-tabs"><Sk v-for="i in 4" :key="i" w="47px" h="28px" shape="pill" /></span>
+          <Sk w="276px" h="32px" /><Sk class="sk-end" w="51px" h="27px" />
+        </template>
+        <template v-else>
+          <Sk class="sk-h2" w="56px" h="30px" />
+          <span class="sk-tabs"><Sk v-for="i in 3" :key="i" w="76px" h="28px" shape="pill" /></span>
+          <span class="legend"><Sk v-for="i in (sec.kind === 'live' ? 5 : 4)" :key="i" w="64px" h="21px" /></span>
+        </template>
       </header>
       <header v-else-if="sec.kind === 'month'" class="chart-head">
         <h2 class="num">{{ month.slice(0, 4) }}년 {{ Number(month.slice(5)) }}월</h2>
@@ -633,13 +651,13 @@ watch([sections, loading, () => past.loading], measurePlot, { flush: 'post' })
         <span class="pstat num" :class="{ stale: !pastReady }" role="status"><template v-if="!error && !past.error && past.key"><b>{{ pastShown.n }}</b>배치<template v-if="pastShown.low">, 하한 아래 <b class="red">{{ pastShown.low }}</b></template></template></span>
       </header>
 
-      <div v-if="loading || (onHistory && !pastReady && (!past.key || !past.runs.length))" class="runs" aria-busy="true"><ChartSk v-for="i in 2" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
-      <LoadFail v-else-if="error" :error="error" @retry="reload" />
-      <LoadFail v-else-if="onHistory && past.error" :error="past.error" @retry="retryPast" />
-      <p v-else-if="!sec.runs.length" class="norun">{{ sec.kind === 'live' ? '진행 중인 연속 생산이 없습니다' : sec.kind === 'month' ? '이 달에 연속 생산이 없습니다' : '이 기간에 끝난 연속 생산이 없습니다' }}</p>
+      <div v-if="loading || firstLoad || caseHold || (onHistory && !pastReady && (!past.key || !past.runs.length))" class="runs" aria-busy="true"><ChartSk v-for="i in (caseHold && sec.opened ? 1 : skCount('runs:' + sec.kind, sec.kind === 'live' ? 2 : 1))" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
+      <LoadFail v-if="!(loading || firstLoad) && error" :error="error" @retry="reload" />
+      <LoadFail v-else-if="!(loading || firstLoad) && onHistory && past.error" :error="past.error" @retry="retryPast" />
+      <p v-else-if="!(loading || firstLoad || caseHold || (onHistory && !pastReady && (!past.key || !past.runs.length))) && !sec.runs.length" class="norun">{{ sec.kind === 'live' ? '진행 중인 연속 생산이 없습니다' : sec.kind === 'month' ? '이 달에 연속 생산이 없습니다' : '이 기간에 끝난 연속 생산이 없습니다' }}</p>
 
       <!-- 다시 받는 동안에는 앞 목록을 흐리게 남겨 높이가 튀지 않게 하고, 누르지 못하게 한다 -->
-      <div v-else class="runs" :class="{ stale: onHistory && !pastReady }" :aria-busy="onHistory && !pastReady" :inert="onHistory && !pastReady">
+      <div v-else-if="!(loading || firstLoad || (onHistory && !pastReady && (!past.key || !past.runs.length)))" class="runs" :class="{ stale: onHistory && !pastReady, held: caseHold }" :aria-busy="caseHold || (onHistory && !pastReady)" :inert="caseHold || (onHistory && !pastReady)">
         <article v-for="r in sec.runs" v-show="alone(sec, r)" :key="r.id ?? r.from" :data-run="r.from" class="run" :class="{ hot: summary(r).active, open: sec.opened === r }">
           <div class="row">
             <button type="button" class="info" :aria-label="'Batch ' + r.from + '부터 ' + r.to + ' 열기'" @click="openRun(r)">
@@ -773,7 +791,7 @@ class="tip btip"
                   <dt>생산 기간</dt><dd class="num">{{ shortDate(detail.start) }} ~ {{ shortDate(detail.end) }}</dd>
                 </dl>
               </div>
-              <BatchCase v-if="detail.real || detail.kind === 'active'" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :summary="detail.kind === 'active' ? undefined : detail" :extra-info="detail.kind === 'active' ? undefined : summaryInfo" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase" />
+              <BatchCase v-if="detail.real || detail.kind === 'active'" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :summary="detail.kind === 'active' ? undefined : detail" :extra-info="detail.kind === 'active' ? undefined : summaryInfo" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase" @settled="caseSettled = $event" />
               </component>
             </div>
           </Transition>
@@ -832,8 +850,9 @@ class="tip btip"
 .chart-head { flex-wrap: wrap; row-gap: 12px; }
 .think-btn { background: #f3f6ff; cursor: default; }
 .btn.think-btn[aria-disabled='true']:active { transform: none; }
-.sk-tabs { display: inline-flex; gap: 8px; }
-.sk-tabs :deep(.sk) { border-radius: 14px; }
+.sk-tabs { display: inline-flex; gap: var(--space-8); }
+.sk-h2 { margin-right: var(--space-12); }
+.sk-end { margin-left: auto; }
 .chart-head h2 { font-size: 20px; margin-right: 12px; }
 .tabs { display: flex; gap: 8px; }
 .tab { height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); font-size: 14px; color: var(--gray); transition: background 0.15s ease; }
@@ -848,6 +867,8 @@ class="tip btip"
 .lg.going { background: var(--accent); }
 .lg.dash { width: 22px; height: 0; border-radius: 0; border-top: 1.5px dashed var(--danger); }
 .runs { display: grid; gap: 4px; padding: 8px 16px 24px; }
+/* 배치 카드의 값을 기다리는 동안: 폭은 그대로 두고(그래프가 폭을 잰다) 높이만 없애 스켈레톤 아래에 숨긴다 */
+.runs.held { height: 0; padding-block: 0; overflow: hidden; visibility: hidden; }
 .run { border-radius: 16px; padding: 10px 8px 6px 20px; position: relative; transition: background 0.15s ease; scroll-margin-top: 108px; }
 .run:hover { background: var(--soft); }
 .hit { fill: transparent; transition: fill 0.12s ease; }
@@ -965,7 +986,8 @@ article.run.open { box-shadow: 0 0 0 1.5px var(--cta); background: #f5f8fd; }
 .dates input { border: 0; background: none; font: inherit; font-size: 14px; color: var(--ink); outline: none; }
 .dates:focus-within { border-color: var(--primary); }
 .dates i { font-style: normal; color: var(--mid); }
-.pstat { margin-left: auto; font-size: 14px; color: var(--gray); }
+/* 비어 있는 동안에도 자리를 지켜, 숫자가 들어올 때 머리 줄의 줄 수가 바뀌지 않게 한다 */
+.pstat { margin-left: auto; min-width: 51px; min-height: 27px; font-size: 14px; color: var(--gray); }
 .pstat.stale, .runs.stale { opacity: 0.4; }
 .pstat b { font-size: 18px; font-weight: 600; color: var(--ink); margin-right: 2px; } .pstat b.red { color: var(--danger); margin-left: 4px; }
 .norun { margin: 0; padding: 26px 28px 34px; color: var(--mid); font-size: 15px; }

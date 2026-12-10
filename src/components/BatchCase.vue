@@ -17,7 +17,7 @@ import { similar } from '../similar'
 const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
 const props = defineProps({ readOnly: Boolean, code: String, reportTo: [String, Object], analysisTo: [String, Object], recordState: Object, summary: Object, extraInfo: { type: Array, default: () => [] }, no: { type: [Number, String], required: true } })
 // 배치 카드의 값은 api로 받는다. 받는 동안에는 같은 자리에 같은 모양의 스켈레톤을 보여 준다
-const emit = defineEmits(['loaded', 'rca-ready', 'incident-ready'])
+const emit = defineEmits(['loaded', 'settled', 'rca-ready', 'incident-ready'])
 const local = useLoad(() => props.recordState ? Promise.resolve(null) : props.readOnly ? api.qaBatchCase(props.code, props.no) : api.batchCase(props.no))
 const got = computed(() => props.recordState ? props.recordState.data : local.data.value)
 const loading = computed(() => props.recordState ? props.recordState.loading : local.loading.value)
@@ -26,6 +26,8 @@ const reload = () => props.recordState ? props.recordState.reload() : local.relo
 watch(() => [props.no, props.code], () => { if (!props.recordState) local.reload() })
 // 받은 값을 화면(Monitoring)에도 올린다. 받는 동안과 실패했을 때는 null을 올려 유사 사례 고르기를 숨긴다
 watch([got, loading], () => emit('loaded', loading.value ? null : got.value), { immediate: true })
+// 받기가 끝났음(성공이든 실패든)을 알린다. 화면은 처음 들어왔을 때 이것까지 기다렸다가 스켈레톤을 걷는다
+watch(loading, (waiting) => { if (!waiting) emit('settled', props.no) }, { immediate: true })
 const c = computed(() => (loading.value ? null : got.value))
 const analysisState = computed(() => yieldAnalysisState(c.value, { real: !!props.recordState, analysed: flow.analysed, agentRunning: agent.running && Number(agent.batch) === props.no }))
 const running = computed(() => analysisState.value.running)
@@ -80,10 +82,14 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 </script>
 
 <template>
-  <div v-if="loading" class="glance bcase-sk" aria-hidden="true">
-    <div class="bcase-now"><Sk w="72px" h="18px" /><Sk w="210px" h="52px" /><Sk h="12px" /><Sk w="56%" h="14px" /></div>
-    <div class="side2"><p v-for="i in 6" :key="i"><Sk w="84px" h="16px" /><Sk w="120px" h="20px" /></p></div>
-  </div>
+  <template v-if="loading">
+    <!-- 공정 엔지니어 화면에는 요약 위에 "일탈 발생" 제목 줄이 있다. 같은 틀에 같은 글을 보이지 않게 넣어 높이를 똑같이 잡는다 -->
+    <p v-if="!readOnly && (!summary || summary.verdict)" class="bcase-incident-title bcase-sk-title" aria-hidden="true"><Sk w="84px" h="18px" /><span>일탈 발생</span></p>
+    <div class="glance bcase-sk" aria-hidden="true">
+      <div class="bcase-now"><Sk w="72px" h="20px" /><Sk w="210px" h="52px" /><Sk w="228px" h="22px" /><Sk h="14px" shape="pill" /><Sk w="56%" h="16px" /></div>
+      <div class="side2"><p v-for="i in 6" :key="i"><Sk w="84px" h="16px" /><Sk w="120px" h="20px" /></p></div>
+    </div>
+  </template>
   <LoadFail v-else-if="error" class="bcase-fail" :error="error" @retry="reload" />
   <template v-else>
     <p v-if="!c" class="bcase-empty" role="status">연결된 수율 상세 기록이 없습니다.</p>
@@ -154,6 +160,9 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 <style scoped>
 .bcase-revision-status { color: var(--text-sub-strong); font-size: var(--font-14); margin: var(--space-12) 0; }
 .bcase-incident-title { grid-column: 1 / -1; margin: 0; font-size: var(--font-18); color: var(--text-primary); scroll-margin-top: var(--space-24); }
+.bcase-sk-title { position: relative; font-weight: 700; }
+.bcase-sk-title > span { visibility: hidden; }
+.bcase-sk-title > .sk { position: absolute; left: 0; top: 15%; height: 70% !important; }
 .bcase-empty { grid-column: 1 / -1; color: var(--text-sub-strong); font-size: var(--font-14); }
 .glance { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0; align-items: start; }
 .bcase-now { padding: 0 56px 0 0; }
@@ -221,10 +230,11 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 @keyframes bcase-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @media (max-width: 1100px) { .bcase-six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .simrow { grid-column: 1 / -1; margin-top: 20px; }
-.bcase-sk .bcase-now { display: grid; gap: 18px; align-content: start; }
+/* 실제 요약과 같은 높이: 왼쪽 234, 오른쪽 첫 줄 40과 나머지 53 */
+.bcase-sk .bcase-now { display: grid; gap: 18px; align-content: start; box-sizing: content-box; min-height: 234px; }
 .bcase-sk .side2 { display: grid; gap: 0; }
-.bcase-sk .side2 p { margin: 0; height: 53px; display: flex; align-items: center; gap: 48px; border-top: 1px solid #f2f4f6; }
-.bcase-sk .side2 p:first-child { border-top: 0; }
+.bcase-sk .side2 p { margin: 0; height: 53px; box-sizing: border-box; display: flex; align-items: center; gap: 48px; border-top: 1px solid var(--surface-muted); }
+.bcase-sk .side2 p:first-child { height: 40px; border-top: 0; }
 /* 자료에서 오는 상태 이름에 걸리는 규칙 */
 .bcase-m6.hold .bcase-st { background: #fff9e7; color: #8f4a00; }
 /* 진행 줄이 나타나고 사라지는 움직임. 이름이 템플릿의 name에만 나오므로 지울 때 조심한다 */

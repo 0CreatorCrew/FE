@@ -74,7 +74,7 @@ watch([selectedTab, loading], place, { immediate: true, flush: 'post' })
     <template v-else>
       <nav ref="bar" class="rsrc-tabs" aria-label="6M">
         <span v-if="pill" class="rsrc-pill" :style="pill" aria-hidden="true"></span>
-        <template v-if="loading && !realRoute"><Sk v-for="i in 6" :key="i" w="56px" h="20px" /></template>
+        <template v-if="loading && !realRoute"><span v-for="i in 6" :key="i" class="rsrc-sk-tab" aria-hidden="true"><Sk :w="i % 2 ? '56px' : '36px'" h="20px" /></span></template>
         <template v-else>
           <RouterLink v-for="t in tabs" :key="t.id" :to="realRoute ? rcaEvidencePath(route.params.incidentId, t.id, !!route.meta.qa) : `/rca/${batch}/sources/${t.id}`" :aria-current="t.id === selectedTab ? 'page' : undefined" replace>
             {{ t.name }}<span v-for="r in t.usedBy" :key="r" class="rsrc-used">{{ r }}</span>
@@ -87,9 +87,12 @@ watch([selectedTab, loading], place, { immediate: true, flush: 'post' })
         <p v-if="remote.progress.snapshot" class="rsrc-empty">분석은 완료됐지만 결과·근거를 불러오지 못했습니다.</p>
       </template>
       <p v-else-if="realRoute && notice" class="rsrc-empty">{{ notice }}<button type="button" class="btn small" @click="reload">다시 불러오기</button></p>
-      <div v-else-if="loading" class="rsrc-grid" aria-hidden="true">
-        <div class="rsrc-left"><div class="card sk-stack"><Sk w="200px" h="18px" /><Sk h="150px" /></div><div class="card sk-stack"><Sk w="100px" h="18px" /><Sk v-for="i in 3" :key="i" h="24px" /></div></div>
-        <div class="card sk-stack"><Sk v-for="i in 6" :key="i" h="28px" /></div>
+      <div v-else-if="loading" class="rsrc-grid" role="status" aria-label="근거 자료 불러오는 중">
+        <div class="rsrc-left" aria-hidden="true">
+          <div class="card rsrc-sk-card rsrc-sk-chart"><p><Sk w="200px" h="22px" /></p><Sk h="323px" /></div>
+          <div class="card rsrc-sk-card rsrc-sk-kv"><p><Sk w="100px" h="22px" /></p><span v-for="i in 3" :key="i"><Sk w="96px" h="18px" /><Sk w="160px" h="18px" /></span></div>
+        </div>
+        <div class="card rsrc-table rsrc-sk-table" aria-hidden="true"><p v-for="i in 6" :key="i"><Sk :w="i === 1 ? '48px' : '120px'" :h="i === 1 ? '14px' : '18px'" /><Sk :w="i === 1 ? '48px' : '72px'" :h="i === 1 ? '14px' : '18px'" /></p></div>
       </div>
 
       <div v-else-if="tab" class="rsrc-grid" :class="{ single: !tab.table }">
@@ -248,6 +251,16 @@ watch([selectedTab, loading], place, { immediate: true, flush: 'post' })
 .rsrc-mark .rsrc-used + .rsrc-used { margin-left: 4px; }
 .rsrc-ref { color: var(--text-secondary); }
 .rsrc-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* 스켈레톤은 실제 크기를 그대로 쓴다: 탭 38, 그래프 카드 432, 값 카드 216, 표 머리 줄 46과 본문 줄 49 */
+.rsrc-sk-tab { display: inline-flex; align-items: center; height: 38px; padding: 0 18px; }
+.rsrc-sk-card { box-sizing: border-box; }
+.rsrc-sk-card p { display: flex; align-items: center; height: 61px; margin: 0; padding: 0 var(--space-24); }
+.rsrc-sk-chart { height: 432px; }
+.rsrc-sk-chart > :deep(.sk) { margin: 0 var(--space-24); width: auto !important; }
+.rsrc-sk-kv { height: 216px; }
+.rsrc-sk-kv span { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 var(--space-24); }
+.rsrc-sk-table p { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; height: 49px; margin: 0; border-top: 1px solid var(--border-line); }
+.rsrc-sk-table p:first-child { height: 46px; border-top: 0; }
 @media (max-width: 1100px) { .rsrc-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .rsrc-pill { transition: none; } }
 </style>

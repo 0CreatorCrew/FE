@@ -7,6 +7,7 @@ import sixFigure from '../assets/report/rca-sim02-six.png'
 import { computed, ref, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import Sk from './Sk.vue'
+import { skCount, skSeen } from '../skCount'
 import ReportReviewMark from './ReportReviewMark.vue'
 import { editReportRow, confirmReportRow, reportFieldLabel } from '../reportReview'
 import { completionReportPresentation, completionFieldSection, completionReportRaw, COMPLETION_PDF_TITLE } from '../completionReportPresentation'
@@ -65,6 +66,20 @@ const selectedMode = ref('edit')
 const mode = computed(() => reportDisplayMode(selectedMode.value, props.previewOnly, editingLocked.value))
 // 받은 보고서에 사람이 고쳐 둔 칸을 얹은 것. 화면은 이것을 고친다
 const doc = ref(null)
+// 다음에 같은 줄 수만큼 스켈레톤을 그리려고, 본문이 그려진 뒤의 항목 줄 수를 적어 둔다
+// 줄 높이는 역할과 보기 방식과 화면 폭에 따라 다르다(75, 47 등). 그래서 줄 수만으로는 높이가 맞지 않아, 그려진 조각의 높이도 같이 적어 두고 다음 방문의 스켈레톤을 그 높이로 맞춘다
+// 목차는 좁은 폭(900 이하)에서만 내용만큼 높아진다. 넓은 폭에서는 화면 높이에 맞춘 값이라 기억하지 않는다
+const SK_PARTS = { head: '.redit-head', toc: '.redit-toc', bar: '.redit-bar', doc: '.redit-doc' }
+const narrowToc = () => window.innerWidth <= 900
+const SK_MAX = 20000
+const sizeKey = (part) => 'redit-' + part + ':' + reviewType.value + ':' + actor.value + ':' + window.innerWidth
+const skSize = (part) => { const height = skCount(sizeKey(part), 0, SK_MAX); return height ? { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } : null }
+watch(doc, async (now) => {
+  if (!now) return
+  await nextTick()
+  skSeen('redit-rows:' + reviewType.value + ':' + actor.value, root.value?.querySelectorAll('.redit-doc tbody tr').length ?? 0, 40)
+  for (const [part, selector] of Object.entries(SK_PARTS)) skSeen(sizeKey(part), Math.round(root.value?.querySelector(selector)?.offsetHeight ?? 0), SK_MAX)
+}, { flush: 'post' })
 const submitting = ref(false)
 watch(
   [() => props.report, () => props.rowLabels],
@@ -242,11 +257,10 @@ async function submit() {
   <div ref="root" class="body" :class="{ 'redit-preview-only': previewOnly }">
     <LoadFail v-if="failed" :error="error" @retry="$emit('retry')" />
     <template v-else>
-      <div class="redit-head">
+      <div class="redit-head" :class="{ 'redit-head-sk': !doc }" :style="doc ? null : skSize('head')">
         <template v-if="!doc">
-          <Sk w="320px" h="24px" />
-          <span class="redit-gap"></span>
-          <Sk w="170px" h="40px" />
+          <div class="redit-what" aria-hidden="true"><Sk w="78px" h="24px" /><Sk w="96px" h="30px" /><Sk w="265px" h="24px" /></div>
+          <div class="redit-do" aria-hidden="true"><Sk w="96px" h="26px" shape="pill" /><Sk w="105px" h="40px" /></div>
         </template>
         <template v-else>
           <div class="redit-what">
@@ -266,9 +280,9 @@ async function submit() {
       <LoadFail v-if="reviewError && reviewVisible" plain :error="reviewError" @retry="reloadReviews" />
       <slot name="feedback" />
       <div class="card redit">
-        <nav ref="toc" class="redit-toc" :style="tocStyle" aria-label="목차">
+        <nav ref="toc" class="redit-toc" :style="[tocStyle, !doc && narrowToc() ? skSize('toc') : null]" aria-label="목차">
           <div class="redit-toc-content">
-            <div v-if="!doc" class="redit-sk"><Sk v-for="i in 5" :key="i" h="18px" /></div>
+            <div v-if="!doc" class="redit-sk-toc" aria-hidden="true"><p><Sk w="32px" h="18px" /></p><span v-for="i in 6" :key="i"><Sk w="24px" h="24px" shape="circle" /><Sk :w="i % 2 ? '120px' : '88px'" h="18px" /></span></div>
             <template v-else>
               <p>목차</p>
               <button v-for="s in tocSections" :key="s.no" type="button" :class="{ on: s.no === current }" :aria-current="s.no === current ? 'true' : undefined" @click="selectSection(s.no)">
@@ -288,7 +302,7 @@ async function submit() {
         </nav>
 
         <section>
-          <header class="redit-bar" :class="{ 'redit-managed-bar': managed }">
+          <header class="redit-bar" :class="{ 'redit-managed-bar': managed }" :style="doc ? null : skSize('bar')">
             <div v-if="section && (notice || $slots.related)" class="redit-context">
               <h3>{{ section.no }}. {{ sectionName }}</h3>
               <p v-if="notice" class="redit-notice">{{ notice }}</p>
@@ -303,9 +317,12 @@ async function submit() {
             </div>
           </header>
 
-          <div v-if="!doc" class="redit-sk redit-sk-doc">
-            <Sk h="16px" w="70%" />
-            <Sk v-for="i in 7" :key="i" h="34px" />
+          <div v-if="!doc" class="redit-sk-doc" :style="skSize('doc')" role="status" aria-label="보고서 불러오는 중">
+            <Sk h="21px" w="46%" />
+            <div class="redit-sk-table" aria-hidden="true">
+              <p class="redit-sk-head"><Sk w="40px" h="14px" /><Sk w="40px" h="14px" /></p>
+              <p v-for="i in skCount('redit-rows:' + reviewType + ':' + actor, reviewType === 'incident' && actor === ROLE.PROCESS ? 10 : 6, 40)" :key="i"><Sk :w="i % 3 ? '96px' : '132px'" h="18px" /><Sk h="42px" /></p>
+            </div>
           </div>
 
           <div v-else-if="mode === 'raw'" class="redit-raw">
@@ -426,7 +443,6 @@ async function submit() {
 .redit-type { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .redit-dia { width: 8px; height: 8px; transform: rotate(45deg); background: var(--danger); }
 .redit-meta { color: var(--text-secondary); }
-.redit-gap { flex: 1; }
 .redit-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .redit { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 640px; overflow: clip; }
@@ -440,8 +456,12 @@ async function submit() {
 .redit-no { color: var(--text-sub-strong); font-size: 14px; font-weight: 400; }
 .redit-name { flex: 1; word-break: keep-all; }
 .redit-toc .redit-legend { flex: none; flex-wrap: wrap; margin-top: auto; padding: 16px 14px 10px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
-.redit-sk { display: grid; gap: 14px; padding: 16px 14px; }
-.redit-sk-doc { padding: 20px 24px; }
+/* 스켈레톤은 실제 목차(제목 49, 줄 44)와 본문(머리 줄 46, 항목 줄 75)의 크기를 그대로 쓴다 */
+.redit-sk-toc p { display: flex; align-items: center; height: 49px; padding: 0 14px; }
+.redit-sk-toc span { display: flex; align-items: center; gap: var(--space-12); height: 44px; padding: 0 14px; }
+.redit-sk-doc { display: grid; gap: var(--space-12); align-content: start; padding: var(--space-20) var(--space-24) 36px; }
+.redit-sk-table p { display: grid; grid-template-columns: 184px minmax(0, 1fr); gap: var(--space-16); align-items: center; box-sizing: border-box; height: 75px; padding: 0 var(--space-16); border-bottom: 1px solid var(--border-line); }
+.redit-sk-table .redit-sk-head { height: 46px; border-bottom-color: var(--border-control); }
 
 .redit-bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--line); }
 .redit-bar h3 { margin: 0; font-size: 18px; font-weight: 600; }
@@ -477,7 +497,15 @@ async function submit() {
 .redit-ln { flex: none; width: 22px; text-align: right; color: var(--text-sub-strong); }
 
 @media (max-width: 900px) {
-  .redit { grid-template-columns: 1fr; }
+  /* 1fr은 안쪽의 가장 넓은 조각(스켈레톤의 보기 단추 296)만큼 버틴다. 0까지 줄어들 수 있게 한다 */
+  .redit { grid-template-columns: minmax(0, 1fr); }
+  .redit-sk-table p { grid-template-columns: 78px minmax(0, 1fr); }
+  /* 좁은 폭에서는 제목이 두 줄이 된다. 처음 방문(기억한 높이가 없을 때)의 머리 줄도 그 높이로 잡는다 */
+  .redit-head-sk { min-height: 82px; }
+  .redit-head-sk .redit-what, .redit-head-sk .redit-do { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  .redit-head-sk .sk { max-width: 100%; }
+  .redit-bar > .sk { max-width: 100%; }
+  .redit-sk-doc, .redit-sk-table { min-width: 0; }
   .redit-toc { position: static; align-self: stretch; height: auto; max-height: var(--redit-toc-height, calc(100dvh - var(--space-16) * 2)); border-right: 0; border-bottom: 1px solid var(--line); }
   .redit-doc tbody th { width: 110px; }
 }
