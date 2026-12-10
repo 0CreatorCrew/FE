@@ -65,6 +65,7 @@ function stop() {
   clearTimeout(later)
 }
 let rest = 0
+let restSim
 function start() {
   stop()
   const ready = setUp()
@@ -72,8 +73,14 @@ function start() {
   sim ??= new BotAvatarSim(0.37, props.happy ? 'working' : 'default')
   const paint = () => drawBotAvatarFrame(ready.ctx, props.size, sim.pose, cfg)
   if (ready.still || (props.calm && !props.happy)) {
-    paint()
-    later = setTimeout(paint, 600) // 털은 쉬는 틈에 구워진다. 구워진 뒤 한 번 더 그린다
+    // 멈춘 그림은 언제나 쉬는 자세로 그린다. 뛰던 자세를 그대로 굳히면 얼굴이 들리거나 눌린 채 남는다
+    restSim ??= new BotAvatarSim(0.37, 'default')
+    const still = () => drawBotAvatarFrame(ready.ctx, props.size, restSim.pose, cfg)
+    still()
+    // 털은 쉬는 틈에 조금씩 구워진다. 다 구워질 때까지 몇 번 더 그려, 처음 그림과 올렸다 뗀 뒤의 그림이 같게 한다
+    let again = 0
+    const more = () => { still(); if (++again < 8) later = setTimeout(more, 400) }
+    later = setTimeout(more, 400)
     return
   }
   last = performance.now()
