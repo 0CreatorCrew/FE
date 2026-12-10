@@ -1,6 +1,8 @@
 import { ApiError } from './http'
 import { copyIncident, requireIncidentId } from './incidentReportData'
 import { INCIDENT_STATUS } from './incidentQuery'
+import { serverIncidentDashboard } from './incidentReportNavigation'
+import { ROLE } from './role'
 
 const RUN_LABELS = { running: '진행 중', done: '완료', failed: '실패', cancelled: '취소' }
 const REQUIRED_LABELS = { reported_at: '보고 일시', department: '관할 부서', reporter_id: '보고자',
@@ -40,10 +42,18 @@ export function incidentApprovalError(error) {
     : `현재 사건 상태에서 승인할 수 없습니다. 보고서를 다시 확인해 주세요. ${error.message}`
   return '승인 요청의 서버 반영 여부를 확인하지 못했습니다. 승인 요청은 다시 보내지 않고 보고서 상태만 확인합니다.'
 }
+export function incidentApprovalDestination(state, actor) {
+  const result = state.approval, report = state.report
+  if (actor !== ROLE.PROCESS || !result || state.approvalUncertain || state.needsRefresh || state.error || result.rcaError ||
+      !['running', 'done'].includes(result.rca?.run?.status) || !report?.realIncident || !report.incidentApproved || report.incidentId !== result.incidentId) return null
+  const target = serverIncidentDashboard(report, false)
+  return { ...target, state: { ...target.state, processApprovalRcaFocus: { incidentId: report.incidentId, code: report.code, batch: report.batch } } }
+}
 export function incidentApprovalNotice(state) {
-  if (state.approvalUncertain) return '승인 요청 결과가 불명확합니다. 보고서의 승인 정보와 RCA 실행 상태는 별도로 확인해야 합니다. 승인 요청을 자동 반복하지 않습니다.'
+  if (state.approvalUncertain) return '승인 결과를 확인하지 못했습니다. 다시 승인하지 말고 보고서를 불러와 주세요.'
   if (!state.approval) return ''
-  if (state.approval.rcaError) return `발생보고서 승인은 반영됐지만 RCA 자동 시작에 실패했습니다. ${state.approval.rcaError}`
-  return state.approval.rca ? `발생보고서 승인이 반영됐습니다. 승인 응답의 RCA 실행 상태: ${RUN_LABELS[state.approval.rca.run.status]}. 최신 진행은 별도로 확인해야 합니다.`
-    : '발생보고서 승인이 반영됐습니다. RCA 시작 정보는 확인되지 않았습니다.'
+  if (state.approval.rcaError) return '승인은 반영됐지만 RCA를 시작하지 못했습니다. 담당자에게 확인해 주세요.'
+  if (!state.approval.rca) return '승인은 반영됐지만 RCA 시작 정보를 확인하지 못했습니다.'
+  if (['failed', 'cancelled'].includes(state.approval.rca.run.status)) return `승인은 반영됐습니다. RCA 상태: ${RUN_LABELS[state.approval.rca.run.status]}.`
+  return ''
 }

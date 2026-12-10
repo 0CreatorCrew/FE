@@ -1,9 +1,12 @@
 <script setup>
 import { hasPendingCapaFocus, withoutCapaContext } from '../qaCapa'
+import { processCapaFocus } from '../processCapaFocus'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { riseAt, riseEnd, RISE_SECONDS } from '../chartRise'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
+import { auth } from '../auth'
+import { role } from '../role'
 import ChartSk from '../components/ChartSk.vue'
 import { processStages as mockProcessStages } from '../processStages'
 import LoadFail from '../components/LoadFail.vue'
@@ -29,11 +32,14 @@ import { useYieldDashboard, useYieldSession, useYieldBatchCard } from '../useYie
 import { batchLowerLimit, belowYieldLimit, YIELD_STATE } from '../yieldDashboardApi'
 import { incidentIsApproved } from '../incidentReport'
 import { serverIncidentTarget } from '../incidentReportNavigation'
-import { REAL_INCIDENT_REPORT, INCIDENT_APPROVAL_UNAVAILABLE } from '../incidentReportConfig'
+import DashboardIncidentApproval from '../components/DashboardIncidentApproval.vue'
+import { INCIDENT_STATUS } from '../incidentQuery'
+import { REAL_INCIDENT_REPORT } from '../incidentReportConfig'
 import { createProcessIncidentFocus, processIncidentSelection } from '../processIncidentNavigation'
+import { yieldRcaTargets, yieldWorkflowFocusMatches } from '../yieldDocumentTargets'
 import { createProcessRcaFocus, processRcaSelection } from '../processRcaNavigation'
 
-const props = defineProps({ readOnly: Boolean, monitoringContext: Object, batchLayout: [Object, Function], batchLayoutProps: Object, hold: Boolean })
+const props = defineProps({ readOnly: Boolean, hold: Boolean, rcaOwnerState: Object, monitoringContext: Object, batchLayout: [Object, Function], batchLayoutProps: Object })
 // 레이아웃을 지정하지 않은 공정 화면에서는 감싸는 DOM 없이 원래 콘텐츠 순서를 유지한다.
 const PlainBatchContent = (_, { slots }) => slots.default?.()
 const PlotScope = (_, { slots }) => slots.default?.()
@@ -394,7 +400,12 @@ const cardSelection = computed(() => {
   const batch = picked.value == null ? null : batchesOf(code.value).find(item => item.no === picked.value)
   return batch && (open.value != null || batch.state !== 'done') ? { code: code.value, batch: batch.no } : null
 })
-const selectedCard = useYieldBatchCard(cardSelection)
+const emit = defineEmits(['rca-context'])
+const selectedCard = useYieldBatchCard(cardSelection, { externalOnly: props.readOnly, external: () => props.rcaOwnerState })
+watch(() => {
+  const card = selectedCard.data.value
+  return session.value && card?.incident?.incident_id ? JSON.stringify({ status: card.incident.status, owner: { personId: auth.user?.personId, role: role.value, version: auth.version() }, identity: { incidentId: card.incident.incident_id, code: card.code, batch: card.no } }) : null
+}, value => emit('rca-context', value ? JSON.parse(value) : null), { immediate: true, flush: 'sync' })
 const selectedCardState = computed(() => REAL_YIELD ? { data: selectedCard.data.value, loading: selectedCard.loading.value, error: selectedCard.error.value, current: selectedCard.current.value, refreshing: selectedCard.refreshing.value, reload: selectedCard.reload } : undefined)
 const detailGap = computed(() => detail.value?.yield == null || detailLimit.value == null ? null : Math.abs(detail.value.yield - detailLimit.value).toFixed(3))
 const detailLimit = computed(() => selectedCardState.value?.data?.steps.find(step => step.name === '타정')?.limit ?? (detail.value ? lowerOf(detail.value) : null))
@@ -433,8 +444,8 @@ const pickedNo = computed(() => {
 // 배치를 고르면 그 배치가 든 구역이 보이게 부드럽게 옮긴다
 async function focusRun() {
   // 다음 DOM 갱신에서 단계 포커스가 소비되어도 일반 배치 스크롤이 덮어쓰지 않는다.
-  const processStage = !props.readOnly && blocksProcessScroll()
-  const stageFocus = props.readOnly && hasPendingCapaFocus(window.history.state, { ...route.query, docNo: route.query.capaRcaDoc })
+  const processStage = !props.readOnly && (blocksProcessScroll() || session.value && processCapaFocus(window.history.state, auth.user, { code: code.value, batch: open.value ?? route.query.batch }, selectedCard.data.value?.incident?.incident_id))
+  const stageFocus = props.readOnly && (hasPendingCapaFocus(window.history.state, { ...route.query, docNo: route.query.capaRcaDoc }) || session.value && yieldWorkflowFocusMatches(window.history.state?.qaServerWorkflowFocus, auth.user, { code: code.value, batch: open.value ?? route.query.batch }, selectedCard.data.value?.incident?.incident_id))
   await nextTick()
   if (stageFocus || processStage || !props.readOnly && blocksProcessScroll()) return
   const sec = sections.value.find((q) => q.has)
@@ -522,7 +533,7 @@ async function approve(no) {
   } catch (error) { toast.show('fail', toastFor(error, globalThis.navigator?.onLine !== false)) }
   finally { approvingIncident.value = false }
 }
-// 승인하기, RCA 분석 중, RCA 분석하기, RCA 분석 확인은 같은 자리에서 바뀌는 단추다. 초점이 그 단추에 있었으면 바뀐 단추로 옮겨 준다
+// 승인하기, RCA 분석 중, RCA 분석하기는 같은 자리에서 바뀌는 단추다. 초점이 그 단추에 있었으면 바뀐 단추로 옮겨 준다
 const rcaBtn = ref(null) // 연속 생산 줄을 도는 v-for 안이라 배열로 온다(열린 카드는 하나)
 const rcaEl = () => [rcaBtn.value].flat()[0]
 watch([rcaRunning, () => flow.confirmed, () => flow.analysed], async () => {
@@ -530,12 +541,6 @@ watch([rcaRunning, () => flow.confirmed, () => flow.analysed], async () => {
   await nextTick()
   rcaEl()?.focus()
 })
-// 분석 결과로 내려가고 초점도 그 제목으로 옮긴다
-function toRca() {
-  const el = document.querySelector('.rp h3')
-  el?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
-  el?.focus({ preventScroll: true })
-}
 // 배치 카드가 열려 있는 동안에는 그 배치가 든 연속 생산만 남긴다. 접으면 다시 다 보인다
 const alone = (sec, r) => !sec.opened || sec.opened === r
 const route = useRoute()
@@ -578,11 +583,12 @@ function blocksProcessScroll() {
   return processFocus.blocksBatchScroll(window.history.state, selection) || incidentFocus.blocksBatchScroll(window.history.state, selection)
 }
 const processReportTarget = computed(() => {
-  if (detail.value?.real) return detail.value.actions.reportTo
+  if (detail.value?.real) return yieldRcaTargets(selectedCardState.value?.data, route, props.readOnly).report
   const report = batchCase[detail.value?.no]?.reportIdentity
   return report ? reportNavigationTarget(report, '/reports/' + report.batch + '/rca', { path: route.path, query: { ...route.query, code: code.value, batch: String(detail.value.no), month: month.value || undefined, from: from.value, to: to.value, span: span.value == null ? undefined : String(span.value) } }) : null
 })
 const processAnalysisTarget = computed(() => {
+  if (detail.value?.real) return yieldRcaTargets(selectedCardState.value?.data, route, props.readOnly).analysis
   const report = batchCase[detail.value?.no]?.reportIdentity
   return report && processReportTarget.value ? { ...processReportTarget.value, path: '/rca/' + report.batch } : null
 })
@@ -867,21 +873,21 @@ class="tip btip"
 
           <!-- 배치를 눌렀을 때 -->
           <Transition name="unfold">
-            <div v-if="detail" class="detail" :class="[detail.kind, { 'monitoring-qa-detail': readOnly && batchLayout }]">
+            <div v-if="detail" class="detail" :class="[detail.kind, { 'monitoring-timeline-detail': detail.real || readOnly && batchLayout }]">
               <!-- 펼친 칸의 맨 윗줄: 왼쪽에 배치와 판정, 오른쪽에 단추. 내리지 않아도 단추가 보인다 -->
               <div class="dhead">
                 <p class="who"><b>Batch {{ detail.no }}</b><span v-if="detail.verdict" class="chip" :class="{ danger: detail.kind === 'active', ok: detail.kind === 'ok' }">{{ detail.verdict }}</span></p>
                 <span class="sp"></span>
-                <slot name="batch-actions" :detail="detail" :code="code" :record-state="selectedCardState" :incident-report-to="incidentReportTarget">
+                <slot name="batch-actions" :detail="detail" :code="code" :record-state="selectedCardState" :incident-report-to="incidentReportTarget" :rca-analysis-to="processAnalysisTarget">
                 <template v-if="!readOnly && (detail.kind === 'active' || detail.real && incidentReportTarget)">
                   <RouterLink v-if="incidentReportTarget" class="btn btn-lg" :to="incidentReportTarget">발생 보고서 보기</RouterLink>
                   <button v-else type="button" class="btn btn-lg" disabled :title="unavailableYieldAction">발생 보고서 보기</button>
-                  <template v-if="detail.kind === 'active' && !batchCase[detail.no]?.rcaWorkflow?.status">
-                  <RouterLink v-if="serverRcaTo" class="btn primary btn-lg" :to="serverRcaTo">RCA 분석 확인</RouterLink>
-                  <button v-else-if="!incidentApproved" ref="rcaBtn" class="btn primary btn-lg" type="button" :disabled="REAL_INCIDENT_REPORT || approvingIncident || !batchCase[detail.no]?.incidentIdentity" :title="REAL_INCIDENT_REPORT ? INCIDENT_APPROVAL_UNAVAILABLE : detail.actions?.reason" @click="approve(detail.no)">승인하기</button>
+                  <DashboardIncidentApproval v-if="detail.real && REAL_INCIDENT_REPORT && selectedCardState?.data && [INCIDENT_STATUS.DRAFT, INCIDENT_STATUS.REVIEW].includes(selectedCardState.data.incident?.status)" :key="selectedCardState.data.incident.incident_id" :card="selectedCardState.data" @approved="selectedCard.reload()" />
+                  <RouterLink v-else-if="serverRcaTo" class="btn primary btn-lg" :to="serverRcaTo">RCA 분석 확인</RouterLink>
+                  <template v-else-if="!detail.real && detail.kind === 'active' && !batchCase[detail.no]?.rcaWorkflow?.status">
+                  <button v-if="!incidentApproved" ref="rcaBtn" class="btn primary btn-lg" type="button" :disabled="REAL_INCIDENT_REPORT || approvingIncident || !batchCase[detail.no]?.incidentIdentity" :title="detail.actions?.reason" @click="approve(detail.no)">승인하기</button>
                   <button v-else-if="rcaRunning" ref="rcaBtn" class="btn btn-lg tonal think-btn" type="button" aria-disabled="true"><AgentThinking label="RCA 분석 중" /></button>
                   <button v-else-if="!flow.analysed" ref="rcaBtn" class="btn btn-lg tonal" type="button" @click="agent.start(detail.no)"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0l1.8 5.2a1.6 1.6 0 0 0 1 1L16 8l-5.2 1.8a1.6 1.6 0 0 0-1 1L8 16l-1.8-5.2a1.6 1.6 0 0 0-1-1L0 8l5.2-1.8a1.6 1.6 0 0 0 1-1z" /></svg>RCA 분석하기</button>
-                  <button v-else ref="rcaBtn" class="btn primary btn-lg" type="button" @click="toRca">RCA 분석 확인</button>
                   </template>
                 </template>
                 </slot>
@@ -1116,8 +1122,8 @@ g.running .tag { transform-box: fill-box; transform-origin: center; }
 /* 펼쳐진 연속 생산 한 줄은 아래에 16의 틈이 있다. 그 자리의 스켈레톤 한 칸도 같게 둔다 */
 .runs.one > :deep(.csk) { margin-bottom: var(--space-16); }
 .pickedcard .detail { border: 0 !important; background: none; box-shadow: none; padding: 0; margin: 0; border-radius: 0; }
-.monitoring-qa-detail { row-gap: var(--space-12); }
-.monitoring-qa-detail > .dhead { margin-bottom: 0; }
+.monitoring-timeline-detail { row-gap: var(--space-12); }
+.monitoring-timeline-detail > .dhead { margin-bottom: 0; }
 .pickedcard .pending { padding: 0; margin: 0; background: none; border: 0; }
 /* 실시간과 과거 이력 */
 .pcode { font-size: 15px; color: var(--gray); margin-right: 4px; }

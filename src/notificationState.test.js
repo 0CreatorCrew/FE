@@ -64,7 +64,7 @@ it('읽음 성공은 항목을 유지하고 최신 target과 서버 전체 건�
 })
 
 it('같은 읽음은 한 번만 보내고 실패하면 입력 목록을 보존해 재시도한다', async () => {
-  const { state, transport } = setup(), pending = Promise.withResolvers(), error = new Error('저장 실패')
+  const { state, transport } = setup(), pending = Promise.withResolvers(), error = Object.assign(new Error('저장 실패'), { status: 403 })
   await state.load()
   transport.readNotification.mockReturnValueOnce(pending.promise)
   const first = state.markRead(9)
@@ -224,7 +224,9 @@ it('서로 다른 사용자나 다른 알림의 응답은 적용하지 않고 �
   await state.load()
   transport.readNotification.mockResolvedValueOnce(receipt(9, 8)).mockResolvedValueOnce(receipt(10))
   expect(await state.markRead(9)).toBeNull()
-  expect(await state.markRead(9)).toBeNull()
+  expect(await state.markRead(9)).toBeNull() // 불명확 응답 뒤 GET으로 아직 미읽음임을 확인한다.
+  expect(await state.markRead(9)).toBeNull() // 다른 알림 응답 역시 성공으로 받지 않는다.
+  expect(await state.markRead(9)).toBeNull() // 다시 GET으로 확인하고 자동 POST하지 않는다.
   expect(state.items[0].read).toBe(false)
   expect(state.unreadCount).toBe(21)
   expect(await state.markRead(9)).toMatchObject({ id: 9, read: true })
@@ -255,4 +257,33 @@ it('이미 읽은 이전 페이지 알림도 GET cursor로 확인하며 누락·
   api.notificationPage.mockResolvedValue({items:[],unreadCount:0,nextBeforeId:50})
   expect(await state.markRead(9)).toBeNull()
   expect(state.items[0].read).toBe(true);expect(api.readNotification).not.toHaveBeenCalled()
+})
+
+it.each([0, 408, 500, 200])('불명확 읽음 %s 뒤 재확인은 GET만 보내고 실제 read_at·target을 사용한다', async status => {
+  const { state, transport } = setup(); await state.load()
+  transport.readNotification.mockRejectedValueOnce(Object.assign(new Error('불명확'), { status }))
+  expect(await state.markRead(9)).toBeNull()
+  transport.notificationPage.mockResolvedValueOnce(page([{ ...notice(9, 7, true, 88), readAt: '2026-12-10T12:00:00+09:00' }], 3))
+  expect(await state.markRead(9)).toMatchObject({ read: true, readAt: '2026-12-10T12:00:00+09:00', target: { incidentId: 88 } })
+  expect(transport.readNotification).toHaveBeenCalledTimes(1); expect(state.unreadCount).toBe(3)
+})
+it('불명확 읽음 뒤 GET이 미읽음을 확인해도 그 클릭 안에서 POST를 자동 반복하지 않는다', async () => {
+  const { state, transport } = setup(); await state.load()
+  transport.readNotification.mockRejectedValueOnce(new Error('응답 단절'))
+  await state.markRead(9); expect(await state.markRead(9)).toBeNull()
+  expect(transport.readNotification).toHaveBeenCalledTimes(1)
+  expect(state.items[0].read).toBe(false)
+  expect(await state.markRead(9)).toMatchObject({ read: true }) // 확인 후 사용자의 다음 명시적 방문
+  expect(transport.readNotification).toHaveBeenCalledTimes(2)
+})
+
+it('인증 중단으로 취소한 읽음도 같은 사용자 복구 시 GET으로 확인하고 늦은 응답을 버린다', async () => {
+  const { state, transport } = setup(); await state.load()
+  const pending = Promise.withResolvers(); transport.readNotification.mockReturnValueOnce(pending.promise)
+  const old = state.markRead(9); await Promise.resolve(); state.suspend()
+  transport.notificationPage.mockResolvedValueOnce(page([notice(9, 7, true, 88)], 3))
+  expect(await state.markRead(9)).toMatchObject({ read: true, target: { incidentId: 88 } })
+  expect(transport.readNotification).toHaveBeenCalledTimes(1)
+  pending.resolve(receipt()); expect(await old).toBeNull()
+  expect(state.items[0].target.incidentId).toBe(88)
 })

@@ -40,7 +40,7 @@ export function useCompletionWrite(route, router) {
         if (ownerTurn === mine && auth.user?.personId === personId && auth.user.role === ROLE.QUALITY && auth.version() === version &&
           auth.status === 'ready' && !auth.recoverable && !auth.pending && !auth.reloading &&
           router.currentRoute.value.path === target.path && !route.meta.capaCompletionQuery)
-          toast.show('ok', newlyApproved ? '완료보고서를 승인하고 사건을 종결했습니다' : '서버의 기존 사건 종결 기록을 확인했습니다')
+          toast.show('ok', newlyApproved ? '일탈이 완료되었습니다!' : '서버의 기존 사건 종결 기록을 확인했습니다')
       },
     })
   }, { immediate: true, flush: 'sync' })
@@ -52,7 +52,7 @@ export function useCompletionWrite(route, router) {
     loading: computed(() => load.loading.value && !state.value.server), error: computed(() => state.value.server ? null : load.error.value), reload: load.reload,
     readOnly: computed(() => !completionCanEdit(state.value)), inputLocked: computed(() => completionInputLocked(state.value)),
     saveDisabled: computed(() => !completionCanEdit(state.value) || state.value.processing || state.value.needsApprovalCheck || !completionDirty(state.value).length),
-    completeDisabled: computed(() => state.value.processing || !owner.value || !state.value.needsApprovalCheck && !!completionApprovalReason(state.value)),
+    completeDisabled: computed(() => state.value.processing || !owner.value || !state.value.needsApprovalCheck && !!completionApprovalReason(state.value, { required: false })),
     reason: computed(() => completionApprovalReason(state.value)), dirty: computed(() => completionDirty(state.value).length > 0),
     editRow: ({ section, key, value }) => actions?.edit(completionRowField(section, key), value),
     save: () => actions?.save(), complete: () => actions?.complete() }

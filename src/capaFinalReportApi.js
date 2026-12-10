@@ -18,3 +18,10 @@ export function createCapaFinalReportApi(transport = http) {
   }
 }
 export const capaFinalReportApi = createCapaFinalReportApi()
+
+export async function restartCapaAnalysis(id, options) {
+ const incident = requireCapaIncident(id)
+ const result = await http.post(`/capa/${incident}`, undefined, { ...options, expectedStatus: 202 })
+ if (result?.incident_id !== incident || !(result.run === null || typeof result.run?.run_id === 'string')) throw new Error('CAPA 재분석 접수 결과를 확인하지 못했습니다.')
+ return result
+}

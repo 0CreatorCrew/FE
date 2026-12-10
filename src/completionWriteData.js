@@ -63,7 +63,7 @@ export function acceptCompletion(state, data, snapshot, mutation = false) {
   if (completionDirty(state).length && !completionCanEdit(state)) state.error = '현재 저장 권한으로 저장할 수 없는 미저장 입력을 보존했습니다.'
   return true
 }
-export function completionApprovalReason(state) {
+export function completionApprovalReason(state, { required = true } = {}) {
   const server = state.server
   if (!server) return '완료보고서를 불러오는 중입니다.'
   if (state.needsApprovalCheck) return '이전 종결 승인 결과를 먼저 조회합니다.'
@@ -71,7 +71,7 @@ export function completionApprovalReason(state) {
   if (server.status !== COMPLETION_WRITING) return '현재 사건 상태에서는 종결 승인할 수 없습니다.'
   if (!server.can_approve) return '담당 QA 권한과 선행 최종 CAPA 보고서 승인을 확인해 주세요.'
   if (completionDirty(state).length && !completionCanEdit(state)) return '저장 권한이 없어 미저장 입력을 승인에 반영할 수 없습니다.'
-  if (!state.values.final_disposition || !state.values.qa_review_comment?.trim()) return '최종 처분 상태와 QA 최종 검토 의견을 입력해 주세요.'
+  if (required && (!state.values.final_disposition || !state.values.qa_review_comment?.trim())) return '최종 처분 상태와 QA 최종 검토 의견을 입력해 주세요.'
   return ''
 }
 export const completionRowField = (section, key) => section === 5 ? COMPLETION_ROWS[key] : undefined

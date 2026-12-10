@@ -123,7 +123,7 @@ it('다른 현재 공정의 수량·설비를 이력의 타정 정보로 섞거�
   expect(yieldSummaryGlance(card, { yield: null }).y).toBeNull()
   expect(yieldSummaryGlance(card)).toBe(card.glance)
 })
-it.each([false, true])('공정·QA의 실제 완료 상세는 같은 BatchCase를 쓰고 RCA 진행 영역을 새로 열지 않는다: QA=%s', readOnly => {
+it.each([false, true])('공정·QA의 실제 완료 상세는 같은 BatchCase를 쓰고 실제 연결 조건으로 RCA 영역을 연다: QA=%s', readOnly => {
   const component = { name: 'BatchCase' }
   const openingTag = monitoringSource.match(/<component :is="detail\.real[^\n]+>/)?.[0]
   const tag = openingTag && openingTag + '</component>'
@@ -136,10 +136,10 @@ it.each([false, true])('공정·QA의 실제 완료 상세는 같은 BatchCase�
   context.detail = { real: true, kind: 'active', no: '851' }
   const active = render(context, [])
   expect(active.type).toBe(component); expect(active.props.summary).toBeUndefined()
-  const opening = batchCaseSource.match(/<section v-if="[^"]*analysisMissing[^"]*"[^>]*>/)?.[0]
+  const opening = batchCaseSource.match(/<section v-else-if="[^"]*analysisVisible[^"]*"[^>]*>/)?.[0]?.replace('v-else-if=', 'v-if=')
   const section = new Function('Vue', compile(opening + '</section>', { mode: 'function' }).code)(Vue)
-  expect(section({ summary: closed.props.summary, readOnly, running: false, done: false, analysisMissing: true }, []).type).toBe(Vue.Comment)
-  if (!readOnly) expect(section({ summary: undefined, readOnly, running: false, done: false, analysisMissing: true }, []).type).toBe('section')
+  expect(section({ recordState: null, analysisVisible: false, running: false }, []).type).toBe(Vue.Comment)
+  expect(section({ recordState: null, analysisVisible: true, running: false }, []).type).toBe('section')
 })
 it.each(['수율 일탈', '이상 추세'])('진행 중 사건의 기존 %s 문구와 배지 종류를 유지한다', type_label => {
   const card = readYieldBatchCard(body({ incident: { incident_id: 4, status: 'RCA 진행 중', type_label } }), identity)

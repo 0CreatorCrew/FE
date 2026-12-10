@@ -2,14 +2,19 @@
 // 가운데 뜨는 작은 알림 창. 아이콘, 제목, 한 줄 설명, 단추 둘.
 // 수율 일탈은 배치에, 보고서 알림은 해당 제출 건에 연결한다.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { api } from '../api'
+import { auth, AUTH_STATE } from '../auth'
+import { captureNotificationNavigation } from '../notificationNavigation'
 import { alarm as processAlarm, alarmTarget } from '../alarm'
 import AlarmMail from './AlarmMail.vue'
 
 const props = defineProps({ source: { type: Object, default: () => processAlarm }, review: Boolean })
 const item = computed(() => props.source.item)
-const documentNotice = computed(() => props.review || !!item.value?.revision)
-const router = useRouter()
+const documentNotice = computed(() => props.source.server || props.review || !!item.value?.revision)
+const router = useRouter(), route = useRoute()
+let mounted = true
+onBeforeUnmount(() => { mounted = false })
 const go = ref(null)
 const batch = computed(() => String(item.value?.batch ?? item.value?.title.match(/\d+/)?.[0] ?? ''))
 const yieldNow = computed(() => item.value?.yield ?? null)
@@ -19,6 +24,10 @@ const full = computed(() => !documentNotice.value && yieldNow.value != null && L
 async function open() {
   const request = item.value, isDocument = documentNotice.value
   if (!request) return
+  if (props.source.server) {
+    const navigation = captureNotificationNavigation(api, router, auth, route, () => mounted && props.source.active && props.source.item?.id === request.id, AUTH_STATE.READY)
+    await props.source.visit(request, navigation); return
+  }
   if (isDocument && !(await props.source.visit(request))) return
   if (!isDocument) void props.source.close()
   await router.push(alarmTarget(request, props.review))
@@ -36,12 +45,12 @@ function onKey(e) {
   stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus()
 }
 let previousFocus = null
-watch(item, async (v, before) => {
+watch(() => item.value?.id, async (id, before) => {
   window.removeEventListener('keydown', onKey)
-  if (!v) {
+  if (!id) {
     await nextTick()
-    if (before && props.source.active !== false) {
-      const target = previousFocus?.isConnected && previousFocus !== document.body ? previousFocus : document.querySelector('[data-qa-notice-trigger]')
+    if (mounted && !item.value && before && props.source.active !== false) {
+      const target = previousFocus?.isConnected && previousFocus !== document.body ? previousFocus : document.querySelector(props.source.server ? 'button[aria-controls="server-notification-panel"]' : '[data-qa-notice-trigger]')
       target?.focus()
     }
     return
@@ -49,8 +58,8 @@ watch(item, async (v, before) => {
   if (!before) previousFocus = document.activeElement
   window.addEventListener('keydown', onKey)
   await nextTick()
-  if (item.value === v) go.value?.focus()
-})
+  if (mounted && item.value?.id === id) go.value?.focus()
+}, { immediate: true })
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
@@ -66,7 +75,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <i class="halo"></i>
           <AlarmMail v-if="documentNotice || full" :key="documentNotice ? item.id : batch" :request="documentNotice ? item : undefined" :value="yieldNow" :limit="LIMIT" :recent="item.recent" />
         </div>
-        <h2 id="alarm-head">{{ documentNotice ? item.title : `Batch ${batch} 수율 일탈` }}</h2>
+        <h2 id="alarm-head">{{ source.server ? item.popupTitle : documentNotice ? item.title : `Batch ${batch} 수율 일탈` }}</h2>
         <!-- 수율 일탈은 숫자 둘을 나란히: 이번 수율과 하한, 그리고 얼마나 낮은지 -->
         <div v-if="!documentNotice && full" id="alarm-text" class="alarm-nums num">
           <p class="now"><small>타정 수율</small><b>{{ yieldNow.toFixed(3) }}</b></p>
@@ -75,7 +84,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <span class="alarm-gap">하한보다 {{ (LIMIT - yieldNow).toFixed(3) }} 낮음</span>
         </div>
         <p v-else id="alarm-text" class="text num">{{ item.text }}</p>
-        <p v-if="documentNotice" class="alarm-identity num">Code {{ item.code }}, Batch {{ item.batch }}<br>{{ item.docNo }}</p>
+        <p v-if="source.server" class="alarm-identity num">Batch {{ item.target.batchNo }}<template v-if="item.target.processName"> / {{ item.target.processName }}</template></p>
+        <p v-else-if="documentNotice" class="alarm-identity num">Code {{ item.code }}, Batch {{ item.batch }}<br>{{ item.docNo }}</p>
+        <p v-if="source.server && source.message(item.id)" class="alarm-entry-message" role="status">{{ source.message(item.id) }}</p>
         <div class="acts">
           <button type="button" class="later" :disabled="source.processing" @click="props.source.close()">나중에 보기</button>
           <button ref="go" type="button" class="go" :disabled="source.processing" @click="open"><span>{{ documentNotice ? item.frontAction ?? '지금 확인하기' : '지금 확인하기' }}</span><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4 9h10M10 5l4 4-4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
@@ -86,6 +97,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </template>
 
 <style scoped>
+.alarm-entry-message { color: var(--status-danger-strong); font-size: var(--font-14); }
 .veil { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px; background: rgba(8, 10, 18, 0.76); --b1: #ff8a93; --b2: #f04452; --tint: #ffe3e5; --tint2: #e8f3ff; --dot1: #ff8f98; --dot2: #e42939; }
 .veil.trend { --b1: var(--status-warn-surface); --b2: var(--status-warn); --tint: var(--status-warn-surface); --on: var(--text-primary); }
 .veil.alarm-unlinked { --b1: var(--surface-muted); --b2: var(--text-secondary); --tint: var(--surface-muted); }

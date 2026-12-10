@@ -10,13 +10,13 @@ const initial = () => ({ personId: null, items: [], unreadCount: null, nextBefor
 export function createNotificationState(transport) {
   const session = { state: reactive(initial()), transport, epoch: 0, version: null, sequence: 0, countSequence: 0,
     reads: new Map(), writes: new Map(), tail: Promise.resolve(), limit: undefined,
-    liveVersion: 0, retainedIds: new Set(), countSync: null }
+    liveVersion: 0, retainedIds: new Set(), uncertainReads: new Set(), countSync: null }
   return Object.assign(session.state, {
     setUser: (personId, version = null) => setUser(session, personId, version),
     dispose: () => reset(session, null, null),
     suspend: () => {
       ++session.epoch; cancelReads(session)
-      for (const call of session.writes.values()) call.controller.abort()
+      for (const [id, call] of session.writes) { if (call.posted) session.uncertainReads.add(id); call.controller.abort() }
       session.writes.clear(); session.tail = Promise.resolve(); session.countSync = null
       session.state.readingIds = []
     },
@@ -46,6 +46,7 @@ function reset(session, personId, version) {
   session.limit = undefined
   session.liveVersion = 0
   session.retainedIds.clear()
+  session.uncertainReads.clear()
   session.countSync = null
   Object.assign(session.state, initial(), { personId })
 }
@@ -125,7 +126,7 @@ function markRead(session, id) {
   if (session.writes.has(id)) return session.writes.get(id).promise
   if (!session.state.items.some((item) => item.id === id && item.recipientId === session.state.personId)) return Promise.resolve(null)
   cancelReads(session)
-  const call = { epoch: session.epoch, controller: new AbortController(), alreadyRead: session.state.items.find(item => item.id === id).read }
+  const call = { epoch: session.epoch, controller: new AbortController(), confirmOnly: session.state.items.find(item => item.id === id).read || session.uncertainReads.has(id), posted: false }
   session.writes.set(id, call)
   session.state.readingIds = [...session.writes.keys()]
   delete session.state.readErrors[id]
@@ -140,17 +141,26 @@ async function receiveRead(session, id, call) {
     if (!current(session, call)) return null
     call.sequence = ++session.sequence
     call.liveVersion = session.liveVersion
-    const result = call.alreadyRead ? await refreshReadItem(session, id, call)
+    call.posted = !call.confirmOnly
+    const result = call.confirmOnly ? await refreshReadItem(session, id, call)
       : await session.transport.readNotification(id, { signal: call.controller.signal })
     if (!current(session, call)) return null
     owned(session, [result.notification])
-    if (result.notification.id !== id || !result.notification.read) throw new Error('알림 읽음 응답을 확인해 주세요')
+    if (result.notification.id !== id) throw new Error('알림 읽음 응답을 확인해 주세요')
+    if (!result.notification.read) {
+      if (call.confirmOnly) session.uncertainReads.delete(id)
+      throw new Error('읽음 반영을 확인하지 못했습니다. 알림을 다시 확인해 주세요')
+    }
+    session.uncertainReads.delete(id)
     session.state.items = session.state.items.map((item) => item.id === id ? result.notification : item)
     session.retainedIds.add(id)
     if (call.liveVersion === session.liveVersion) count(session, result.unreadCount, call.sequence)
     return result.notification
   } catch (error) {
-    if (current(session, call)) session.state.readErrors[id] = error
+    if (current(session, call)) {
+      if (call.posted && (!error.status || error.status === 408 || error.status >= 500 || error.status >= 200 && error.status < 300)) session.uncertainReads.add(id)
+      session.state.readErrors[id] = error
+    }
     return null
   } finally {
     if (session.writes.get(id) === call) {

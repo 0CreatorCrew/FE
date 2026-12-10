@@ -63,7 +63,15 @@ const editorBusy = computed(() => !processMode.value && (realQuery.value ? actua
 const saveDisabled = computed(() => realQuery.value ? actual.saveDisabled.value : loading.value || state.value.processing)
 const completeDisabled = computed(() => processMode.value || (realQuery.value ? actual.completeDisabled.value : loading.value || state.value.processing || readOnly.value))
 function save() { if (!canWrite.value) return false; return realQuery.value ? actual.save() : actions?.save() }
-function complete() { if (!canWrite.value) return false; return realQuery.value ? actual.complete() : actions?.complete() }
+function complete() {
+  if (!canWrite.value || completeDisabled.value) return false
+  if (realQuery.value && !actual.state.value.needsApprovalCheck && !actual.state.value.values.final_disposition) {
+    toast.show('fail', '최종 처분 상태를 선택해 주세요')
+    editor.value?.focusRow(5, '최종 처분 상태')
+    return false
+  }
+  return realQuery.value ? actual.complete() : actions?.complete()
+}
 const list = computed(() => ({ path: '/qa/reports', query: { code: String(identity.code), batch: String(identity.batch), submission: identity.submission } }))
 const back = computed(() => processMode.value ? process.back.value.to : realQuery.value ? capaIncidentTarget(route.params.incidentId, 'report', route.query, window.history.state) : state.value.source ? capaReportTarget(state.value.source.source, route.query, window.history.state) : list.value)
 const fromDashboard = computed(() => processMode.value ? process.back.value.to.path.startsWith('/monitoring') : realQuery.value ? (notificationCapaBack(data.value, window.history.state, auth.user) ?? capaIncidentBack(data.value, route.query, window.history.state, auth.user)).to.path.startsWith('/qa/monitoring') : reportFromDashboard(identity, window.history.state))
@@ -107,7 +115,7 @@ function editCell({ section, table, row, column, value }) {
   editTableField(state.value.report, { section, table, row, column, value })
 }
 
-const statusLabel = computed(() => realQuery.value ? [data.value?.status_label, !processMode.value && actual.dirty.value ? '미저장 입력 있음' : ''].filter(Boolean).join(' / ') : completionReportLabel(state.value))
+const statusLabel = computed(() => realQuery.value ? data.value?.status_label : completionReportLabel(state.value))
 const batchLabel = computed(() => realQuery.value ? data.value?.report.batch ?? '' : identity.batch)
 </script>
 

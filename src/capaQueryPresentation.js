@@ -11,7 +11,7 @@ export function capaQueryMetricRows(metric, comparison) {
 export function capaActionDocument(result, actions, action, selected) {
   const sections = [{ no: 1, title: '조치 정보', description: actions ? `완료 ${actions.done_count} / 전체 ${actions.total}` : '', body: [
     rows([['대상 사건', `Code ${result.product_code}, Batch ${result.batch_no}`], ['CAPA 문서', result.capa_no]]),
-    { table: { columns: ['조치', '내용', '이행 상태', '담당자', '기한', '열람'], actionColumn: 5, endActions: true,
+    { table: { columns: ['조치', '내용', '이행 상태', '담당자', '기한', '열람'], actionColumn: 5, endActions: true, actionRecords: true,
       rows: (actions?.items ?? []).map(item => [item.action_id, item.action_desc, item.status, shown(item.assignee?.person_name), shown(item.due_date), { documentId: item.action_id }]), emptyText: '등록된 조치가 없습니다.' } },
   ] }]
   if (action) sections.push(...actionSections(action))

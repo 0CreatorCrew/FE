@@ -4,7 +4,7 @@ import { capaQueryMetricRows } from '../capaQueryPresentation'
 import { formatCapaMetric, capaMetricRows } from '../qaCapaResult'
 const props = defineProps({ metric: { type: Object, required: true }, comparison: { type: Object, required: true } })
 const rows = computed(() => props.comparison.points ? capaQueryMetricRows(props.metric, props.comparison) : capaMetricRows(props.metric, props.comparison))
-const afterText = computed(() => props.comparison.points ? `조치 후 평균 ${formatCapaMetric(props.metric.after, props.metric.unit)}` : rows.value[1].text)
+const afterText = computed(() => props.comparison.points ? formatCapaMetric(props.metric.after, props.metric.unit) : rows.value[1].text)
 const criteria = computed(() => props.comparison.points ? [...props.metric.acceptance_criteria, props.metric.met == null ? '미판정' : props.metric.met ? '기준 충족' : '기준 미충족'].join(' / ') : undefined)
 </script>
 

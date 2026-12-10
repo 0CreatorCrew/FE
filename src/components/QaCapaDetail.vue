@@ -1,4 +1,5 @@
 <script setup>
+import { formatCapaActionText } from '../capaActionText'
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { QA_REVIEW } from '../reviews'
@@ -31,7 +32,7 @@ function toggleCause(id) { router.replace({ query: toggleCapaCauseQuery(props.re
 <template>
   <div class="ccdetail">
     <section class="ccdetail-section">
-      <header><h3>확정 근본원인 (RCA)</h3><button class="btn ccdetail-link" type="button" @click="change('capaPreview', 'rca')">RCA 보고서 보기</button></header>
+      <header><h3>확정 근본원인 (RCA)</h3><button v-if="!record.real" class="btn ccdetail-link" type="button" @click="change('capaPreview', 'rca')">RCA 보고서 보기</button></header>
       <p v-if="!causes.length" class="ccdetail-empty">연결된 확정 원인 자료가 없습니다.</p>
       <div v-for="cause in causes" :key="cause.id" class="ccdetail-box rca-analysis-card">
         <div class="ccdetail-root-row" :class="{ 'ccdetail-selected': selected?.id === cause.id }">
@@ -46,12 +47,12 @@ function toggleCause(id) { router.replace({ query: toggleCapaCauseQuery(props.re
       </div>
     </section>
     <template v-if="selected">
-      <section class="ccdetail-section"><h3>CAPA 조치</h3><div v-for="group in actionGroups" :key="group.type" class="ccdetail-section" :aria-label="group.type + ' 조치'"><article v-for="action in group.actions" :key="action.key" class="ccdetail-box rca-analysis-card ccdetail-action"><header><h4>{{ group.type }}</h4></header><dl class="ccdetail-rows"><div><dt>조치 내용</dt><dd><b>{{ action.content }}</b></dd></div><div><dt>적용 범위</dt><dd>{{ action.scope }}</dd></div><div><dt>도출 이유</dt><dd>{{ action.reason }}</dd></div></dl></article></div><p v-if="!actionGroups.length" class="ccdetail-empty">연결된 조치 자료 없음</p></section>
+      <section class="ccdetail-section"><h3>CAPA 조치</h3><div v-for="group in actionGroups" :key="group.type" class="ccdetail-section" :aria-label="group.type + ' 조치'"><article v-for="action in group.actions" :key="action.key" class="ccdetail-box rca-analysis-card ccdetail-action"><header><h4>{{ group.type }}</h4></header><dl class="ccdetail-rows"><div><dt>조치 내용</dt><dd><b>{{ formatCapaActionText(action.content) }}</b></dd></div><div><dt>적용 범위</dt><dd>{{ action.scope }}</dd></div><div><dt>{{ record.real ? '연계 원인 / 위험' : '도출 이유' }}</dt><dd>{{ action.reason }}</dd></div></dl></article></div><p v-if="!actionGroups.length" class="ccdetail-empty">연결된 조치 자료 없음</p></section>
       <section class="ccdetail-section ccdetail-similar"><header><h3>유사 사례</h3><SimilarPick v-if="similar" :cases="similar.cases" :selected="chosen" @select="change('capaSimilar', $event == null ? undefined : String($event))" /></header><QaCapaSimilar v-if="similar && chosen != null" :data="similar" :selected="chosen" :batch="record.identity.batch" :collapsed="route.query.capaSimilarShut === '1'" @collapse="change('capaSimilarShut', $event ? '1' : undefined)" /><p v-else class="ccdetail-empty">{{ similar ? `유사 사례를 고르면 Batch ${record.identity.batch}과 나란히 견줍니다` : '연결된 유사 사례 자료가 없습니다.' }}</p></section>
       <section class="ccdetail-section"><h3>문서 근거</h3><article v-for="doc in evidence.items" :key="doc.key" class="ccdetail-box rca-analysis-card"><button class="ccdetail-trigger ccdetail-doc-trigger" type="button" :aria-expanded="evidence.expanded.includes(doc.key)" @click="toggleEvidence(doc.key)"><img :src="documentChevron" alt="" :class="{ 'ccdetail-doc-open': evidence.expanded.includes(doc.key) }" /><b>{{ doc.label }}</b></button><div v-if="evidence.expanded.includes(doc.key)" class="ccdetail-document"><dl class="ccdetail-rows"><div><dt>검색 문서</dt><dd>{{ doc.title }}</dd></div><div class="ccdetail-location-row"><dt>문서 위치</dt><dd class="ccdetail-location"><span>{{ doc.location }}</span></dd></div><div class="ccdetail-excerpt-row"><dt>원문 발췌</dt><dd class="ccdetail-excerpt"><span>{{ doc.quote }}</span><button class="btn ccdetail-link" type="button" @click.stop="openEvidence(doc.key)">원문 보기</button></dd></div></dl></div></article><p v-if="!evidence.items.length" class="ccdetail-empty">연결된 문서 근거 자료가 없습니다.</p></section>
     </template>
     <p v-else class="ccdetail-empty">선택한 원인의 자료가 없습니다. 원인을 다시 선택해 주세요.</p>
-    <QaCapaPreview v-if="route.query.capaPreview === 'rca' || preview" :report="route.query.capaPreview === 'rca' ? rcaReport : undefined" :document="preview" :approved-rca="record.source.review.status === QA_REVIEW.APPROVED" @close="change('capaPreview', undefined)" />
+    <QaCapaPreview v-if="!record.real && (route.query.capaPreview === 'rca' || preview)" :report="route.query.capaPreview === 'rca' ? rcaReport : undefined" :document="preview" :approved-rca="record.source.review.status === QA_REVIEW.APPROVED" @close="change('capaPreview', undefined)" />
   </div>
 </template>
 

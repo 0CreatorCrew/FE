@@ -75,7 +75,13 @@ const saveDisabled = computed(() => planStage.value ? planActual.saveDisabled.va
 const completeDisabled = computed(() => processMode.value || (realQuery.value ? (planStage.value ? planActual.completeDisabled.value : actual.disabled.value) || loading.value || !!error.value : loading.value || state.value.processing || readOnly.value))
 const complete = () => !canWrite.value ? false : realQuery.value ? planStage.value ? planActual.complete() : actual.complete() : actions?.complete()
 const save = () => !canWrite.value ? false : planStage.value ? planActual.save() : actions?.save()
-const label = computed(() => realQuery.value ? planStage.value ? planActual.label.value : state.value.server?.status_label : reportLabel(state.value))
+const label = computed(() => {
+  if (!realQuery.value) return reportLabel(state.value)
+  if (planStage.value) return planActual.label.value
+  const report = state.value.server
+  if (report?.sections?.effectiveness?.approved_at && !report.report_approved_at) return '품질 담당자 검토 중'
+  return report?.status_label
+})
 const back = computed(() => processMode.value ? process.back.value : capaEvaluationBackLink(state.value.source?.identity ?? route.params, route.query, window.history.state))
 const list = computed(() => ({ path: '/qa/reports', query: { code: String(route.params.code), batch: String(route.params.batch), submission: route.params.submission } }))
 const fromDashboard = computed(() => processMode.value ? process.back.value.to.path.startsWith('/monitoring') : realQuery.value ? (notificationCapaBack(data.value, window.history.state, auth.user) ?? capaIncidentBack(data.value, route.query, window.history.state, auth.user)).to.path.startsWith('/qa/monitoring') : reportFromDashboard(identity, window.history.state))

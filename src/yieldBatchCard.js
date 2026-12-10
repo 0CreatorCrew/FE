@@ -71,6 +71,7 @@ export function readYieldBatchCard(body, { code, batch }) {
     orderId: body.order_id,
     productName: body.product_name ?? null,
     incident: body.incident ?? null,
+    incidentIdentity: body.incident?.incident_no ? { code: String(code), batch: String(batch), docNo: body.incident.incident_no } : null,
     steps,
     result: null,
     six: [],
