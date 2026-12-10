@@ -3,6 +3,7 @@ import {
   batchLowerLimit,
   belowYieldLimit,
   createYieldDashboardApi,
+  withFillerCampaign,
   historyQuery,
   readActiveCampaigns,
   readYieldHistory,
@@ -151,4 +152,20 @@ it('겹친 제품 페이지는 누락된 제품이 있는 성공으로 처리하
   const item = { product_id: 1, product_code: '13' }
   const get = vi.fn().mockResolvedValueOnce({ items: [item], total: 2, offset: 0, limit: 1 }).mockResolvedValueOnce({ items: [item], total: 2, offset: 1, limit: 1 })
   await expect(createYieldDashboardApi({ get }).products()).rejects.toThrow()
+})
+
+describe('화면을 채우는 진행 중 연속 생산', () => {
+  const run = { id: 1, live: true, status: '운영 중', startedAt: '2026-11-24', limit: 95, upper: 101, batches: [{ no: '850' }, { no: '851' }] }
+  it('운영 중인 연속 생산 아래에 현재 공정 하나와 예정 넷을 덧붙인다', () => {
+    const [, filler] = withFillerCampaign([run])
+    expect(filler.filler).toBe(true)
+    expect(filler.batches.map((b) => b.no)).toEqual(['861', '862', '863', '864', '865'])
+    expect(filler.batches.map((b) => b.state)).toEqual(['running', 'planned', 'planned', 'planned', 'planned'])
+    expect(filler.batches.every((b) => b.yield === null && b.filler && b.limit === 95)).toBe(true)
+    expect(filler.startedAt).toBe('2026-11-25')
+  })
+  it('운영 중인 연속 생산이 없으면 아무것도 더하지 않는다', () => {
+    expect(withFillerCampaign([])).toEqual([])
+    expect(withFillerCampaign([{ ...run, live: false }])).toHaveLength(1)
+  })
 })
