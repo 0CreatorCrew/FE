@@ -15,10 +15,23 @@ function watchAsk() {
   if (ask === watched || typeof MutationObserver !== 'function') return
   askWatcher?.disconnect()
   watched = ask
+  panel = null
   if (!ask) return
-  askWatcher = new MutationObserver(() => toast.items.length && measure())
-  askWatcher.observe(ask, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] })
+  // 물어보기 조각의 열림(class)과 창이 생기고 사라지는 것, 창의 넓게 펴기(class)와 크기(style)만 본다.
+  // 안쪽 전체를 보면 입력 칸이 글자마다 높이를 바꿀 때마다 다시 재게 된다
+  askWatcher = new MutationObserver(() => { watchPanel(); if (toast.items.length) measure() })
+  askWatcher.observe(ask, { childList: true, attributes: true, attributeFilter: ['class'] })
+  watchPanel()
 }
+let panel = null
+function watchPanel() {
+  const now = watched?.querySelector('.askp-panel') ?? null
+  if (now === panel) return
+  panel = now
+  if (now) askWatcher.observe(now, { attributes: true, attributeFilter: ['class', 'style'] })
+}
+// 토스트가 없을 때는 화면 폭이 바뀌어도 재지 않는다
+const onResize = () => toast.items.length && measure()
 const measure = () => lift(box.value?.$el.getBoundingClientRect().height ?? 0)
 // 값은 물어보기 조각(.ask)에 적는다. 뿌리 요소에 적으면 토스트가 뜨고 질 때마다 문서 전체의 스타일을 다시 계산한다
 // 단추와 보통 창은 토스트와 같이 아래에서 28 떨어져 있어 틈 8만 더하고, 넓게 편 창은 16 떨어져 있어 그 차이 12를 더 올린다
@@ -58,19 +71,19 @@ onMounted(() => {
   textWatcher = new MutationObserver(measure)
   textWatcher.observe(box.value.$el, { childList: true, subtree: true, characterData: true })
   watchAsk()
-  window.addEventListener('resize', measure)
+  window.addEventListener('resize', onResize)
 })
 onBeforeUnmount(() => {
   watcher?.disconnect()
   textWatcher?.disconnect()
   askWatcher?.disconnect()
-  window.removeEventListener('resize', measure)
+  window.removeEventListener('resize', onResize)
   lift(0)
 })
 </script>
 
 <template>
-  <TransitionGroup ref="box" tag="div" name="toast" class="toasts" role="status" aria-live="polite">
+  <TransitionGroup ref="box" tag="div" name="toast" class="toasts" role="status" aria-live="polite" @after-enter="measure">
     <div v-for="t in toast.items" :key="t.id" class="toast" :class="t.kind" @focusin="focusIn(t.id, $event)" @focusout="toast.hold(t.id, false)">
       <span v-if="t.kind === 'busy'" class="spin" aria-hidden="true"></span>
       <svg v-else-if="t.kind === 'ok'" width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="9" fill="var(--status-ok)" /><path d="M5 9.3l2.7 2.7 5.3-5.8" stroke="var(--text-on-accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>

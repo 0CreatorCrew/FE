@@ -80,4 +80,11 @@ describe('불러오기 실패 안내가 보일 것', () => {
     expect(noticeFor(E(403), true, '/qa/reports', '/qa/monitoring').act).toBe(ACT.HOME)
     expect(noticeFor(E(404), true, '/monitoring', '/monitoring').act).toBe(ACT.RETRY)
   })
+  it('표에 없는 400번대는 본문 한 줄만 두고 같은 글의 토스트는 띄우지 않는다', () => {
+    expect(noticeFor(E(418), true, '/reports', '/monitoring')).toEqual({ code: '418', act: ACT.RETRY, brief: true, line: PLAIN, toast: '' })
+  })
+  it('서버에 닿지 못하면 화면 안내로 까닭을 말하고 토스트는 띄우지 않는다', () => {
+    expect(noticeFor(E(0), true, '/reports', '/monitoring')).toEqual({ code: '', act: ACT.RETRY, brief: false, line: '서버에 닿지 못했습니다', toast: '' })
+    expect(noticeFor(E(0), false, '/reports', '/monitoring')).toMatchObject({ brief: false, line: '인터넷 연결이 끊겼습니다', toast: '' })
+  })
 })
