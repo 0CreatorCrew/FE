@@ -48,7 +48,7 @@ it('의견이 있어도 종합 판정·권한·완료 잠금 검증을 유지한
 })
 it('평가 입력 노출 메서드는 실제 textarea를 스크롤·포커스하며 읽기 전용에서는 동작하지 않는다', async () => {
   vi.stubGlobal('window', { addEventListener() {}, removeEventListener() {} })
-  const component = loadWorkflowSfc(new URL('./components/QaCapaEvaluationForm.vue', import.meta.url), { '../qaCapaEvaluation': { EVALUATION_STATE, EVALUATION_DECISION }, '../useTextareaFit': { useTextareaFit } })
+  const component = loadWorkflowSfc(new URL('./components/QaCapaEvaluationForm.vue', import.meta.url), { '../role': { role: { value: 'quality' }, ROLE: { QUALITY: 'quality', PROCESS: 'process' } }, '../qaCapaEvaluation': { EVALUATION_STATE, EVALUATION_DECISION }, '../useTextareaFit': { useTextareaFit } })
   const page = mountWorkflowSfc(component, { state: { opinion: '', summary: '', status: 'draft' }, inputLocked: false }); mounted.push(page)
   expect(page.exposed.focusOpinion()).toBe(true)
   const input = page.find(n => n.type === 'textarea' && n.props.id === 'qceform-opinion')[0]

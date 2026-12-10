@@ -29,7 +29,7 @@ const renderer = Vue.createRenderer({
 })
 export function mount(view, props) {
   const root = node('root'), app = renderer.createApp(view, props)
-  app.component('RouterLink', { props: { to: [String, Object] }, setup: (_props, { slots }) => () => Vue.h('a', slots.default?.()) })
+  app.component('RouterLink', { props: { to: [String, Object] }, setup: (props, { slots }) => () => Vue.h('a', { 'data-to': props.to }, slots.default?.()) })
   app.mount(root); apps.push(app); return root
 }
 export const nodes = root => [root, ...root.children.flatMap(nodes)]

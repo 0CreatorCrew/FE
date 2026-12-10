@@ -79,7 +79,7 @@ it('timeout은 반영 여부를 모르는 status=0으로 처리하고 transport�
 it('확인된 정상 승인만 기존 제품·배치 대시보드 helper로 이동하고 별도 RCA 시작은 하지 않는다', () => {
   const approval = readIncidentApproval(approvalResponse(), 27)
   const state = { approval, report: approvedIncidentSnapshot(report(), approval), error: '', needsRefresh: false }
-  expect(incidentApprovalDestination(state, ROLE.PROCESS)).toEqual({ path: '/monitoring', query: { code: '0017', batch: 'LOT-0007' } })
+  expect(incidentApprovalDestination(state, ROLE.PROCESS)).toEqual({ path: '/monitoring', query: { code: '0017', batch: 'LOT-0007' }, state: { processApprovalRcaFocus: { incidentId: 27, code: '0017', batch: 'LOT-0007' } } })
   expect(incidentApprovalNotice(state)).toBe('')
   for (const change of [{ approvalUncertain: true }, { needsRefresh: true }, { error: 'GET 실패' }, { report: { ...state.report, incidentId: 999 } },
     { approval: { ...approval, rcaError: '실패' } }, { approval: { ...approval, rca: null } }, { approval: { ...approval, rca: { run: { status: 'failed' } } } }]) {
