@@ -811,6 +811,8 @@ v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month
                   </g>
                 </svg>
                 </PlotScope>
+                <!-- 풍선 자리는 스크롤마다 바뀐다. 이 틀 안에서만 읽어 화면 전체가 다시 그려지지 않게 한다 -->
+                <PlotScope>
                 <template v-for="{ b, left, width, top } in tipOf(r)" :key="'t' + b.no">
                   <div
 class="tip btip"
@@ -824,6 +826,7 @@ class="tip btip"
                     <p v-else><span>타정 수율</span><b class="none">{{ b.state === 'running' ? '타정이 끝나면 나옴' : b.state === 'planned' ? '아직 시작 전' : '기록 없음' }}</b></p>
                   </div>
                 </template>
+                </PlotScope>
               </div>
             </div>
           </div>

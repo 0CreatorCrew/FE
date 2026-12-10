@@ -109,11 +109,14 @@ const cascade = (index) => { const filled = cascadeFilled(index, lit.value.activ
 /* 가로로 밀게 하면 세로도 잘리므로, 붉은 칸의 아래 그림자가 들어갈 만큼 아래를 비우고 그만큼 당긴다 */
 .btimeline-content :deep(.steps.inpanel) { overflow-x: auto; padding-bottom: var(--space-24); margin-bottom: calc(var(--space-16) * -1); }
 .btimeline-content :deep(.steps.inpanel .step) { flex-shrink: 0; min-width: max-content; }
+.btimeline-content :deep(.steps.inpanel:focus-visible) { outline: 2px solid var(--action-primary); outline-offset: 2px; border-radius: var(--radius-8); }
 /* 내용이 없는 단계는 흰 칸을 그리지 않는다(빈 틀만 든 경우도 같다) */
 .btimeline-content:empty, .btimeline-content:not(:has(> :not(:empty), > .bcase-sk-rca)) { display: none; }
 /* 폭이 좁으면 제목을 내용 위로 올려 한 칸으로 쌓는다. 쌓였을 때는 잇는 선과 안쪽 흰 칸의 틀을 두지 않아 내용이 넓게 쓰인다 */
 @media (max-width: 1380px) {
   .btimeline .btimeline-stage { grid-template-columns: minmax(0, 1fr); gap: var(--space-12); padding-inline: var(--space-12); --gauge-bg: var(--stage-bg); }
+  /* 안쪽 흰 칸이 없으므로 단계 틀 자체를 흰 바탕으로 둔다(회색 글의 대비가 흰 바탕 기준이라서). 지금 단계는 테두리 색으로만 알린다 */
+  .btimeline .btimeline-stage, .btimeline .btimeline-stage.current { --stage-bg: var(--surface-card); background: var(--stage-bg); }
   .btimeline .btimeline-stage::after, .btimeline .btimeline-fill { display: none; }
   .btimeline .btimeline-stage:not(.wait) .btimeline-track { padding-top: 0; }
   .btimeline .btimeline-stage .btimeline-content { border: 0; border-radius: 0; padding: 0; background: transparent; }
