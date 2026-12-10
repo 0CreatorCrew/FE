@@ -4,6 +4,7 @@
 import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { api, useLoad } from '../api'
 import Sk from './Sk.vue'
+import { skCount, skSeen } from '../skCount'
 import LoadFail from './LoadFail.vue'
 import { agent } from '../agent'
 import { flow } from '../flow'
@@ -50,6 +51,16 @@ watch([c, done, rcaPanel], async () => {
   emit('rca-ready', { identity, element })
 }, { flush: 'post' })
 const openLog = ref(false)
+// 분석 결과 구역은 높이가 700을 넘는데 있는지 없는지는 자료가 와야 안다. 다 그려진 높이를 배치와 폭마다 적어 두었다가 다음 방문의 스켈레톤에 쓴다
+const rcaBox = ref(null)
+const rcaKey = () => 'bcase-rca:' + props.code + ':' + props.no + ':' + window.innerWidth
+const rcaSeen = () => skCount(rcaKey(), 0, 20000)
+const RCA_NONE = 1 // 구역이 없던 배치. skSeen은 1보다 작은 값을 적지 않는다
+watch(() => [loading.value, done.value, running.value], async ([waiting, , busy]) => {
+  if (waiting || busy || props.readOnly) return
+  await nextTick()
+  setTimeout(() => { if (!loading.value) skSeen(rcaKey(), Math.round(rcaBox.value?.offsetHeight ?? 0) || RCA_NONE, 20000) }, 600)
+}, { immediate: true, flush: 'post' })
 const lines = computed(() => (Number(agent.batch) === props.no ? [...agent.log].reverse() : []))
 // 도는 동안에는 방금 한 일 네 줄만, 끝난 뒤 펼치면 전부
 const shown = computed(() => (running.value ? lines.value.slice(-4) : lines.value))
@@ -89,6 +100,8 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       <div class="bcase-now"><Sk w="72px" h="20px" /><Sk w="210px" h="52px" /><Sk w="228px" h="22px" /><Sk h="14px" shape="pill" /><Sk w="56%" h="16px" /></div>
       <div class="side2"><p v-for="i in 6" :key="i"><Sk w="84px" h="16px" /><Sk w="120px" h="20px" /></p></div>
     </div>
+    <!-- 분석 결과가 있던 배치는 지난 방문의 그 구역 높이만큼 자리를 잡아 둔다 -->
+    <Sk v-if="rcaSeen() > 1" class="bcase-sk-rca" :h="rcaSeen() + 'px'" />
   </template>
   <LoadFail v-else-if="error" class="bcase-fail" :error="error" @retry="reload" />
   <template v-else>
@@ -126,7 +139,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
     <SimilarTable v-if="!readOnly && c?.result?.similar && similar.no != null" class="simrow" :data="c.result.similar" />
 
     <!-- 승인하면 Agent가 돈다. 6M 여섯 칸이 차례로 채워지고, 끝나면 그 아래에 원인 후보와 조치가 붙는다 -->
-    <section v-if="!summary && !readOnly && (running || done || analysisMissing)" class="bcase-rca" :class="{ 'bcase-run': running }">
+    <section v-if="!summary && !readOnly && (running || done || analysisMissing)" ref="rcaBox" class="bcase-rca" :class="{ 'bcase-run': running }">
       <div class="bcase-think" :class="{ 'bcase-think-run': running }">
         <button class="bcase-th" type="button" :disabled="running || !lines.length" :aria-expanded="running || openLog" @click="openLog = !openLog">
           <span v-if="!analysisMissing" class="bcase-orb"><AgentOrb :size="32" :state="running ? agent.orb : 'working'" :still="!running" /></span>
@@ -195,6 +208,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 @media (max-width: 1100px) { .glance { grid-template-columns: 1fr; } .bcase-now { padding: 0 0 24px; } .side2 { padding: 0; border-left: 0; } }
 
 .bcase-fail { grid-column: 1 / -1; }
+.bcase-sk-rca { grid-column: 1 / -1; display: block; border-radius: var(--radius-16); }
 .bcase-rca { grid-column: 1 / -1; padding-top: 4px; display: grid; gap: 14px; animation: bcase-in 0.4s ease both; }
 .bcase-think { display: grid; gap: 10px; padding: 4px 0 2px; }
 .bcase-rca.bcase-run { padding: 16px; border-radius: 22px; background: linear-gradient(180deg, #f7f9ff, #fff 60%); }

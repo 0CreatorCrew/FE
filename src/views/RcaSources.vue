@@ -7,6 +7,7 @@ import { useRoute } from 'vue-router'
 import { api, useLoad } from '../api'
 import TopBar from '../components/TopBar.vue'
 import Sk from '../components/Sk.vue'
+import { skCount, skSeen } from '../skCount'
 import LoadFail from '../components/LoadFail.vue'
 import CompareBars from '../components/CompareBars.vue'
 import RcaSeriesPlot from '../components/RcaSeriesPlot.vue'
@@ -64,6 +65,15 @@ async function place() {
   if (el) pill.value = { width: el.offsetWidth + 'px', transform: `translateX(${el.offsetLeft}px)` }
 }
 watch([selectedTab, loading], place, { immediate: true, flush: 'post' })
+// 좁은 폭에서는 카드 안의 글이 줄을 바꿔 높이가 달라진다. 왼쪽 두 카드의 높이를 폭마다 적어 두었다가 다음 방문의 스켈레톤에 쓴다
+const grid = ref(null)
+const cardKey = (i) => 'rsrc-card:' + i + ':' + window.innerWidth
+const cardSeen = (i) => { const height = skCount(cardKey(i), 0, 5000); return height ? { height: height + 'px' } : null }
+watch(loading, async (waiting) => {
+  if (waiting) return
+  await nextTick()
+  grid.value?.querySelectorAll('.rsrc-left > .card').forEach((card, i) => { if (i < 2) skSeen(cardKey(i), Math.round(card.offsetHeight), 5000) })
+}, { immediate: true, flush: 'post' })
 </script>
 
 <template>
@@ -89,13 +99,13 @@ watch([selectedTab, loading], place, { immediate: true, flush: 'post' })
       <p v-else-if="realRoute && notice" class="rsrc-empty">{{ notice }}<button type="button" class="btn small" @click="reload">다시 불러오기</button></p>
       <div v-else-if="loading" class="rsrc-grid" role="status" aria-label="근거 자료 불러오는 중">
         <div class="rsrc-left" aria-hidden="true">
-          <div class="card rsrc-sk-card rsrc-sk-chart"><p><Sk w="200px" h="22px" /></p><Sk h="323px" /></div>
-          <div class="card rsrc-sk-card rsrc-sk-kv"><p><Sk w="100px" h="22px" /></p><span v-for="i in 3" :key="i"><Sk w="96px" h="18px" /><Sk w="160px" h="18px" /></span></div>
+          <div class="card rsrc-sk-card rsrc-sk-chart" :style="cardSeen(0)"><p><Sk w="200px" h="22px" /></p><Sk h="323px" /></div>
+          <div class="card rsrc-sk-card rsrc-sk-kv" :style="cardSeen(1)"><p><Sk w="100px" h="22px" /></p><span v-for="i in 3" :key="i"><Sk w="96px" h="18px" /><Sk w="160px" h="18px" /></span></div>
         </div>
         <div class="card rsrc-table rsrc-sk-table" aria-hidden="true"><p v-for="i in 6" :key="i"><Sk :w="i === 1 ? '48px' : '120px'" :h="i === 1 ? '14px' : '18px'" /><Sk :w="i === 1 ? '48px' : '72px'" :h="i === 1 ? '14px' : '18px'" /></p></div>
       </div>
 
-      <div v-else-if="tab" class="rsrc-grid" :class="{ single: !tab.table }">
+      <div v-else-if="tab" ref="grid" class="rsrc-grid" :class="{ single: !tab.table }">
         <div class="rsrc-left">
           <section v-for="chart in (tab.charts ?? [tab.chart].filter(Boolean))" :key="chart.key ?? chart.title" class="card">
             <header><h2>{{ chart.title ?? chart.name }}<template v-if="chart.real && chart.unit"> ({{ chart.unit }})</template></h2></header>

@@ -142,8 +142,12 @@ const firstLoad = skAllIn(() => catalogLoading.value || loading.value || !pastRe
 // hold는 이 화면을 감싼 화면이 아직 받는 중이라는 뜻(품질 화면의 검토 요청 목록). 그동안 목록과 카드는 보이지 않게 그려 두어 카드가 받기를 시작한다
 const caseSettled = ref(null)
 const caseWait = computed(() => !!detail.value && (detail.value.real || detail.value.kind === 'active') && caseSettled.value !== detail.value.no)
-const firstAll = skAllIn(() => catalogLoading.value || loading.value || !pastReady.value || props.hold || caseWait.value, { late: true })
+// 주소에 배치 번호가 있는데 아직 그 배치를 고르지 못했으면(탭을 옮기거나 달을 지우느라 주소를 고쳐 쓰는 중) 그것도 기다린다
+const routeWait = computed(() => !!route.query.batch && !!data.value && !error.value && String(picked.value ?? '') !== String(route.query.batch))
+const firstAll = skAllIn(() => catalogLoading.value || loading.value || !pastReady.value || props.hold || caseWait.value || routeWait.value, { late: true })
 const caseHold = computed(() => firstAll.value && !firstLoad.value && !error.value && !(onHistory.value && past.error))
+// 그래프 쪽이 처음 받는 중이면(과거 이력을 기다리는 동안 포함) 펼쳐진 배치 카드도 같이 가린다
+const cardHold = computed(() => (firstAll.value || firstLoad.value) && !error.value && !(onHistory.value && past.error))
 // 배치 수 글은 받는 동안 앞 값을 그대로 둔다(돌아온 연속 생산을 뺀 중간 숫자가 읽히지 않게)
 const pastShown = ref({ n: 0, low: 0 })
 // 달 보기: 주소에 ?month=2021-01 이 있을 때. 그 달에 걸친 연속 생산만 카드 하나에 모아 한 화면에 보여 준다
@@ -672,7 +676,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
         <span class="pstat num" :class="{ stale: !pastReady }" role="status"><template v-if="!error && !past.error && past.key"><b>{{ pastShown.n }}</b>배치<template v-if="pastShown.low">, 하한 아래 <b class="red">{{ pastShown.low }}</b></template></template></span>
       </header>
 
-      <div v-if="loading || firstLoad || caseHold || (onHistory && !pastReady && (!past.key || !past.runs.length))" class="runs" aria-busy="true"><ChartSk v-for="i in (caseHold && sec.opened ? 1 : skCount('runs:' + sec.kind, sec.kind === 'live' ? 2 : 1))" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
+      <div v-if="loading || firstLoad || caseHold || (onHistory && !pastReady && (!past.key || !past.runs.length))" class="runs" :class="{ one: sec.opened || !!detail }" aria-busy="true"><ChartSk v-for="i in (caseHold && sec.opened ? 1 : skCount('runs:' + sec.kind, sec.kind === 'live' ? 2 : 1))" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
       <LoadFail v-if="!(loading || firstLoad) && error" :error="error" @retry="reload" />
       <LoadFail v-else-if="!(loading || firstLoad) && onHistory && past.error" :error="past.error" @retry="retryPast" />
       <p v-else-if="!(loading || firstLoad || caseHold || (onHistory && !pastReady && (!past.key || !past.runs.length))) && !sec.runs.length" class="norun">{{ sec.kind === 'live' ? '진행 중인 연속 생산이 없습니다' : sec.kind === 'month' ? '이 달에 연속 생산이 없습니다' : '이 기간에 끝난 연속 생산이 없습니다' }}</p>
@@ -744,7 +748,7 @@ class="tip btip"
 
     <!-- 고른 배치: 위의 줄과 떨어진 따로 된 카드 -->
     <slot name="selection-status" :record-state="selectedCardState" />
-    <section v-if="(detail || pendingInfo) && !(month && !picked)" class="card pickedcard" :style="{ order: route.path.endsWith('/history') && !month ? 4 : 2 }">
+    <section v-if="(detail || pendingInfo) && !(month && !picked)" class="card pickedcard" :class="{ held: cardHold }" :aria-busy="cardHold || undefined" :style="{ order: route.path.endsWith('/history') && !month ? 4 : 2 }">
           <!-- 타정 중이거나 예정인 배치를 골랐을 때: 값이 아직 없다는 것을 알린다 -->
           <div v-if="pendingInfo" class="pending">
             <b>{{ pendingInfo.title }}</b>
@@ -1008,6 +1012,12 @@ g.running .tag { transform-box: fill-box; transform-origin: center; }
 /* 두 카드로 나눔: 위는 연속 생산 줄, 아래는 고른 배치 */
 .chartcard { margin-bottom: 0 !important; }
 .pickedcard { padding: 26px 28px 28px; scroll-margin-top: 20px; }
+/* 위의 그래프가 아직 스켈레톤인 동안에는 카드도 스켈레톤 한 장으로 가린다. 안의 내용은 자리를 지킨 채 그려 두어 걷힐 때 높이가 그대로다 */
+.pickedcard.held { position: relative; }
+.pickedcard.held > * { visibility: hidden; }
+.pickedcard.held::before { content: ''; position: absolute; inset: 26px 28px 28px; border-radius: var(--radius-16); background: var(--surface-muted); animation: skin 0.01s linear 0.15s both; }
+/* 펼쳐진 연속 생산 한 줄은 아래에 16의 틈이 있다. 그 자리의 스켈레톤 한 칸도 같게 둔다 */
+.runs.one > :deep(.csk) { margin-bottom: var(--space-16); }
 .pickedcard .detail { border: 0 !important; background: none; box-shadow: none; padding: 0; margin: 0; border-radius: 0; }
 .monitoring-qa-detail { row-gap: var(--space-12); }
 .monitoring-qa-detail > .dhead { margin-bottom: 0; }

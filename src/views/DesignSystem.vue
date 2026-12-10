@@ -2,7 +2,6 @@
 // 디자인 토큰과 공통 조각을 한 화면에서 확인한다. 피그마의 디자인 시스템 페이지와 견줘 볼 때 쓴다.
 import TopBar from '../components/TopBar.vue'
 import Sk from '../components/Sk.vue'
-import ChartSk from '../components/ChartSk.vue'
 import LoadFail from '../components/LoadFail.vue'
 import { ref } from 'vue'
 import { toast } from '../toast'
@@ -72,7 +71,6 @@ const FONTS = ['--font-12', '--font-14', '--font-16', '--font-18', '--font-20', 
       <h2>스켈레톤</h2>
       <div class="dsys-sk"><Sk w="160px" h="20px" /><Sk w="72px" h="30px" shape="pill" /><Sk w="48px" h="48px" shape="circle" /><Sk w="105px" h="40px" /></div>
       <Sk h="64px" />
-      <ChartSk :n="8" />
     </section>
 
     <section class="card dsys-block">

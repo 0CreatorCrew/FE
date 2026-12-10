@@ -41,7 +41,7 @@ const actor = computed(() => props.actor ?? role.value)
 const sourceReadOnly = computed(() => reportSourceReadOnly(actor.value, reviewType.value))
 const reviewPolicy = computed(() => reportFieldPolicy(props.report, actor.value, reviewType.value, props.reviewSource))
 const reviewScope = computed(() => props.report ? fieldReviewScope(props.report, actor.value, reviewType.value, props.reviewContext) : '')
-const { data: confirmations, loading: reviewLoading, error: reviewError, reload: reloadReviews } = useLoad(() => props.managed || sourceReadOnly.value || !reviewScope.value ? {} : api.reportFieldReviews(reviewScope.value))
+const { data: confirmations, loading: reviewLoading, error: reviewError, reload: reloadReviews } = useLoad(() => props.managed || sourceReadOnly.value || !reviewScope.value ? {} : api.reportFieldReviews(reviewScope.value), { sk: false })
 watch(reviewScope, reloadReviews)
 const fieldKey = (no, key) => JSON.stringify([no, key])
 watch(confirmations, fields => {
@@ -73,7 +73,10 @@ const SK_PARTS = { head: '.redit-head', toc: '.redit-toc', bar: '.redit-bar', do
 const narrowToc = () => window.innerWidth <= 900
 const SK_MAX = 20000
 const sizeKey = (part) => 'redit-' + part + ':' + reviewType.value + ':' + actor.value + ':' + window.innerWidth
-const skSize = (part) => { const height = skCount(sizeKey(part), 0, SK_MAX); return height ? { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } : null }
+// 처음 여는 보고서는 기억한 높이가 없다. 목차가 위로 올라가는 폭(700~900)에서는 보고서 종류와 역할마다 잰 값을 쓴다(그 밖의 폭은 스켈레톤 줄 수로 잡는다)
+const FIRST = { 'incident:process': { toc: 337, doc: 903 }, 'rca:process': { head: 106, toc: 381, doc: 438 }, 'incident:quality': { head: 64, toc: 290 }, 'rca:quality': { toc: 579, doc: 684 } }
+const firstSize = (part) => window.innerWidth >= 700 && window.innerWidth <= 900 ? FIRST[reviewType.value + ':' + (actor.value === ROLE.PROCESS ? 'process' : 'quality')]?.[part] ?? 0 : 0
+const skSize = (part) => { const height = skCount(sizeKey(part), 0, SK_MAX) || firstSize(part); return height ? { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } : null }
 watch(doc, async (now) => {
   if (!now) return
   await nextTick()
@@ -501,7 +504,7 @@ async function submit() {
   .redit { grid-template-columns: minmax(0, 1fr); }
   .redit-sk-table p { grid-template-columns: 78px minmax(0, 1fr); }
   /* 좁은 폭에서는 제목이 두 줄이 된다. 처음 방문(기억한 높이가 없을 때)의 머리 줄도 그 높이로 잡는다 */
-  .redit-head-sk { min-height: 82px; }
+  .redit-head-sk { height: 82px; box-sizing: border-box; }
   .redit-head-sk .redit-what, .redit-head-sk .redit-do { flex-wrap: wrap; min-width: 0; max-width: 100%; }
   .redit-head-sk .sk { max-width: 100%; }
   .redit-bar > .sk { max-width: 100%; }
