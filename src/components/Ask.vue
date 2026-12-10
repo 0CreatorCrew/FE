@@ -32,10 +32,10 @@ async function close() {
 <template>
   <div class="ask" :class="{ open }" @keydown.esc="open && close()">
     <AskPanel v-if="open" id="ask-panel" @close="close" />
-    <button v-show="!open" ref="launch" type="button" class="ask-launch" aria-haspopup="dialog" :aria-expanded="open" @click="open = true" @pointerenter="over = true" @pointerleave="over = false" @focus="keyed = $event.target.matches(':focus-visible')" @blur="keyed = false">
+    <button v-show="!open" ref="launch" type="button" class="ask-launch" aria-haspopup="dialog" :aria-expanded="open" @click="open = true; over = false; keyed = false" @pointerenter="over = true" @pointerleave="over = false" @focus="keyed = $event.target.matches(':focus-visible')" @blur="keyed = false">
       <span class="ask-face" aria-hidden="true">
         <svg v-if="!faceReady" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v10.5H10l-4.5 3.5V16H4z" /></svg>
-        <AgentBot v-if="faceWanted" v-show="faceReady" :size="28" :happy="happy" />
+        <AgentBot v-if="faceWanted" v-show="faceReady" :size="28" :happy="happy" calm />
       </span>물어보기
     </button>
   </div>
