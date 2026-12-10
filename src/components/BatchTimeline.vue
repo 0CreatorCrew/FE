@@ -104,4 +104,6 @@ const cascade = (index) => { const filled = cascadeFilled(index, lit.value.activ
 .btimeline .btimeline-mark { font-size: var(--font-14); }
 /* 지금 단계는 번지는 고리를 되풀이하지 않고, 번호 원 둘레에 옅은 테를 한 겹 두르는 것으로 알린다 */
 .btimeline .btimeline-stage.current .btimeline-mark::after { animation: none; inset: -4px; border: 0; background: none; box-shadow: 0 0 0 4px var(--action-primary-tint); opacity: 1; transform: none; }
+/* 내용이 없는 단계는 흰 칸을 그리지 않는다 */
+.btimeline-content:empty { display: none; }
 </style>

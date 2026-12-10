@@ -12,7 +12,6 @@ export function yieldPlotLayout(batchCount, availableWidth) {
   return { width: batchCount * cellWidth, cellWidth, centers: Array.from({ length: batchCount }, (_, i) => (i + 0.5) * cellWidth) }
 }
 
-// 풍선은 올린 배치의 번호 아래에 가운데를 맞춰 둔다(옆 배치의 점과 값을 가리지 않게). 스크롤된 표시 영역 밖으로는 나가지 않는다.
 // 풍선은 올린 칸의 오른쪽 옆에 둔다. 오른쪽에 자리가 없으면 왼쪽 옆에 두고, 양쪽 다 없으면 표시 영역 안으로 당긴다
 export function yieldTooltipLayout(box, viewport, gap = 12) {
   const width = Math.min(YIELD_TOOLTIP_WIDTH, viewport.width)

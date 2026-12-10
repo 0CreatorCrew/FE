@@ -1,7 +1,7 @@
 <script setup>
 import { hasPendingCapaFocus, withoutCapaContext } from '../qaCapa'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { riseAt, HOLD_SECONDS, RISE_SECONDS } from '../chartRise'
+import { riseAt, RISE_SECONDS } from '../chartRise'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
 import ChartSk from '../components/ChartSk.vue'
@@ -56,12 +56,18 @@ const hover = ref(null) // 올려 둔 배치 번호
 // 풍선의 세로 자리는 칸의 가운데에 맞추되 화면 위아래 밖으로 나가지 않게 한다(풍선 높이는 네 줄일 때 약 170)
 const TIP_HALF = 85
 const hoverBox = ref({ left: 0, right: 0, middle: 0 })
-function hoverOn(b, event) {
-  const box = (event.currentTarget.querySelector('.hit') ?? event.currentTarget).getBoundingClientRect()
+let hoverEl = null
+function placeTip() {
+  if (!hoverEl?.isConnected) return
+  const box = (hoverEl.querySelector('.hit') ?? hoverEl).getBoundingClientRect()
   const middle = Math.max(8 + TIP_HALF, Math.min(window.innerHeight - 8 - TIP_HALF, box.top + box.height / 2))
   hoverBox.value = { left: box.left, right: box.right, middle }
-  hover.value = b.no
 }
+function hoverOn(b, event) { hoverEl = event.currentTarget; placeTip(); hover.value = b.no }
+// 풍선이 떠 있는 동안 화면이나 차트가 스크롤되면 칸을 따라가게 다시 잰다
+const followTip = () => { if (hover.value != null) placeTip() }
+window.addEventListener('scroll', followTip, { capture: true, passive: true })
+onBeforeUnmount(() => window.removeEventListener('scroll', followTip, { capture: true }))
 // 값 풍선을 그릴 배치: 이 줄에 올려 둔 배치가 있으면 그것 하나, 없으면 없음
 const tipOf = (r) => {
   const i = r.batches.findIndex((b) => b.no === hover.value)
@@ -255,7 +261,6 @@ const domain = computed(() => {
 const y = (v) => TOP + ((domain.value.hi - v) / (domain.value.hi - domain.value.lo)) * PLOT
 // 칸 너비는 화면 너비에 맞춘다. 넓으면 오른쪽 끝까지 펴고, 좁으면 76까지 줄인다.
 const plotW = ref(0)
-const plotScroll = reactive(new WeakMap())
 const plots = computed(() => new Map(sections.value.flatMap(q => q.runs.map(r => [r, yieldPlotLayout(r.batches.length, plotW.value)]))))
 const plotWidth = r => plots.value.get(r).width
 const cw = r => plots.value.get(r).cellWidth
@@ -286,7 +291,6 @@ function playRise() {
 onBeforeUnmount(() => cancelAnimationFrame(growFrame))
 const flatY = (r) => runLimit(r) != null ? y(runLimit(r)) : TOP + PLOT / 2
 const yy = (b, i, r) => { const to = y(b.yield); const from = flatY(r); return from + (to - from) * riseAt(grow.value, i, r.batches.length) }
-const rising = computed(() => grow.value < HOLD_SECONDS)
 // 선이 제 모양에 다 닿기 전에는 번지는 고리나 깜빡임 같은 되풀이 움직임을 시작하지 않는다
 const moving = computed(() => grow.value < RISE_SECONDS)
 const plotSegments = r => yieldPlotSegments(r.batches, (b, i) => `${x(i, r)},${yy(b, i, r)}`)
@@ -735,10 +739,10 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
               <span v-else-if="summary(r).low" class="chip">종결</span>
               <span v-else class="chip ok">{{ summary(r).label }}</span>
             </button>
-            <div class="plot" @scroll.passive="plotScroll.set(r, $event.target.scrollLeft)">
+            <div class="plot">
               <span v-if="runLimit(r) != null" class="limit-tag num" :style="{ top: y(runLimit(r)) - 12 + 'px' }">하한선 {{ fx(runLimit(r)) }}</span>
               <div class="canvas" :style="{ width: plotWidth(r) + 'px' }">
-                <svg :width="plotWidth(r)" :height="H" :class="{ rising, moving }" role="group" :aria-label="'Batch ' + r.from + '부터 ' + r.to + '까지 타정 수율'">
+                <svg :width="plotWidth(r)" :height="H" :class="{ moving }" role="group" :aria-label="'Batch ' + r.from + '부터 ' + r.to + '까지 타정 수율'">
                   <defs>
                     <!-- 색은 가로로 배치마다 정한다: 하한 아래는 붉게, 정상은 푸르게. 세로로는 아래로 갈수록 옅어진다 -->
                     <linearGradient :id="'ytone-' + r.from" gradientUnits="userSpaceOnUse" x1="0" :x2="plotWidth(r)" y1="0" y2="0"><stop v-for="tone in plotTones(r)" :key="tone.at" :offset="tone.at" :stop-color="tone.color" /></linearGradient>
@@ -747,7 +751,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
                   </defs>
                   <polygon v-for="(area, areaIndex) in plotAreas(r)" :key="'a' + areaIndex" :points="area" class="area" :fill="'url(#ytone-' + r.from + ')'" :mask="'url(#ymask-' + r.from + ')'" />
                   <line v-if="runLimit(r) != null" x1="0" :x2="plotWidth(r)" :y1="y(runLimit(r))" :y2="y(runLimit(r))" class="limit-line" />
-                  <polyline v-for="(segment, segmentIndex) in plotSegments(r)" :key="segmentIndex" :points="segment" class="yline" :style="rising ? null : { stroke: 'url(#ytone-' + r.from + ')' }" />
+                  <polyline v-for="(segment, segmentIndex) in plotSegments(r)" :key="segmentIndex" :points="segment" class="yline" :style="{ stroke: 'url(#ytone-' + r.from + ')' }" />
                   <g
 v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month && !inMonth(b), sel: b.no === open, pick: b.no === pickedNo, act: active(b), low: below(b) && !active(b) }]"
                     :tabindex="0" role="button" :aria-label="'Batch ' + b.no + (b.yield != null ? ', 수율 ' + fx(b.yield) : '')"
@@ -964,12 +968,9 @@ g.b:hover .hit, g.b:focus-visible .hit { fill: rgba(63, 81, 72, 0.07); }
 .limit-line { stroke: var(--border-control); stroke-width: 1.5; stroke-dasharray: 1 6; stroke-linecap: round; }
 .yline { fill: none; stroke: var(--action-primary); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; transition: stroke 0.45s ease; }
 /* 막 걷힌 참에는 스켈레톤 빛깔의 한 줄이고, 올라가면서 제 색이 들어온다 */
-.rising .yline { stroke: var(--border-line); }
 .pt, .area, .val { transition: opacity 0.45s ease; }
-.rising .pt, .rising .area, .rising .val, .rising .wave { opacity: 0; }
 /* 조치가 필요한 배치는 점에서 고리가 번져 나간다 */
 .wave { fill: none; stroke: var(--status-danger); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: wave 2.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite; pointer-events: none; }
-.wave.late { animation-delay: 1.3s; }
 @keyframes wave { 0% { transform: scale(0.8); opacity: 0.7; } 100% { transform: scale(3.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wave { animation: none; opacity: 0; } .yline, .pt, .area, .val { transition: none; } }
 .area { pointer-events: none; }
@@ -1129,7 +1130,6 @@ g.b:focus-visible .tag { stroke: #3182f6; stroke-width: 2.5; }
 @media (prefers-reduced-motion: reduce) { .unfold-enter-active, .tip.btip { transition: none; animation: none; } }
 /* 고른 배치는 번호를 짙은 색으로 채워 알린다(빛 번짐 없이). 붉은색은 조치가 필요하다는 뜻에만 쓰고, 그 배치를 고르면 붉은 채로 조금 커진다 */
 .yline { stroke: var(--action-primary); }
-.rising .yline { stroke: var(--border-line); }
 .tag { transform-box: fill-box; transform-origin: center; transition: fill 0.15s ease, transform 0.2s var(--ease-out); }
 g.act .tag, g.pick.act .tag, g.sel.act .tag { fill: var(--status-danger); }
 g.sel .halo, g.pick .halo { opacity: 0; }
