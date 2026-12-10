@@ -3,6 +3,8 @@
 // 방울은 단추 뒤 겹에 있고 SVG 필터가 끈적하게 잇는다. 색은 주 단추 토큰을 그대로 쓴다. 한 번 시작한 효과는 끝까지 돈다
 import { nextTick, ref, useId } from 'vue'
 
+// 부품에 준 그 밖의 속성(id, aria-describedby 등)은 겉 틀이 아니라 단추가 받는다
+defineOptions({ inheritAttrs: false })
 const props = defineProps({
   type: { type: String, default: 'button' },
   disabled: { type: Boolean, default: false },
@@ -18,7 +20,7 @@ async function play() {
 </script>
 
 <template>
-  <span class="bubble" :class="{ playing }">
+  <span class="bubble" :class="{ playing: playing && !disabled }">
     <svg class="bubble-defs" width="0" height="0" aria-hidden="true" focusable="false">
       <defs>
         <filter :id="goo">
@@ -28,12 +30,12 @@ async function play() {
         </filter>
       </defs>
     </svg>
-    <span class="bubble-fx" :style="{ filter: `url(#${goo})` }" aria-hidden="true" @animationend="$event.target.dataset.last !== undefined && (playing = false)">
+    <span class="bubble-fx" :style="playing && !disabled ? { filter: `url(#${goo})` } : null" aria-hidden="true" @animationend="$event.target.dataset.last !== undefined && (playing = false)">
       <i class="bubble-body"></i>
       <i v-for="n in 3" :key="'a' + n" class="bubble-dot up" :class="'d' + n"></i>
       <i v-for="n in 3" :key="'b' + n" class="bubble-dot down" :class="'d' + n" :data-last="n === 3 ? '' : undefined"></i>
     </span>
-    <button class="btn primary btn-lg bubble-btn" :type="type" :disabled="disabled" @pointerenter="play" @focus="play"><slot /></button>
+    <button v-bind="$attrs" class="btn primary btn-lg bubble-btn" :type="type" :disabled="disabled" @pointerenter="play" @focus="play"><slot /></button>
   </span>
 </template>
 
@@ -43,18 +45,21 @@ async function play() {
 .bubble-btn { position: relative; z-index: 1; width: 100%; }
 /* 방울이 나갈 자리만큼 단추보다 넓게 잡는다. 누름은 가로막지 않는다 */
 .bubble-fx { position: absolute; inset: calc(var(--space-20) * -2); z-index: 0; pointer-events: none; }
-.bubble-body { position: absolute; inset: calc(var(--space-20) * 2 + var(--space-4)); border-radius: var(--radius-12); background: var(--action-primary); }
+/* 뒤 판은 방울을 끈적하게 잇는 데만 쓴다. 쉴 때는 감춘다(비활성으로 옅어진 단추 뒤로 진한 판이 비치면 글이 묻힌다) */
+.bubble-body { position: absolute; inset: calc(var(--space-20) * 2 + var(--space-4)); border-radius: var(--radius-12); background: var(--action-primary); opacity: 0; }
+.playing .bubble-body { opacity: 1; }
 .bubble-dot { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: var(--action-primary); opacity: 0; }
 .bubble-dot.up { left: calc(var(--space-20) * 2 + var(--space-12)); top: calc(var(--space-20) * 2 + var(--space-4)); }
 .bubble-dot.down { right: calc(var(--space-20) * 2 + var(--space-12)); bottom: calc(var(--space-20) * 2 + var(--space-4)); }
 /* 한 덩어리로 밀려 나갔다가(48%) 셋으로 갈라지고(56%) 작아지며 사라진다 */
 .playing .bubble-dot { animation: bubble-fly 0.9s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
 .playing .bubble-dot.down { animation-delay: 0.08s; }
-.bubble-dot.up { --ox: -14px; --oy: -22px; }
+/* 위쪽 방울은 단추 위 10 안에서만 논다(바로 위의 입력 칸 테두리와 오류 글을 덮지 않게) */
+.bubble-dot.up { --ox: -14px; --oy: -12px; }
 .bubble-dot.down { --ox: 14px; --oy: 22px; }
-.bubble-dot.up.d1 { --sx: -8px; --sy: -26px; --ex: -4px; --ey: -36px; }
-.bubble-dot.up.d2 { --sx: -24px; --sy: -29px; --ex: -32px; --ey: -36px; }
-.bubble-dot.up.d3 { --sx: -29px; --sy: -16px; --ex: -40px; --ey: -12px; }
+.bubble-dot.up.d1 { --sx: -8px; --sy: -16px; --ex: -4px; --ey: -22px; }
+.bubble-dot.up.d2 { --sx: -24px; --sy: -18px; --ex: -34px; --ey: -22px; }
+.bubble-dot.up.d3 { --sx: -30px; --sy: -8px; --ex: -42px; --ey: -6px; }
 .bubble-dot.down.d1 { --sx: 8px; --sy: 26px; --ex: 4px; --ey: 36px; }
 .bubble-dot.down.d2 { --sx: 22px; --sy: 28px; --ex: 30px; --ey: 35px; }
 .bubble-dot.down.d3 { --sx: 29px; --sy: 16px; --ex: 40px; --ey: 12px; }
