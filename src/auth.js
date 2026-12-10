@@ -3,6 +3,7 @@ import { api } from './api'
 import { observeAuthentication, ApiError } from './http'
 import { REAL_AUTH } from './authConfig'
 import { role, roleInfo, roleRedirect, LOGIN_PATH } from './role'
+import { welcomePending } from './welcome'
 import { businessOwner, selectBusinessOwner } from './businessStorage'
 
 export const AUTH_STATE = { IDLE: 'idle', CHECKING: 'checking', READY: 'ready', ERROR: 'error' }
@@ -174,7 +175,8 @@ export const auth = createAuthSession({ transport: api, roles: role, real: REAL_
   owner: businessOwner, selectOwner: selectBusinessOwner,
   reload: (path, navigate) => {
     // hashchange를 내면 재로딩 중인 라우터 가드가 이동을 취소한다.
-    if (navigate) window.history.replaceState(window.history.state, '', '#' + path)
+    // 방금 로그인했으면 로그인 화면으로 다시 열어 명찰로 맞이한다(welcome.js)
+    if (navigate) window.history.replaceState(window.history.state, '', '#' + (welcomePending() ? LOGIN_PATH : path))
     window.location.reload()
   },
 })

@@ -7,6 +7,7 @@ import { flow } from './flow'
 import { REAL_INCIDENT_REPORT } from './incidentReportConfig'
 import { auth, authRouteBlocked } from './auth'
 import { role, LOGIN_PATH, ROLE_SELECTION } from './role'
+import { welcoming } from './welcome'
 
 const routes = [
   ...rcaReadRoutes,
@@ -62,9 +63,11 @@ const processGuard = createRouteGuard(role, flow, async no => {
 }, REAL_INCIDENT_REPORT)
 router.beforeEach(async to => {
   await auth.ensure()
-  return authRouteBlocked(auth) ? false : processGuard(to)
+  if (authRouteBlocked(auth)) return false
+  // 로그인 직후 명찰로 맞이하는 동안에는 로그인 화면에 머문다(welcome.js)
+  return welcoming.value && to.path === LOGIN_PATH ? true : processGuard(to)
 })
 // 역할은 지연 로딩 중에도 바뀔 수 있으므로 경로 확정 직전에 다시 확인한다.
 const resolveRole = finalRoleGuard(role)
-router.beforeResolve(to => authRouteBlocked(auth) ? false : resolveRole(to))
+router.beforeResolve(to => authRouteBlocked(auth) ? false : welcoming.value && to.path === LOGIN_PATH ? true : resolveRole(to))
 export default router
