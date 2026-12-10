@@ -1,7 +1,7 @@
 <script setup>
 // 수율 대시보드의 배치 카드 안쪽. 위: 알람 직후에 보는 것(타정 수율과 하한의 차이, 모자란 양품 수, 설비와 타정 시각, 원료 번호)과 유사 사례 표. 셋업 값은 유사 사례 표에 나온다.
 // 아래: 발생 보고서를 승인하면 같은 카드에 이어지는 RCA Agent 분석(진행 줄, 6M 여섯 칸, 원인 후보).
-import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, inject, nextTick, ref, watch } from 'vue'
 import { api, useLoad } from '../api'
 import Sk from './Sk.vue'
 import { skCount, skSeen } from '../skCount'
@@ -80,6 +80,9 @@ const short = computed(() => g.value.shortQty !== undefined ? g.value.shortQty :
 // 수율 자: 이번 값과 하한 사이가 가운데 넓게 오도록 양쪽에 같은 여유를 둔다
 const gp = v => yieldGaugePosition(g.value.y, g.value.limit, v)
 // 하한이 기준이다. 숫자와 막대는 하한 자리에서 시작해 이번 값까지 같이 움직인다(수율 차트가 하한선의 한 줄에서 펴지는 것과 같은 빠르기)
+// 공정 엔지니어 화면의 단계 줄 안에 있으면 분석 구역을 RCA 줄로 옮겨 그리고, 요약 위의 '일탈 발생' 제목은 줄의 제목과 겹치므로 눈에만 감춘다
+const railRca = inject('processRailRca', ref(null))
+const railOn = inject('processRailOn', ref(false))
 const rise = useRise({ auto: false })
 const nowY = computed(() => measured.value ? g.value.limit + (g.value.y - g.value.limit) * rise() : g.value?.y)
 watch(() => !loading.value && measured.value ? props.no + ':' + g.value.y : '', (shown) => { if (shown) rise.play() }, { immediate: true, flush: 'post' })
@@ -100,7 +103,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 <template>
   <template v-if="loading">
     <!-- 공정 엔지니어 화면에는 요약 위에 "일탈 발생" 제목 줄이 있다. 같은 틀에 같은 글을 보이지 않게 넣어 높이를 똑같이 잡는다 -->
-    <p v-if="!readOnly && (!summary || summary.verdict)" class="bcase-incident-title bcase-sk-title" aria-hidden="true"><Sk w="84px" h="18px" /><span>일탈 발생</span></p>
+    <p v-if="!readOnly && (!summary || summary.verdict)" class="bcase-incident-title bcase-sk-title" :class="{ 'bcase-title-off': railOn }" aria-hidden="true"><Sk w="84px" h="18px" /><span>일탈 발생</span></p>
     <div class="glance bcase-sk" aria-hidden="true">
       <div class="bcase-now"><Sk w="72px" h="20px" /><Sk w="210px" h="52px" /><Sk w="228px" h="22px" /><Sk h="14px" shape="pill" /><Sk w="56%" h="16px" /></div>
       <div class="side2"><p v-for="i in 6" :key="i"><Sk w="84px" h="16px" /><Sk w="120px" h="20px" /></p></div>
@@ -112,7 +115,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
   <template v-else>
     <p v-if="!c" class="bcase-empty" role="status">연결된 수율 상세 기록이 없습니다.</p>
     <!-- 알람 직후: 얼마나 낮은가, 얼마나 잃었나, 어느 설비에서 언제 어떤 원료로 찍었나 -->
-    <h3 v-if="!readOnly && (!summary || summary.verdict)" ref="incidentTitle" class="bcase-incident-title" tabindex="-1">일탈 발생</h3>
+    <h3 v-if="!readOnly && (!summary || summary.verdict)" ref="incidentTitle" class="bcase-incident-title" :class="{ 'bcase-title-off': railOn }" tabindex="-1">일탈 발생</h3>
     <div class="glance">
       <div class="bcase-now">
         <p class="q">{{ processName }} 수율</p>
@@ -144,6 +147,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
     <SimilarTable v-if="!readOnly && c?.result?.similar && similar.no != null" class="simrow" :data="c.result.similar" />
 
     <!-- 승인하면 Agent가 돈다. 6M 여섯 칸이 차례로 채워지고, 끝나면 그 아래에 원인 후보와 조치가 붙는다 -->
+    <Teleport :to="railRca" :disabled="!railRca">
     <section v-if="!summary && !readOnly && (running || done || analysisMissing)" ref="rcaBox" class="bcase-rca" :class="{ 'bcase-run': running }">
       <div class="bcase-think" :class="{ 'bcase-think-run': running }">
         <button class="bcase-th" type="button" :disabled="running || !lines.length" :aria-expanded="running || openLog" @click="openLog = !openLog">
@@ -172,11 +176,13 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       <p v-if="c.rcaWorkflow?.status" class="bcase-revision-status" role="status">{{ c.rcaWorkflow.status }}</p>
       <RcaPanel v-if="done" ref="rcaPanel" :no="no" :data="c.rcaWorkflow?.status ? c.rcaWorkflow.analysis?.result ?? c.result : c.result" :report-to="c.rcaWorkflow?.status ? c.rcaWorkflow.to : reportTo" :analysis-to="analysisTo" />
     </section>
+    </Teleport>
   </template>
 </template>
 
 <style scoped>
 .bcase-revision-status { color: var(--text-sub-strong); font-size: var(--font-14); margin: var(--space-12) 0; }
+.bcase-title-off { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .bcase-incident-title { grid-column: 1 / -1; margin: 0; font-size: var(--font-18); color: var(--text-primary); scroll-margin-top: var(--space-24); }
 .bcase-sk-title { position: relative; font-weight: 700; }
 .bcase-sk-title > span { visibility: hidden; }

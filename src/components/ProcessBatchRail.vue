@@ -1,57 +1,61 @@
 <script setup>
-// 공정 엔지니어가 배치를 골랐을 때 왼쪽에 서는 단계 줄. 품질 화면의 단계 줄과 같은 네 단계와 같은 모양(번호 원, 선, 제목, 상태 글)이다
-import { computed } from 'vue'
+// 공정 엔지니어가 배치를 골랐을 때의 단계 줄. 품질 화면과 같은 모양(왼쪽에 번호 원, 선, 제목, 상태 글, 오른쪽에 그 단계의 내용)이고,
+// 단계는 생길 때마다 한 줄씩 늘어난다. 일탈 발생 줄에는 배치 요약이, RCA 줄에는 배치 카드의 분석 구역이 옮겨 와 붙는다
+import { computed, provide, ref } from 'vue'
 import { flow } from '../flow'
 import { processStages, PROCESS_STAGE_TEXT } from '../processStages'
 
 const props = defineProps({ batch: { type: Object, required: true } })
 const stages = computed(() => processStages(props.batch.kind, flow))
+// 배치 카드가 분석 구역을 이 자리로 옮겨 그린다
+const rcaSlot = ref(null)
+provide('processRailRca', rcaSlot)
+provide('processRailOn', computed(() => stages.value.length > 0))
+const setRca = (el) => { rcaSlot.value = el }
 </script>
 
 <template>
-  <div class="prail">
-    <ol class="prail-steps" :aria-label="'Batch ' + batch.no + ' 업무 진행'">
-      <li v-for="(stage, index) in stages" :key="stage.id" :class="stage.state" :aria-current="stage.state === 'current' ? 'step' : undefined">
+  <div v-if="stages.length" class="prail" :aria-label="'Batch ' + batch.no + ' 업무 진행'">
+    <section v-for="(stage, index) in stages" :key="stage.id" class="prail-stage" :class="stage.state" :aria-current="stage.state === 'current' ? 'step' : undefined">
+      <div class="prail-track">
         <span class="prail-mark" aria-hidden="true">
           <svg v-if="stage.state === 'done'" width="12" height="10" viewBox="0 0 10 8"><path d="M1 4l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
           <b v-else class="num">{{ index + 1 }}</b>
         </span>
         <div class="prail-labels"><b>{{ stage.label }}</b><small>{{ PROCESS_STAGE_TEXT[stage.state] }}</small></div>
-      </li>
-    </ol>
-    <div class="prail-body"><slot /></div>
+      </div>
+      <div v-if="stage.id === 'incident'" class="prail-content prail-body"><slot /></div>
+      <div v-else-if="stage.id === 'rca'" :ref="setRca" class="prail-content"></div>
+      <div v-else class="prail-content"></div>
+    </section>
   </div>
+  <slot v-else />
 </template>
 
 <style scoped>
-.prail { grid-column: 1 / -1; display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: var(--space-24); min-width: 0; }
-.prail-body { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--space-24) calc(var(--space-16) * 2); min-width: 0; align-content: start; }
-.prail-steps { display: grid; align-content: start; gap: var(--space-24); margin: 0; padding: var(--space-4) 0 0; list-style: none; }
-.prail-steps li { position: relative; display: flex; gap: var(--space-8); align-items: flex-start; }
-/* 단계와 단계를 잇는 선. 끝난 단계 아래는 파란 실선, 나머지는 옅은 점선 */
-.prail-steps li:not(:last-child)::after { content: ''; position: absolute; left: 13.5px; top: 28px; bottom: calc(-1 * var(--space-24)); border-left: 1px dashed var(--border-line); }
-.prail-steps li.done:not(:last-child)::after { border-left: 2px solid var(--action-primary); left: 13px; }
-.prail-mark { position: relative; z-index: 1; width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--border-line); color: var(--text-secondary); font-size: var(--font-13); }
+.prail { grid-column: 1 / -1; display: grid; gap: var(--space-24); min-width: 0; }
+.prail-stage { position: relative; display: grid; grid-template-columns: 124px minmax(0, 1fr); min-width: 0; animation: prail-in 0.4s var(--ease-out) both; }
+@keyframes prail-in { from { opacity: 0; } }
+.prail-body { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--space-24) calc(var(--space-16) * 2); align-content: start; }
+.prail-content { min-width: 0; }
+.prail-track { display: flex; gap: var(--space-8); align-items: flex-start; padding-top: var(--space-4); }
+/* 다음 단계로 이어지는 선. 끝난 단계 아래는 파란 실선 */
+.prail-stage:not(:last-child)::after { content: ''; position: absolute; left: 13px; top: calc(var(--space-4) + 28px); bottom: calc(-1 * var(--space-24) - var(--space-4)); border-left: 2px solid var(--action-primary); }
+.prail-mark { position: relative; z-index: 1; width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--action-primary); color: var(--text-on-accent); font-size: var(--font-13); }
 .prail-mark b { font-weight: 700; line-height: 1; }
-.prail-steps li.done .prail-mark, .prail-steps li.current .prail-mark { background: var(--action-primary); color: var(--text-on-accent); }
 /* 지금 단계는 되풀이되는 움직임 없이 옅은 테 한 겹으로만 알린다 */
-.prail-steps li.current .prail-mark { box-shadow: 0 0 0 4px var(--action-primary-tint); }
+.prail-stage.current .prail-mark { box-shadow: 0 0 0 4px var(--action-primary-tint); }
 .prail-labels { display: grid; gap: calc(var(--space-4) / 2); min-width: 0; padding-top: 3px; }
 .prail-labels b { font-size: var(--font-17); font-weight: 500; line-height: normal; white-space: nowrap; }
 .prail-labels small { font-size: var(--font-12); font-weight: 500; line-height: normal; white-space: nowrap; color: var(--text-sub-strong); }
-.prail-steps li.current .prail-labels { color: var(--action-primary-pressed); }
-.prail-steps li.current .prail-labels b { font-weight: 700; }
-.prail-steps li.current .prail-labels small { color: var(--action-primary-pressed); }
-.prail-steps li.wait, .prail-steps li.none, .prail-steps li.unknown { color: var(--text-secondary); }
-.prail-steps li.wait small, .prail-steps li.none small, .prail-steps li.unknown small { color: var(--text-secondary); }
-/* 좁은 화면에서는 단계 줄을 위로 올려 가로 한 줄로 둔다 */
+.prail-stage.current .prail-labels { color: var(--action-primary-pressed); }
+.prail-stage.current .prail-labels b { font-weight: 700; }
+.prail-stage.current .prail-labels small { color: var(--action-primary-pressed); }
+/* 좁은 화면에서는 단계 제목을 내용 위에 둔다 */
 @media (max-width: 1000px) {
-  .prail { grid-template-columns: minmax(0, 1fr); gap: var(--space-16); }
+  .prail-stage { grid-template-columns: minmax(0, 1fr); gap: var(--space-12); }
   .prail-body { grid-template-columns: minmax(0, 1fr); }
-  .prail-steps { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--space-8); padding: 0; }
-  .prail-steps li { flex-direction: column; gap: var(--space-4); }
-  .prail-steps li:not(:last-child)::after, .prail-steps li.done:not(:last-child)::after { left: 32px; right: calc(-1 * var(--space-8)); top: 13.5px; bottom: auto; border-left: 0; border-top: 1px dashed var(--border-line); }
-  .prail-steps li.done:not(:last-child)::after { border-top: 2px solid var(--action-primary); top: 13px; }
-  .prail-labels b { font-size: var(--font-14); white-space: normal; }
+  .prail-stage:not(:last-child)::after { display: none; }
 }
+@media (prefers-reduced-motion: reduce) { .prail-stage { animation: none; } }
 </style>
