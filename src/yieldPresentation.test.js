@@ -146,22 +146,25 @@ it('미측정 칸은 위치를 유지하고 값·연결선을 만들지 않는�
   expect(yieldPlotSegments(batches, (b, i) => `${plot.centers[i]},${b.yield}`)).toEqual(['150,98', '750,98'])
   expect(yieldPlotSegments(batches.map(() => batch({ yield: null })), () => 'fake')).toEqual([])
 })
-it('풍선은 올린 점에 가운데를 맞춘다', () => {
-  expect(yieldTooltipLayout(480, { left: -102, width: 1062 })).toEqual({ left: 376, width: 208 })
+it('풍선은 올린 칸의 오른쪽 옆에 둔다', () => {
+  expect(yieldTooltipLayout({ left: 400, right: 500 }, { left: 0, width: 1200 })).toEqual({ left: 512, width: 208, side: 'right' })
 })
-it('오른쪽 끝 점의 풍선은 표시 영역 끝에 붙여 안에 둔다', () => {
-  expect(yieldTooltipLayout(900, { left: -102, width: 1062 })).toEqual({ left: 752, width: 208 })
+it('오른쪽에 자리가 없으면 칸의 왼쪽 옆에 둔다', () => {
+  expect(yieldTooltipLayout({ left: 1050, right: 1150 }, { left: 0, width: 1200 })).toEqual({ left: 830, width: 208, side: 'left' })
 })
-it('좌우로 스크롤해도 풍선이 현재 보이는 영역을 벗어나지 않는다', () => {
-  for (const scroll of [0, 228, 456]) {
-    const viewport = { left: scroll - 102, width: 304 }
-    const tip = yieldTooltipLayout(scroll + 160, viewport)
+it('오른쪽에 꼭 맞게 들어가면 오른쪽에 둔다', () => {
+  expect(yieldTooltipLayout({ left: 880, right: 980 }, { left: 0, width: 1200 })).toEqual({ left: 992, width: 208, side: 'right' })
+})
+it('양쪽 다 자리가 없으면 표시 영역 안으로 당긴다', () => {
+  for (const box of [{ left: 20, right: 120 }, { left: 100, right: 200 }, { left: 200, right: 300 }]) {
+    const viewport = { left: 8, width: 304 }
+    const tip = yieldTooltipLayout(box, viewport)
     expect(tip.left).toBeGreaterThanOrEqual(viewport.left)
     expect(tip.left + tip.width).toBeLessThanOrEqual(viewport.left + viewport.width)
   }
 })
 it('풍선보다 좁은 표시 영역에서는 영역 폭에 맞춘다', () => {
-  expect(yieldTooltipLayout(50, { left: -102, width: 180 })).toEqual({ left: -102, width: 180 })
+  expect(yieldTooltipLayout({ left: 40, right: 60 }, { left: -102, width: 180 })).toMatchObject({ left: -102, width: 180 })
 })
 
 it('실제 배치 카드는 mock 완료·실행·보완 상태를 분석 결과로 사용하지 않는다', () => {

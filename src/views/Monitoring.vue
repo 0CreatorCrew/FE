@@ -50,12 +50,19 @@ const open = ref(null) // 펼친 배치 번호
 const nowMin = computed(() => Math.floor(nowMs.value / 60000) * 60000)
 const hover = ref(null) // 올려 둔 배치 번호
 // 풍선은 스크롤 틀에 잘리지 않게 화면에 고정해 그린다. 올린 칸의 화면 자리를 그때 재어 둔다
-const hoverBox = ref({ center: 0, bottom: 0 })
-function hoverOn(b, event) { const box = event.currentTarget.getBoundingClientRect(); hoverBox.value = { center: box.left + box.width / 2, bottom: box.bottom }; hover.value = b.no }
+// 풍선의 세로 자리는 칸의 가운데에 맞추되 화면 위아래 밖으로 나가지 않게 한다(풍선 높이는 네 줄일 때 약 170)
+const TIP_HALF = 85
+const hoverBox = ref({ left: 0, right: 0, middle: 0 })
+function hoverOn(b, event) {
+  const box = (event.currentTarget.querySelector('.hit') ?? event.currentTarget).getBoundingClientRect()
+  const middle = Math.max(8 + TIP_HALF, Math.min(window.innerHeight - 8 - TIP_HALF, box.top + box.height / 2))
+  hoverBox.value = { left: box.left, right: box.right, middle }
+  hover.value = b.no
+}
 // 값 풍선을 그릴 배치: 이 줄에 올려 둔 배치가 있으면 그것 하나, 없으면 없음
 const tipOf = (r) => {
   const i = r.batches.findIndex((b) => b.no === hover.value)
-  return i < 0 ? [] : [{ b: r.batches[i], ...yieldTooltipLayout(hoverBox.value.center, { left: 8, width: window.innerWidth - 16 }) }]
+  return i < 0 ? [] : [{ b: r.batches[i], ...yieldTooltipLayout(hoverBox.value, { left: 8, width: window.innerWidth - 16 }) }]
 }
 
 const product = computed(() => data.value?.products[code.value])
@@ -754,7 +761,7 @@ v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month
                 <template v-for="{ b, left, width } in tipOf(r)" :key="'t' + b.no">
                   <div
 class="tip btip"
-                    :style="{ position: 'fixed', left: left + 'px', width: width + 'px', top: hoverBox.bottom + 8 + 'px' }">
+                    :style="{ position: 'fixed', left: left + 'px', width: width + 'px', top: hoverBox.middle + 'px', transform: 'translateY(-50%)' }">
                     <p class="btip-hd"><b class="num">Batch {{ b.no }}</b><em :class="tipTone(b)">{{ tipState(b) }}</em></p>
                     <template v-if="b.yield != null">
                       <p><span>타정 수율</span><b class="num" :class="{ bad: below(b) }">{{ fx(b.yield) }}</b></p>
