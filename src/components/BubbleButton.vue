@@ -35,7 +35,7 @@ watch(() => props.disabled, (off) => { if (off) playing.value = false })
       <i v-for="n in 3" :key="'a' + n" class="bubble-dot up" :class="'d' + n"></i>
       <i v-for="n in 3" :key="'b' + n" class="bubble-dot down" :class="'d' + n" :data-last="n === 3 ? '' : undefined"></i>
     </span>
-    <button v-bind="$attrs" class="btn primary btn-lg bubble-btn" :type="type" :disabled="disabled" @pointerenter="play" @focus="play"><slot /></button>
+    <button v-bind="$attrs" class="btn primary btn-lg bubble-btn" :type="type" :disabled="disabled" @pointerenter="play" @focus="$event.target.matches(':focus-visible') && play()"><slot /></button>
   </span>
 </template>
 
