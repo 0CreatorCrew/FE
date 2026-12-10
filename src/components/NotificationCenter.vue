@@ -4,6 +4,7 @@ import LoadFail from './LoadFail.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { notify as processNotify } from '../notify'
 import Sk from './Sk.vue'
+import AssetIcon from './AssetIcon.vue'
 import { notificationRows, notificationLine, notificationReturnFocus } from '../notificationPresentation'
 import { api } from '../api'
 import { auth, AUTH_STATE } from '../auth'
@@ -93,10 +94,7 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
         <template v-for="r in rows" :key="r.key">
           <p v-if="r.day" class="nc-day">{{ r.day }}</p>
           <article v-else class="nc-card" :class="[r.n.kind, { 'nc-unread-card': r.n.unread, 'nc-revision': r.n.revision }]">
-            <span class="nc-icon" :class="r.n.kind ? 'nc-warn' : 'nc-unlinked'" aria-hidden="true">
-              <svg v-if="r.n.kind" width="30" height="28" viewBox="0 0 52 48"><path class="nc-tri" d="M26 3.5c1.600 0 3 .8 3.800 2.200l19.600 34c1.700 3-.4 6.800-3.900 6.800h-39c-3.500 0-5.600-3.800-3.900-6.800l19.600-34C23 4.300 24.400 3.500 26 3.500z" /><path class="nc-bang" d="M26 17v13" /><circle class="nc-bang-dot" cx="26" cy="37.500" r="2.600" /></svg>
-              <svg v-else width="30" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6" /></svg>
-            </span>
+            <AssetIcon class="nc-asset" :name="r.n.kind === 'deviation' ? 'alert' : r.n.kind === 'trend' ? 'trend' : 'document'" :size="48" />
             <div class="nc-text">
               <div class="nc-head"><b><span v-if="r.n.unread" class="nc-unread" role="img" aria-label="읽지 않음"></span>{{ r.n.title }}<small v-if="center.server" class="nc-read-state">{{ r.n.read ? '읽음' : '읽지 않음' }}</small></b><time v-if="r.n.time" :datetime="r.n.createdAt">{{ r.n.time }}</time><span v-else class="nc-time">일시 기록 없음</span></div>
               <p>{{ line(r.n) }}</p>
@@ -135,12 +133,9 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
 .nc-card.deviation { --nc-accent: var(--status-danger-strong); --nc-soft: var(--status-danger-surface); }
 .nc-card.trend { --nc-accent: var(--status-warn); --nc-soft: var(--status-warn-surface); --nc-on: var(--text-primary); }
 .nc-card.nc-revision { --nc-accent: var(--action-primary-pressed); --nc-soft: var(--action-primary-tint); }
-.nc-card:hover, .nc-card:focus-within { border-color: var(--nc-accent); transform: translateY(-2px); }
-.nc-icon { width: calc(var(--space-24) * 2); height: calc(var(--space-24) * 2); border-radius: var(--radius-16); background: var(--nc-soft); color: var(--nc-accent); display: grid; place-items: center; }
-.nc-icon.nc-warn .nc-tri { fill: var(--nc-accent); stroke: none; }
-.nc-icon.nc-warn .nc-bang { fill: none; stroke: var(--nc-on); stroke-width: 4.5; stroke-linecap: round; }
-.nc-icon.nc-warn .nc-bang-dot { fill: var(--nc-on); stroke: none; }
-.nc-icon.nc-unlinked path { fill: none; stroke: currentColor; }
+.nc-card:hover, .nc-card:focus-within { background: var(--nc-soft); }
+.nc-card :deep(.nc-asset) { background: var(--nc-soft); transition: background 0.18s ease; }
+.nc-card:hover :deep(.nc-asset), .nc-card:focus-within :deep(.nc-asset) { background: var(--surface-card); }
 .nc-text { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-8); }
 .nc-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-4) var(--space-8); }
 .nc-head b { min-width: 0; flex: 1; font-size: var(--font-16); font-weight: 500; overflow-wrap: anywhere; }
