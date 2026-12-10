@@ -149,12 +149,11 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
 .qbatch-content :deep(.rp) { padding: 0; border: 0; background: var(--surface-card); animation: none; }
 @media (max-width: 760px) { .qbatch-stage { grid-template-columns: 1fr; gap: var(--space-16); } .qbatch-content { padding: var(--space-12); margin-left: calc(var(--qbatch-marker-size) + var(--qbatch-marker-gap)); } }
 @media (prefers-reduced-motion: reduce) { .qbatch-stage { animation: none; } .qbatch-stage.current .qbatch-mark::after { animation: none; opacity: 0; } .qbatch-fill, .qbatch-mark { transition: none; } }
-/* 단계 줄은 틀 없이 번호 원, 잇는 선, 제목과 상태만 남긴다. 내용 카드만 흰 틀을 갖는다 */
-.qbatch { --qbatch-marker-size: 28px; --qbatch-stage-gap: var(--space-20); --qbatch-stage-border: 0px; }
-.qbatch .qbatch-stage, .qbatch .qbatch-stage.current, .qbatch .qbatch-stage.wait { padding: 0; border: 0; background: none; --qbatch-marker-offset: calc(var(--qbatch-marker-size) / 2); }
-.qbatch .qbatch-stage .qbatch-track, .qbatch .qbatch-stage.wait .qbatch-track { padding-top: 0; gap: var(--space-12); }
-.qbatch .qbatch-stage::after { left: calc(var(--qbatch-marker-size) / 2 - 0.5px); border-color: var(--border-line); border-left-width: 2px; left: calc(var(--qbatch-marker-size) / 2 - 1px); }
-.qbatch .qbatch-fill { left: calc(var(--qbatch-marker-size) / 2 - 1px); }
+/* 단계마다 옅은 틀로 영역을 나눈다. 지금 단계의 틀만 키 컬러의 옅은 파랑으로 켠다(번쩍이는 색은 쓰지 않는다) */
+.qbatch { --qbatch-marker-size: 28px; --qbatch-stage-gap: var(--space-12); }
+.qbatch .qbatch-stage.current { border-color: color-mix(in srgb, var(--action-primary) 45%, var(--border-line)); background: var(--action-primary-tint); }
+.qbatch .qbatch-stage::after { border-color: var(--border-line); border-left-width: 2px; left: calc(var(--space-16) + var(--qbatch-marker-size) / 2 - 1px); }
+.qbatch .qbatch-track { gap: var(--space-8); }
 .qbatch .qbatch-labels { padding-top: calc(var(--space-4) / 2); }
 .qbatch .qbatch-labels > b { font-size: var(--font-17); font-weight: 700; color: var(--text-primary); }
 .qbatch .qbatch-labels small { font-size: var(--font-13); color: var(--text-secondary); }
