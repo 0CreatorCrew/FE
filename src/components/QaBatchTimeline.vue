@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { dashboardStages, monitoringAnalysis, dashboardFocusTarget, rcaReportPrimary, QA_STAGE } from '../qaDashboard'
 import { submissionPath } from '../submissions'
@@ -30,9 +30,18 @@ const rcaPrimary = computed(() => rcaReportPrimary(props.request, capa.state.rec
 // 왼쪽 표시와 선은 지금 단계까지 채워져 있다. 다른 단계에 마우스를 올리거나 초점이 가면 그 단계까지 차례로 채워지고, 벗어나면 차례로 돌아간다
 const reached = computed(() => { const list = stages.value; const now = list.findIndex((s) => s.state === QA_STAGE.CURRENT); return now >= 0 ? now : list.findLastIndex((s) => s.state === QA_STAGE.DONE) })
 const lit = ref({ active: null, prev: null })
-const point = (index) => { const active = index ?? (reached.value >= 0 ? reached.value : null); if (lit.value.active !== active) lit.value = { active, prev: lit.value.active } }
-watch(reached, () => point(null), { immediate: true })
-const cascade = (index) => { const filled = cascadeFilled(index, lit.value.active), late = cascadeDelays(index, lit.value.active, lit.value.prev); return { class: { 'qbatch-dot-on': filled.dot, 'qbatch-line-on': filled.line }, style: { '--qbatch-dot-late': late.dot + 's', '--qbatch-line-late': late.line + 's' } } }
+// 마우스가 올라간 단계와 자판 초점이 있는 단계는 따로 적는다(하나가 떠나도 다른 하나가 남아 있으면 그 단계까지 채운다). 마우스가 먼저다
+let over = null, keyed = null
+const apply = () => { const active = over ?? keyed ?? (reached.value >= 0 ? reached.value : null); if (lit.value.active !== active) lit.value = { active, prev: lit.value.active } }
+const hover = (index) => { over = index; apply() }
+// Tab으로 옮겨 온 초점만 센다. 프로그램이 준 초점(보고서에서 돌아왔을 때의 도착 초점)과 마우스로 누른 초점은 채움을 바꾸지 않는다
+let tabbedAt = -Infinity
+const onKey = (event) => { if (event.key === 'Tab') tabbedAt = performance.now() }
+onMounted(() => window.addEventListener('keydown', onKey, true))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
+const focusAt = (index) => { keyed = index != null && performance.now() - tabbedAt < 200 ? index : null; apply() }
+watch(reached, apply, { immediate: true })
+const cascade = (index) => { const filled = cascadeFilled(index, lit.value.active), late = cascadeDelays(index, lit.value.active, lit.value.prev); return { class: { 'qbatch-dot-on': filled.dot, 'qbatch-line-on': filled.line }, dot: { '--qbatch-dot-late': late.dot + 's' }, line: { '--qbatch-line-late': late.line + 's' } } }
 const stageStatus = { [QA_STAGE.CURRENT]: '진행 중', [QA_STAGE.DONE]: '완료', [QA_STAGE.WAIT]: '예정' }
 const selected = computed(() => analysis.value?.result.cards.some((c) => c.id === route.query.cause) ? route.query.cause : '')
 const expanded = computed(() => route.query.analysis === '1')
@@ -60,13 +69,13 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
 </script>
 
 <template>
-  <section ref="root" class="qbatch" :style="{ '--qbatch-dot-time': DOT_SECONDS + 's', '--qbatch-line-time': LINE_SECONDS + 's' }" :aria-label="'Code ' + code + ', Batch ' + batch.no + ' 업무 진행'" @pointerleave="point(null)" @focusout="!$event.currentTarget.contains($event.relatedTarget) && point(null)">
+  <section ref="root" class="qbatch" :style="{ '--qbatch-dot-time': DOT_SECONDS + 's', '--qbatch-line-time': LINE_SECONDS + 's' }" :aria-label="'Code ' + code + ', Batch ' + batch.no + ' 업무 진행'" @pointerleave="hover(null)" @focusout="!$event.currentTarget.contains($event.relatedTarget) && focusAt(null)">
     <Sk v-if="loading" h="360px" />
     <template v-else-if="!failed">
-    <section v-for="(stage, index) in stages" :key="stage.id" class="qbatch-stage" :class="[stage.state, 'qbatch-' + stage.id, cascade(index).class]" :style="cascade(index).style" :aria-current="stage.state === 'current' ? 'step' : undefined" @pointerenter="point(index)" @focusin="point(index)">
-      <i class="qbatch-fill" aria-hidden="true"></i>
+    <section v-for="(stage, index) in stages" :key="stage.id" class="qbatch-stage" :class="[stage.state, 'qbatch-' + stage.id, cascade(index).class]" :aria-current="stage.state === 'current' ? 'step' : undefined" @pointerenter="hover(index)" @focusin="focusAt(index)">
+      <i class="qbatch-fill" :style="cascade(index).line" aria-hidden="true"></i>
       <div class="qbatch-track">
-        <span class="qbatch-mark" aria-hidden="true">
+        <span class="qbatch-mark" :style="cascade(index).dot" aria-hidden="true">
           <img v-if="stage.state === 'current'" class="qbatch-icon" :src="currentIcon" alt="" />
           <template v-else-if="stage.state === 'done'"><img class="qbatch-icon" :src="doneIcon" alt="" /><svg class="qbatch-check" width="10" height="8" viewBox="0 0 10 8"><path d="M1 4l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" /></svg></template>
           <img v-else class="qbatch-icon" :src="waitIcon" alt="" />
@@ -123,8 +132,6 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
 .qbatch-stage.current .qbatch-track { color: var(--action-primary-pressed); }
 .qbatch-mark { position: relative; z-index: 2; width: var(--qbatch-marker-size); height: var(--qbatch-marker-size); flex: none; color: var(--text-on-accent); border-radius: 50%; transition: transform var(--qbatch-dot-time) ease var(--qbatch-dot-late, 0s), box-shadow var(--qbatch-dot-time) ease var(--qbatch-dot-late, 0s); }
 .qbatch-dot-on .qbatch-mark { transform: scale(1.1); box-shadow: 0 0 0 2px var(--action-primary); }
-.qbatch-labels > b { transition: color var(--qbatch-dot-time) ease var(--qbatch-dot-late, 0s); }
-.qbatch-dot-on .qbatch-labels > b { color: var(--action-primary-pressed); }
 .qbatch-icon, .qbatch-check { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
 .qbatch-stage.current .qbatch-mark::after { content: ''; position: absolute; inset: -1px; border: 1px solid var(--action-primary); border-radius: 50%; pointer-events: none; animation: qbatch-current-ring 2.6s var(--ease-out) infinite; }
 @keyframes qbatch-current-ring { 0% { transform: scale(0.85); opacity: 0.6; } 85%, 100% { transform: scale(1.6); opacity: 0; } }

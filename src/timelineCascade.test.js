@@ -23,3 +23,14 @@ it('표시는 지금 단계까지, 선은 지금 단계 앞까지 채워진다',
   expect([0, 1, 2, 3].map((i) => cascadeFilled(i, 1))).toEqual([{ dot: true, line: true }, { dot: true, line: false }, { dot: false, line: false }, { dot: false, line: false }])
   expect(cascadeFilled(0, null)).toEqual({ dot: false, line: false })
 })
+
+it('모두 비워질 때는 끝에서 위로 차례로 돌아간다', () => {
+  expect([0, 1, 2].map((i) => cascadeDelays(i, null, 2).dot)).toEqual([0.16, 0.08, 0])
+  expect([0, 1].map((i) => cascadeDelays(i, null, 2).line)).toEqual([0.12, 0.04])
+  expect(cascadeFilled(0, null)).toEqual({ dot: false, line: false })
+})
+
+it('단계가 하나뿐이면 늦춤이 없고 선도 채우지 않는다', () => {
+  expect(cascadeDelays(0, 0, null)).toEqual({ dot: 0, line: 0.04 })
+  expect(cascadeFilled(0, 0)).toEqual({ dot: true, line: false })
+})
