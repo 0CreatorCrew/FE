@@ -9,6 +9,7 @@ import { useCapaFinalReport } from '../useCapaFinalReport'
 import { useCapaPlanWrite } from '../useCapaPlanWrite'
 import { canApproveFinalReport } from '../capaFinalReportActions'
 import { capaIncidentBack } from '../capaFinalReportNavigation'
+import { capaEvaluationTarget } from '../capaEvaluationNavigation'
 import { capaEvaluationBackLink } from '../qaDashboard'
 import { CAPA_REPORT_STATE, createCapaReportActions, reportLabel, restoreCapaReport } from '../qaCapaReport'
 import { capaResultDocuments } from '../qaCapaResult'
@@ -77,6 +78,8 @@ const list = computed(() => ({ path: '/qa/reports', query: { code: String(route.
 const fromDashboard = computed(() => realQuery.value ? (notificationCapaBack(data.value, window.history.state, auth.user) ?? capaIncidentBack(data.value, route.query, window.history.state, auth.user)).to.path.startsWith('/qa/monitoring') : reportFromDashboard(identity, window.history.state))
 const dashboard = computed(() => realQuery.value ? { path: '/qa/monitoring', query: { ...route.query, code: data.value?.report.code, batch: data.value?.report.batch } } : reportDashboardTarget(identity, QA_FOCUS_STAGE.CAPA, route.query))
 const entryBack = computed(() => realQuery.value ? (notificationCapaBack(data.value, window.history.state, auth.user) ?? capaIncidentBack(data.value, route.query, window.history.state, auth.user)) : reportBackLink(identity, QA_FOCUS_STAGE.CAPA, window.history.state, { label: '보고서 관리', to: list.value }))
+const evaluationLink = computed(() => realQuery.value && auth.status === 'ready' && !auth.pending && !auth.reloading && !auth.recoverable
+  ? capaEvaluationTarget(data.value, route.query, window.history.state, auth.user) : null)
 const batchLabel = computed(() => realQuery.value ? data.value?.report.batch ?? '' : route.params.batch)
 const sourceKey = ref('')
 const documents = computed(() => realQuery.value ? [] : capaResultDocuments(state.value.source))
@@ -102,7 +105,7 @@ function editCell({ section, table, row, column, value }) {
 </script>
 
 <template>
-  <TopBar :crumbs="[entryBack, { label: 'Batch ' + batchLabel }, { label: 'CAPA 보고서' }]"><RouterLink v-if="data && !fromDashboard" class="btn btn-lg" :to="dashboard">수율 대시보드에서 보기</RouterLink></TopBar>
+  <TopBar :crumbs="[entryBack, { label: 'Batch ' + batchLabel }, { label: 'CAPA 보고서' }]"><RouterLink v-if="evaluationLink" class="btn btn-lg" :to="evaluationLink">유효성 평가 보기</RouterLink><RouterLink v-if="data && !fromDashboard" class="btn btn-lg" :to="dashboard">수율 대시보드에서 보기</RouterLink></TopBar>
   <div v-if="error || (!loading && !data)" class="body">
     <LoadFail v-if="error" :error="error" @retry="reload" />
     <section v-else class="card qcr-state" role="status"><h2>연결된 완료 평가가 없습니다</h2><p>같은 사건의 유효성 평가를 완료한 뒤 보고서를 작성할 수 있습니다.</p><RouterLink class="btn" :to="back.to">수율 대시보드</RouterLink></section>

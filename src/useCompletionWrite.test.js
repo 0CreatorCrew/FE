@@ -194,3 +194,29 @@ it.each([8, 9])('종결 후 일반 복귀의 기록 소유자 %s를 현재 사�
   edit(page, '종결 검토 의견'); await page.complete()
   expect(router.push).toHaveBeenCalledWith(personId === 8 ? { path: '/qa/reports', query: { q: 'QA 검색', opened: ['incident:29'], offset: '20' } } : { path: '/qa/reports' })
 })
+
+it.each([false, true])('실제 목록 생성 origin의 pending=%s·빈 검색을 종결 후 복귀에서도 보존한다 (HTTP fixture)', async pending => {
+  const { reportListDocumentTargets } = await import('./reportListDocumentTargets')
+  const { readIncidentPage, incidentReportRows } = await import('./incidentReports')
+  const { incidentRouteQuery, readIncidentQuery, incidentOpened } = await import('./incidentQuery')
+  const current = { personId: 8, role: 'quality', version: 1 }
+  const query = incidentRouteQuery(readIncidentQuery({ pending_only: pending, q: '', product_code: ['0013'], display_status: ['완료 보고서 검토 중'], sort: 'batch', order: 'asc', limit: '50', offset: '100' }), ['incident:29', 'incident:31'])
+  const fixture = { incident_id: 29, incident_no: 'INC-fixture', incident_type: '수율 일탈', incident_type_label: '수율 일탈', product_code: '0013', product_name: '제품 fixture', batch_no: '851',
+    order_id: 8800, step_no: 3, process_name: '타정', status: '완료보고서 작성 중', display_status: '완료 보고서 검토 중', pending: false,
+    assignee: { role: '품질 담당자', person_id: 8, person_name: null }, updated_at: '2026-12-09T09:00:00',
+    documents: [{ kind: 'completion', title: '완료 보고서', document_no: 'CR-fixture', status_label: '작성 중', available: true }] }
+  const pageData = readIncidentPage({ items: [fixture], total: 1, limit: 50, offset: 100 })
+  const [row] = reportListDocumentTargets(incidentReportRows(pageData, query, 8, true), { owner: current, path: '/qa/reports', query })
+  const target = row.documents.find(item => item.reference.kind === 'completion').action.to
+  window.history.state = structuredClone(target.state)
+  const before = structuredClone(window.history.state)
+  const { page, router } = await createPage({ path: target.path, query: target.query })
+  edit(page, '목록 복귀 fixture 의견'); expect(await page.complete()).toBe(true)
+  const returned = router.push.mock.calls[0][0]
+  expect(returned).toEqual({ path: '/qa/reports', query: Object.fromEntries(Object.entries(query).filter(([, value]) => value !== undefined)) })
+  expect(readIncidentQuery(returned.query)).toEqual(readIncidentQuery(query))
+  expect(incidentOpened(returned.query)).toEqual(incidentOpened(query))
+  expect(returned.query).not.toHaveProperty('q')
+  expect(window.history.state).toEqual(before)
+  expect(fetch.mock.calls.every(([url]) => /^\/api\/v1\/completion\/29(?:\/approve)?$/.test(url))).toBe(true)
+})

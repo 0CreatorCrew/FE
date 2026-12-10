@@ -88,3 +88,16 @@ describe('알림 복귀 우선 처리와 실제 호출 경로', () => {
     expect(source.match(/notificationCapaBack\(data\.value, window\.history\.state, auth\.user\) \?\? capaIncidentBack/g)).toHaveLength(2)
   })
 })
+
+it('최상위 undefined만 생략하고 빈 문자열·null·빈 배열·배열 순서를 보존한다', () => {
+  const history = freeze(state({ ...origin(), query: { omitted: undefined, q: '', flag: null, empty: [], ordered: ['b', null, 'a'] } }))
+  const before = structuredClone(history), result = capaIncidentBack(data, routeQuery, history, user)
+  expect(result.to).toEqual({ path: '/qa/reports', query: { q: '', flag: null, empty: [], ordered: ['b', null, 'a'] } })
+  expect(result.to.query.empty).not.toBe(history.qaReportOrigin.query.empty)
+  expect(result.to.query.ordered).not.toBe(history.qaReportOrigin.query.ordered)
+  expect(Object.hasOwn(history.qaReportOrigin.query, 'omitted')).toBe(true)
+  expect(history).toEqual(before)
+})
+it.each([{}, 0, false, () => {}, [['nested']], [undefined], ['valid', undefined], [1], [false]])('undefined와 허용하지 않은 값 %j가 공존하면 전체 query를 거부한다', value => {
+  expect(back({ ...origin(), query: { omitted: undefined, bad: value, q: '검색' } })).toEqual(fallback)
+})
