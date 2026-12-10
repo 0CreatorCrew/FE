@@ -13,12 +13,13 @@ const faceReady = ref(false)
 // 창을 마우스로 닫아 프로그램이 돌려준 초점은 테두리도 없으므로 웃지 않는다
 const over = ref(false), keyed = ref(false)
 const happy = computed(() => over.value || keyed.value)
-let idle = 0
+// 화면이 자료를 기다리는 동안은 주 스레드가 비어 있어 쉬는 틈이 바로 온다. 화면 조각과 첫 자료 요청이 먼저 나가도록 1.2초를 기다린 뒤 쉬는 틈을 찾는다
+let wait = 0, idle = 0
 onMounted(() => {
   const want = () => { faceWanted.value = true }
-  idle = window.requestIdleCallback ? window.requestIdleCallback(want, { timeout: 3000 }) : window.setTimeout(want, 1200)
+  wait = window.setTimeout(() => { if (window.requestIdleCallback) idle = window.requestIdleCallback(want, { timeout: 2000 }); else want() }, 1200)
 })
-onBeforeUnmount(() => (window.cancelIdleCallback ?? window.clearTimeout)(idle))
+onBeforeUnmount(() => { window.clearTimeout(wait); window.cancelIdleCallback?.(idle) })
 const open = ref(false)
 const launch = ref(null)
 // 접으면 초점을 단추로 돌려 준다. 단추는 다시 그려진 뒤에야 초점을 받는다
