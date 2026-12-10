@@ -1,7 +1,7 @@
 <script setup>
 // 물어보기. 오른쪽 아래 단추를 누르면 그 자리에 창이 열리고, 창을 접으면 단추가 돌아온다. 어느 화면에서나 보인다.
 // 첫 묶음에는 이 단추만 넣고, 창 안쪽(AskPanel.vue)은 처음 열 때 받는다.
-import { defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
 const AskPanel = defineAsyncComponent(() => import('./AskPanel.vue'))
 // 단추의 노란 얼굴. 그림 파일(약 128 kB)은 첫 화면이 그려진 뒤 쉬는 틈에 받고, 받기 전이나 받지 못한 때에는 말풍선 그림을 둔다
@@ -9,7 +9,10 @@ const NoFace = { render: () => null }
 const AgentBot = defineAsyncComponent(() => import('./AgentBot.vue').then((got) => { faceReady.value = true; return got }).catch(() => NoFace))
 const faceWanted = ref(false)
 const faceReady = ref(false)
-const happy = ref(false)
+// 마우스를 올렸을 때와 자판으로 초점이 왔을 때 웃는다. 둘은 따로 센다(하나가 끝나도 다른 하나가 남아 있으면 계속 웃는다).
+// 창을 마우스로 닫아 프로그램이 돌려준 초점은 테두리도 없으므로 웃지 않는다
+const over = ref(false), keyed = ref(false)
+const happy = computed(() => over.value || keyed.value)
 let idle = 0
 onMounted(() => {
   const want = () => { faceWanted.value = true }
@@ -29,7 +32,7 @@ async function close() {
 <template>
   <div class="ask" :class="{ open }" @keydown.esc="open && close()">
     <AskPanel v-if="open" id="ask-panel" @close="close" />
-    <button v-show="!open" ref="launch" type="button" class="ask-launch" aria-haspopup="dialog" :aria-expanded="open" @click="open = true" @pointerenter="happy = true" @pointerleave="happy = false" @focus="happy = true" @blur="happy = false">
+    <button v-show="!open" ref="launch" type="button" class="ask-launch" aria-haspopup="dialog" :aria-expanded="open" @click="open = true" @pointerenter="over = true" @pointerleave="over = false" @focus="keyed = $event.target.matches(':focus-visible')" @blur="keyed = false">
       <span class="ask-face" aria-hidden="true">
         <svg v-if="!faceReady" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v10.5H10l-4.5 3.5V16H4z" /></svg>
         <AgentBot v-if="faceWanted" v-show="faceReady" :size="28" :happy="happy" />
