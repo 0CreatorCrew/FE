@@ -715,7 +715,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
 
       <!-- 다시 받는 동안에는 앞 목록을 흐리게 남겨 높이가 튀지 않게 하고, 누르지 못하게 한다 -->
       <div v-else-if="!(loading || firstLoad || (onHistory && !pastReady && (!past.key || !past.runs.length)))" class="runs" :class="{ stale: onHistory && !pastReady, held: caseHold }" :aria-busy="caseHold || (onHistory && !pastReady)" :inert="caseHold || (onHistory && !pastReady)">
-        <article v-for="r in sec.runs" v-show="alone(sec, r)" :key="r.id ?? r.from" :data-run="r.from" class="run" :class="{ hot: summary(r).active, open: sec.opened === r }">
+        <article v-for="r in sec.runs" v-show="alone(sec, r)" :key="r.id ?? r.from" :data-run="r.from" class="run" :class="{ hot: summary(r).active, open: sec.opened === r || r.batches.some((b) => b.no === pickNo) }">
           <div class="row">
             <button type="button" class="info" :aria-label="'Batch ' + r.from + '부터 ' + r.to + ' 열기'" @click="openRun(r)">
               <p><b>Batch {{ r.from === r.to ? r.from : r.from + '~' + r.to }}</b></p>
@@ -1127,6 +1127,6 @@ g.act .halo { opacity: 0; }
 .moving g.running .tag { animation: none; }
 /* 고른 배치는 올렸을 때보다 조금 더 짙은 바탕을 칸 전체에 깐다(테두리와 글은 두지 않는다) */
 g.sel .hit, g.pick .hit, g.sel:hover .hit, g.pick:hover .hit { fill: var(--action-neutral); }
-/* 고른 배치가 든 연속 생산은 테두리를 옅은 회색으로 은은하게 두른다. 고른 배치의 번호 원과 점은 색도 크기도 바꾸지 않는다(칸 바탕만 조금 짙어진다) */
-.chartcard .run.open { box-shadow: 0 0 0 1.5px var(--border-control); transition: box-shadow 0.2s ease; }
+/* 고른 배치가 든 연속 생산은 올렸을 때와 같은 바탕에 테두리를 옅은 회색으로 은은하게 두른다. 고른 배치의 번호 원과 점은 색도 크기도 바꾸지 않는다(칸 바탕만 조금 짙어진다) */
+.chartcard .run.open { background: var(--soft); box-shadow: 0 0 0 1.5px var(--border-control); transition: box-shadow 0.2s ease; }
 </style>
