@@ -160,6 +160,9 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
 .qbatch .qbatch-stage::after { border-color: var(--border-line); border-left-width: 2px; left: calc(var(--space-24) + var(--qbatch-marker-size) / 2 - 1px); }
 .qbatch .qbatch-fill { left: calc(var(--space-24) + var(--qbatch-marker-size) / 2 - 1px); }
 .qbatch .qbatch-track { gap: var(--space-8); }
+/* 표시와 제목을 조금 내려 오른쪽 내용의 첫 줄과 높이를 맞춘다(예정 단계는 틀이 낮아 그대로 둔다) */
+.qbatch .qbatch-stage:not(.wait) { --qbatch-marker-offset: calc(var(--space-16) + var(--space-24) + var(--space-16) + var(--qbatch-marker-size) / 2); }
+.qbatch .qbatch-stage:not(.wait) .qbatch-track { padding-top: calc(var(--space-24) + var(--space-16)); }
 .qbatch .qbatch-labels { padding-top: calc(var(--space-4) / 2); }
 .qbatch .qbatch-labels > b { font-size: var(--font-17); font-weight: 700; color: var(--text-primary); }
 .qbatch .qbatch-labels small { font-size: var(--font-13); color: var(--text-secondary); }

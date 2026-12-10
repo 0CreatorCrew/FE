@@ -42,9 +42,9 @@ const setRca = (el) => { rcaSlot.value = el }
 .prail-content { min-width: 0; }
 /* 배치 카드의 '일탈 발생' 제목은 줄의 제목과 겹치므로 눈에만 감춘다(초점과 읽어 주기는 그대로) */
 .prail-body :deep(.bcase-incident-title) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.prail-track { display: flex; gap: var(--space-8); align-items: flex-start; padding-top: var(--space-4); }
+.prail-track { display: flex; gap: var(--space-8); align-items: flex-start; padding-top: var(--space-16); }
 /* 다음 단계로 이어지는 선. 끝난 단계 아래는 파란 실선 */
-.prail-stage:not(:last-child)::after { content: ''; position: absolute; left: calc(var(--space-24) + 13px); top: calc(var(--space-20) + var(--space-4) + 28px); bottom: calc(-1 * var(--space-12) - var(--space-20) - var(--space-4) - 1px); z-index: 1; border-left: 2px solid var(--action-primary); }
+.prail-stage:not(:last-child)::after { content: ''; position: absolute; left: calc(var(--space-24) + 13px); top: calc(var(--space-20) + var(--space-16) + 28px); bottom: calc(-1 * var(--space-12) - var(--space-20) - var(--space-16) - 1px); z-index: 1; border-left: 2px solid var(--action-primary); }
 .prail-mark { position: relative; z-index: 1; width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--action-primary); color: var(--text-on-accent); font-size: var(--font-13); }
 .prail-mark b { font-weight: 700; line-height: 1; }
 /* 지금 단계는 되풀이되는 움직임 없이 옅은 테 한 겹으로만 알린다 */
