@@ -284,8 +284,6 @@ function playRise() {
   growFrame = requestAnimationFrame(step)
 }
 onBeforeUnmount(() => cancelAnimationFrame(growFrame))
-// 그래프가 새로 보일 때마다 편다: 스켈레톤이 걷힐 때, 제품을 바꿀 때, 실시간과 과거 이력을 오갈 때, 달이나 기간을 바꿀 때, 과거 이력 자료가 도착할 때
-watch([() => !loading.value && !firstAll.value && (!onHistory.value || pastReady.value), code, () => route.path, () => route.query.month, () => past.key], ([shown]) => { if (shown) playRise() }, { immediate: true, flush: 'post' })
 const flatY = (r) => runLimit(r) != null ? y(runLimit(r)) : TOP + PLOT / 2
 const yy = (b, i, r) => { const to = y(b.yield); const from = flatY(r); return from + (to - from) * riseAt(grow.value, i, r.batches.length) }
 const rising = computed(() => grow.value < HOLD_SECONDS)
@@ -337,13 +335,17 @@ function period(r) {
 
 let mounted = true
 onBeforeUnmount(() => { mounted = false; ro?.disconnect() })
-let ro
+let ro, watchedPlot = null
+// 그래프 칸의 폭을 잰다. 카드 폭은 그대로인데 그래프 칸만 달라지는 때(스켈레톤이 걷힐 때 등)에도 다시 재도록 그 칸 자체도 지켜본다.
+// 그러지 않으면 처음에 좁게 잰 값이 남아 있다가 배치를 고를 때에야 고쳐져, 고르는 순간 칸 간격이 벌어진다
 function measurePlot() {
   const el = [...(chartCard.value?.querySelectorAll('.plot') || [])].find((e) => e.offsetWidth > 0)
-  if (el) plotW.value = Math.max(0, el.clientWidth - GUTTER)
+  if (!el) return
+  if (ro && el !== watchedPlot) { if (watchedPlot) ro.unobserve(watchedPlot); ro.observe(el); watchedPlot = el }
+  plotW.value = Math.max(0, el.clientWidth - GUTTER)
 }
 watch(() => chartCard.value, (el) => {
-  ro?.disconnect()
+  ro?.disconnect(); watchedPlot = null
   if (!el) return
   ro = new ResizeObserver(measurePlot); ro.observe(el); nextTick(measurePlot)
 }, { flush: 'post' })
@@ -497,6 +499,9 @@ function toRca() {
 // 배치 카드가 열려 있는 동안에는 그 배치가 든 연속 생산만 남긴다. 접으면 다시 다 보인다
 const alone = (sec, r) => !sec.opened || sec.opened === r
 const route = useRoute()
+// (route를 쓰므로 선언 뒤에 둔다. 앞에 두면 화면이 열릴 때마다 오류가 나 실패 안내가 뜬다)
+// 그래프가 새로 보일 때마다 편다: 스켈레톤이 걷힐 때, 제품을 바꿀 때, 실시간과 과거 이력을 오갈 때, 달이나 기간을 바꿀 때, 과거 이력 자료가 도착할 때
+watch([() => !loading.value && !firstAll.value && (!onHistory.value || pastReady.value), code, () => route.path, () => route.query.month, () => past.key], ([shown]) => { if (shown) playRise() }, { immediate: true, flush: 'post' })
 const router = useRouter()
 // 배치 카드 머리의 유사 사례 고르기에 쓰는 값. 배치 카드(BatchCase)가 받은 것을 올려 준다(호출은 한 번)
 const batchCase = reactive({})
