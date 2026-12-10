@@ -69,7 +69,7 @@ it.each([0, 408, 500, 503, 200, 204])('POST %s·콜백 오류 가정은 승인 �
   const s = await setup(); s.api.approveServerRcaReport.mockRejectedValue(error(status)); s.api.capaReport.mockRejectedValue(error(404))
   await s.actions.approve(); expect(s.state.uncertain).toBe('approve'); expect(s.state.approvalReceipt).toBeNull()
   expect(rcaApprovalReflected(s.state.report)).toBe(true); expect(s.state.capaStatus).toBe('waiting')
-  expect(rcaApprovalNotice(s.state)).toContain('미확정'); expect(rcaApprovalNotice(s.state)).toContain('승인 이후 상태는 확인')
+  expect(rcaApprovalNotice(s.state)).toBe('승인 처리 여부가 미확정입니다. 다시 불러와 주세요.')
   expect(rcaApprovalCapaNotice(s.state)).not.toContain('실패'); await s.actions.reload(); await s.actions.approve()
   expect(s.api.approveServerRcaReport).toHaveBeenCalledTimes(1)
 })
@@ -90,7 +90,7 @@ it.each([403, 404, 409, 0])('사전 GET %s 실패는 승인 POST 미전송으로
 it.each([403, 500, 0])('CAPA GET %s 오류를 RCA 승인 실패나 CAPA 분석 실패로 바꾸지 않는다', async status => {
   const s = await setup(); s.api.capaReport.mockRejectedValue(error(status)); await s.actions.approve()
   expect(s.state.approvalReceipt).toBeTruthy(); expect(s.state.capaStatus).toBe('error'); expect(s.state.uncertain).toBeNull()
-  expect(rcaApprovalCapaNotice(s.state)).toContain('분석 실패를 뜻하지 않습니다')
+  expect(rcaApprovalCapaNotice(s.state)).toBe('CAPA 보고서를 불러오지 못했습니다.'); expect(rcaApprovalReflected(s.state.report)).toBe(true)
 })
 it('CAPA404 후 보고서 재조회가 CAPA 조회나 승인을 자동 반복하지 않는다', async () => {
   const s = await setup(); s.api.capaReport.mockRejectedValueOnce(error(404)); await s.actions.approve()
@@ -177,4 +177,10 @@ it('완료 보고서를 처음 조회해도 승인 안내나 CAPA 조회 동작�
   await s.actions.open({ incidentId: 2 })
   expect(rcaApprovalNotice(s.state)).toBe(''); expect(s.state.capaStatus).toBe('idle')
   expect(s.api.capaReport).not.toHaveBeenCalled(); expect(s.api.approveServerRcaReport).not.toHaveBeenCalled()
+})
+
+it('정상 승인/생성 대기의 내부 상태를 유지하되 메타 안내를 표시하지 않는다', () => {
+  expect(rcaApprovalNotice({ approvalReceipt: {}, uncertain: null })).toBe('')
+  expect(rcaApprovalCapaNotice({ capaStatus: 'waiting' })).toBe('')
+  expect(rcaApprovalCapaNotice({ capaStatus: 'ready' })).toBe('')
 })

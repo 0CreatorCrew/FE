@@ -54,7 +54,7 @@ export function acceptEvaluation(state, data, snapshot, mutation = false) {
 }
 export const evaluationCanEdit = state => state.server?.can_edit === true && state.server.status === EVALUATION_WRITING && !state.server.review.approved_at
 export const evaluationInputLocked = state => !evaluationCanEdit(state) || state.approving || state.needsApprovalCheck
-export function evaluationApprovalReason(state) {
+export function evaluationApprovalReason(state, { required = true } = {}) {
   const server = state.server
   if (!server) return '평가 자료를 불러오는 중입니다.'
   if (state.needsApprovalCheck) return '이전 승인 결과를 먼저 조회합니다.'
@@ -63,7 +63,7 @@ export function evaluationApprovalReason(state) {
   if (server.capa_running) return 'CAPA가 평가를 작성 중입니다.'
   if (!server.can_approve || server.status !== EVALUATION_WRITING) return '현재 계정·사건 상태에서는 평가를 승인할 수 없습니다.'
   if (evaluationDirty(state).length && !evaluationCanEdit(state)) return '저장 권한이 없어 미저장 입력을 승인에 반영할 수 없습니다.'
-  if (!state.values.review_opinion?.trim() || !state.values.overall_judgment) return '평가 의견과 종합 판정을 입력해 주세요.'
+  if (required && (!state.values.review_opinion?.trim() || !state.values.overall_judgment)) return '평가 의견과 종합 판정을 입력해 주세요.'
   return ''
 }
 export function evaluationWriteForm(state) {

@@ -44,7 +44,7 @@ it('작성 중에도 미변경 저장과 발송 권한 부족은 기존 비활�
 it('품질 담당자에게 공정 저장·발송 버튼을 노출하지 않는다', () => {
   const result = page({ role: ROLE.QUALITY }); expect(result['저장'].visible).toBe(false); expect(result['품질 담당자에게 보내기'].visible).toBe(false)
 })
-it('완료보고서 작성 중을 종결 완료로 오인하지 않고 기존 비활성 상태를 유지한다', () => {
+it('RCA 검토가 끝나 완료보고서 작성 중이면 공정 저장·발송 버튼을 숨기고 비활성 상태를 유지한다', () => {
   const result = page({ status: '완료보고서 작성 중', edit: false, submit: false })
-  expect(result).toEqual({ '저장': { visible: true, disabled: true }, '품질 담당자에게 보내기': { visible: true, disabled: true } })
+  expect(result).toEqual({ '저장': { visible: false, disabled: true }, '품질 담당자에게 보내기': { visible: false, disabled: true } })
 })

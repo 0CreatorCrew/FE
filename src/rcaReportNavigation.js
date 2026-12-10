@@ -19,8 +19,9 @@ export function rcaReportRouteIdentity(route, history, personId) {
   }
   const origin = history?.rcaReportOrigin
   if (origin) {
-    const expectedPath = `${route.meta?.qa ? '/qa' : ''}/rca/incidents/${identity.incidentId}`
-    if (origin.personId !== personId || origin.incidentId !== identity.incidentId || origin.path !== expectedPath) throw new Error('현재 계정과 사건의 RCA 복귀 정보를 확인해 주세요')
+    const prefix = route.meta?.qa ? '/qa' : ''
+    const allowed = [`${prefix}/rca/incidents/${identity.incidentId}`, `${prefix}/monitoring`, `${prefix}/monitoring/history`]
+    if (origin.personId !== personId || origin.incidentId !== identity.incidentId || !allowed.includes(origin.path)) throw new Error('현재 계정과 사건의 RCA 복귀 정보를 확인해 주세요')
     for (const key of ['code', 'batch', 'docNo', 'rcaId']) if (origin[key] != null) {
       if (identity[key] != null && String(identity[key]) !== String(origin[key])) throw new Error('RCA 보고서 진입 식별자가 일치하지 않습니다')
       identity[key] = origin[key]
@@ -37,8 +38,9 @@ export function serverRcaReportTarget(result, quality, personId, route) {
 }
 export function serverRcaReportBack(report, route, history, personId) {
   const quality = route.meta.qa === true, origin = history?.rcaReportOrigin
-  const expected = `${quality ? '/qa' : ''}/rca/incidents/${report?.incidentId}`
-  if (report && origin?.personId === personId && origin.incidentId === report.incidentId && origin.path === expected) return { label: 'RCA 분석', to: { path: origin.path, query: origin.query } }
+  const prefix = quality ? '/qa' : '', expected = [`${prefix}/rca/incidents/${report?.incidentId}`, `${prefix}/monitoring`, `${prefix}/monitoring/history`]
+  const matches = report && ['batch', 'rcaId', 'docNo', 'code'].every(key => origin?.[key] == null || String(origin[key]) === String(report[key]))
+  if (matches && origin?.personId === personId && origin.incidentId === report.incidentId && expected.includes(origin.path)) return { label: origin.path.includes('/monitoring') ? '수율 대시보드' : 'RCA 분석', to: { path: origin.path, query: { ...origin.query } } }
   const reference = reportQueryReference(history?.reportQueryTarget, personId, { ...route.params, kind: 'rca' })
   return { label: '보고서 관리', to: reportQueryBack(reference, quality) }
 }

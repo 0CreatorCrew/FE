@@ -58,7 +58,7 @@ export function readRcaReport(body, identity) {
   requireContract(Array.isArray(body.missing_fields) && Number.isInteger(body.unconfirmed_count))
   const s = body.sections, basic = s.basic, unknown = s.undetermined
   const report = { id: `rca-report:${body.incident_id}:${body.rca_id}`, realRcaReport: true, incidentId: body.incident_id, rcaId: body.rca_id,
-    incidentNo: body.incident_no, docNo: body.rca_no, code: body.product_code, batch: body.batch_no, type: '조사 보고서', title: 'RCA 보고서',
+    incidentNo: body.incident_no, docNo: body.rca_no, code: body.product_code, batch: body.batch_no, type: 'RCA 보고서', title: 'RCA 보고서',
     status: body.status_label, serverRcaReport: clone(body), sections: [
       section(1, '조사 기본정보', [record('RCA 문서번호', basic.rca_no), fieldRow(LABELS.department, basic.department, 'department'),
         record('조사 담당자', basic.investigator?.person_name), { ...record('조사 시작', basic.started_at), fieldId: 'rca.start' }, { ...record('조사 종료', basic.ended_at), fieldId: 'rca.end' },

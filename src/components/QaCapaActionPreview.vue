@@ -24,5 +24,5 @@ function retry() { if (actions.error.value) actions.reload(); else detail.reload
 </script>
 
 <template>
-  <QaCapaPreview :document="document" :subtitle="document.subtitle" compact :query-section="actions.data.value ? 2 : 0" :query-loading="loading" :query-error="error" @retry="retry" @open-document="select" @close="$emit('close')" />
+  <QaCapaPreview :document="document" :subtitle="document.subtitle" compact no-toc :query-section="actions.data.value ? 2 : 0" :query-loading="loading" :query-error="error" @retry="retry" @open-document="select" @close="$emit('close')" />
 </template>

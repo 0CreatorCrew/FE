@@ -118,3 +118,10 @@ export function createRcaReadApi(transport = http) {
     evidence: async (id, tab, result, options) => readRcaEvidence(await transport.get(`/rca/${rcaIncidentId(id)}/evidence`, { category_6m: rcaCategory(tab).name }, { ...options, expectedStatus: 200 }), id, tab, result),
   }
 }
+
+export async function restartRcaAnalysis(id, options = {}) {
+  const incidentId = rcaIncidentId(id)
+  const result = await http.post(`/rca/${incidentId}`, undefined, { ...options, expectedStatus: 202 })
+  if (result?.incident_id !== incidentId || !result.run || !runValid(result.run)) throw invalid()
+  return result
+}

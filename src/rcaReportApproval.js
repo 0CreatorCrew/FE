@@ -20,13 +20,10 @@ export function assertApprovalCapa(report, capa) {
   return capa
 }
 export function rcaApprovalNotice(state) {
-  if (state.uncertain === 'approve') return `승인 요청 처리 여부는 미확정입니다. ${rcaApprovalReflected(state.report) ? '서버에서 RCA 승인 이후 상태는 확인했습니다.' : '확인된 보고서를 유지합니다.'} 승인 요청을 자동 반복하지 않습니다.`
-  if (state.approvalReceipt) return 'RCA 승인 응답을 확인했습니다. CAPA 생성 또는 분석 성공은 별도로 확인해야 합니다.'
-  return ''
+  return state.uncertain === 'approve' ? '승인 처리 여부가 미확정입니다. 다시 불러와 주세요.' : ''
 }
 export function rcaApprovalCapaNotice(state) {
-  return ({ waiting: 'CAPA 보고서가 아직 조회되지 않습니다. 생성 여부와 실행 상태는 확인되지 않았습니다.', ready: '같은 사건의 CAPA 보고서를 조회했습니다.',
-    error: `CAPA 보고서를 조회하지 못했습니다. RCA 승인 상태와 별개이며 분석 실패를 뜻하지 않습니다. ${state.capaError}` })[state.capaStatus] ?? ''
+  return state.capaStatus === 'error' ? 'CAPA 보고서를 불러오지 못했습니다.' : ''
 }
 const approvalError = error => ({ 401: '로그인 상태를 다시 확인해 주세요.', 403: '현재 담당 QA 승인 권한이 없습니다.', 404: '승인 대상 사건 또는 RCA 보고서를 찾지 못했습니다.',
   409: '서버의 보고서 상태가 변경되었습니다.', 422: '서버의 승인 조건을 확인해 주세요.' })[error.status] ?? '승인 요청 처리 여부가 미확정입니다.'
@@ -62,7 +59,7 @@ export function createRcaApprovalActions(state, api, hooks) {
       const latest = await refresh(mine)
       if (!current(mine) || !latest) return null
       if (!canApproveRcaReport(latest, session())) {
-        state.notice = '최신 보고서의 승인 권한과 상태를 반영했습니다.'
+        state.notice = ''
         if (rcaApprovalReflected(latest)) await probeCapa(mine)
         return null
       }

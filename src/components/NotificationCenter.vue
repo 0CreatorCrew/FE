@@ -4,7 +4,6 @@ import LoadFail from './LoadFail.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { notify as processNotify } from '../notify'
 import Sk from './Sk.vue'
-import AssetIcon from './AssetIcon.vue'
 import { notificationRows, notificationLine, notificationReturnFocus } from '../notificationPresentation'
 import { api } from '../api'
 import { auth, AUTH_STATE } from '../auth'
@@ -94,7 +93,11 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
         <template v-for="r in rows" :key="r.key">
           <p v-if="r.day" class="nc-day">{{ r.day }}</p>
           <article v-else class="nc-card" :class="[r.n.kind, { 'nc-unread-card': r.n.unread, 'nc-revision': r.n.revision }]">
-            <AssetIcon class="nc-asset" :name="r.n.kind === 'deviation' ? 'alert' : r.n.kind === 'trend' ? 'trend' : 'document'" :size="48" />
+            <span class="nc-icon" :class="r.n.kind && (!r.n.category || r.n.category === 'yield') ? 'nc-warn' : 'nc-unlinked'" aria-hidden="true">
+              <svg v-if="r.n.kind && (!r.n.category || r.n.category === 'yield')" width="30" height="28" viewBox="0 0 52 48"><path class="nc-tri" d="M26 3.5c1.600 0 3 .8 3.800 2.200l19.600 34c1.700 3-.4 6.800-3.900 6.800h-39c-3.500 0-5.600-3.800-3.900-6.800l19.600-34C23 4.300 24.400 3.500 26 3.500z" /><path class="nc-bang" d="M26 17v13" /><circle class="nc-bang-dot" cx="26" cy="37.500" r="2.600" /></svg>
+              <svg v-else-if="r.n.category === 'analysis'" width="30" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6" /><path d="m15 15 6 6M6 12l3-4 3 2 2-3" /></svg>
+              <svg v-else width="30" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6" /></svg>
+            </span>
             <div class="nc-text">
               <div class="nc-head"><b><span v-if="r.n.unread" class="nc-unread" role="img" aria-label="읽지 않음"></span>{{ r.n.title }}<small v-if="center.server" class="nc-read-state">{{ r.n.read ? '읽음' : '읽지 않음' }}</small></b><time v-if="r.n.time" :datetime="r.n.createdAt">{{ r.n.time }}</time><span v-else class="nc-time">일시 기록 없음</span></div>
               <p>{{ line(r.n) }}</p>
@@ -124,9 +127,8 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
 .nc-panel { position: fixed; top: calc(var(--space-24) * 3 + var(--space-12)); right: var(--space-24); max-height: calc(100dvh - var(--space-24) * 4 - var(--space-12)); width: calc(var(--space-16) * 28); max-width: calc(100vw - var(--space-16) * 2); z-index: 21; border-radius: var(--radius-24); display: flex; flex-direction: column; background: var(--surface-muted); color: var(--text-primary); box-shadow: 0 var(--space-24) calc(var(--space-24) * 2) calc(var(--space-16) * -1) color-mix(in srgb, var(--text-primary) 40%, transparent); }
 .nc-header { display: flex; align-items: center; justify-content: space-between; padding: var(--space-24) var(--space-24) var(--space-12); }
 .nc-title { font-size: var(--font-20); font-weight: 500; }
-/* 닫기 단추는 그림 부품의 틀과 같은 모양: 테두리 없는 옅은 회색 원 */
-.nc-close { width: var(--btn-h-sm); height: var(--btn-h-sm); border-radius: 50%; border: 0; background: var(--action-neutral); color: var(--text-sub-strong); display: grid; place-items: center; transition: background 0.15s ease; }
-.nc-close:hover { background: color-mix(in srgb, var(--text-primary) 10%, transparent); }
+.nc-close { width: var(--btn-h-sm); height: var(--btn-h-sm); border-radius: var(--radius-10); border: 1px solid var(--border-control); background: var(--surface-card); color: var(--text-primary); display: grid; place-items: center; }
+.nc-close:hover { background: var(--action-neutral); }
 .nc-list { position: relative; overflow-y: auto; overflow-x: hidden; padding: var(--space-4) var(--space-16) var(--space-20); display: flex; flex-direction: column; gap: var(--space-12); }
 .nc-day { font-size: var(--font-13); font-weight: 500; color: var(--text-sub-strong); padding: var(--space-4) var(--space-8) 0; }
 .nc-empty { margin: var(--space-24) auto; padding: var(--space-16); color: var(--text-secondary); display: grid; justify-items: center; gap: var(--space-12); }
@@ -134,10 +136,12 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
 .nc-card.deviation { --nc-accent: var(--status-danger-strong); --nc-soft: var(--status-danger-surface); }
 .nc-card.trend { --nc-accent: var(--status-warn); --nc-soft: var(--status-warn-surface); --nc-on: var(--text-primary); }
 .nc-card.nc-revision { --nc-accent: var(--action-primary-pressed); --nc-soft: var(--action-primary-tint); }
-/* 올리거나 초점이 가면 그 알림의 옅은 색이 조금 더 짙게 켜진다 */
-.nc-card:hover, .nc-card:focus-within { background: color-mix(in srgb, var(--nc-accent) 9%, var(--nc-soft)); }
-.nc-card :deep(.nc-asset) { background: var(--nc-soft); transition: background 0.18s ease; }
-.nc-card:hover :deep(.nc-asset), .nc-card:focus-within :deep(.nc-asset) { background: var(--surface-card); }
+.nc-card:hover, .nc-card:focus-within { border-color: var(--nc-accent); transform: translateY(-2px); }
+.nc-icon { width: calc(var(--space-24) * 2); height: calc(var(--space-24) * 2); border-radius: var(--radius-16); background: var(--nc-soft); color: var(--nc-accent); display: grid; place-items: center; }
+.nc-icon.nc-warn .nc-tri { fill: var(--nc-accent); stroke: none; }
+.nc-icon.nc-warn .nc-bang { fill: none; stroke: var(--nc-on); stroke-width: 4.5; stroke-linecap: round; }
+.nc-icon.nc-warn .nc-bang-dot { fill: var(--nc-on); stroke: none; }
+.nc-icon.nc-unlinked path { fill: none; stroke: currentColor; }
 .nc-text { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-8); }
 .nc-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-4) var(--space-8); }
 .nc-head b { min-width: 0; flex: 1; font-size: var(--font-16); font-weight: 500; overflow-wrap: anywhere; }
@@ -146,16 +150,12 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
 .nc-text p { margin: 0; font-size: var(--font-14); line-height: 1.6; color: var(--text-sub-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
 .nc-more { margin: 0; padding: var(--space-8) 0 0; list-style: none; border-top: 1px solid var(--border-line); display: grid; gap: var(--space-4); color: var(--text-secondary); font-size: var(--font-13); line-height: 1.6; overflow-wrap: anywhere; }
 .nc-action { align-self: flex-end; max-width: 100%; min-height: var(--btn-h-sm); margin-top: var(--space-4); padding: var(--space-8) var(--space-12); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-12); border-radius: var(--radius-10); border: 1px solid var(--nc-accent); background: var(--surface-card); color: var(--text-primary); font: inherit; font-size: var(--font-14); font-weight: 500; overflow-wrap: anywhere; cursor: pointer; transition: background 0.2s var(--ease-out), transform 0.2s var(--ease-out); }
-/* 단추는 읽지 않은 알림이어도 처음에는 가장자리만 색이고, 올리거나 초점이 가면 색이 채워진다(수율 일탈은 빨강, 이상 추세는 노랑) */
-.nc-action:hover, .nc-action:focus-visible { background: var(--nc-accent); color: var(--nc-on); }
+.nc-unread-card .nc-action, .nc-action:hover { background: var(--nc-accent); color: var(--nc-on); }
 .nc-action svg { flex: none; }
 .nc-action:disabled { opacity: 0.6; cursor: wait; }
 .nc-action:active, .nc-close:active { transform: scale(var(--press-scale)); }
 .nc-action:focus-visible, .nc-close:focus-visible { outline: 2px solid var(--nc-accent, var(--action-primary-pressed)); outline-offset: 2px; }
-.nc-sk-ghost { position: relative; }
-.nc-sk-ghost > :not(.sk):not(.nc-sk-lines) { visibility: hidden; }
-.nc-day.nc-sk-ghost > .sk { position: absolute; left: var(--space-8); bottom: 0; }
-.nc-sk-lines { position: absolute; inset: 0; display: grid; gap: var(--space-8); align-content: start; }
+.nc-sk-card > div { display: grid; gap: var(--space-8); }
 .nc-cards-move, .nc-cards-enter-active, .nc-cards-leave-active { transition: transform 0.25s var(--ease-out), opacity 0.2s var(--ease-out); }
 .nc-cards-leave-active { position: absolute; left: var(--space-16); right: var(--space-16); }
 .nc-cards-enter-from, .nc-cards-leave-to { opacity: 0; transform: translateX(var(--space-24)); }

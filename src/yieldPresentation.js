@@ -24,7 +24,7 @@ export function yieldTooltipLayout(box, viewport, gap = 12) {
 }
 
 export function yieldAnalysisState(record, { real, analysed, agentRunning }) {
-  const running = !real && agentRunning
+  const running = real ? !!record?.rca?.running : agentRunning
   const done = !!record && !running && (real ? !!record.result : analysed || !!record.rcaWorkflow?.status)
   return { running, done }
 }
