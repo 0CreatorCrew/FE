@@ -473,6 +473,7 @@ function closeSelection() {
   if (props.readOnly) router.replace({ query: selectionQuery(undefined) })
 }
 function toggle(b) {
+  if (b.filler) return // 화면을 채우는 만든 배치는 서버에 카드가 없어 열지 않는다
   clearProcessReturn()
   picked.value = b.no
   if (b.state === 'done') open.value = open.value === b.no ? null : b.no
@@ -492,6 +493,7 @@ function pick(c) {
 }
 // 묶음을 누르면 그 묶음에서 먼저 봐야 할 배치를 연다: 조치할 일탈, 없으면 하한 아래, 없으면 마지막으로 끝난 배치
 function openRun(r) {
+  if (r.filler) return // 화면을 채우는 만든 줄은 서버에 카드가 없어 열지 않는다
   clearProcessReturn()
   const done = r.batches.filter((b) => b.state === 'done')
   const target = done.find(active) ?? done.find(below) ?? done[done.length - 1]
@@ -644,7 +646,8 @@ function openFromQuery() {
     if (data.value?.products[route.query.code]) code.value = String(route.query.code)
     const no = route.query.batch ? String(route.query.batch) : null
     picked.value = no
-    const b = batchesOf(code.value).find(item => String(item.no) === no)
+    const b = batchesOf(code.value).find(item => String(item.no) === no && !item.filler)
+    if (!b) picked.value = null
     open.value = b?.state === 'done' ? b.no : null
     const m = /^\d{4}-\d{2}$/.test(route.query.month ?? '') ? route.query.month : ''
     if (m && month.value !== m) setMonth(m)
@@ -782,7 +785,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
       <div v-else-if="!(loading || firstLoad || (onHistory && !pastReady && (!past.key || !past.runs.length)))" class="runs" :class="{ stale: onHistory && !pastReady, held: caseHold }" :aria-busy="caseHold || (onHistory && !pastReady)" :inert="caseHold || (onHistory && !pastReady)">
         <article v-for="r in sec.runs" v-show="alone(sec, r)" :key="r.id ?? r.from" :data-run="r.from" class="run" :class="{ open: sec.opened === r || r.batches.some((b) => b.no === pickNo) }">
           <div class="row">
-            <button type="button" class="info" :aria-label="'Batch ' + r.from + '부터 ' + r.to + ' 열기'" @click="openRun(r)">
+            <button type="button" class="info" :aria-label="'Batch ' + r.from + '부터 ' + r.to + (r.filler ? '' : ' 열기')" :aria-disabled="r.filler || undefined" @click="openRun(r)">
               <p><b>Batch {{ r.from === r.to ? r.from : r.from + '~' + r.to }}</b></p>
               <time class="when num">{{ period(r) }}</time>
               <span v-if="summary(r).active" class="chip danger">조치 필요</span>
@@ -807,7 +810,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
                   <polyline v-for="(segment, segmentIndex) in plotSegments(r)" :key="segmentIndex" :points="segment" class="yline" :style="{ stroke: 'url(#ytone-' + r.from + ')' }" />
                   <g
 v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month && !inMonth(b), sel: b.no === open, pick: b.no === pickedNo, act: active(b), low: below(b) && !active(b) }]"
-                    :tabindex="0" role="button" :aria-label="'Batch ' + b.no + (b.yield != null ? ', 수율 ' + fx(b.yield) : '')"
+                    :tabindex="0" role="button" :aria-label="'Batch ' + b.no + (b.yield != null ? ', 수율 ' + fx(b.yield) : '')" :aria-disabled="b.filler || undefined"
                     @click="toggle(b)" @keydown.enter="toggle(b)" @keydown.space.prevent="toggle(b)" @mouseenter="hoverOn(b, $event)" @mouseleave="hover = null" @focus="hoverOn(b, $event)" @blur="hover = null">
                     <rect class="hit" :x="i * cw(r) + 3" y="0" :width="cw(r) - 6" :height="H" rx="14" />
                     <template v-if="b.yield != null">
