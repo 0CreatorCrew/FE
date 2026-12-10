@@ -39,7 +39,7 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
   <div class="rp rca-analysis-panel">
     <header class="rp-top">
       <h3 ref="titleElement" class="rca-analysis-title" tabindex="-1">RCA 분석</h3>
-      <slot name="actions"><p v-if="!detail" class="rp-acts"><RouterLink class="btn rp-btn" :to="reportTo ?? `/reports/${no}/rca`">RCA 보고서 열기</RouterLink><RouterLink class="btn primary rp-btn" :to="analysisTo ?? `/rca/${no}`">자세히 보기</RouterLink></p></slot>
+      <slot name="actions"><p v-if="!detail" class="rp-acts"><RouterLink class="btn rp-btn" :to="analysisTo ?? `/rca/${no}`">자세히 보기</RouterLink><RouterLink class="btn primary rp-btn" :to="reportTo ?? `/reports/${no}/rca`">RCA 보고서 열기</RouterLink></p></slot>
     </header>
 
     <h4>{{ data.causeHeading ?? '원인 후보' }}</h4>
