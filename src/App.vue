@@ -116,7 +116,7 @@ watch(() => welcoming.value || logoutState.authenticating || logoutState.process
       <RcaHistory v-if="!qa" :batch="menu === 'rca' && route.params.batch ? Number(route.params.batch) : null" />
       <div class="me">
         <div class="who">
-          <img v-if="FACES[selectedRole?.value]" class="avatar" :src="FACES[selectedRole.value]" alt="" width="40" height="40" /><span v-else class="avatar" aria-hidden="true">{{ userName?.[0] }}</span>
+          <span v-if="FACES[selectedRole?.value]" class="face"><img :src="FACES[selectedRole.value]" alt="" width="44" height="44" /></span><span v-else class="avatar" aria-hidden="true">{{ userName?.[0] }}</span>
           <div><b>{{ userName }}</b><small>{{ selectedRole.label }}</small><small v-if="auth.user">{{ auth.user.department || '부서 없음' }}</small></div>
         </div>
         <button type="button" :disabled="logoutState.processing || auth.pending" @click="logout">

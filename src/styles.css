@@ -343,4 +343,6 @@ input, select, textarea { border-radius: 14px; }
   .wave-once { animation: none; }
   .wave-once::after { animation: none; display: none; }
 }
-.side .me img.avatar { object-fit: cover; object-position: 50% 20%; background: var(--surface-muted); }
+/* 사진은 흰 바탕의 흑백이라 그대로 두면 무겁다. 옅은 푸른 원 위에 곱해 얹어 바탕이 푸른빛을 띠게 한다 */
+.side .me .face { flex: none; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background: var(--action-primary-tint); box-shadow: 0 0 0 2px var(--surface-card), 0 0 0 3px var(--action-primary-tint); }
+.side .me .face img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; mix-blend-mode: multiply; }

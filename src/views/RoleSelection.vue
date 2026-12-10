@@ -51,7 +51,9 @@ async function submit() {
 
 // 로그인이 끝나면 그 사람의 명찰이 옆에서 떨어져 들어와 흔들린다. 잠깐 보여 준 뒤 첫 화면으로 간다(명찰을 잡고 있으면 기다린다)
 const BadgeLanyard = defineAsyncComponent(() => import('../components/BadgeLanyard.vue'))
-const WELCOME_MS = 3200
+const WELCOME_MS = 2400
+const LEAVE_MS = 320
+const leaving = ref(false)
 const welcome = ref(null) // { role, name, label, settings }
 let leaveTimer = 0, holding = false
 async function greet(value) {
@@ -79,6 +81,9 @@ async function enter() {
   entering = true
   clearTimeout(leaveTimer)
   const value = welcome.value.role
+  // 딱 끊기지 않게 장면을 걷으면서 첫 화면으로 넘어간다
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) { leaving.value = true; await new Promise((done) => setTimeout(done, LEAVE_MS)) }
+  if (!active) return
   const failure = await router.replace(roleInfo(value).start)
   welcoming.value = false // 옮긴 뒤에 놓는다(먼저 놓으면 App의 자동 이동과 겹쳐 이동이 취소된다)
   if (isNavigationFailure(failure)) fail('화면을 열지 못했습니다. 다시 로그인해 주세요.')
@@ -86,6 +91,7 @@ async function enter() {
 // 들어가지 못하면 그 역할의 로그인 창을 다시 열어 까닭을 보여 준다
 function fail(message) {
   welcome.value = null
+  leaving.value = false
   entering = false
   shown.value = true
   pop.value = 1
@@ -184,7 +190,7 @@ const cut = computed(() => time.value > TOTAL - 0.45 || time.value < 0.25)
       </form>
     </section>
 
-    <section v-if="welcome" class="rselect-welcome" aria-labelledby="rselect-welcome-title">
+    <section v-if="welcome" class="rselect-welcome" :class="{ leaving }" aria-labelledby="rselect-welcome-title">
       <div class="rselect-badge" @pointerdown="hold(true)"><BadgeLanyard :settings="welcome.settings" @failed="enter" /></div>
       <div class="rselect-hello" role="status">
         <h2 id="rselect-welcome-title">{{ welcome.name }}님</h2>
@@ -225,12 +231,14 @@ const cut = computed(() => time.value > TOTAL - 0.45 || time.value < 0.25)
 .rselect-error { margin: 0; color: var(--status-danger-strong); font-size: var(--font-14); }
 
 /* 로그인이 끝난 뒤: 화면을 덮고 명찰을 가운데 건다. 인사는 아래에 둔다 */
-.rselect-welcome { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--bg-canvas); animation: rselect-welcome 0.35s ease both; }
+/* 바탕은 앞의 영상 장면과 같은 결: 멈춘 영상을 흐리고 짙은 파랑으로 누른 위에 흰 글 */
+.rselect-welcome { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: minmax(0, 1fr) auto; color: var(--text-on-accent); background: linear-gradient(160deg, color-mix(in srgb, color-mix(in srgb, var(--action-primary-pressed) 55%, var(--text-primary)) 86%, transparent), color-mix(in srgb, var(--text-primary) 92%, transparent)); backdrop-filter: blur(18px); animation: rselect-welcome 0.35s ease both; transition: opacity 0.32s ease, transform 0.32s var(--ease-out); }
+.rselect-welcome.leaving { opacity: 0; transform: scale(1.03); }
 .rselect-badge { min-height: 0; }
 .rselect-hello { display: grid; justify-items: center; gap: var(--space-8); padding: 0 var(--space-24) calc(var(--space-24) * 2); text-align: center; }
-.rselect-hello h2 { font-size: var(--font-28); color: var(--text-primary); }
-.rselect-hello p { color: var(--text-secondary); font-size: var(--font-16); }
+.rselect-hello h2 { font-size: var(--font-28); color: var(--text-on-accent); }
+.rselect-hello p { color: color-mix(in srgb, var(--text-on-accent) 72%, transparent); font-size: var(--font-16); letter-spacing: 0.08em; }
 .rselect-hello .btn { margin-top: var(--space-12); min-width: 160px; }
 @keyframes rselect-welcome { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .rselect-welcome { animation: none; } .rselect-back { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .rselect-welcome { animation: none; transition: none; } .rselect-back { transition: none; } }
 </style>
