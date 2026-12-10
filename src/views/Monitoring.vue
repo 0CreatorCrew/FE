@@ -978,6 +978,9 @@ g.low .drop, g.act .drop { stroke: var(--status-danger); }
 g.act .halo { opacity: 0.18; }
 g.sel .halo, g.pick .halo, g.b:hover .halo, g.b:focus-visible .halo { opacity: 0.24; }
 g.sel .drop, g.pick .drop { opacity: 1; }
+/* 고르면 점에서 번호까지 잇는 선이 위에서 아래로 내려온다 */
+@media (prefers-reduced-motion: no-preference) { g.sel .drop, g.pick .drop { transform-box: fill-box; transform-origin: top; animation: drop-down 0.3s var(--ease-out) both; } }
+@keyframes drop-down { from { transform: scaleY(0); } }
 g.b { outline: none; }
 g.b { cursor: pointer; }
 .pt { fill: var(--action-primary); stroke: var(--surface-card); stroke-width: 2; }
@@ -1085,7 +1088,7 @@ g.b.off { opacity: 0.32; }
 /* 배치 번호는 원, 올리면 한 줄씩 견주는 카드가 뜬다 */
 .tag { fill: #f2f4f6; stroke: none; stroke-width: 0; }
 .no { fill: #4e5968; font-weight: 600; }
-g.b:hover .tag, g.b:focus-visible .tag { fill: #e5e8eb; stroke: none; }
+/* 올렸을 때 번호 원의 색은 바꾸지 않는다(칸 바탕이 켜지는 것으로 충분하다) */
 g.low .tag { fill: #ffeeee; stroke: none; }
 g.low .no { fill: #d22030; }
 g.act .tag, g.pick.act .tag, g.sel.act .tag { fill: #f04452; stroke: none; }
