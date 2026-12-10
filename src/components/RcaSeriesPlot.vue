@@ -5,16 +5,14 @@ import { useRise } from '../useRise'
 import { useSeen } from '../useSeen'
 const props = defineProps({ chart: { type: Object, required: true } })
 const plot = computed(() => rcaSeriesPlot(props.chart))
-// 눈금이 먼저 보이고, 가운데의 한 줄에서 시작해 점이 왼쪽부터 차례로 제 값으로 간다(수율 대시보드의 차트와 같은 움직임).
+// 눈금이 먼저 보이고, 가운데의 한 줄에서 시작해 모든 점이 같은 때에 제 값으로 간다(수율 대시보드의 차트와 같은 움직임).
 // 차트가 화면에 들어왔을 때 시작한다(아래쪽에 있어 안 보이는 동안 미리 끝나 버리지 않게)
 const rise = useRise({ auto: false })
 const root = ref(null)
 useSeen(root, () => rise.play())
 const MID = 93
-const lift = (y, i) => MID + (y - MID) * rise(i, plot.value.points.length)
-// 선의 꼭짓점은 가로 자리로 어느 점인지 찾아, 그 점과 같은 때에 움직이게 한다
-const indexAt = x => plot.value.points.findIndex(point => String(point.x) === x)
-const liftPath = d => d.replace(/([ML])(\S+) (\S+)/g, (_, kind, x, y) => kind + x + ' ' + lift(Number(y), Math.max(0, indexAt(x))).toFixed(1))
+const lift = y => MID + (y - MID) * rise()
+const liftPath = d => d.replace(/([ML])(\S+) (\S+)/g, (_, kind, x, y) => kind + x + ' ' + lift(Number(y)).toFixed(1))
 const hot = point => point.focus && (!props.chart.real || props.chart.used.length > 0)
 const valueText = value => value == null ? '기록 없음' : value.toLocaleString('ko-KR', { maximumFractionDigits: 20 })
 </script>
@@ -28,7 +26,7 @@ const valueText = value => value == null ? '기록 없음' : value.toLocaleStrin
       <path :d="liftPath(plot.base)" class="rp-line" />
       <path :d="liftPath(plot.focus)" class="rp-line hot" />
       <template v-for="(point, i) in plot.points" :key="i">
-        <circle v-if="point.y !== null" class="rp-dot" :cx="point.x" :cy="lift(point.y, i)" :r="point.focus ? 4 : 3.5" :class="{ hot: hot(point) }"><title>Batch {{ point.batch }}: {{ valueText(point.value) }} {{ chart.unit }}</title></circle>
+        <circle v-if="point.y !== null" class="rp-dot" :cx="point.x" :cy="lift(point.y)" :r="point.focus ? 4 : 3.5" :class="{ hot: hot(point) }"><title>Batch {{ point.batch }}: {{ valueText(point.value) }} {{ chart.unit }}</title></circle>
       </template>
     </g>
     <text v-for="(point, i) in plot.points" :key="i" :x="point.x" y="124" text-anchor="middle" class="rp-bx" :class="{ hot: hot(point) }">{{ point.batch }}</text>
