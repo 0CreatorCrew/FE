@@ -2,7 +2,8 @@ import { belowYieldLimit, YIELD_STATE } from './yieldDashboardApi'
 
 const DEFAULT_CELL_WIDTH = 104
 const MIN_CELL_WIDTH = 76
-const TOOLTIP_GAP = 14
+// 올린 점과 그 위아래의 값 글자를 가리지 않게 옆으로 넉넉히 띄운다
+const TOOLTIP_GAP = 36
 export const YIELD_TOOLTIP_WIDTH = 208
 
 export function yieldPlotLayout(batchCount, availableWidth) {

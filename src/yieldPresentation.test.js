@@ -51,8 +51,8 @@ it('실제 Monitoring 배지 분기가 요약 라벨·미측정·하한 집계�
     [{ batches: [batch(), batch()] }, '정상'],
     [{ batches: [batch(), batch({ serverState: YIELD_STATE.CLOSED })] }, '타정 완료'],
     [{ batches: [batch({ serverState: YIELD_STATE.CLOSED }), batch({ serverState: YIELD_STATE.CLOSED })] }, '종결'],
-    [{ batches: [batch(), batch({ yield: 94.217, serverState: YIELD_STATE.ACTION })] }, '하한 아래 1 / 2'],
-    [{ batches: [batch(), batch({ yield: 94.217, serverState: YIELD_STATE.CLOSED })] }, '하한 아래 1 / 2'],
+    [{ batches: [batch(), batch({ yield: 94.217, serverState: YIELD_STATE.ACTION })] }, '조치 필요'],
+    [{ batches: [batch(), batch({ yield: 94.217, serverState: YIELD_STATE.CLOSED })] }, '종결'],
     [{ batches: [batch(), batch({ yield: null, serverState: YIELD_STATE.CURRENT })] }, '진행 중'],
     [{ batches: [batch({ serverState: null })] }, '상태 기록 없음'],
     [{ history: true, status: '종료', batches: [batch({ history: true, campaignLimit: 95, serverState: null })] }, '타정 완료'],
@@ -147,10 +147,10 @@ it('미측정 칸은 위치를 유지하고 값·연결선을 만들지 않는�
   expect(yieldPlotSegments(batches.map(() => batch({ yield: null })), () => 'fake')).toEqual([])
 })
 it('한 배치의 풍선도 넓어진 칸의 끝 대신 점 가까이에 표시한다', () => {
-  expect(yieldTooltipLayout(480, { left: -102, width: 1062 })).toEqual({ left: 494, width: 208 })
+  expect(yieldTooltipLayout(480, { left: -102, width: 1062 })).toEqual({ left: 516, width: 208 })
 })
 it('오른쪽 점의 풍선은 왼쪽으로 돌려 표시 영역 안에 둔다', () => {
-  expect(yieldTooltipLayout(900, { left: -102, width: 1062 })).toEqual({ left: 678, width: 208 })
+  expect(yieldTooltipLayout(900, { left: -102, width: 1062 })).toEqual({ left: 656, width: 208 })
 })
 it('좌우로 스크롤해도 풍선이 현재 보이는 영역을 벗어나지 않는다', () => {
   for (const scroll of [0, 228, 456]) {

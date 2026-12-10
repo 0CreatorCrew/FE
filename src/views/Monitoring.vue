@@ -1,6 +1,7 @@
 <script setup>
 import { hasPendingCapaFocus, withoutCapaContext } from '../qaCapa'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { riseAt, RISE_SECONDS } from '../chartRise'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
 import ChartSk from '../components/ChartSk.vue'
@@ -254,7 +255,24 @@ const sumOf = (r) => {
 // 한 줄을 그리는 동안 요약을 여러 번 읽으므로, 화면에 있는 줄마다 한 번만 세어 둔다
 const sums = computed(() => new Map(sections.value.flatMap((q) => q.runs.map((r) => [r, sumOf(r)]))))
 const summary = (r) => sums.value.get(r)
-const plotSegments = r => yieldPlotSegments(r.batches, (b, i) => `${x(i, r)},${y(b.yield)}`)
+// 스켈레톤이 걷히면 선이 하한선 자리의 한 줄에서 시작해 왼쪽부터 차례로 제 값으로 올라간다(또는 내려간다). grow는 시작한 뒤 흐른 초
+const grow = ref(0)
+let growFrame = 0
+function playRise() {
+  cancelAnimationFrame(growFrame)
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { grow.value = RISE_SECONDS; return }
+  const began = performance.now()
+  grow.value = 0
+  const step = (now) => { grow.value = Math.min(RISE_SECONDS, (now - began) / 1000); if (grow.value < RISE_SECONDS) growFrame = requestAnimationFrame(step) }
+  growFrame = requestAnimationFrame(step)
+}
+onBeforeUnmount(() => cancelAnimationFrame(growFrame))
+// 스켈레톤이 걷혀 그래프가 처음 보일 때와 제품을 바꿨을 때 편다
+watch([() => !loading.value && !firstAll.value, code], ([shown]) => { if (shown) playRise() }, { immediate: true, flush: 'post' })
+const flatY = (r) => runLimit(r) != null ? y(runLimit(r)) : TOP + PLOT / 2
+const yy = (b, i, r) => { const to = y(b.yield); const from = flatY(r); return from + (to - from) * riseAt(grow.value, i) }
+const rising = computed(() => grow.value < 0.12)
+const plotSegments = r => yieldPlotSegments(r.batches, (b, i) => `${x(i, r)},${yy(b, i, r)}`)
 // 선 아래로 옅게 깔리는 면. 선분의 두 끝에서 바닥으로 내려 닫는다(점이 하나뿐인 선분은 면이 없다)
 const BASE = TOP + PLOT + 6
 const plotAreas = r => plotSegments(r).filter((s) => s.includes(' ')).map((s) => { const pts = s.split(' '); return `${s} ${pts.at(-1).split(',')[0]},${BASE} ${pts[0].split(',')[0]},${BASE}` })
@@ -664,17 +682,17 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
         <article v-for="r in sec.runs" v-show="alone(sec, r)" :key="r.id ?? r.from" :data-run="r.from" class="run" :class="{ hot: summary(r).active, open: sec.opened === r }">
           <div class="row">
             <button type="button" class="info" :aria-label="'Batch ' + r.from + '부터 ' + r.to + ' 열기'" @click="openRun(r)">
-              <p><b>Batch {{ r.from === r.to ? r.from : r.from + '~' + r.to }}</b><span v-if="summary(r).active" class="bang" aria-label="조치 필요">!</span></p>
+              <p><b>Batch {{ r.from === r.to ? r.from : r.from + '~' + r.to }}</b></p>
               <time class="when num">{{ period(r) }}</time>
-              <span v-if="summary(r).active" class="chip danger">{{ summary(r).low ? '하한 아래 ' + summary(r).low + ' / ' + summary(r).done : '조치 필요' }}</span>
+              <span v-if="summary(r).active" class="chip danger">조치 필요</span>
               <span v-else-if="!summary(r).done" class="chip">진행 중</span>
-              <span v-else-if="summary(r).low" class="chip">하한 아래 {{ summary(r).low }} / {{ summary(r).done }}</span>
+              <span v-else-if="summary(r).low" class="chip">종결</span>
               <span v-else class="chip ok">{{ summary(r).label }}</span>
             </button>
             <div class="plot" @scroll.passive="plotScroll.set(r, $event.target.scrollLeft)">
               <span v-if="runLimit(r) != null" class="limit-tag num" :class="{ hot: summary(r).active }" :style="{ top: y(runLimit(r)) - 12 + 'px' }">하한선 {{ fx(runLimit(r)) }}</span>
               <div class="canvas" :style="{ width: plotWidth(r) + 'px' }">
-                <svg :width="plotWidth(r)" :height="H" role="group" :aria-label="'Batch ' + r.from + '부터 ' + r.to + '까지 타정 수율'">
+                <svg :width="plotWidth(r)" :height="H" :class="{ rising }" role="group" :aria-label="'Batch ' + r.from + '부터 ' + r.to + '까지 타정 수율'">
                   <defs><linearGradient :id="'yfade-' + r.from" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--border-line)" stop-opacity="0.8" /><stop offset="1" stop-color="var(--border-line)" stop-opacity="0" /></linearGradient></defs>
                   <polygon v-for="(area, areaIndex) in plotAreas(r)" :key="'a' + areaIndex" :points="area" class="area" :fill="'url(#yfade-' + r.from + ')'" />
                   <line v-if="runLimit(r) != null" x1="0" :x2="plotWidth(r)" :y1="y(runLimit(r))" :y2="y(runLimit(r))" class="limit-line" />
@@ -685,9 +703,13 @@ v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month
                     @click="toggle(b)" @keydown.enter="toggle(b)" @keydown.space.prevent="toggle(b)" @mouseenter="hover = b.no" @mouseleave="hover = null" @focus="hover = b.no" @blur="hover = null">
                     <rect class="hit" :x="i * cw(r) + 3" y="0" :width="cw(r) - 6" :height="H" rx="14" />
                     <template v-if="b.yield != null">
-                      <line v-if="TOP + PLOT + 8 - y(b.yield) > 16" class="drop" :x1="x(i, r)" :x2="x(i, r)" :y1="y(b.yield)" :y2="TOP + PLOT + 8" />
-                      <circle class="halo" :cx="x(i, r)" :cy="y(b.yield)" r="13" />
-                      <circle class="pt" :cx="x(i, r)" :cy="y(b.yield)" :r="active(b) ? 6 : 5" />
+                      <line v-if="!below(b) && TOP + PLOT + 8 - y(b.yield) > 16" class="drop" :x1="x(i, r)" :x2="x(i, r)" :y1="yy(b, i, r)" :y2="TOP + PLOT + 8" />
+                      <template v-if="active(b)">
+                        <circle class="wave" :cx="x(i, r)" :cy="yy(b, i, r)" r="7" />
+                        <circle class="wave late" :cx="x(i, r)" :cy="yy(b, i, r)" r="7" />
+                      </template>
+                      <circle class="halo" :cx="x(i, r)" :cy="yy(b, i, r)" r="13" />
+                      <circle class="pt" :cx="x(i, r)" :cy="yy(b, i, r)" :r="active(b) ? 6 : 5" />
                       <text :x="x(i, r)" :y="TOP + PLOT + 28" text-anchor="middle" class="val num" :class="{ lowv: below(b) }">{{ b.yield.toFixed(2) }}</text>
                     </template>
                     <template v-if="b.state !== 'done'">
@@ -873,8 +895,6 @@ class="tip btip"
 .run:hover { background: var(--soft); }
 .hit { fill: transparent; transition: fill 0.12s ease; }
 g.b:hover .hit, g.b:focus-visible .hit { fill: rgba(63, 81, 72, 0.07); }
-g.sel .hit { fill: rgba(131, 162, 219, 0.08); }
-.run.hot::before { content: ''; position: absolute; left: 4px; top: 18px; height: 84px; width: 4px; border-radius: 2px; background: var(--danger); }
 .row { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 12px; }
 .info { display: grid; grid-template-rows: 26px 18px 26px; align-items: center; align-content: start; justify-items: start; gap: 6px; padding: 8px 0 0; border: 0; background: none; text-align: left; }
 .info p { display: flex; align-items: center; gap: 10px; }
@@ -892,7 +912,16 @@ g.sel .hit { fill: rgba(131, 162, 219, 0.08); }
 .limit-tag { position: absolute; left: 0; margin-top: 8px; height: 24px; color: var(--text-tertiary); font-size: var(--font-13); display: inline-flex; align-items: center; white-space: nowrap; }
 .limit-tag.hot { color: var(--status-danger-strong); font-weight: 600; }
 .limit-line { stroke: var(--border-control); stroke-width: 1.5; stroke-dasharray: 1 6; stroke-linecap: round; }
-.yline { fill: none; stroke: var(--action-primary); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.yline { fill: none; stroke: var(--action-primary); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; transition: stroke 0.45s ease; }
+/* 막 걷힌 참에는 스켈레톤 빛깔의 한 줄이고, 올라가면서 제 색이 들어온다 */
+.rising .yline { stroke: var(--border-line); }
+.pt, .area, .val { transition: opacity 0.45s ease; }
+.rising .pt, .rising .area, .rising .val, .rising .wave { opacity: 0; }
+/* 조치가 필요한 배치는 점에서 고리가 번져 나간다 */
+.wave { fill: none; stroke: var(--status-danger); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: wave 2.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite; pointer-events: none; }
+.wave.late { animation-delay: 1.3s; }
+@keyframes wave { 0% { transform: scale(0.8); opacity: 0.7; } 100% { transform: scale(3.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wave { animation: none; opacity: 0; } .yline, .pt, .area, .val { transition: none; } }
 .area { pointer-events: none; }
 /* 고른 점: 옅은 원이 둘러싸고 점선이 배치 번호까지 내려온다. 번지는 움직임과 그림자는 쓰지 않는다 */
 .halo { fill: var(--action-primary); opacity: 0; transition: opacity 0.15s ease; pointer-events: none; }
@@ -983,7 +1012,6 @@ g.running .tag { transform-box: fill-box; transform-origin: center; }
 .monitoring-qa-detail { row-gap: var(--space-12); }
 .monitoring-qa-detail > .dhead { margin-bottom: 0; }
 .pickedcard .pending { padding: 0; margin: 0; background: none; border: 0; }
-article.run.open { box-shadow: 0 0 0 1.5px var(--cta); background: #f5f8fd; }
 /* 실시간과 과거 이력 */
 .pcode { font-size: 15px; color: var(--gray); margin-right: 4px; }
 .dates { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--line); background: #fff; }
