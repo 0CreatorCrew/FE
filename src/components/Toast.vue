@@ -7,6 +7,7 @@ const box = ref(null)
 let watcher = null
 let askWatcher = null
 let textWatcher = null
+let homeWatcher = null
 let watched = null
 // 토스트가 떠 있는 동안 물어보기 창을 열거나 넓게 펴면 다시 잰다.
 // 물어보기는 로그인한 뒤에야 생기고 로그아웃하면 사라지므로, 토스트가 뜰 때마다 지금의 물어보기를 다시 찾아 붙인다
@@ -71,11 +72,15 @@ onMounted(() => {
   textWatcher = new MutationObserver(measure)
   textWatcher.observe(box.value.$el, { childList: true, subtree: true, characterData: true })
   watchAsk()
+  // 토스트가 떠 있는 동안 로그인해 물어보기가 새로 생기는 경우. 토스트와 물어보기는 같은 틀의 바로 아래에 나란히 있다
+  const home = box.value.$el.parentElement
+  if (home) { homeWatcher = new MutationObserver(() => { watchAsk(); if (toast.items.length) measure() }); homeWatcher.observe(home, { childList: true }) }
   window.addEventListener('resize', onResize)
 })
 onBeforeUnmount(() => {
   watcher?.disconnect()
   textWatcher?.disconnect()
+  homeWatcher?.disconnect()
   askWatcher?.disconnect()
   window.removeEventListener('resize', onResize)
   lift(0)
