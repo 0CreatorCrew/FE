@@ -42,7 +42,7 @@ it.each(['rca','capa','effectiveness','completion','unknown',null])('%s는 mock/
   expect(await resolve(notice({report:kind}))).toBeNull()
   expect(api.notificationBatch).not.toHaveBeenCalled(); expect(router.resolve).not.toHaveBeenCalled()
 })
-it.each([{incidentId:0},{incidentId:'27'},{incidentId:NaN},{stepNo:null},{orderId:91},{batchNo:''}])('잘못되거나 누락된 식별자는 연결하지 않는다: %j', async change => {
+it.each([{incidentId:0},{incidentId:'27'},{incidentId:NaN},{stepNo:0},{orderId:91},{batchNo:''}])('잘못되거나 누락된 식별자는 연결하지 않는다: %j', async change => {
   const {resolve}=setup(); await expect(resolve(notice(change))).rejects.toThrow('식별자')
 })
 it('수신자·배치·사건·제품·공정 불일치와 다중 사건을 거부한다', async () => {
@@ -92,4 +92,40 @@ it('실제 보고서 문서가 unavailable이면 본문 사본만으로 이동�
   const unavailable=report();unavailable.serverIncident.documents[0].available=false
   api.incidentReport.mockResolvedValue(unavailable)
   expect(await resolve()).toBeNull()
+})
+
+
+it.each(['process', 'quality'])('%s의 null 공정은 확정 사건 ID·주문·제품·배치·문서 일치로만 연결한다 (계약 fixture)', async role => {
+  vi.stubEnv('VITE_API_REAL', 'incidentReport'); vi.resetModules()
+  const { notificationDocumentTarget: resolve } = await import('./notificationNavigation')
+  const f = setup(), user = { ...owner, role }
+  f.api.incidents.mockResolvedValue({ items: [{ ...incident, incidentId: 28, stepNo: 4 }, incident], total: 2, limit: 100, offset: 0 })
+  const destination = await resolve(f.api, f.router, notice({ stepNo: null }), user, { path: role === 'quality' ? '/qa/reports' : '/reports', query: {} }, f.options, true)
+  expect(destination.path).toBe(`${role === 'quality' ? '/qa' : ''}/reports/incidents/27/incident`)
+  expect(f.api.incidentReport.mock.calls[0][0].incidentId).toBe(27)
+})
+it.each([1, 2])('공정·사건 모두 null이면 후보 %s건이어도 배치 검색으로 임의 사건을 고르지 않는다', async count => {
+  const f = setup(); f.api.incidents.mockResolvedValue({ items: Array.from({ length: count }, (_, i) => ({ ...incident, incidentId: 27 + i })), total: count, limit: 100, offset: 0 })
+  expect(await f.resolve(notice({ stepNo: null, incidentId: null }))).toBeNull()
+  expect(f.api.notificationBatch).not.toHaveBeenCalled(); expect(f.api.incidents).not.toHaveBeenCalled(); expect(f.api.incidentReport).not.toHaveBeenCalled()
+})
+it.each(['orderId', 'productCode', 'batchNo', 'incidentId', 'stepNo'])('공정 null이어도 확정 사건의 %s 관계 오류는 거부한다', async field => {
+  const f = setup(), wrong = { ...incident, [field]: ['orderId', 'incidentId'].includes(field) ? 99 : field === 'stepNo' ? 0 : '다른 값' }
+  f.api.incidents.mockResolvedValue({ items: [wrong], total: 1, limit: 100, offset: 0 })
+  await expect(f.resolve(notice({ stepNo: null }))).rejects.toThrow('식별자'); expect(f.api.incidentReport).not.toHaveBeenCalled()
+})
+it.each([undefined, 0, -1, 1.5, NaN, '3', {}])('잘못된 공정 %s는 명시적 null과 구분한다', async stepNo => {
+  const f = setup(); await expect(f.resolve(notice({ stepNo }))).rejects.toThrow('식별자'); expect(f.api.notificationBatch).not.toHaveBeenCalled()
+})
+it.each([undefined, 0, -1, NaN, '27'])('공정 null이어도 잘못된 사건 %s는 거부한다', async incidentId => {
+  const f = setup(); await expect(f.resolve(notice({ stepNo: null, incidentId }))).rejects.toThrow('식별자'); expect(f.api.notificationBatch).not.toHaveBeenCalled()
+})
+it('공정 null은 누락 필드와 다르며 실제 문서·available·권한 검증을 우회하지 않는다', async () => {
+  const f = setup(), missing = notice(); delete missing.target.stepNo
+  await expect(f.resolve(missing)).rejects.toThrow('식별자')
+  const wrong = report(); wrong.docNo = 'INC-OTHER'; f.api.incidentReport.mockResolvedValueOnce(wrong)
+  await expect(f.resolve(notice({ stepNo: null }))).rejects.toThrow('식별자')
+  const unavailable = report(); unavailable.serverIncident.documents[0].available = false; f.api.incidentReport.mockResolvedValueOnce(unavailable)
+  expect(await f.resolve(notice({ stepNo: null }))).toBeNull()
+  f.api.incidentReport.mockRejectedValueOnce({ status: 403 }); await expect(f.resolve(notice({ stepNo: null }))).rejects.toMatchObject({ status: 403 })
 })

@@ -13,6 +13,8 @@ import { createReportQueryLoader, authenticatedReportQuery } from '../reportQuer
 import { readIncidentQuery, changeIncidentQuery, incidentRouteQuery, incidentOpened, sameIncidentRoute, sameIncidentStatuses, incidentQueryError, incidentPageOffset, INCIDENT_TYPES } from '../incidentQuery'
 import { incidentStatusFilter, incidentFilterChange, incidentFilterValues } from '../incidentStatusFilter'
 import { incidentReportRows } from '../incidentReports'
+import { reportListDocumentTargets } from '../reportListDocumentTargets'
+import { createReportListSearch } from '../reportListSearch'
 import TopBar from '../components/TopBar.vue'
 import ReportListPanel from '../components/ReportListPanel.vue'
 
@@ -24,16 +26,20 @@ function identity() {
   if (!active.value || route.path !== path || auth.status !== AUTH_STATE.READY || !auth.user || auth.pending || auth.reloading || auth.recoverable || ![ROLE.PROCESS, ROLE.QUALITY].includes(auth.user.role)) return null
   return { personId: auth.user.personId, role: auth.user.role, version: auth.version() }
 }
-const loader = createReportQueryLoader(authenticatedReportQuery(api.reportQuery, () => auth.ensure(), identity), identity)
+const loader = createReportQueryLoader(authenticatedReportQuery(createReportListSearch(api.reportQuery), () => auth.ensure(), identity), identity)
 const quality = computed(() => auth.user?.role === ROLE.QUALITY)
 const context = computed(() => incidentRouteQuery(query.value, opened.value))
-const rows = computed(() => incidentReportRows(loader.data, context.value, auth.user?.personId, quality.value))
+const productLabel = code => `Code ${code}`
+const rows = computed(() => reportListDocumentTargets(
+  incidentReportRows(loader.data, context.value, auth.user?.personId, quality.value),
+  { owner: identity(), path, query: context.value },
+).map(row => ({ ...row, values: { ...row.values, product: productLabel(row.incident.productCode) } })))
 const keys = computed(() => quality.value ? ['rca_review', 'capa_writing', 'completion_writing'] : ['incident_review', 'rca_writing'])
 const cards = computed(() => (loader.data?.summary.cards ?? (loader.loading ? keys.value.map(key => ({ key })) : [])).map(card => ({ ...card,
   selected: !!card.statuses && sameIncidentStatuses(card.statuses, query.value.status) })))
 const options = computed(() => [
   { key: 'incident_type', label: '사건 유형', values: INCIDENT_TYPES },
-  { key: 'product_code', label: '제품', values: (loader.data?.products ?? []).map(product => ({ value: product.code, label: `Code ${product.code} ${product.name}` })) },
+  { key: 'product_code', label: '제품', values: (loader.data?.products ?? []).map(product => ({ value: product.code, label: productLabel(product.code) })) },
   incidentStatusFilter(),
 ])
 const filterValues = computed(() => incidentFilterValues(query.value))

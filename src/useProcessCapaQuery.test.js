@@ -1,17 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { rawPlan } from '../tools/fixtures/capaPlanWrite'
+import { rawCompletion } from '../tools/fixtures/completionWrite'
 import { rawEffectiveness } from '../tools/fixtures/capaEffectivenessWrite'
 const life=vi.hoisted(()=>({dispose:[],route:null,router:null,owner:'7',profile:{personId:7,role:'process'}}))
 vi.mock('vue',async original=>({...await original(),onBeforeUnmount:fn=>life.dispose.push(fn),useSSRContext:()=>({modules:new Set()}),onMounted:()=>{}}))
 vi.mock('vue-router',async original=>({...await original(),useRoute:()=>life.route,useRouter:()=>life.router}))
 const stamp='2026-12-09T12:00:00+09:00'
-const capa=()=>({incident_id:29,capa_id:84,capa_no:'CAPA-fixture',status:'완료보고서 작성 중',status_label:'작성 중',updated_at:stamp,can_edit:true,can_approve:true,can_approve_report:true,report_approved_at:null,missing_fields:[],documents:[],sections:{plan:{capa_no:'CAPA-fixture',product_code:'0013',batch_no:'851',root_causes:[],actions:[]},tracking:{actions:[]},effectiveness:{approved_at:stamp}}})
-const completion=()=>({incident_id:29,completion_no:'CR-fixture',status:'완료보고서 작성 중',status_label:'작성 중',updated_at:stamp,can_edit:true,can_approve:true,missing_fields:[],documents:[],sections:{basic:{completion_no:'CR-fixture',product_code:'0013',batch_no:'851'},yield_detail:{},causes:{root_causes:[]},actions:{actions:[]},qa_review:{}}})
+const capa=()=>{const data=rawPlan({status:'완료보고서 작성 중',can_edit:true,can_approve:true,can_approve_report:true});data.sections.plan.capa_no=data.capa_no='CAPA-fixture';data.sections.plan.approved_date='2026-12-09';data.sections.plan.approver={person_id:8,person_name:'fixture QA'};data.sections.effectiveness.approved_at=stamp;return data}
+const completion=()=>rawCompletion()
 const deferred=()=>{let resolve;const promise=new Promise(yes=>{resolve=yes});return {promise,resolve}}
 const flush=async()=>{for(let i=0;i<70;i++)await Promise.resolve()}
 let vue,auth,api,fetch,storage,transport,scopes
 beforeEach(async()=>{
  life.owner='7';life.profile={personId:7,role:'process'};storage=new Map();scopes=[]
- vi.stubEnv('VITE_AUTH_MODE','real');vi.stubEnv('VITE_API_REAL','capaReport,capaEffectiveness,completionReport,saveCapaEffectiveness,approveCapaEffectiveness,approveCapaReport')
+ vi.stubEnv('VITE_AUTH_MODE','real');vi.stubEnv('VITE_API_REAL','capaReport,capaEffectiveness,completionReport,saveCapaEffectiveness,approveCapaEffectiveness,approveCapaReport,saveCapaPlan,approveCapaPlan,saveCompletionReport,approveCompletionReport')
  vi.stubGlobal('sessionStorage',{getItem:k=>storage.get(k)??null,setItem:vi.fn((k,v)=>storage.set(k,v)),removeItem:vi.fn(k=>storage.delete(k))})
  vi.stubGlobal('window',{history:{state:{}},addEventListener:vi.fn(),removeEventListener:vi.fn()})
  fetch=vi.fn(async(url,request)=>{
@@ -35,7 +37,7 @@ describe('공정 문서 조회는 모든 쓰기 진입과 QA 초안을 격리한
   expect(page.data.value.incident_id).toBe(29);expect(page.readOnly.value).toBe(true)
   expect(page.saveDisabled.value).toBe(true);expect(page.approveDisabled.value).toBe(true)
   expect(page.edit('review_opinion','변경')).toBe(false);expect(page.save()).toBe(false);expect(page.complete()).toBe(false)
-  for(const name of ['saveCapaEffectiveness','approveCapaEffectiveness','approveCapaReport'])await expect(api[name](29,{})).rejects.toMatchObject({status:403})
+  for(const name of ['saveCapaEffectiveness','approveCapaEffectiveness','approveCapaReport','saveCapaPlan','approveCapaPlan','saveCompletionReport','approveCompletionReport'])await expect(api[name](29,{})).rejects.toMatchObject({status:403})
   expect(fetch.mock.calls.every(([,req])=>req.method==='GET')).toBe(true);expect(JSON.stringify(page.data.value)).toBe(before)
   expect(inputRead).not.toHaveBeenCalled();expect(inputWrite).not.toHaveBeenCalled();expect(sessionStorage.setItem).not.toHaveBeenCalled()
  })
@@ -139,8 +141,43 @@ describe('공정 문서 조회는 모든 쓰기 진입과 QA 초안을 격리한
   expect(back.to).toEqual(originPerson===8?{path:'/qa/reports',query,state:{reportQueryListFocus:{personId:8,incidentId:29}}}:{path:'/qa/reports'})
   if(kind==='capa')expect(view.completeDisabled.value).toBe(false)
   if(kind==='effectiveness')expect(view.inputReadOnly.value).toBe(false)
-  if(kind==='completion')expect(view.readOnly.value).toBe(true)
+  if(kind==='completion')expect(view.readOnly.value).toBe(false)
   expect(fetch.mock.calls.every(([,request])=>request.method==='GET')).toBe(true);expect(life.router.push).not.toHaveBeenCalled()
+ })
+
+ it.each([['capa','QaCapaReport'],['effectiveness','QaCapaEvaluation'],['completion','QaCompletionReport']])('%s 공정 표식은 QA 사용자·QA path·쓰기 허용 fixture가 섞여도 QA hook과 버튼을 열지 않는다',async(kind,file)=>{
+  const {role}=await import('./role');auth.user={personId:7,role:'quality'};role.login('quality')
+  life.route=routeFor(kind);life.route.meta.qa=true;life.route.path='/qa/capa/incidents/29/'+({capa:'report',effectiveness:'evaluation',completion:'completion'}[kind])
+  life.router={push:vi.fn(),replace:vi.fn(),currentRoute:{value:life.route}}
+  const reads=['capaPlanInput','completionInput','capaEvaluationInput'].map(name=>vi.spyOn(api,name))
+  const component=(await import(`./views/${file}.vue`)).default,scope=vue.effectScope();scopes.push(scope)
+  const view=scope.run(()=>component.setup({}, {expose:()=>{}}));await flush()
+  expect(view.data.value).toBeNull();expect(view.canWrite.value).toBe(false)
+  expect((view.readOnly??view.inputReadOnly).value).toBe(true)
+  expect(view.showComplete.value).toBe(false)
+  if(kind==='capa')expect(view.evaluationLink.value).toBeNull()
+  view.editRow?.({section:5,key:'QA 검토 의견',value:'침범'});view.editOpinion?.('침범');await view.save();await view.complete()
+  expect(fetch).not.toHaveBeenCalled();for(const read of reads)expect(read).not.toHaveBeenCalled()
+  expect(sessionStorage.setItem).not.toHaveBeenCalled();expect(life.router.push).not.toHaveBeenCalled()
+ })
+ it.each([['capa','QaCapaReport'],['effectiveness','QaCapaEvaluation'],['completion','QaCompletionReport']])('%s QA→공정 역할·경로 전환에서 QA 본문·입력·늦은 응답과 쓰기 권한이 남지 않는다',async(kind,file)=>{
+  const {role}=await import('./role');auth.user={personId:7,role:'quality'};role.login('quality')
+  life.route=routeFor(kind);life.route.meta.qa=true;delete life.route.meta.processCapaQuery
+  life.route.path='/qa/capa/incidents/29/'+({capa:'report',effectiveness:'evaluation',completion:'completion'}[kind])
+  life.router={push:vi.fn(),replace:vi.fn(),currentRoute:{value:life.route}}
+  const component=(await import(`./views/${file}.vue`)).default,scope=vue.effectScope();scopes.push(scope)
+  const view=scope.run(()=>component.setup({}, {expose:()=>{}}));await flush()
+  expect(view.data.value.incident_id).toBe(29);expect(view.canWrite.value).toBe(true)
+  const wait=deferred();fetch.mockReturnValueOnce(wait.promise);const task=view.reload(),signal=fetch.mock.calls.at(-1)[1].signal
+  auth.user={personId:7,role:'process'};role.login('process');life.route.meta.qa=false;life.route.meta.processCapaQuery=kind;life.route.path='/reports/incidents/29/'+kind
+  await flush();expect(signal.aborted).toBe(true);expect(view.canWrite.value).toBe(false)
+  wait.resolve(new Response(JSON.stringify(kind==='capa'?capa():kind==='completion'?completion():rawEffectiveness()),{status:200}));await task;await flush()
+  expect(view.data.value.incident_id).toBe(29);expect((view.readOnly??view.inputReadOnly).value).toBe(true)
+  expect(view.showComplete.value).toBe(false)
+  if(kind==='capa')expect(view.evaluationLink.value).toBeNull()
+  const before=JSON.stringify(view.data.value);await view.save();await view.complete()
+  expect(JSON.stringify(view.data.value)).toBe(before);expect(fetch.mock.calls.every(([,req])=>req.method==='GET')).toBe(true)
+  expect(life.router.push).not.toHaveBeenCalled()
  })
 
 })

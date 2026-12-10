@@ -3,6 +3,7 @@ import { ApiError } from './http'
 import { INCIDENT_CARD_STATUSES, INCIDENT_DISPLAY_STATUSES, INCIDENT_SERVER_ROLES, REPORT_KINDS, REPORT_TITLES } from './incidentQuery'
 import { REPORT_LIST_ICON } from './reportListUi'
 import { statusTone } from './status'
+import { REAL_RCA_REPORT } from './rcaReportConfig'
 
 const text = value => typeof value === 'string'
 const id = value => Number.isSafeInteger(value) && value > 0
@@ -72,7 +73,7 @@ export function incidentReportRows(page, context, personId, quality = false) {
     label: `${item.incidentNo}, Batch ${item.batchNo}`, marker: item.incidentType === '수율 일탈' ? 'danger' : item.incidentType === '수율 이상' ? 'warn' : null, tone: statusTone(item.displayStatus),
     values: { incident_type: item.incidentTypeLabel, product: `Code ${item.productCode} ${item.productName}`, batch: item.batchNo,
       status: item.displayStatus, assignee: item.assignee.name || '기록 없음', updated_at: reportDateTime(item.updatedAt) },
-    documents: item.documents.map(document => ({ id: `${item.incidentId}:${document.kind}`, reference: { incidentId: item.incidentId, ...document },
-      number: document.documentNo ?? '발급 전', kindLabel: document.title, status: document.status,
-      action: document.available && (document.kind === 'incident' || !quality && ['capa', 'completion'].includes(document.kind)) ? { to: reportTarget(item, document, context, personId, quality), label: `${document.title} ${document.documentNo ?? ''} 열기` } : null })) }))
+    documents: item.documents.filter(document => typeof document.documentNo === 'string' && document.documentNo.trim().length > 0).map(document => ({ id: `${item.incidentId}:${document.kind}`, reference: { incidentId: item.incidentId, ...document },
+      number: document.documentNo, kindLabel: document.title, status: document.status,
+      action: document.available && (document.kind === 'incident' || REAL_RCA_REPORT && document.kind === 'rca' || !quality && ['capa', 'completion'].includes(document.kind)) ? { to: reportTarget(item, document, context, personId, quality), label: `${document.title} ${document.documentNo ?? ''} 열기` } : null })) }))
 }

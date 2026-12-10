@@ -1,4 +1,6 @@
 import { createRcaReadApi } from './rcaReadApi'
+import { createRcaReportApi } from './rcaReportApi'
+import { REAL_RCA_REPORT } from './rcaReportConfig'
 import { REAL_RCA_READ } from './rcaReadContract'
 import { streamRcaProgress } from './rcaProgressApi'
 import { readIncidentPage, readIncidentSummary, readProductsPage, reportProductCatalog } from './incidentReports'
@@ -10,9 +12,9 @@ import { businessStorage, createBusinessStorage } from './businessStorage'
 import { createEvaluationInputStore } from './capaEvaluationInput'
 import { extendCapaReportDraft } from './qaCapaReportForm'
 // 화면이 자료를 받는 유일한 곳. 화면은 이 파일의 함수만 부르고, 자료 파일(src/data)이나 fetch를 직접 쓰지 않는다.
-// 함수마다 서버 호출(real)과 가짜 응답(mock)이 짝으로 있다. 백엔드에 주소가 생기면 .env의 VITE_API_REAL에 그 이름을 더한다.
-//   VITE_API_REAL=monitoring,batchCase   그 둘만 서버에서 받는다
-//   VITE_API_REAL=all                     전부 서버에서 받는다
+// VITE_API_REAL은 지원하는 함수만 real로 선택한다. 별도 전용 모드의 활성화 조건은 아래에서 유지한다.
+//   VITE_API_REAL=monitoring,yieldHistory   실제 수율 조회를 선택한다
+//   VITE_API_REAL=all   구형 함수는 호출 시 미지원 오류이며 별도 전용 모드를 자동으로 켜지 않는다
 // 가짜 응답도 서버처럼 늦게 오고, 서버가 줄 모양 그대로 준다. 화면은 둘을 구분하지 못한다.
 import { ref } from 'vue'
 import { capaQueryApi } from './capaQueryApi'
@@ -221,7 +223,12 @@ const load = {
 // 없는 것(404)은 실패가 아니라 "자료 없음"이다. 화면은 null을 받는다.
 const orNull = (promise) => promise.catch((e) => (e.status === 404 ? null : Promise.reject(e)))
 
-// 인증과 수율 조회는 BE 계약이다. 나머지 업무 주소는 아직 연결하지 않은 제안이다.
+// 구형 DTO·주소로 요청하거나 mock으로 대체하지 않고, 선택된 함수를 호출할 때만 실패한다.
+const unsupportedLegacy = async () => {
+  throw new Error('이 구형 기능의 실제 서버 연결은 지원하지 않습니다')
+}
+
+// 전용 사건·문서 API는 아래에서 각각의 설정에 따라 연결한다.
 const real = {
   login: ({ username, password }) => http.post('/auth/login', { login_id: username, password }, { authentication: false, expectedStatus: 204 }),
   authStatus: (options) => http.get('/auth/status', undefined, { ...options, authentication: false, expectedStatus: 200 }),
@@ -230,15 +237,15 @@ const real = {
   monitoring: yieldDashboardApi.active,
   // 타정 완료일 범위에 걸친 연속 생산의 완료 배치를 전부 받는다.
   yieldHistory: yieldDashboardApi.history,
-  notifications: () => http.get('/notifications'),
-  batchCase: (batch) => orNull(http.get(`/batches/${batch}`)),
-  rca: (batch) => orNull(http.get(`/batches/${batch}/rca`)),
-  rcaSources: (batch) => orNull(http.get(`/batches/${batch}/rca/sources`)),
-  rcaRuns: () => http.get('/rca-runs'),
-  reportList: () => http.get('/reports'),
+  notifications: unsupportedLegacy,
+  batchCase: unsupportedLegacy,
+  rca: unsupportedLegacy,
+  rcaSources: unsupportedLegacy,
+  rcaRuns: unsupportedLegacy,
+  reportList: unsupportedLegacy,
   incidentReport: (batch) => orNull(http.get(`/batches/${batch}/incident-report`)),
-  rcaReport: (batch) => orNull(http.get(`/batches/${batch}/rca-report`)),
-  ask: (question) => http.post('/ask', { question }),
+  rcaReport: unsupportedLegacy,
+  ask: unsupportedLegacy,
 }
 
 // 수율 대시보드와 과거 이력의 가짜 응답이 같이 쓰는 자료
@@ -570,13 +577,23 @@ for (const [name, read] of Object.entries({ capaEffectiveness: capaQueryApi.effe
 for (const [name, call] of Object.entries({ saveCapaEffectiveness: capaQueryApi.saveEffectiveness, approveCapaEffectiveness: capaQueryApi.approveEffectiveness })) {
   api[name] = REAL.has(name) ? qualityCapaWrite(call) : unavailable
 }
-const evaluationInput = owner => createEvaluationInputStore(createBusinessStorage({
+const reportInput = (owner, prefix) => createEvaluationInputStore(createBusinessStorage({
   getItem: key => sessionStorage.getItem(key), setItem: (key, value) => sessionStorage.setItem(key, value), removeItem: key => sessionStorage.removeItem(key),
-}, true, owner))
-api.capaEvaluationInput = (owner, id) => evaluationInput(owner).get(id)
-api.keepCapaEvaluationInput = (owner, id, record) => evaluationInput(owner).keep(id, record)
+}, true, owner), prefix)
+api.capaEvaluationInput = (owner, id) => reportInput(owner).get(id)
+api.keepCapaEvaluationInput = (owner, id, record) => reportInput(owner).keep(id, record)
+api.completionInput = (owner, id) => reportInput(owner, 'yield-completion-input:').get(id)
+api.keepCompletionInput = (owner, id, record) => reportInput(owner, 'yield-completion-input:').keep(id, record)
+api.capaPlanInput = (owner, id) => reportInput(owner, 'yield-capa-plan-input:').get(id)
+api.keepCapaPlanInput = (owner, id, record) => reportInput(owner, 'yield-capa-plan-input:').keep(id, record)
 for (const [name, call] of Object.entries({ capaReport: capaFinalReportApi.report, approveCapaReport: capaFinalReportApi.approve, completionReport: capaFinalReportApi.completion })) {
   api[name] = REAL.has(name) ? (name === 'approveCapaReport' ? qualityCapaWrite(call) : call) : unavailable
+}
+for (const [name, call] of Object.entries({ saveCompletionReport: capaFinalReportApi.saveCompletion, approveCompletionReport: capaFinalReportApi.approveCompletion })) {
+  api[name] = REAL.has(name) ? qualityCapaWrite(call) : unavailable
+}
+for (const [name, call] of Object.entries({ saveCapaPlan: capaFinalReportApi.savePlan, approveCapaPlan: capaFinalReportApi.approvePlan })) {
+  api[name] = REAL.has(name) ? qualityCapaWrite(call) : unavailable
 }
 // 네 인증 API는 업무 API 선택과 독립적이다. 실제 실패를 mock으로 바꾸지 않는다.
 api.login = REAL_AUTH ? real.login : mock.login
@@ -618,6 +635,15 @@ if (REAL_INCIDENT_REPORT) {
 }
 const saveRca = api.submitRcaReport
 api.submitRcaReport = (report) => saveAndMarkSent(report, saveRca, flow)
+// 인증 모듈의 초기화 순환을 피하고, 호출 직전 현재 세션을 확인한다.
+for (const [name, method] of Object.entries({ serverRcaReport: 'read', saveServerRcaReport: 'save', submitServerRcaReport: 'submit', approveServerRcaReport: 'approve' })) {
+  api[name] = REAL_RCA_REPORT ? async (...args) => {
+    const { auth, AUTH_STATE } = await import('./auth')
+    const session = () => ({ actor: role.value, personId: auth.user?.personId,
+      ready: !!auth.user?.personId && auth.user.role === role.value && auth.status === AUTH_STATE.READY && !auth.pending && !auth.reloading && !auth.recoverable })
+    return createRcaReportApi(http, session)[method](...args)
+  } : unavailable
+}
 api.resetQaSubmissions = mock.resetQaSubmissions
 const decideReview = api.decideQaReview
 api.decideQaReview = (identity, comment, status) => reviewWithCapa(identity, comment, status, decideReview, async (id) => {

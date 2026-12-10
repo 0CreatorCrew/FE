@@ -5,7 +5,7 @@ import { api, useLoad } from '../api'
 import { useProcessCapaQuery } from '../useProcessCapaQuery'
 import { ROLE, role } from '../role'
 import { auth } from '../auth'
-import { notificationCapaBack } from '../notificationCapaNavigation'
+import { capaEvaluationBack } from '../capaEvaluationNavigation'
 import { useCapaEvaluationWrite } from '../useCapaEvaluationWrite'
 import { EVALUATION_JUDGMENTS } from '../capaEvaluationWriteData'
 import QaCapaActionPreview from '../components/QaCapaActionPreview.vue'
@@ -71,11 +71,14 @@ const recordsOpen = computed(() => realQuery.value && route.query.capaRecords ==
 watch(() => route.params.incidentId, () => { previewKey.value = null }, { flush: 'sync' })
 const report = computed(() => !realQuery.value && previewKey.value === 'rca' ? data.value?.source?.report : null)
 const plan = computed(() => processMode.value ? process.back.value.to : ({ path: realQuery.value ? '/qa/capa' : capaPath(route.params), query: route.query }))
-const back = computed(() => processMode.value ? process.back.value : realQuery.value ? notificationCapaBack(data.value, window.history.state, auth.user) ?? { label: 'CAPA', to: '/qa/capa' } : capaEvaluationBackLink(data.value?.identity ?? route.params, route.query, window.history.state))
+const back = computed(() => processMode.value ? process.back.value : realQuery.value ? capaEvaluationBack(data.value, route.query, window.history.state, auth.user) : capaEvaluationBackLink(data.value?.identity ?? route.params, route.query, window.history.state))
 const batchLabel = computed(() => realQuery.value ? data.value ? `Code ${data.value.product_code}, Batch ${data.value.batch_no}` : '유효성 평가' : 'Batch ' + route.params.batch)
 function editSummary(value) { if (!canWrite.value) return false; if (realQuery.value) actual.value.edit('evidence_summary', value) }
 function editOpinion(value) { if (!canWrite.value) return false; if (realQuery.value) return actual.value.edit('review_opinion', value); evaluation.opinion = value; evaluation.opinionEdited = true; evaluation.error = '' }
 function editDecision(value) { if (!canWrite.value) return false; if (realQuery.value) return actual.value.edit('overall_judgment', EVALUATION_JUDGMENTS[value] ?? null); evaluation.decision = value; evaluation.error = '' }
+const showComplete = computed(() => !processMode.value && (realQuery.value
+  ? !!data.value && data.value.status !== '완료' && (!completed.value || actual.value.state.value.needsApprovalCheck)
+  : !completed.value))
 const approveDisabled = computed(() => realQuery.value ? actual.value.approveDisabled.value : busy.value)
 const inputReadOnly = computed(() => realQuery.value && actual.value.readOnly.value)
 const saveDisabled = computed(() => realQuery.value ? actual.value.saveDisabled.value : busy.value)
@@ -95,7 +98,7 @@ function closeRecords() { router.replace({ query: { ...route.query, capaRecords:
 </script>
 
 <template>
-  <TopBar :crumbs="[back, { label: batchLabel }]"><template v-if="realQuery || !completed"><button class="btn primary" type="button" :disabled="approveDisabled" :title="realQuery ? formState.reason : undefined" @click="complete">유효성 평가 완료</button></template></TopBar>
+  <TopBar :crumbs="[back, { label: batchLabel }]"><button v-if="showComplete" class="btn primary" type="button" :disabled="approveDisabled" :title="realQuery ? formState.reason : undefined" @click="complete">유효성 평가 완료</button></TopBar>
   <div class="body qceval-body">
     <LoadFail v-if="error" :error="error" @retry="reload" />
     <div v-else-if="loading" class="qceval-loading" aria-label="조치 결과 불러오는 중"><div class="qceval-main"><Sk h="290px" /><Sk h="290px" /></div><div class="qceval-metrics"><Sk v-for="i in 4" :key="i" h="180px" /></div><Sk h="300px" /></div>

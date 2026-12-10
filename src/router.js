@@ -12,7 +12,7 @@ const routes = [
   ...rcaReadRoutes,
   ...capaProcessRoutes,
   ...['/reports', '/qa/reports'].map(path => ({ path: path + '/incidents/:incidentId(\\d+)/incident', component: () => import('./views/IncidentReport.vue'), meta: { menu: 'reports', qa: path.startsWith('/qa/'), serverIncident: true } })),
-  ...['/reports', '/qa/reports'].map(path => ({ path: path + '/incidents/:incidentId(\\d+)/:kind(' + (path.startsWith('/qa/') ? 'rca|capa|completion' : 'rca') + ')', component: () => import('./views/ReportQueryBoundary.vue'), meta: { menu: 'reports', qa: path.startsWith('/qa/'), serverReport: true } })),
+  ...['/reports', '/qa/reports'].map(path => ({ path: path + '/incidents/:incidentId(\\d+)/:kind(rca|capa|completion)', component: () => import('./views/ReportQueryBoundary.vue'), meta: { menu: 'reports', qa: path.startsWith('/qa/'), serverReport: true } })),
   { path: LOGIN_PATH, component: () => import('./views/RoleSelection.vue') },
   { path: ROLE_SELECTION, redirect: LOGIN_PATH },
   { path: '/', redirect: '/monitoring' },

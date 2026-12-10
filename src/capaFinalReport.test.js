@@ -61,9 +61,9 @@ describe('QA 9 실제 보고서 매핑·권한·이동', () => {
   })
   it('서버 사건 ID와 기존 query·복귀 문맥을 다음 화면에 보존한다', () => {
     const query = { code: '0013', batch: '851', span: '0', search: '검색', opened: '29' }
-    const state = { qaReportOrigin: { path: '/qa/monitoring/history', query, identity: { code: '0013', batch: '851' } } }
+    const state = { qaReportOrigin: { personId: 8, incidentId: 29, path: '/qa/monitoring/history', query, identity: { code: '0013', batch: '851' } } }
     expect(capaIncidentTarget(29, 'completion', query, state)).toEqual({ path: '/qa/capa/incidents/29/completion', query, state })
-    expect(capaIncidentBack(data(false), {}, state).to).toEqual({ path: '/qa/monitoring/history', query })
+    expect(capaIncidentBack(data(false), {}, state, { personId: 8, role: 'quality' }).to).toEqual({ path: '/qa/monitoring/history', query })
     expect(capaIncidentBack(data(false), {}, { qaIncidentOrigin: { incidentId: 99, path: '/qa/monitoring' } }).to.path).toBe('/qa/reports')
     expect(capaIncidentBack(null).to.path).toBe('/qa/reports')
     expect(capaIncidentTarget(29, 'completion', {}, { ...state, current: '/old', position: 8 }).state).toEqual(state)
@@ -252,7 +252,7 @@ describe('실제 composable의 계정·사건 요청 경계 (브라우저 없음
     vi.stubGlobal('fetch', fetch)
     const { useCapaFinalReport } = await import('./useCapaFinalReport')
     ;(await import('./role')).role.login('quality')
-    const route = original.reactive({ meta: { qa: true, capaFinalReport: true }, params: { incidentId: '29' }, query: { batch: '851' } }), router = { push: vi.fn() }
+    const route = original.reactive({ path: '/qa/capa/incidents/29/report', meta: { capaFinalReport: true, qa: true }, params: { incidentId: '29' }, query: { batch: '851' } }), router = { push: vi.fn() }
     const page = scope.run(() => useCapaFinalReport(route, router))
     const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve() }
     const respond = (pending, input) => pending.resolve(new Response(JSON.stringify(input), { status: 200 }))
