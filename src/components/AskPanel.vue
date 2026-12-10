@@ -114,6 +114,10 @@ function grow() {
   el.style.height = 'auto'
   el.style.height = el.scrollHeight + 'px'
 }
+const QUIET = 90000
+let asking = null
+// 받던 답이 버려지면(대화 삭제, 처음으로 되돌리기) 서버 연결도 끊는다. 답이 끝나서 비워진 것이면 연결은 이미 닫혀 있다
+watch(() => chat.live, (live) => { if (!live) asking?.abort() })
 async function send(q = text.value) {
   q = q.trim().slice(0, MAX)
   if (!q || waiting.value) return
@@ -142,15 +146,26 @@ async function send(q = text.value) {
 async function askServer(q, id, turn) {
   const thread = chat.threads.find((t) => t.id === id)
   const live = chat.live
-  const hooks = { onStatus: (step) => chat.note(id, turn, step), onDelta: (piece) => chat.grow(id, turn, piece) }
+  // 대화를 지우거나 처음으로 되돌리면 연결을 끊는다. 서버가 QUIET 동안 아무것도 보내지 않아도 끊는다(안 그러면 기다림이 풀리지 않아 새 질문을 못 보낸다)
+  const stop = new AbortController()
+  let quiet
+  const touch = () => { clearTimeout(quiet); quiet = setTimeout(() => stop.abort(), QUIET) }
+  asking = stop
+  const hooks = { signal: stop.signal, onStatus: (step) => { touch(); chat.note(id, turn, step) }, onDelta: (piece) => { touch(); chat.grow(id, turn, piece) } }
   let done
   try {
+    touch()
     if (!thread.server) thread.server = await chatApi.thread(q)
-    done = await chatApi.ask(thread.server, q, hooks)
-  } catch (error) {
-    if (error?.status !== 404) throw error
-    thread.server = await chatApi.thread(q)
-    done = await chatApi.ask(thread.server, q, hooks)
+    try {
+      done = await chatApi.ask(thread.server, q, hooks)
+    } catch (error) {
+      if (error?.status !== 404) throw error
+      thread.server = await chatApi.thread(q)
+      done = await chatApi.ask(thread.server, q, hooks)
+    }
+  } finally {
+    clearTimeout(quiet)
+    if (asking === stop) asking = null
   }
   const sources = chatSources(done)
   if (!done.answer) return { none: true, text: LOST }
