@@ -140,7 +140,8 @@ const firstLoad = skAllIn(() => catalogLoading.value || loading.value || !pastRe
 // 처음 들어올 때 배치 하나가 저절로 펼쳐지는 경우(알림에서 배치 번호를 달고 옴, 품질 화면의 검토 요청)에는 그 배치 카드의 값까지 온 뒤에 걷는다.
 // hold는 이 화면을 감싼 화면이 아직 받는 중이라는 뜻(품질 화면의 검토 요청 목록). 그동안 목록과 카드는 보이지 않게 그려 두어 카드가 받기를 시작한다
 const caseSettled = ref(null)
-const caseWait = computed(() => !!detail.value && (detail.value.real || detail.value.kind === 'active') && caseSettled.value !== detail.value.no)
+// 바깥 틀(품질 화면의 단계 줄)이 실패하면 배치 카드가 아예 그려지지 않아 끝났다는 알림도 오지 않는다. 그때는 기다리지 않는다
+const caseWait = computed(() => !!detail.value && (detail.value.real || detail.value.kind === 'active') && !props.batchLayoutProps?.failed && caseSettled.value !== detail.value.no)
 // 주소에 배치 번호가 있는데 아직 그 배치를 고르지 못했으면(탭을 옮기거나 달을 지우느라 주소를 고쳐 쓰는 중) 그것도 기다린다
 // 주소의 배치가 맞는 번호 모양일 때만 기다린다. 0, 글자, 0851, 851.0 같은 값은 고르는 쪽이 받아 주지 않거나 다른 글자로 남아 끝없이 기다리게 된다
 const ROUTE_BATCH = /^[1-9]\d*$/
