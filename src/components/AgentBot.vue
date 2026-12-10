@@ -1,10 +1,13 @@
 <script setup>
 // 물어보기의 얼굴. bot-avatars(MIT)의 밝은 노란 꽃을 캔버스에 그린다(모양은 KIND, 색은 COLOR만 바꾼다). 둘러보고 눈을 깜빡인다.
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+// happy이면 입이 생기고 웃으면서 통통 뛴다(패키지의 working 상태)
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { BotAvatarSim, autoInk, botAvatarPresets, botAvatarShapes, drawBotAvatarFrame } from 'bot-avatars'
 
 const props = defineProps({
   size: { type: Number, default: 64 }, // 얼굴의 크기. 뛰는 자리까지 치면 1.5배를 차지한다
+  happy: { type: Boolean, default: false }, // 웃으면서 뛴다
+  calm: { type: Boolean, default: false }, // 웃지 않을 때는 멈춘 그림 한 장만 둔다(늘 떠 있는 단추에서 쉬는 동안 매 프레임 그리지 않게)
 })
 
 const OVERSCAN = 1.5 // 패키지가 뛰는 자리로 잡는 여유
@@ -28,7 +31,7 @@ function setUp() {
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   cfg = {
     path: new Path2D(botAvatarShapes[KIND]),
-    face: 'eyes',
+    face: props.happy ? 'mouth' : 'eyes',
     faceX: preset.faceX,
     faceY: preset.faceY,
     faceScale: preset.faceScale,
@@ -61,13 +64,14 @@ function stop() {
   cancelAnimationFrame(frame)
   clearTimeout(later)
 }
+let rest = 0
 function start() {
   stop()
   const ready = setUp()
   if (!ready) return
-  sim ??= new BotAvatarSim(0.37, 'default')
+  sim ??= new BotAvatarSim(0.37, props.happy ? 'working' : 'default')
   const paint = () => drawBotAvatarFrame(ready.ctx, props.size, sim.pose, cfg)
-  if (ready.still) {
+  if (ready.still || (props.calm && !props.happy)) {
     paint()
     later = setTimeout(paint, 600) // 털은 쉬는 틈에 구워진다. 구워진 뒤 한 번 더 그린다
     return
@@ -82,8 +86,20 @@ function start() {
   frame = requestAnimationFrame(loop)
 }
 
+// 표정만 바꾼다. 그리는 고리는 그대로 돌고, 움직임 줄이기에서는 멈춘 그림을 한 번 다시 그린다
+watch(() => props.happy, (happy) => {
+  if (!cfg || !sim) return
+  cfg.face = happy ? 'mouth' : 'eyes'
+  if (cfg.still) return start()
+  sim.setState(happy ? 'working' : 'default')
+  if (!props.calm) return
+  // 웃기 시작하면 고리를 돌리고, 그치면 제자리로 돌아올 0.6초만 더 돌린 뒤 멈춘 그림으로 바꾼다
+  clearTimeout(rest)
+  if (happy) start()
+  else rest = setTimeout(start, 600)
+})
 onMounted(start)
-onBeforeUnmount(stop)
+onBeforeUnmount(() => { stop(); clearTimeout(rest) })
 </script>
 
 <template>
