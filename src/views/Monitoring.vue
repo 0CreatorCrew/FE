@@ -1,7 +1,7 @@
 <script setup>
 import { hasPendingCapaFocus, withoutCapaContext } from '../qaCapa'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { riseAt, RISE_SECONDS } from '../chartRise'
+import { riseAt, HOLD_SECONDS, RISE_SECONDS } from '../chartRise'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
 import ChartSk from '../components/ChartSk.vue'
@@ -274,8 +274,8 @@ onBeforeUnmount(() => cancelAnimationFrame(growFrame))
 // 스켈레톤이 걷혀 그래프가 처음 보일 때와 제품을 바꿨을 때 편다
 watch([() => !loading.value && !firstAll.value, code], ([shown]) => { if (shown) playRise() }, { immediate: true, flush: 'post' })
 const flatY = (r) => runLimit(r) != null ? y(runLimit(r)) : TOP + PLOT / 2
-const yy = (b, i, r) => { const to = y(b.yield); const from = flatY(r); return from + (to - from) * riseAt(grow.value, i) }
-const rising = computed(() => grow.value < 0.12)
+const yy = (b, i, r) => { const to = y(b.yield); const from = flatY(r); return from + (to - from) * riseAt(grow.value) }
+const rising = computed(() => grow.value < HOLD_SECONDS)
 const plotSegments = r => yieldPlotSegments(r.batches, (b, i) => `${x(i, r)},${yy(b, i, r)}`)
 // 선 아래로 옅게 깔리는 면. 선분의 두 끝에서 바닥으로 내려 닫는다(점이 하나뿐인 선분은 면이 없다)
 const BASE = TOP + PLOT + 6
@@ -699,7 +699,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
               <span v-else class="chip ok">{{ summary(r).label }}</span>
             </button>
             <div class="plot" @scroll.passive="plotScroll.set(r, $event.target.scrollLeft)">
-              <span v-if="runLimit(r) != null" class="limit-tag num" :class="{ hot: summary(r).active }" :style="{ top: y(runLimit(r)) - 12 + 'px' }">하한선 {{ fx(runLimit(r)) }}</span>
+              <span v-if="runLimit(r) != null" class="limit-tag num" :style="{ top: y(runLimit(r)) - 12 + 'px' }">하한선 {{ fx(runLimit(r)) }}</span>
               <div class="canvas" :style="{ width: plotWidth(r) + 'px' }">
                 <svg :width="plotWidth(r)" :height="H" :class="{ rising }" role="group" :aria-label="'Batch ' + r.from + '부터 ' + r.to + '까지 타정 수율'">
                   <defs>
@@ -716,11 +716,11 @@ v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month
                     :tabindex="0" role="button" :aria-label="'Batch ' + b.no + (b.yield != null ? ', 수율 ' + fx(b.yield) : '')"
                     @click="toggle(b)" @keydown.enter="toggle(b)" @keydown.space.prevent="toggle(b)" @mouseenter="hover = b.no" @mouseleave="hover = null" @focus="hover = b.no" @blur="hover = null">
                     <rect class="hit" :x="i * cw(r) + 3" y="0" :width="cw(r) - 6" :height="H" rx="14" />
+                      <text v-if="b.state !== 'running' && (b.no === open || b.no === pickedNo)" :x="x(i, r)" :y="TOP - 2" text-anchor="middle" class="picked-mark">선택 중</text>
                     <template v-if="b.yield != null">
                       <line v-if="!below(b) && TOP + PLOT + 8 - y(b.yield) > 16" class="drop" :x1="x(i, r)" :x2="x(i, r)" :y1="yy(b, i, r)" :y2="TOP + PLOT + 8" />
                       <template v-if="active(b)">
                         <circle class="wave" :cx="x(i, r)" :cy="yy(b, i, r)" r="7" />
-                        <circle class="wave late" :cx="x(i, r)" :cy="yy(b, i, r)" r="7" />
                       </template>
                       <circle class="halo" :cx="x(i, r)" :cy="yy(b, i, r)" r="13" />
                       <circle class="pt" :cx="x(i, r)" :cy="yy(b, i, r)" :r="active(b) ? 6 : 5" />
@@ -924,7 +924,6 @@ g.b:hover .hit, g.b:focus-visible .hit { fill: rgba(63, 81, 72, 0.07); }
 .plot svg { display: block; overflow: visible; }
 /* 하한선은 조용한 점선과 글자 한 줄. 하한 아래로 내려간 것은 점과 숫자의 색으로만 말한다 */
 .limit-tag { position: absolute; left: 0; margin-top: 8px; height: 24px; color: var(--text-tertiary); font-size: var(--font-13); display: inline-flex; align-items: center; white-space: nowrap; }
-.limit-tag.hot { color: var(--status-danger-strong); font-weight: 600; }
 .limit-line { stroke: var(--border-control); stroke-width: 1.5; stroke-dasharray: 1 6; stroke-linecap: round; }
 .yline { fill: none; stroke: var(--action-primary); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; transition: stroke 0.45s ease; }
 /* 막 걷힌 참에는 스켈레톤 빛깔의 한 줄이고, 올라가면서 제 색이 들어온다 */
@@ -1105,4 +1104,11 @@ g.b:hover .halo, g.b:focus-visible .halo { opacity: 0.14; }
 g.act .halo { opacity: 0; }
 g.sel .pt, g.pick .pt { stroke: var(--surface-card); stroke-width: 3; r: 7px; }
 @media (prefers-reduced-motion: reduce) { .tag { transition: none; } }
+/* 스켈레톤이 걷히면 먼저 회색 한 줄이 떠오르고, 이어서 줄 전체가 제 모양으로 바뀌며 색과 점이 들어온다 */
+.yline { animation: yline-in 0.3s ease both; }
+@keyframes yline-in { from { opacity: 0; } }
+/* 고른 배치는 칸 전체를 옅게 깔고 가장자리에 선을 둘러, 번호와 함께 "선택 중"임을 알린다 */
+g.sel .hit, g.pick .hit, g.sel:hover .hit, g.pick:hover .hit { fill: var(--action-neutral); stroke: var(--text-primary); stroke-width: 1.5; }
+.picked-mark { font-size: var(--font-12); font-weight: 700; fill: var(--text-primary); }
+@media (prefers-reduced-motion: reduce) { .yline { animation: none; } }
 </style>
