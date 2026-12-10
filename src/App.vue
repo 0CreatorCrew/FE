@@ -26,6 +26,9 @@ import { createAuthenticatedLogout } from './logout'
 import { qaViewKey } from './qaReportNavigation'
 import { REAL_NOTIFICATIONS } from './notificationConfig'
 import { serverNotifications, useNotificationSession } from './notificationUi'
+import logo from './assets/login/sk-ax-logo.png'
+import { FACES } from './faces'
+import { welcoming } from './welcome'
 
 const route = useRoute()
 const logoutState = reactive({ processing: false, authenticating: false, error: '' })
@@ -82,13 +85,13 @@ const viewKey = computed(() => {
 })
 const { logout } = createAuthenticatedLogout(logoutState, role, auth, target => router.replace(target))
 watch(() => logoutState.error, message => { if (message && role.value) toast.show('fail', message) })
-watch(() => logoutState.authenticating || logoutState.processing || logoutState.error ? null : authRouteRedirect(auth, role.value, route), redirect => { if (redirect) void router.replace(redirect) })
+watch(() => welcoming.value || logoutState.authenticating || logoutState.processing || logoutState.error ? null : authRouteRedirect(auth, role.value, route), redirect => { if (redirect) void router.replace(redirect) })
 </script>
 
 <template>
   <div class="shell" :class="{ 'app-qa': qa, 'app-entry': !workspace, 'app-report-list': reportListLayout }">
     <aside v-if="workspace" class="side">
-      <div class="brand"><i aria-hidden="true"></i>SK AX</div>
+      <div class="brand"><img :src="logo" alt="SK AX" width="81" height="46" /></div>
       <p class="service"><span>수율 분석</span><b>AI Agent</b></p>
       <p class="when"><time class="num">{{ clock.date }}</time><b class="num">{{ clock.time }}</b></p>
       <nav>
@@ -113,7 +116,7 @@ watch(() => logoutState.authenticating || logoutState.processing || logoutState.
       <RcaHistory v-if="!qa" :batch="menu === 'rca' && route.params.batch ? Number(route.params.batch) : null" />
       <div class="me">
         <div class="who">
-          <span class="avatar" aria-hidden="true">{{ userName?.[0] }}</span>
+          <img v-if="FACES[selectedRole?.value]" class="avatar" :src="FACES[selectedRole.value]" alt="" width="40" height="40" /><span v-else class="avatar" aria-hidden="true">{{ userName?.[0] }}</span>
           <div><b>{{ userName }}</b><small>{{ selectedRole.label }}</small><small v-if="auth.user">{{ auth.user.department || '부서 없음' }}</small></div>
         </div>
         <button type="button" :disabled="logoutState.processing || auth.pending" @click="logout">

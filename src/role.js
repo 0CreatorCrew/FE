@@ -7,8 +7,8 @@ export const ROLE_SELECTION = '/select-role'
 // 이전 yield-selected-role 값은 로그인으로 복원하지 않는다.
 export const ROLE_STORAGE_KEY = 'yield-login-role'
 export const ROLE_OPTIONS = [
-  { value: ROLE.PROCESS, label: '공정 엔지니어', name: '유경모', start: '/monitoring', qa: false },
-  { value: ROLE.QUALITY, label: '품질 담당자', name: '이품질', start: '/qa/monitoring', qa: true },
+  { value: ROLE.PROCESS, label: '공정 엔지니어', name: '김민준', start: '/monitoring', qa: false },
+  { value: ROLE.QUALITY, label: '품질 담당자', name: '이서연', start: '/qa/monitoring', qa: true },
 ]
 export const roleInfo = (value) => ROLE_OPTIONS.find((item) => item.value === value) ?? null
 export const validRole = (value) => roleInfo(value)?.value ?? null

@@ -345,3 +345,4 @@ input, select, textarea { border-radius: 14px; }
 }
 /* 위 .sk 규칙이 앞의 끔보다 뒤에 있어서, 움직임 줄이기 설정은 맨 끝에서 다시 끈다 */
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+.side .me img.avatar { object-fit: cover; object-position: 50% 20%; background: var(--surface-muted); }
