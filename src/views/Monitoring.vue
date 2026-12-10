@@ -1053,7 +1053,7 @@ g.act .pt { fill: var(--status-danger); stroke: var(--surface-card); stroke-widt
 .st.running { fill: var(--accent-ink); font-weight: 700; }
 g.yield-placeholder .tag { fill: var(--surface-muted); stroke: var(--border-line); stroke-width: 1; }
 g.yield-placeholder .no { fill: var(--text-tertiary); }
-g.b.yield-placeholder { cursor: default; pointer-events: none; }
+g.b.yield-placeholder { opacity: 0.6; cursor: default; pointer-events: none; }
 .stem { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
 g.pick.act .no, g.pick.running .no { fill: inherit; }
 /* 하한 아래로 떨어진 점에서 파장이 천천히 계속 퍼진다 */
