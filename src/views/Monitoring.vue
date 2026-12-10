@@ -1051,7 +1051,8 @@ g.running .no { fill: var(--ink); font-weight: 700; }
 .who { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 .who b { font-size: 18px; white-space: nowrap; }
 .dhead > .fold { flex-shrink: 0; }
-@media (max-width: 640px) { .dhead > .btn-lg { padding-inline: var(--space-8); } }
+/* 품질 화면은 단추를 슬롯으로 넣으므로 그쪽에도 같은 여백을 건다 */
+@media (max-width: 640px) { .dhead > .btn-lg, .dhead > :slotted(.btn-lg) { padding-inline: var(--space-8); } }
 .big { font-size: 44px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; margin-top: 6px; }
 .big small { font-size: 20px; font-weight: 400; color: var(--gray); margin-left: 4px; }
 .line { margin: 2px 0 8px; }
