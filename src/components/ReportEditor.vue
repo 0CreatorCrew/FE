@@ -492,6 +492,16 @@ async function submit() {
 .redit-doc textarea:hover { border-color: var(--text-secondary); }
 .redit-doc textarea:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 1px; border-color: var(--primary); }
 .redit-doc textarea.edited { border: 1.5px solid var(--accent); }
+/* 입력 칸과 표의 모양은 CAPA 보고서 본문(CapaReportBody)과 같게 맞춘다: 글 14, 줄 높이 1.6, 옅은 테두리, 안쪽 8과 12, 초점은 파란 테 */
+.redit-doc table { font-size: var(--font-14); line-height: 1.6; }
+.redit-doc thead th { border-bottom: 1px solid var(--text-primary); font-size: inherit; }
+.redit-doc tbody th { color: var(--text-sub-strong); border-bottom-color: var(--border-line); }
+.redit-doc tbody td { border-bottom-color: var(--border-line); }
+.redit-doc textarea { min-width: 0; padding: var(--space-8) var(--space-12); border: 1px solid var(--border-line); border-radius: var(--radius-10); background: var(--surface-card); color: var(--text-primary); line-height: inherit; }
+.redit-doc textarea:hover { border-color: var(--border-line); }
+.redit-doc textarea:focus-visible { outline: 2px solid var(--action-primary); outline-offset: 1px; border-color: var(--border-line); }
+/* 고친 칸은 오른쪽에 고친 사람 표시가 놓이므로 그 자리만큼 비운다 */
+.redit-doc textarea.edited { padding-right: calc(var(--space-16) * 4); }
 .redit-by { position: absolute; right: 16px; top: 13px; font-size: 14px; font-weight: 500; color: #8f4a00; pointer-events: none; }
 
 .redit-raw { margin: 20px 24px 24px; padding: 14px 0; border-radius: 14px; background: var(--soft); font-size: 15px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; overflow-x: auto; }
