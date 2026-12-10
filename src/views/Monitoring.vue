@@ -570,6 +570,12 @@ function receiveBatchCase(record) {
 const processStages = computed(() => props.readOnly || !detail.value ? [] : detail.value.real ? processTimelineStages(detail.value, selectedCardState.value, batchCase[detail.value.no]) : mockProcessStages(detail.value.kind, flow))
 // 실제 서버 카드: 사건 상태가 발생 보고서 단계를 지났으면 이미 승인된 것이다
 const serverApproved = computed(() => !!detail.value?.real && !!selectedCardState.value?.data?.workflow?.status && !/^발생보고서/.test(selectedCardState.value.data.workflow.status))
+// 승인한 뒤 서버의 RCA가 도는 동안. 첫 진행을 받기 전(RCA 진행 중인데 아직 스냅샷이 없을 때)도 도는 것으로 본다. 연결이 끊겼거나 실패했으면 아니다
+const serverRcaRunning = computed(() => {
+  const data = serverApproved.value ? selectedCardState.value.data : null
+  if (!data?.rca) return false
+  return !!data.rca.running || data.incident?.status === 'RCA 진행 중' && !data.rca.snapshot && !data.rca.error && !['missing', 'denied', 'error'].includes(data.rca.connection)
+})
 const serverRcaTo = computed(() => serverApproved.value ? '/rca/incidents/' + selectedCardState.value.data.workflow.incident_id : null)
 const incidentApproved = computed(() => !detail.value?.real && (!!batchCase[detail.value?.no]?.rcaWorkflow?.status || incidentIsApproved(batchCase[detail.value?.no]?.incidentIdentity)))
 const incidentReportTarget = computed(() => {
@@ -883,6 +889,7 @@ class="tip btip"
                   <RouterLink v-if="incidentReportTarget" class="btn btn-lg" :to="incidentReportTarget">발생 보고서 보기</RouterLink>
                   <button v-else type="button" class="btn btn-lg" disabled :title="unavailableYieldAction">발생 보고서 보기</button>
                   <DashboardIncidentApproval v-if="detail.real && REAL_INCIDENT_REPORT && selectedCardState?.data && [INCIDENT_STATUS.DRAFT, INCIDENT_STATUS.REVIEW].includes(selectedCardState.data.incident?.status)" :key="selectedCardState.data.incident.incident_id" :card="selectedCardState.data" @approved="selectedCard.reload()" />
+                  <button v-else-if="serverRcaRunning" class="btn btn-lg tonal think-btn" type="button" aria-disabled="true"><AgentThinking label="RCA 분석 중" /></button>
                   <RouterLink v-else-if="serverRcaTo" class="btn primary btn-lg" :to="serverRcaTo">RCA 분석 확인</RouterLink>
                   <template v-else-if="!detail.real && detail.kind === 'active' && !batchCase[detail.no]?.rcaWorkflow?.status">
                   <button v-if="!incidentApproved" ref="rcaBtn" class="btn primary btn-lg" type="button" :disabled="REAL_INCIDENT_REPORT || approvingIncident || !batchCase[detail.no]?.incidentIdentity" :title="detail.actions?.reason" @click="approve(detail.no)">승인하기</button>

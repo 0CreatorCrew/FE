@@ -10,7 +10,7 @@ it('공정 실제 완료 영역은 실제 목적지의 보고서·자세히 보�
  const view=compileView('components/RcaExecutionPanel',{
   vue:{defineAsyncComponent:()=>({render:()=>null})},
   './RcaPanel.vue':{default:{setup:(_,ctx)=>()=>{ actionNodes=ctx.slots.actions?.(); return h('section',actionNodes) }}},
-  './RcaSk.vue':block,'./LoadFail.vue':block,'../rcaReadContract':contract,'../rcaProgressContract':progress,
+  './RcaSk.vue':block,'./LoadFail.vue':block,'./AgentBeam.vue':block,'../rcaReadContract':contract,'../rcaProgressContract':progress,
  })
  const report={path:'/reports/incidents/4/rca'},analysis={path:'/rca/incidents/4'}
  const root=mount(view,{dashboard:true,reportTo:report,analysisTo:analysis,remote:{data:{result:{batch:'851',run:null}},progress:{snapshot:null,connection:'missing'}}})
