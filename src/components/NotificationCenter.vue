@@ -124,7 +124,8 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
 .nc-panel { position: fixed; top: calc(var(--space-24) * 3 + var(--space-12)); right: var(--space-24); max-height: calc(100dvh - var(--space-24) * 4 - var(--space-12)); width: calc(var(--space-16) * 28); max-width: calc(100vw - var(--space-16) * 2); z-index: 21; border-radius: var(--radius-24); display: flex; flex-direction: column; background: var(--surface-muted); color: var(--text-primary); box-shadow: 0 var(--space-24) calc(var(--space-24) * 2) calc(var(--space-16) * -1) color-mix(in srgb, var(--text-primary) 40%, transparent); }
 .nc-header { display: flex; align-items: center; justify-content: space-between; padding: var(--space-24) var(--space-24) var(--space-12); }
 .nc-title { font-size: var(--font-20); font-weight: 500; }
-.nc-close { width: var(--btn-h-sm); height: var(--btn-h-sm); border-radius: var(--radius-10); border: 1px solid var(--border-control); background: var(--surface-card); color: var(--text-primary); display: grid; place-items: center; }
+/* 닫기 단추는 그림 부품의 틀과 같은 모양: 테두리 없는 옅은 회색 원 */
+.nc-close { width: var(--btn-h-sm); height: var(--btn-h-sm); border-radius: 50%; border: 0; background: var(--surface-muted); color: var(--text-sub-strong); display: grid; place-items: center; transition: background 0.15s ease; }
 .nc-close:hover { background: var(--action-neutral); }
 .nc-list { position: relative; overflow-y: auto; overflow-x: hidden; padding: var(--space-4) var(--space-16) var(--space-20); display: flex; flex-direction: column; gap: var(--space-12); }
 .nc-day { font-size: var(--font-13); font-weight: 500; color: var(--text-sub-strong); padding: var(--space-4) var(--space-8) 0; }
@@ -144,7 +145,8 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
 .nc-text p { margin: 0; font-size: var(--font-14); line-height: 1.6; color: var(--text-sub-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
 .nc-more { margin: 0; padding: var(--space-8) 0 0; list-style: none; border-top: 1px solid var(--border-line); display: grid; gap: var(--space-4); color: var(--text-secondary); font-size: var(--font-13); line-height: 1.6; overflow-wrap: anywhere; }
 .nc-action { align-self: flex-end; max-width: 100%; min-height: var(--btn-h-sm); margin-top: var(--space-4); padding: var(--space-8) var(--space-12); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-12); border-radius: var(--radius-10); border: 1px solid var(--nc-accent); background: var(--surface-card); color: var(--text-primary); font: inherit; font-size: var(--font-14); font-weight: 500; overflow-wrap: anywhere; cursor: pointer; transition: background 0.2s var(--ease-out), transform 0.2s var(--ease-out); }
-.nc-unread-card .nc-action, .nc-action:hover { background: var(--nc-accent); color: var(--nc-on); }
+/* 단추는 읽지 않은 알림이어도 처음에는 가장자리만 색이고, 올리거나 초점이 가면 색이 채워진다(수율 일탈은 빨강, 이상 추세는 노랑) */
+.nc-action:hover, .nc-action:focus-visible { background: var(--nc-accent); color: var(--nc-on); }
 .nc-action svg { flex: none; }
 .nc-action:disabled { opacity: 0.6; cursor: wait; }
 .nc-action:active, .nc-close:active { transform: scale(var(--press-scale)); }
