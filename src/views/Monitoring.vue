@@ -281,8 +281,8 @@ function playRise() {
   growFrame = requestAnimationFrame(step)
 }
 onBeforeUnmount(() => cancelAnimationFrame(growFrame))
-// 스켈레톤이 걷혀 그래프가 처음 보일 때와 제품을 바꿨을 때 편다
-watch([() => !loading.value && !firstAll.value, code], ([shown]) => { if (shown) playRise() }, { immediate: true, flush: 'post' })
+// 그래프가 새로 보일 때마다 편다: 스켈레톤이 걷힐 때, 제품을 바꿀 때, 실시간과 과거 이력을 오갈 때, 달이나 기간을 바꿀 때, 과거 이력 자료가 도착할 때
+watch([() => !loading.value && !firstAll.value && (!onHistory.value || pastReady.value), code, () => route.path, () => route.query.month, () => past.key], ([shown]) => { if (shown) playRise() }, { immediate: true, flush: 'post' })
 const flatY = (r) => runLimit(r) != null ? y(runLimit(r)) : TOP + PLOT / 2
 const yy = (b, i, r) => { const to = y(b.yield); const from = flatY(r); return from + (to - from) * riseAt(grow.value) }
 const rising = computed(() => grow.value < HOLD_SECONDS)
