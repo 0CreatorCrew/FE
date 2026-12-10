@@ -563,6 +563,9 @@ function receiveBatchCase(record) {
 }
 // 실제 자료는 서버가 준 단계를 쓰고, 목데이터는 생긴 단계만(일탈 발생, 승인하면 RCA, 보내면 CAPA) 한 줄씩 늘린다
 const processStages = computed(() => props.readOnly || !detail.value ? [] : detail.value.real ? processTimelineStages(detail.value, selectedCardState.value, batchCase[detail.value.no]) : mockProcessStages(detail.value.kind, flow))
+// 실제 서버 카드: 사건 상태가 발생 보고서 단계를 지났으면 이미 승인된 것이다
+const serverApproved = computed(() => !!detail.value?.real && !!selectedCardState.value?.data?.workflow?.status && !/^발생보고서/.test(selectedCardState.value.data.workflow.status))
+const serverRcaTo = computed(() => serverApproved.value ? '/rca/incidents/' + selectedCardState.value.data.workflow.incident_id : null)
 const incidentApproved = computed(() => !detail.value?.real && (!!batchCase[detail.value?.no]?.rcaWorkflow?.status || incidentIsApproved(batchCase[detail.value?.no]?.incidentIdentity)))
 const incidentReportTarget = computed(() => {
   if (detail.value?.real) return serverIncidentTarget(selectedCardState.value?.data, route, props.readOnly) ?? detail.value.actions.reportTo
@@ -874,7 +877,8 @@ class="tip btip"
                   <RouterLink v-if="incidentReportTarget" class="btn btn-lg" :to="incidentReportTarget">발생 보고서 보기</RouterLink>
                   <button v-else type="button" class="btn btn-lg" disabled :title="unavailableYieldAction">발생 보고서 보기</button>
                   <template v-if="detail.kind === 'active' && !batchCase[detail.no]?.rcaWorkflow?.status">
-                  <button v-if="!incidentApproved" ref="rcaBtn" class="btn primary btn-lg" type="button" :disabled="REAL_INCIDENT_REPORT || approvingIncident || !batchCase[detail.no]?.incidentIdentity" :title="REAL_INCIDENT_REPORT ? INCIDENT_APPROVAL_UNAVAILABLE : detail.actions?.reason" @click="approve(detail.no)">승인하기</button>
+                  <RouterLink v-if="serverRcaTo" class="btn primary btn-lg" :to="serverRcaTo">RCA 분석 확인</RouterLink>
+                  <button v-else-if="!incidentApproved" ref="rcaBtn" class="btn primary btn-lg" type="button" :disabled="REAL_INCIDENT_REPORT || approvingIncident || !batchCase[detail.no]?.incidentIdentity" :title="REAL_INCIDENT_REPORT ? INCIDENT_APPROVAL_UNAVAILABLE : detail.actions?.reason" @click="approve(detail.no)">승인하기</button>
                   <button v-else-if="rcaRunning" ref="rcaBtn" class="btn btn-lg tonal think-btn" type="button" aria-disabled="true"><AgentThinking label="RCA 분석 중" /></button>
                   <button v-else-if="!flow.analysed" ref="rcaBtn" class="btn btn-lg tonal" type="button" @click="agent.start(detail.no)"><svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0l1.8 5.2a1.6 1.6 0 0 0 1 1L16 8l-5.2 1.8a1.6 1.6 0 0 0-1 1L8 16l-1.8-5.2a1.6 1.6 0 0 0-1-1L0 8l5.2-1.8a1.6 1.6 0 0 0 1-1z" /></svg>RCA 분석하기</button>
                   <button v-else ref="rcaBtn" class="btn primary btn-lg" type="button" @click="toRca">RCA 분석 확인</button>
