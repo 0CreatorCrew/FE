@@ -1,4 +1,5 @@
 <script setup>
+import { chartReplay, leaveChart, shouldPlayChart } from '../chartReplay'
 import { hasPendingCapaFocus, withoutCapaContext } from '../qaCapa'
 import { processCapaFocus } from '../processCapaFocus'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
@@ -546,7 +547,17 @@ const alone = (sec, r) => !sec.opened || sec.opened === r
 const route = useRoute()
 // (route를 쓰므로 선언 뒤에 둔다. 앞에 두면 화면이 열릴 때마다 오류가 나 실패 안내가 뜬다)
 // 그래프가 새로 보일 때마다 편다: 스켈레톤이 걷힐 때, 제품을 바꿀 때, 실시간과 과거 이력을 오갈 때, 달이나 기간을 바꿀 때, 과거 이력 자료가 도착할 때
-watch([() => !loading.value && !firstAll.value && (!onHistory.value || pastReady.value), code, () => route.path, () => route.query.month, () => past.key], ([shown]) => { if (shown) playRise() }, { immediate: true, flush: 'post' })
+// 다만 같은 화면에서 자료만 다시 받은 것(승인 뒤 새로 고침 같은 것)이면 다시 펴지 않는다. 전면 알림에서 확인하러 오면 한 번 더 편다
+const chartShown = () => !loading.value && !firstAll.value && (!onHistory.value || pastReady.value)
+const chartPath = route.path
+watch([chartShown, code, () => route.path, () => route.query.month, () => past.key], ([shown]) => {
+  if (shown && shouldPlayChart(JSON.stringify([route.path, code.value, route.query.month ?? null, past.key ?? null]))) playRise()
+}, { immediate: true, flush: 'post' })
+watch(() => chartReplay.asked, () => {
+  if (chartShown()) playRise()
+  else chartReplay.played = null
+}, { flush: 'post' })
+onBeforeUnmount(() => leaveChart(chartPath, router.currentRoute.value.path))
 const router = useRouter()
 // 배치 카드 머리의 유사 사례 고르기에 쓰는 값. 배치 카드(BatchCase)가 받은 것을 올려 준다(호출은 한 번)
 const batchCase = reactive({})
