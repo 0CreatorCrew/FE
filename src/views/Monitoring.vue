@@ -172,15 +172,23 @@ function leaveMonth() {
 // 스켈레톤은 자료가 오기 전에 그려진다. 주소에 달이 있으면 달 보기 모양으로, 배치가 있으면 처음부터 한 줄로 그린다(자료가 온 뒤 모양이 바뀌지 않게)
 const skKind = (sec) => sec.kind === 'live' && /^\d{4}-\d{2}$/.test(route.query.month ?? '') ? 'month' : sec.kind
 // 달 보기의 줄은 폭에 따라 높이가 다르다(768에서 210, 360에서 196). 그려진 뒤 잰 값을 폭마다 적어 둔다(달 보기는 줄을 줄여 그리므로 화면에 보이는 높이로 잰다). 실제 줄은 두 번에 걸쳐 자리를 잡으므로 조금 기다렸다 잰다
-const monthTallKey = () => 'runs-tall:month:' + window.innerWidth
-const monthBoxKey = () => 'runs-box:month:' + window.innerWidth
+// 달마다 연속 생산 수가 달라 높이도 다르므로 달도 열쇠에 넣는다
+const monthTallKey = () => 'runs-tall:month:' + (route.query.month ?? '') + ':' + window.innerWidth
+const monthBoxKey = () => 'runs-box:month:' + (route.query.month ?? '') + ':' + window.innerWidth
+// 달 보기의 머리 줄은 실시간 머리 줄과 높이가 다르다(폭 390에서 216, 768에서 104). 폭마다 적어 두고 처음 보는 좁은 폭에서는 잰 값을 쓴다
+const monthHeadKey = () => 'head-tall:month:' + window.innerWidth
+// 처음 보는 폭의 머리 줄 높이(잰 값): 폭 360 이하 257, 390과 414에서 216, 480에서 176, 600에서 1100까지 104. 더 넓으면 실시간 머리 줄과 같다
+const monthHeadFirst = () => { const w = window.innerWidth; return w <= 375 ? 257 : w <= 450 ? 216 : w <= 540 ? 176 : w <= 1150 ? 104 : 0 }
+const monthHead = () => { const height = skCount(monthHeadKey(), 0, 2000) || monthHeadFirst(); return height ? { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } : null }
 // 처음 보는 폭에서는 잰 값을 쓴다(줄 210과 틀 450, 폭 480 이하에서는 196과 420). 넓은 폭(1000 초과)은 실시간 줄과 같아 따로 맞추지 않는다
 const monthTall = () => window.innerWidth > 1000 ? 0 : skCount(monthTallKey(), 0, 2000) || (window.innerWidth <= 480 ? 196 : 210)
-const monthBox = () => { if (window.innerWidth > 1000) return null; const height = skCount(monthBoxKey(), 0, 20000) || (window.innerWidth <= 480 ? 420 : 450); return { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } }
+// 처음 보는 폭의 틀 높이: 폭 480 이하 420, 768까지 450, 그 위로는 잰 값(900에서 499, 1000에서 588) 사이를 이어 쓴다
+const monthBoxFirst = () => { const w = window.innerWidth; return w <= 480 ? 420 : w <= 768 ? 450 : w <= 900 ? Math.round(450 + (w - 768) * 49 / 132) : Math.round(499 + (w - 900) * 89 / 100) }
+const monthBox = () => { if (window.innerWidth > 1000) return null; const height = skCount(monthBoxKey(), 0, 20000) || monthBoxFirst(); return { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } }
 let monthTallTimer = 0
 watch(() => !!month.value && !loading.value && !error.value && monthRuns.value.length, (ready) => {
   clearTimeout(monthTallTimer)
-  if (ready) monthTallTimer = window.setTimeout(() => { const run = document.querySelector('.chartcard.month .run'); if (!run || window.innerWidth > 1000) return; skSeen(monthTallKey(), Math.round(run.getBoundingClientRect().height), 2000); skSeen(monthBoxKey(), Math.round(run.closest('.runs').getBoundingClientRect().height), 20000) }, 400)
+  if (ready) monthTallTimer = window.setTimeout(() => { const head = document.querySelector('.chartcard.month .chart-head'); if (head) skSeen(monthHeadKey(), Math.round(head.getBoundingClientRect().height), 2000); const run = document.querySelector('.chartcard.month .run'); if (!run || window.innerWidth > 1000) return; skSeen(monthTallKey(), Math.round(run.getBoundingClientRect().height), 2000); skSeen(monthBoxKey(), Math.round(run.closest('.runs').getBoundingClientRect().height), 20000) }, 400)
 }, { immediate: true, flush: 'post' })
 onBeforeUnmount(() => clearTimeout(monthTallTimer))
 const skOne = computed(() => ROUTE_BATCH.test(route.query.batch ?? ''))
@@ -623,7 +631,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
     <template v-for="sec in sections" :key="sec.kind">
     <section class="card chartcard" :class="sec.kind" :data-sec="sec.kind" :style="{ order: sec.kind === 'past' ? 3 : 1 }">
       <!-- 제품 목록과 하한선도 서버에서 온다. 받기 전에는 머리 줄 전체가 스켈레톤이다 -->
-      <header v-if="catalogLoading || firstAll" class="chart-head" aria-hidden="true">
+      <header v-if="catalogLoading || firstAll" class="chart-head" :style="skKind(sec) === 'month' ? monthHead() : null" aria-hidden="true">
         <template v-if="sec.kind === 'past'">
           <Sk class="sk-h2" w="78px" h="30px" /><Sk w="57px" h="23px" />
           <span class="sk-tabs"><Sk v-for="i in 4" :key="i" w="47px" h="28px" shape="pill" /></span>
@@ -998,7 +1006,8 @@ g.running .tag { transform-box: fill-box; transform-origin: center; }
 .chartcard { margin-bottom: 0 !important; }
 .pickedcard { padding: 26px 28px 28px; scroll-margin-top: 20px; }
 /* 위의 그래프가 아직 스켈레톤인 동안에는 카드도 스켈레톤 한 장으로 가린다. 안의 내용은 자리를 지킨 채 그려 두어 걷힐 때 높이가 그대로다 */
-.pickedcard.held { position: relative; }
+/* 가려진 카드의 넓은 내용이 문서 폭을 늘리면 그 위의 스켈레톤이 떠 있는 도중에 다시 놓인다. 가려진 동안에는 카드가 제 칸 폭을 넘지 못하게 한다 */
+.pickedcard.held { position: relative; overflow: hidden; contain: inline-size; }
 .pickedcard.held > * { visibility: hidden; }
 .pickedcard.held::before { content: ''; position: absolute; inset: 26px 28px 28px; border-radius: var(--radius-16); background: var(--surface-muted); animation: skin 0.01s linear 0.15s both; }
 /* 펼쳐진 연속 생산 한 줄은 아래에 16의 틈이 있다. 그 자리의 스켈레톤 한 칸도 같게 둔다 */

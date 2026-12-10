@@ -41,7 +41,8 @@ function approve() {
 // 빈 화면(고른 건 없음)은 스켈레톤을 띄우지 않으므로 적지 않는다. 좁은 폭에서는 글이 두 줄이 되어 높이가 다르므로 폭마다 따로 적는다
 const body = ref(null)
 const heightKey = () => 'qcapa-height:' + window.innerWidth
-const narrow = () => window.innerWidth <= 480
+// 폭 360 이하에서만 글이 두 줄이 된다(폭 390에서 480 사이는 넓은 폭과 같은 134)
+const narrow = () => window.innerWidth <= 375
 watch([loading, () => state.loading], async ([first, second]) => { if (first || second) return; await nextTick(); skSeen(heightKey(), Math.round(body.value?.querySelector('.ccapav-panel')?.offsetHeight ?? 0), 4000) }, { immediate: true, flush: 'post' })
 </script>
 

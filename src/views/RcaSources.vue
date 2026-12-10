@@ -2,7 +2,7 @@
 // 근거 자료. 6M 여섯 탭마다 그래프 하나, 값 표, 기록 표가 나온다. 원인 후보가 쓴 값에는 그 번호(R1, R2)가 붙는다.
 // 그래프의 단위는 항목 이름에 적고(chart.unit, "경도 (N)") 값에는 숫자만 둔다.
 // 그래프 색: 그래프의 값이 원인 후보의 근거이면(chart.used) 이번 값이 빨강, 아니면 파랑, 평소와 견주는 값은 회색이다.
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, useLoad } from '../api'
 import TopBar from '../components/TopBar.vue'
@@ -67,17 +67,27 @@ async function place() {
 watch([selectedTab, loading], place, { immediate: true, flush: 'post' })
 // 좁은 폭에서는 카드 안의 글이 줄을 바꿔 높이가 달라진다. 왼쪽 두 카드와 아래 표 카드(2번)의 높이를 폭마다 적어 두었다가 다음 방문의 스켈레톤에 쓴다
 const grid = ref(null)
-const cardKey = (i) => 'rsrc-card:' + i + ':' + window.innerWidth
+// 탭마다 카드 높이가 다르므로(자재 432, 방법 237) 탭도 열쇠에 넣는다
+// 자료가 오기 전에도 같은 열쇠가 되도록 주소의 탭 값을 쓴다
+const cardKey = (i) => 'rsrc-card:' + (route.params.tab || 'material') + ':' + i + ':' + window.innerWidth
 // 처음 보는 좁은 폭(400 이하)에서는 잰 값을 쓴다: 그림 카드 459, 값 카드 240, 표 카드는 폭 340 이하에서만 줄이 바뀌어 362
 const cardFirst = (i) => window.innerWidth > 400 ? 0 : i === 0 ? 459 : i === 1 ? 240 : window.innerWidth <= 340 ? 362 : 0
 const cardSeen = (i) => { const height = skCount(cardKey(i), 0, 5000) || cardFirst(i); return height ? { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } : null }
-watch(loading, async (waiting) => {
-  if (waiting) return
-  await nextTick()
+// 카드는 두 번에 걸쳐 자리를 잡는다(폭 320의 표 카드가 312였다가 8ms 뒤 360). 그려진 직후와 조금 뒤에 한 번 더 잰다
+let cardTimer = 0
+function recordCards() {
   grid.value?.querySelectorAll('.rsrc-left > .card').forEach((card, i) => { if (i < 2) skSeen(cardKey(i), Math.round(card.offsetHeight), 5000) })
   const table = grid.value?.querySelector('.card.rsrc-table')
   if (table) skSeen(cardKey(2), Math.round(table.offsetHeight), 5000)
+}
+watch(loading, async (waiting) => {
+  clearTimeout(cardTimer)
+  if (waiting) return
+  await nextTick()
+  recordCards()
+  cardTimer = window.setTimeout(recordCards, 300)
 }, { immediate: true, flush: 'post' })
+onBeforeUnmount(() => clearTimeout(cardTimer))
 </script>
 
 <template>

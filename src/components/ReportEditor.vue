@@ -90,23 +90,29 @@ const firstSize = (part) => {
 }
 const skSize = (part) => { const height = skCount(sizeKey(part), 0, SK_MAX) || firstSize(part); return height ? { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } : null }
 // 본문은 두 번에 걸쳐 그려진다(글이 먼저, 몇 ms 뒤 입력 칸). 처음 값만 적으면 실제보다 작으므로, 조각의 크기가 바뀔 때마다 다시 적는다
+// 화면은 늘 같은 목차와 보기 방식으로 열린다. 다른 목차나 미리보기를 보는 동안의 높이를 적으면 다음 방문의 스켈레톤이 그 높이로 그려지므로, 열린 때의 모습일 때만 적는다
 let sizeWatch = null
+let sizeTimer = 0
+let opened = null
 function recordSizes() {
   if (!doc.value || !root.value) return
+  if (!opened || current.value !== opened.section || selectedMode.value !== opened.mode) return
   skSeen('redit-rows:' + reviewType.value + ':' + actor.value, root.value.querySelectorAll('.redit-doc tbody tr').length, 40)
-  for (const [part, selector] of Object.entries(SK_PARTS)) { const height = Math.round(root.value.querySelector(selector)?.offsetHeight ?? 0); if (height) skSeen(sizeKey(part), height, SK_MAX) }
+  for (const [part, selector] of Object.entries(SK_PARTS)) { if (part === 'toc' && !narrowToc()) continue; const height = Math.round(root.value.querySelector(selector)?.offsetHeight ?? 0); if (height) skSeen(sizeKey(part), height, SK_MAX) }
 }
 watch(doc, async (now) => {
   sizeWatch?.disconnect()
   sizeWatch = null
+  clearTimeout(sizeTimer)
   if (!now) return
   await nextTick()
   recordSizes()
   if (typeof ResizeObserver !== 'function' || !root.value) return
-  sizeWatch = new ResizeObserver(recordSizes)
+  // 창 폭을 끄는 동안에는 폭마다 적지 않고, 크기가 잠잠해진 뒤 한 번만 적는다
+  sizeWatch = new ResizeObserver(() => { clearTimeout(sizeTimer); sizeTimer = window.setTimeout(recordSizes, 200) })
   for (const selector of Object.values(SK_PARTS)) { const part = root.value.querySelector(selector); if (part) sizeWatch.observe(part) }
 }, { flush: 'post' })
-onBeforeUnmount(() => sizeWatch?.disconnect())
+onBeforeUnmount(() => { sizeWatch?.disconnect(); clearTimeout(sizeTimer) })
 const submitting = ref(false)
 watch(
   [() => props.report, () => props.rowLabels],
@@ -129,6 +135,7 @@ watch(
     if (!sameManagedReport) current.value = props.initialSection ?? (props.readOnly ? 1 : r.startSection ?? 1)
     // 작성 가능한 초안은 편집기로 열고 완료·읽기 전용 본문은 표시 모드에서 잠근다.
     if (!sameManagedReport) selectedMode.value = props.readOnly ? 'preview' : 'edit'
+    if (!sameManagedReport || !opened) opened = { section: current.value, mode: selectedMode.value }
   },
   { immediate: true },
 )
