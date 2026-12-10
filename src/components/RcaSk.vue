@@ -26,7 +26,8 @@ import Sk from './Sk.vue'
 /* 여백과 높이는 실제 결과 틀에서 잰 값이다(전체 1318). 조각 사이는 가까운 것 14, 먼 것 28 */
 /* 좁은 폭에서 안의 조각 폭 합(302)이 틀을 버텨 화면이 넘치지 않게 줄어들 수 있게 한다 */
 .rsk { min-width: 0; overflow: hidden; padding: var(--space-20); border-radius: var(--radius-16); background: var(--surface-sub); border: 1px solid var(--border-line); }
-.rsk-top { display: flex; align-items: center; justify-content: space-between; height: 44px; }
+.rsk-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); min-width: 0; height: 44px; }
+.rsk-top :deep(.sk) { flex: 0 1 auto; min-width: 0; }
 .rsk-h.near, .rsk-h.far + .rsk-g3, .rsk-h.far + .rsk-box { margin-top: 14px; }
 .rsk-h.near + .rsk-box { margin-top: 10px; }
 .far { margin-top: 28px; }
@@ -41,4 +42,7 @@ import Sk from './Sk.vue'
 .rsk-why { height: 301px; gap: var(--space-12); }
 /* 폭 1100 이하에서 실제로 잰 높이: 원인 후보 92(글이 두 줄), 그래프 한 칸 176, 6M 한 칸 138 */
 @media (max-width: 1100px) { .rsk-g3 { grid-template-columns: 1fr 1fr; } .rsk-six { grid-template-columns: 1fr; } .rsk-cause { height: 92px; } .rsk-chart { height: 176px; } .rsk-six .rsk-pad { height: 138px; } }
+/* 좁은 폭에서는 글이 줄을 바꿔 실제 화면이 더 길다. 처음 방문에도 그만큼 자리를 잡아 둔다(폭 360에서 잰 1858, 폭 320에서 잰 2014) */
+@media (max-width: 400px) { .rsk { min-height: 1858px; } }
+@media (max-width: 340px) { .rsk { min-height: 2014px; } }
 </style>

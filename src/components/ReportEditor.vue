@@ -73,9 +73,21 @@ const SK_PARTS = { head: '.redit-head', toc: '.redit-toc', bar: '.redit-bar', do
 const narrowToc = () => window.innerWidth <= 900
 const SK_MAX = 20000
 const sizeKey = (part) => 'redit-' + part + ':' + reviewType.value + ':' + actor.value + ':' + window.innerWidth
-// 처음 여는 보고서는 기억한 높이가 없다. 목차가 위로 올라가는 폭(700~900)에서는 보고서 종류와 역할마다 잰 값을 쓴다(그 밖의 폭은 스켈레톤 줄 수로 잡는다)
-const FIRST = { 'incident:process': { toc: 337, doc: 903 }, 'rca:process': { head: 106, toc: 381, doc: 444 }, 'incident:quality': { head: 64, toc: 290 }, 'rca:quality': { toc: 579, doc: 684 } }
-const firstSize = (part) => window.innerWidth >= 700 && window.innerWidth <= 900 ? FIRST[reviewType.value + ':' + (actor.value === ROLE.PROCESS ? 'process' : 'quality')]?.[part] ?? 0 : 0
+// 처음 여는 보고서는 기억한 높이가 없다. 목차가 위로 올라가는 폭(900 이하)에서는 글이 줄을 바꾸는 자리에 따라 조각 높이가 크게 달라서,
+// 보고서 종류와 역할마다 여덟 가지 폭에서 잰 값 [폭, 머리 줄, 목차, 단추 줄, 본문]을 두고 지금 폭에 가장 가까운 줄을 쓴다(그 밖의 폭은 스켈레톤 줄 수로 잡는다)
+const FIRST = {
+  'incident:process': [[320, 160, 357, 116, 1751], [360, 446, 142, 116, 1316], [390, 386, 202, 116, 1265], [414, 284, 304, 116, 1162], [480, 158, 337, 73, 1009], [600, 106, 337, 73, 907], [768, 82, 337, 73, 903], [900, 64, 337, 73, 903]],
+  'rca:process': [[320, 136, 357, 326, 767], [360, 136, 381, 326, 767], [390, 136, 381, 326, 767], [414, 136, 381, 326, 767], [480, 136, 381, 110, 767], [600, 386, 188, 73, 618], [768, 106, 381, 73, 444], [900, 82, 381, 73, 370]],
+  'incident:quality': [[320, 134, 290, 56, 936], [360, 106, 290, 56, 824], [390, 106, 290, 56, 712], [414, 106, 290, 56, 689], [480, 82, 290, 56, 622], [600, 82, 290, 56, 600], [768, 64, 290, 56, 577], [900, 64, 290, 56, 577]],
+  'rca:quality': [[320, 136, 417, 52, 1311], [360, 386, 202, 52, 1109], [390, 338, 250, 52, 997], [414, 236, 352, 52, 908], [480, 134, 454, 52, 841], [600, 82, 492, 52, 751], [768, 82, 579, 52, 684], [900, 64, 579, 52, 639]],
+}
+const FIRST_PART = { head: 1, toc: 2, bar: 3, doc: 4 }
+const firstSize = (part) => {
+  const rows = window.innerWidth <= 900 ? FIRST[reviewType.value + ':' + (actor.value === ROLE.PROCESS ? 'process' : 'quality')] : null
+  if (!rows) return 0
+  const near = rows.reduce((best, row) => Math.abs(row[0] - window.innerWidth) < Math.abs(best[0] - window.innerWidth) ? row : best)
+  return near[FIRST_PART[part]] ?? 0
+}
 const skSize = (part) => { const height = skCount(sizeKey(part), 0, SK_MAX) || firstSize(part); return height ? { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } : null }
 // 본문은 두 번에 걸쳐 그려진다(글이 먼저, 몇 ms 뒤 입력 칸). 처음 값만 적으면 실제보다 작으므로, 조각의 크기가 바뀔 때마다 다시 적는다
 let sizeWatch = null

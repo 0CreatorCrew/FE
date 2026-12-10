@@ -68,7 +68,9 @@ watch([selectedTab, loading], place, { immediate: true, flush: 'post' })
 // 좁은 폭에서는 카드 안의 글이 줄을 바꿔 높이가 달라진다. 왼쪽 두 카드와 아래 표 카드(2번)의 높이를 폭마다 적어 두었다가 다음 방문의 스켈레톤에 쓴다
 const grid = ref(null)
 const cardKey = (i) => 'rsrc-card:' + i + ':' + window.innerWidth
-const cardSeen = (i) => { const height = skCount(cardKey(i), 0, 5000); return height ? { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } : null }
+// 처음 보는 좁은 폭(400 이하)에서는 잰 값을 쓴다: 그림 카드 459, 값 카드 240, 표 카드는 폭 340 이하에서만 줄이 바뀌어 362
+const cardFirst = (i) => window.innerWidth > 400 ? 0 : i === 0 ? 459 : i === 1 ? 240 : window.innerWidth <= 340 ? 362 : 0
+const cardSeen = (i) => { const height = skCount(cardKey(i), 0, 5000) || cardFirst(i); return height ? { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } : null }
 watch(loading, async (waiting) => {
   if (waiting) return
   await nextTick()

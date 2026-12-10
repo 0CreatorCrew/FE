@@ -34,7 +34,9 @@ watch(() => [runs.loading, rows.value.length], ([loading, count]) => { if (!load
 
 <style scoped>
 .rhist { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 10px 12px 12px 38px; padding: 0 0 0 12px; display: grid; gap: 4px; align-content: start; background: linear-gradient(var(--surface-muted), var(--surface-muted)) 0 0 / 2px 100% no-repeat; }
-.rhist-sk { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 var(--space-12); }
+.rhist-sk { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); height: 40px; padding: 0 var(--space-12); }
+/* 메뉴가 가로로 눕는 폭에서는 이력 칸이 내용만큼 자리를 차지해야 한다(줄어들면 줄과 스켈레톤이 틀 밖으로 잘린다) */
+@media (max-width: 900px) { .rhist { flex: none; overflow: visible; } }
 .rhist-live { position: relative; overflow: hidden; display: flex; align-items: center; padding: 8px 12px 10px; border-radius: 12px; background: #f3f6ff; color: var(--text-primary); text-decoration: none; font-size: 14px; }
 .rhist-orb { flex: none; width: 30px; height: 30px; }
 .rhist-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; padding: 0 12px; border-radius: 12px; text-decoration: none; transition: background 0.12s ease; }
