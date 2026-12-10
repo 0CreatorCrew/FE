@@ -76,7 +76,9 @@ const tipOf = (r) => {
   const box = hoverBox.value, at = yieldTooltipLayout(box, { left: 8, width: window.innerWidth - 16 })
   // 양쪽 옆에 자리가 없으면(좁은 화면) 올린 칸을 덮지 않게 칸 아래에 두고, 아래에도 자리가 없으면 칸 위에 둔다
   const beside = at.left >= box.right || at.left + at.width <= box.left
-  return [{ b: r.batches[i], ...at, top: beside ? box.middle : yieldTooltipTop(box, window.innerHeight, TIP_HALF) }]
+  // 풍선 높이는 줄 수에 따라 다르다(머리 줄 60에 값 한 줄마다 32). 제 높이로 재야 칸과의 틈이 8로 맞는다
+  const b = r.batches[i], rows = b.yield == null ? 1 : lowerOf(b) != null ? 3 : 2
+  return [{ b, ...at, top: beside ? box.middle : yieldTooltipTop(box, window.innerHeight, (60 + 32 * rows) / 2) }]
 }
 
 const product = computed(() => data.value?.products[code.value])
