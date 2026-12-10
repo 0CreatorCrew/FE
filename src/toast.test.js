@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { toast } from './toast'
+import { liftFor, toast } from './toast'
 
 describe('토스트', () => {
   beforeEach(() => {
@@ -37,4 +37,14 @@ describe('토스트', () => {
     vi.advanceTimersByTime(5000)
     expect(toast.items).toEqual([])
   })
+})
+
+it('토스트와 물어보기가 가로로 겹칠 때만 높이와 틈 8만큼 올린다', () => {
+  const toasts = { left: 506, right: 934 }
+  expect(liftFor(44, toasts, { left: 1279, right: 1412 })).toBe(0) // 폭 1440의 단추
+  expect(liftFor(44, toasts, { left: 780, right: 1412 })).toBe(52) // 넓은 창
+  expect(liftFor(60.4, { left: 16, right: 344 }, { left: 199, right: 332 })).toBe(69) // 폭 360의 단추
+  expect(liftFor(44, toasts, { left: 940, right: 1412 })).toBe(52) // 틈 8 안쪽이면 겹친 것으로 본다
+  expect(liftFor(0, toasts, { left: 780, right: 1412 })).toBe(0)
+  expect(liftFor(44, null, { left: 0, right: 10 })).toBe(0)
 })

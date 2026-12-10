@@ -59,3 +59,15 @@ export function toastFor(error, online = true) {
   if (TOAST[status]) return TOAST[status]
   return status >= 500 && status <= 599 ? '서버에서 오류가 났습니다. 잠시 뒤 다시 시도해 주세요' : AGAIN
 }
+
+// 불러오기 실패 안내(LoadFail)가 보일 것: 글, 단추, 한 줄로 줄일지, 토스트로 따로 알릴 글.
+// here는 지금 주소, start는 역할의 첫 화면. 이미 첫 화면이면 "첫 화면으로"가 아무 일도 하지 않으므로 다시 불러오기를 준다
+export function noticeFor(error, online, here, start) {
+  const found = oopsFor(error, online)
+  const act = found.act === ACT.HOME && here === start ? ACT.RETRY : found.act
+  const brief = found.where === WHERE.TOAST
+  // 토스트가 사라진 뒤에도 단추가 왜 "다시 로그인"인지 알 수 있게, 로그인이 풀린 경우만 까닭을 본문에도 남긴다
+  const line = brief && act !== ACT.LOGIN ? PLAIN : found.line
+  // 본문 한 줄이 이미 같은 글이면(401, 표에 없는 400번대) 토스트로 한 번 더 말하지 않는다
+  return { code: found.code, act, brief, line, toast: brief && found.line !== line ? found.line : '' }
+}

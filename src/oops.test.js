@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACT, LABEL, WHERE, crashLine, oopsFor, toastFor } from './oops'
+import { ACT, LABEL, PLAIN, WHERE, crashLine, noticeFor, oopsFor, toastFor } from './oops'
 import { ApiError } from './http'
 
 describe('실패에 맞는 안내 고르기', () => {
@@ -57,5 +57,34 @@ describe('실패에 맞는 안내 고르기', () => {
     expect(toastFor(new ApiError(0, '서버에 닿지 못했습니다'), false)).toBe('인터넷 연결이 끊겼습니다. 연결을 확인해 주세요')
     expect(toastFor(new Error('승인할 보고서가 없습니다'))).toBe('승인할 보고서가 없습니다')
     for (const e of [null, undefined, {}, new Error('')]) expect(toastFor(e)).toBe('작업을 끝내지 못했습니다. 다시 시도해 주세요')
+  })
+})
+
+describe('불러오기 실패 안내가 보일 것', () => {
+  const E = (status) => Object.assign(new Error('x'), { status })
+  it('화면을 못 보여 주는 실패는 얼굴 화면에 코드와 글을 두고 토스트는 띄우지 않는다', () => {
+    expect(noticeFor(E(503), true, '/reports', '/monitoring')).toMatchObject({ code: '503', act: ACT.RETRY, brief: false, toast: '' })
+  })
+  it('잠깐의 실패는 본문을 한 줄로 줄이고 까닭은 토스트로 알린다', () => {
+    const got = noticeFor(E(429), true, '/reports', '/monitoring')
+    expect(got).toMatchObject({ act: ACT.RETRY, brief: true, line: PLAIN })
+    expect(got.toast).toBe(oopsFor(E(429)).line)
+  })
+  it('로그인이 풀리면 까닭을 본문에 남기고 같은 글의 토스트는 띄우지 않는다', () => {
+    const got = noticeFor(E(401), true, '/reports', '/monitoring')
+    expect(got).toMatchObject({ act: ACT.LOGIN, brief: true, toast: '' })
+    expect(got.line).toBe(oopsFor(E(401)).line)
+  })
+  it('없는 자료와 권한 없음은 첫 화면으로 보내되, 이미 첫 화면이면 다시 불러오기를 준다', () => {
+    expect(noticeFor(E(404), true, '/reports', '/monitoring').act).toBe(ACT.HOME)
+    expect(noticeFor(E(403), true, '/qa/reports', '/qa/monitoring').act).toBe(ACT.HOME)
+    expect(noticeFor(E(404), true, '/monitoring', '/monitoring').act).toBe(ACT.RETRY)
+  })
+  it('표에 없는 400번대는 본문 한 줄만 두고 같은 글의 토스트는 띄우지 않는다', () => {
+    expect(noticeFor(E(418), true, '/reports', '/monitoring')).toEqual({ code: '418', act: ACT.RETRY, brief: true, line: PLAIN, toast: '' })
+  })
+  it('서버에 닿지 못하면 화면 안내로 까닭을 말하고 토스트는 띄우지 않는다', () => {
+    expect(noticeFor(E(0), true, '/reports', '/monitoring')).toEqual({ code: '', act: ACT.RETRY, brief: false, line: '서버에 닿지 못했습니다', toast: '' })
+    expect(noticeFor(E(0), false, '/reports', '/monitoring')).toMatchObject({ brief: false, line: '인터넷 연결이 끊겼습니다', toast: '' })
   })
 })
