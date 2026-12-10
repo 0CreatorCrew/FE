@@ -1047,8 +1047,11 @@ g.running .no { fill: var(--ink); font-weight: 700; }
 .fold { width: 48px; height: 48px; margin-left: 4px; border-radius: 50%; border: 1px solid rgba(31, 38, 45, 0.14); background: #fff; color: var(--ink); display: grid; place-items: center; cursor: pointer; transition: background 0.15s ease, transform 0.15s ease; }
 .fold:hover { background: #f4f5f6; transform: translateY(-1px); }
 .fold:focus-visible { outline: 3px solid var(--primary-tint); outline-offset: 2px; }
-.who { display: flex; align-items: center; gap: 10px; }
-.who b { font-size: 18px; }
+/* 배치 이름과 접기 단추는 줄지도 꺾이지도 않는다. 좁은 폭에서는 단추의 좌우 여백을 줄여 한 줄에 둔다(단추 글이 바뀔 때 머리 줄 높이가 달라지지 않게) */
+.who { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.who b { font-size: 18px; white-space: nowrap; }
+.dhead > .fold { flex-shrink: 0; }
+@media (max-width: 640px) { .dhead > .btn-lg { padding-inline: var(--space-8); } }
 .big { font-size: 44px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; margin-top: 6px; }
 .big small { font-size: 20px; font-weight: 400; color: var(--gray); margin-left: 4px; }
 .line { margin: 2px 0 8px; }
