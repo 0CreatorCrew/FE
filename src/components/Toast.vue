@@ -6,6 +6,19 @@ import { liftFor, toast } from '../toast'
 const box = ref(null)
 let watcher = null
 let askWatcher = null
+let textWatcher = null
+let watched = null
+// 토스트가 떠 있는 동안 물어보기 창을 열거나 넓게 펴면 다시 잰다.
+// 물어보기는 로그인한 뒤에야 생기고 로그아웃하면 사라지므로, 토스트가 뜰 때마다 지금의 물어보기를 다시 찾아 붙인다
+function watchAsk() {
+  const ask = document.querySelector('.ask')
+  if (ask === watched || typeof MutationObserver !== 'function') return
+  askWatcher?.disconnect()
+  watched = ask
+  if (!ask) return
+  askWatcher = new MutationObserver(() => toast.items.length && measure())
+  askWatcher.observe(ask, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] })
+}
 const measure = () => lift(box.value?.$el.getBoundingClientRect().height ?? 0)
 // 값은 물어보기 조각(.ask)에 적는다. 뿌리 요소에 적으면 토스트가 뜨고 질 때마다 문서 전체의 스타일을 다시 계산한다
 // 단추와 보통 창은 토스트와 같이 아래에서 28 떨어져 있어 틈 8만 더하고, 넓게 편 창은 16 떨어져 있어 그 차이 12를 더 올린다
@@ -28,6 +41,7 @@ function focusIn(id, event) {
 }
 // 저절로 닫힌 토스트의 기록은 여기서 지운다(남겨 두면 이미 사라진 요소를 붙잡고 있게 된다)
 watch(() => toast.items.length, () => {
+  watchAsk()
   for (const id of cameFrom.keys()) if (!toast.items.some((i) => i.id === id)) cameFrom.delete(id)
 })
 function closeByHand(id) {
@@ -40,13 +54,15 @@ onMounted(() => {
   if (typeof ResizeObserver !== 'function') return
   watcher = new ResizeObserver(([entry]) => lift(entry.contentRect.height))
   watcher.observe(box.value.$el)
-  // 토스트가 떠 있는 동안 물어보기 창을 열거나 넓게 펴거나 화면 폭이 바뀌면 다시 잰다
-  const ask = document.querySelector('.ask')
-  if (ask) { askWatcher = new MutationObserver(() => toast.items.length && measure()); askWatcher.observe(ask, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] }) }
+  // 토스트의 글이 바뀌면 높이는 그대로인 채 폭만 넓어질 수 있다. 그때도 다시 잰다
+  textWatcher = new MutationObserver(measure)
+  textWatcher.observe(box.value.$el, { childList: true, subtree: true, characterData: true })
+  watchAsk()
   window.addEventListener('resize', measure)
 })
 onBeforeUnmount(() => {
   watcher?.disconnect()
+  textWatcher?.disconnect()
   askWatcher?.disconnect()
   window.removeEventListener('resize', measure)
   lift(0)
