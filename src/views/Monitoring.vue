@@ -277,7 +277,7 @@ function playRise() {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { grow.value = RISE_SECONDS; return }
   const began = performance.now()
   grow.value = 0
-  const step = (now) => { grow.value = Math.min(RISE_SECONDS, (now - began) / 1000); if (grow.value < RISE_SECONDS) growFrame = requestAnimationFrame(step) }
+  const step = (now) => { grow.value = Math.max(0, Math.min(RISE_SECONDS, (now - began) / 1000)); if (grow.value < RISE_SECONDS) growFrame = requestAnimationFrame(step) }
   growFrame = requestAnimationFrame(step)
 }
 onBeforeUnmount(() => cancelAnimationFrame(growFrame))
@@ -286,6 +286,8 @@ watch([() => !loading.value && !firstAll.value, code], ([shown]) => { if (shown)
 const flatY = (r) => runLimit(r) != null ? y(runLimit(r)) : TOP + PLOT / 2
 const yy = (b, i, r) => { const to = y(b.yield); const from = flatY(r); return from + (to - from) * riseAt(grow.value) }
 const rising = computed(() => grow.value < HOLD_SECONDS)
+// 선이 제 모양에 다 닿기 전에는 번지는 고리나 깜빡임 같은 되풀이 움직임을 시작하지 않는다
+const moving = computed(() => grow.value < RISE_SECONDS)
 const plotSegments = r => yieldPlotSegments(r.batches, (b, i) => `${x(i, r)},${yy(b, i, r)}`)
 // 선 아래로 옅게 깔리는 면. 선분의 두 끝에서 바닥으로 내려 닫는다(점이 하나뿐인 선분은 면이 없다)
 const BASE = TOP + PLOT + 6
@@ -726,7 +728,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
             <div class="plot" @scroll.passive="plotScroll.set(r, $event.target.scrollLeft)">
               <span v-if="runLimit(r) != null" class="limit-tag num" :style="{ top: y(runLimit(r)) - 12 + 'px' }">하한선 {{ fx(runLimit(r)) }}</span>
               <div class="canvas" :style="{ width: plotWidth(r) + 'px' }">
-                <svg :width="plotWidth(r)" :height="H" :class="{ rising }" role="group" :aria-label="'Batch ' + r.from + '부터 ' + r.to + '까지 타정 수율'">
+                <svg :width="plotWidth(r)" :height="H" :class="{ rising, moving }" role="group" :aria-label="'Batch ' + r.from + '부터 ' + r.to + '까지 타정 수율'">
                   <defs>
                     <!-- 색은 가로로 배치마다 정한다: 하한 아래는 붉게, 정상은 푸르게. 세로로는 아래로 갈수록 옅어진다 -->
                     <linearGradient :id="'ytone-' + r.from" gradientUnits="userSpaceOnUse" x1="0" :x2="plotWidth(r)" y1="0" y2="0"><stop v-for="tone in plotTones(r)" :key="tone.at" :offset="tone.at" :stop-color="tone.color" /></linearGradient>
@@ -1126,12 +1128,11 @@ g.b:hover .halo, g.b:focus-visible .halo { opacity: 0.14; }
 g.act .halo { opacity: 0; }
 g.sel .pt, g.pick .pt { stroke: var(--surface-card); stroke-width: 3; r: 7px; }
 @media (prefers-reduced-motion: reduce) { .tag { transition: none; } }
-/* 스켈레톤이 걷히면 먼저 회색 한 줄이 떠오르고, 이어서 줄 전체가 제 모양으로 바뀌며 색과 점이 들어온다 */
-.yline { animation: yline-in 0.3s ease both; }
-@keyframes yline-in { from { opacity: 0; } }
+/* 스켈레톤이 걷히면 한 줄을 바로 그리고 곧바로 제 모양으로 바뀐다. 다 바뀐 뒤에야 고리와 깜빡임이 시작된다 */
+.moving .wave { animation: none; opacity: 0; }
+.moving g.running .tag { animation: none; }
 /* 고른 배치는 올렸을 때보다 조금 더 짙은 바탕을 칸 전체에 깐다(테두리와 글은 두지 않는다) */
 g.sel .hit, g.pick .hit, g.sel:hover .hit, g.pick:hover .hit { fill: var(--action-neutral); }
 /* 고른 배치가 든 연속 생산은 테두리를 옅은 파랑으로 은은하게 두른다 */
 .chartcard .run.open { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--action-primary) 26%, transparent), 0 10px 24px -18px color-mix(in srgb, var(--action-primary) 55%, transparent); transition: box-shadow 0.2s ease; }
-@media (prefers-reduced-motion: reduce) { .yline { animation: none; } }
 </style>

@@ -1,6 +1,6 @@
-// 차트가 한 줄에서 제 모양으로 바뀌는 움직임. 먼저 한 줄이 떠오르고(HOLD), 이어서 모든 점이 함께 제 값으로 간다.
+// 차트가 한 줄에서 제 모양으로 바뀌는 움직임. 한 줄을 바로 그리고(기다림 없음), 곧바로 모든 점이 함께 제 값으로 간다.
 // 용수철처럼 빠르게 다가가 튕기지 않고 멈춘다
-export const HOLD_SECONDS = 0.35
+export const HOLD_SECONDS = 0
 const SPAN = 0.8
 export const RISE_SECONDS = HOLD_SECONDS + SPAN
 const STIFF = 7.5
