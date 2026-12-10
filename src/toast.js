@@ -57,3 +57,12 @@ export const toast = reactive({
     this.items = this.items.filter((i) => i.id !== id)
   },
 })
+
+// 토스트 묶음과 물어보기(단추나 창)가 가로로 겹칠 때만 물어보기를 올린다. 겹치지 않으면 0.
+// toasts, ask는 { left, right }, height는 토스트 묶음의 높이. 틈 8을 더한다
+export function liftFor(height, toasts, ask) {
+  if (!height || !toasts || !ask) return 0
+  const apart = toasts.right + GAP <= ask.left || ask.right + GAP <= toasts.left
+  return apart ? 0 : Math.ceil(height) + GAP
+}
+const GAP = 8
