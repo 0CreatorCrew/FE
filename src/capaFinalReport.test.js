@@ -238,7 +238,7 @@ describe('실제 composable의 계정·사건 요청 경계 (브라우저 없음
     const original = await vi.importActual('vue'), disposals = [], scope = original.effectScope()
     vi.doMock('vue', () => ({ ...original, onBeforeUnmount: fn => disposals.push(fn) }))
     let version = 1
-    const auth = original.reactive({ user: { personId: 8 }, pending: false, reloading: false, status: 'ready', version: () => version })
+    const auth = original.reactive({ user: { personId: 8, role: 'quality' }, pending: false, reloading: false, status: 'ready', version: () => version })
     vi.doMock('./auth', () => ({ auth }))
     vi.stubEnv('VITE_AUTH_MODE', 'real'); vi.stubEnv('VITE_API_REAL', 'capaReport,approveCapaReport,completionReport')
     vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() })
@@ -248,7 +248,7 @@ describe('실제 composable의 계정·사건 요청 경계 (브라우저 없음
     })
     vi.stubGlobal('fetch', fetch)
     const { useCapaFinalReport } = await import('./useCapaFinalReport')
-    const route = original.reactive({ meta: { capaFinalReport: true }, params: { incidentId: '29' }, query: { batch: '851' } }), router = { push: vi.fn() }
+    const route = original.reactive({ path: '/qa/capa/incidents/29/report', meta: { capaFinalReport: true, qa: true }, params: { incidentId: '29' }, query: { batch: '851' } }), router = { push: vi.fn() }
     const page = scope.run(() => useCapaFinalReport(route, router))
     const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve() }
     const respond = (pending, input) => pending.resolve(new Response(JSON.stringify(input), { status: 200 }))
@@ -263,7 +263,7 @@ describe('실제 composable의 계정·사건 요청 경계 (브라우저 없음
       expect(page.state.server).toBeNull()
       respond(reads[1], raw(true)); expect(await posted).toBe(false)
       expect(router.push).not.toHaveBeenCalled()
-      auth.user = { personId: 9 }; auth.pending = false
+      auth.user = { personId: 9, role: 'quality' }; auth.pending = false
       const oldRead = reads.at(-1)
       route.params.incidentId = '31'
       expect(oldRead.request.signal.aborted).toBe(true)

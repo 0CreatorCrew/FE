@@ -44,8 +44,8 @@ afterEach(() => {
 })
 async function pageFor() {
   const { useCapaFinalReport } = await import('./useCapaFinalReport')
-  const route = vue.reactive({ meta: { capaFinalReport: true }, params: { incidentId: '29' }, query: { code: '0013', batch: '851' } })
-  const router = { push: vi.fn(async () => undefined) }, scope = vue.effectScope(); scopes.push(scope)
+  const route = vue.reactive({ path: '/qa/capa/incidents/29/report', meta: { capaFinalReport: true, qa: true }, params: { incidentId: '29' }, query: { code: '0013', batch: '851' } })
+  const router = { currentRoute: {value:route}, push: vi.fn(async target => {router.currentRoute.value=target}) }, scope = vue.effectScope(); scopes.push(scope)
   const page = scope.run(() => useCapaFinalReport(route, router)); await flush()
   return { page, route, router }
 }

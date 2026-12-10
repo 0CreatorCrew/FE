@@ -36,7 +36,7 @@ function capaVisible({ real = true, readOnly = true, enabled = false, record = s
     environment: { VITE_API_REAL: enabled ? 'capaReport,approveCapaReport' : 'capaReport,completionReport' },
   })
   const showComplete = evaluate(binding('QaCapaReport', 'showComplete'), { computed, realQuery: { value: real }, readOnly: { value: readOnly }, realApprovalEnabled,
-    state: { value: { server: record, needsCheck } }, canApproveFinalReport }).value
+    state: { value: { server: record, needsCheck } }, planStage: {value:false}, canApproveFinalReport }).value
   return evaluate(buttonCondition('QaCapaReport', '작성 완료'), { showComplete })
 }
 it('현재 조회 real 설정은 서버에 승인 가능 기록이 있어도 작성 완료를 표시하지 않는다', () => {
@@ -51,8 +51,10 @@ it('명시적 승인 real 설정과 실제 권한이 있는 업무 상태는 기
 })
 it.each(['QaCapaReport', 'QaCompletionReport'])('%s의 읽기 전용 임시저장은 숨기고 편집 가능한 mock 상태는 유지한다', name => {
   const condition = buttonCondition(name, '임시저장')
-  expect(evaluate(condition, { readOnly: true })).toBe(false)
-  expect(evaluate(condition, { readOnly: false })).toBe(true)
+  for(const readOnly of [true,false]) {
+    const showSave = evaluate(binding('QaCapaReport','showSave'),{computed,planStage:{value:false},readOnly:{value:readOnly}}).value
+    expect(evaluate(condition,{readOnly,showSave})).toBe(!readOnly)
+  }
 })
 function completionVisible(state, real = true) {
   const readOnly = !completionCanEdit(state), actual = { state: { value: state } }, realQuery = { value: real }
@@ -128,4 +130,65 @@ it.each([
 ])('%s 발생보고서의 승인 버튼은 실제 노출 조건을 따른다', (_, role, approved, canApprove, expected) => {
   const condition = buttonCondition('IncidentReport', '승인하기')
   expect(!!evaluate(condition, { state: { report: { incidentApproved: approved } }, role: { value: role }, ROLE: { PROCESS: 'process' }, canApprove })).toBe(expected)
+})
+
+
+function planButtons({ editable=true, approvable=true, final=false, finalApproval=false, approved=false, review=false, check=false, enabled=true }={}) {
+  const record={...server(),can_edit:editable,can_approve:approvable,can_approve_report:finalApproval,status:final?'완료보고서 작성 중':approved?'CAPA 진행 중':'CAPA 보고서 작성 중'}
+  const planActual={state:{value:{needsReview:review,needsApprovalCheck:check}},approved:{value:approved},completeDisabled:{value:!approvable},save:vi.fn(),complete:vi.fn()}
+  const actual={disabled:{value:!finalApproval},complete:vi.fn()}
+  const values={computed,realQuery:{value:true},planStage:{value:!final},state:{value:{server:record,processing:false,needsCheck:check}},readOnly:{value:final||!editable},planActual,actual,canApproveFinalReport,
+    realApprovalEnabled:enabled,planWriteModes:new Set(enabled?['saveCapaPlan','approveCapaPlan']:[]),loading:{value:false},error:{value:null}}
+  const showSave=evaluate(binding('QaCapaReport','showSave'),values).value,showComplete=evaluate(binding('QaCapaReport','showComplete'),values).value
+  const completeDisabled=evaluate(binding('QaCapaReport','completeDisabled'),values).value
+  return {save:!!evaluate(buttonCondition('QaCapaReport','임시저장'),{showSave}),complete:!!evaluate(buttonCondition('QaCapaReport','작성 완료'),{showComplete}),completeDisabled,
+    click:evaluate(binding('QaCapaReport','complete'),values),planActual,actual}
+}
+it.each([[true,true,true,true],[true,false,true,false],[false,true,false,true],[false,false,false,false]])('계획 편집%s/승인%s는 별도 권한으로 버튼%s/%s를 표시한다', (editable,approvable,save,complete)=>{
+  const page=planButtons({editable,approvable})
+  expect(page).toMatchObject({save,complete,completeDisabled:!approvable})
+  if(complete){page.click();expect(page.planActual.complete).toHaveBeenCalledTimes(1);expect(page.actual.complete).not.toHaveBeenCalled()}
+})
+it('최종 CAPA는 can_edit=false/can_approve=false여도 can_approve_report=true이면 읽기 전용 본문과 승인 버튼을 함께 유지한다',()=>{
+  const page=planButtons({final:true,editable:false,approvable:false,finalApproval:true})
+  expect(page).toMatchObject({save:false,complete:true,completeDisabled:false});page.click()
+  expect(page.actual.complete).toHaveBeenCalledTimes(1);expect(page.planActual.complete).not.toHaveBeenCalled()
+})
+it('계획 승인 뒤 수행 대기에서는 업무 버튼을 숨기되 불명확 결과 GET 확인은 남긴다',()=>{
+  expect(planButtons({editable:false,approvable:false,approved:true})).toMatchObject({save:false,complete:false})
+  expect(planButtons({editable:false,approvable:false,approved:true,check:true})).toMatchObject({save:false,complete:true})
+})
+it('버전/필드 경합의 읽기 전용 상태에서도 기존 다시 불러오기 GET 진입을 보존한다',()=>{
+  expect(planButtons({editable:false,approvable:false,review:true})).toMatchObject({save:true,complete:false})
+})
+it('명시한 계획/최종 real 키가 없으면 서버 허용만으로 업무 버튼을 만들지 않는다',()=>{
+  expect(planButtons({enabled:false})).toMatchObject({save:false,complete:false})
+  expect(planButtons({final:true,finalApproval:true,enabled:false})).toMatchObject({save:false,complete:false})
+})
+
+
+function evaluationButton({real=true,record={status:'CAPA 진행 중',can_edit:false,can_approve:true},completed=false,check=false}={}) {
+  const actual={state:{value:{needsApprovalCheck:check}},approveDisabled:{value:!record?.can_approve}}
+  const showComplete=evaluate(binding('QaCapaEvaluation','showComplete'),{computed,realQuery:{value:real},data:{value:record},completed:{value:completed},actual}).value
+  const disabled=evaluate(binding('QaCapaEvaluation','approveDisabled'),{computed,realQuery:{value:real},actual,busy:{value:false}}).value
+  return {visible:!!evaluate(buttonCondition('QaCapaEvaluation','유효성 평가 완료'),{showComplete}),disabled}
+}
+it.each([['완료 기록 있음',true,false],['승인 일시 누락',false,false],['결과 확인 사본 있음',true,true]])('종결 사건은 %s이어도 평가 완료 버튼을 표시하지 않는다',(_,completed,check)=>{
+  expect(evaluationButton({record:{status:'완료',can_edit:false,can_approve:false},completed,check}).visible).toBe(false)
+})
+it('평가 승인 완료 후 다음 단계에서도 완료 버튼을 숨긴다',()=>{
+  expect(evaluationButton({record:{status:'완료보고서 작성 중',can_approve:false},completed:true}).visible).toBe(false)
+})
+it('활성 평가의 편집 불가·승인 가능 권한은 본문 잠금과 별개로 유지한다',()=>{
+  expect(evaluationButton()).toEqual({visible:true,disabled:false})
+})
+it('진행 사건의 불명확 승인 결과 GET 확인은 유지한다',()=>{
+  expect(evaluationButton({record:{status:'완료보고서 작성 중',can_approve:false},completed:true,check:true}).visible).toBe(true)
+})
+it('실제 응답 전에는 평가 완료 버튼을 표시하지 않는다',()=>{
+  expect(evaluationButton({record:null}).visible).toBe(false)
+})
+it('기존 mock 평가의 완료 여부에 따른 버튼 표시를 유지한다',()=>{
+  expect(evaluationButton({real:false,completed:true}).visible).toBe(false)
+  expect(evaluationButton({real:false,completed:false}).visible).toBe(true)
 })
