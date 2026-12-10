@@ -142,7 +142,9 @@ const firstLoad = skAllIn(() => catalogLoading.value || loading.value || !pastRe
 const caseSettled = ref(null)
 const caseWait = computed(() => !!detail.value && (detail.value.real || detail.value.kind === 'active') && caseSettled.value !== detail.value.no)
 // 주소에 배치 번호가 있는데 아직 그 배치를 고르지 못했으면(탭을 옮기거나 달을 지우느라 주소를 고쳐 쓰는 중) 그것도 기다린다
-const routeWait = computed(() => !!route.query.batch && !!data.value && !error.value && String(picked.value ?? '') !== String(route.query.batch))
+// 주소의 배치가 맞는 번호 모양일 때만 기다린다. 0, 글자, 0851, 851.0 같은 값은 고르는 쪽이 받아 주지 않거나 다른 글자로 남아 끝없이 기다리게 된다
+const ROUTE_BATCH = /^[1-9]\d*$/
+const routeWait = computed(() => ROUTE_BATCH.test(route.query.batch ?? '') && !!data.value && !error.value && Number(picked.value) !== Number(route.query.batch))
 const firstAll = skAllIn(() => catalogLoading.value || loading.value || !pastReady.value || props.hold || caseWait.value || routeWait.value, { late: true })
 const caseHold = computed(() => firstAll.value && !firstLoad.value && !error.value && !(onHistory.value && past.error))
 // 그래프 쪽이 처음 받는 중이면(과거 이력을 기다리는 동안 포함) 펼쳐진 배치 카드도 같이 가린다
@@ -180,7 +182,7 @@ watch(() => !!month.value && !loading.value && !error.value && monthRuns.value.l
   if (ready) monthTallTimer = window.setTimeout(() => { const run = document.querySelector('.chartcard.month .run'); if (!run || window.innerWidth > 1000) return; skSeen(monthTallKey(), Math.round(run.getBoundingClientRect().height), 2000); skSeen(monthBoxKey(), Math.round(run.closest('.runs').getBoundingClientRect().height), 20000) }, 400)
 }, { immediate: true, flush: 'post' })
 onBeforeUnmount(() => clearTimeout(monthTallTimer))
-const skOne = computed(() => /^\d+$/.test(route.query.batch ?? ''))
+const skOne = computed(() => ROUTE_BATCH.test(route.query.batch ?? ''))
 const sections = computed(() => (month.value ? [{ kind: 'month', runs: monthRuns.value }] : route.path.endsWith('/history') ? [{ kind: 'past', runs: pastRuns.value }] : [{ kind: 'live', runs: liveRuns.value }]).map((q) => ({ ...q, has: q.runs.some((r) => r.batches.some((b) => b.no === pickNo.value)), opened: open.value == null ? null : q.runs.find((r) => r.batches.some((b) => b.no === open.value)) })))
 // 과거 이력의 배치는 따로 받으므로(past) 지금 제품이면 그것도 같이 찾는다
 const batchesOf = (c) => [...(data.value?.products[c]?.runs ?? []), ...(c === code.value ? past.runs : [])].flatMap((r) => r.batches)
