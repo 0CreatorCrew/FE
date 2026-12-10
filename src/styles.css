@@ -343,3 +343,4 @@ input, select, textarea { border-radius: 14px; }
   .wave-once { animation: none; }
   .wave-once::after { animation: none; display: none; }
 }
+.side .me img.avatar { object-fit: cover; object-position: 50% 20%; background: var(--surface-muted); }

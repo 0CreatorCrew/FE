@@ -255,6 +255,9 @@ const sumOf = (r) => {
 const sums = computed(() => new Map(sections.value.flatMap((q) => q.runs.map((r) => [r, sumOf(r)]))))
 const summary = (r) => sums.value.get(r)
 const plotSegments = r => yieldPlotSegments(r.batches, (b, i) => `${x(i, r)},${y(b.yield)}`)
+// 선 아래로 옅게 깔리는 면. 선분의 두 끝에서 바닥으로 내려 닫는다(점이 하나뿐인 선분은 면이 없다)
+const BASE = TOP + PLOT + 6
+const plotAreas = r => plotSegments(r).filter((s) => s.includes(' ')).map((s) => { const pts = s.split(' '); return `${s} ${pts.at(-1).split(',')[0]},${BASE} ${pts[0].split(',')[0]},${BASE}` })
 const tipState = (b) => REAL_YIELD ? b.serverState ?? '상태 기록 없음' : (b.state === 'running' ? '현재 공정' : b.state === 'planned' ? '예정' : active(b) ? '조치 필요' : below(b) ? '종결' : '정상')
 const tipTone = (b) => (b.state === 'running' ? 'run' : b.state === 'planned' ? 'plan' : below(b) ? 'bad' : 'good')
 const gap = (b) => lowerOf(b) == null ? null : Math.abs(b.yield - lowerOf(b)).toFixed(3)
@@ -672,22 +675,19 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
               <span v-if="runLimit(r) != null" class="limit-tag num" :class="{ hot: summary(r).active }" :style="{ top: y(runLimit(r)) - 12 + 'px' }">하한선 {{ fx(runLimit(r)) }}</span>
               <div class="canvas" :style="{ width: plotWidth(r) + 'px' }">
                 <svg :width="plotWidth(r)" :height="H" role="group" :aria-label="'Batch ' + r.from + '부터 ' + r.to + '까지 타정 수율'">
-                  <rect v-if="summary(r).active && runLimit(r) != null" x="0" :y="y(runLimit(r))" :width="plotWidth(r)" :height="TOP + PLOT - y(runLimit(r)) + 4" fill="var(--danger-soft)" rx="6" />
-                  <line v-if="runLimit(r) != null" x1="0" :x2="plotWidth(r)" :y1="y(runLimit(r))" :y2="y(runLimit(r))" :stroke="summary(r).active ? 'var(--danger)' : '#c9a09b'" :stroke-width="summary(r).active ? 1.5 : 1.2" stroke-dasharray="5 4" />
-                  <polyline v-for="(segment, segmentIndex) in plotSegments(r)" :key="segmentIndex" :points="segment" fill="none" stroke="var(--data)" stroke-width="2" stroke-linejoin="round" />
+                  <defs><linearGradient :id="'yfade-' + r.from" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--border-line)" stop-opacity="0.8" /><stop offset="1" stop-color="var(--border-line)" stop-opacity="0" /></linearGradient></defs>
+                  <polygon v-for="(area, areaIndex) in plotAreas(r)" :key="'a' + areaIndex" :points="area" class="area" :fill="'url(#yfade-' + r.from + ')'" />
+                  <line v-if="runLimit(r) != null" x1="0" :x2="plotWidth(r)" :y1="y(runLimit(r))" :y2="y(runLimit(r))" class="limit-line" />
+                  <polyline v-for="(segment, segmentIndex) in plotSegments(r)" :key="segmentIndex" :points="segment" class="yline" />
                   <g
 v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month && !inMonth(b), sel: b.no === open, pick: b.no === pickedNo, act: active(b), low: below(b) && !active(b) }]"
                     :tabindex="0" role="button" :aria-label="'Batch ' + b.no + (b.yield != null ? ', 수율 ' + fx(b.yield) : '')"
                     @click="toggle(b)" @keydown.enter="toggle(b)" @keydown.space.prevent="toggle(b)" @mouseenter="hover = b.no" @mouseleave="hover = null" @focus="hover = b.no" @blur="hover = null">
                     <rect class="hit" :x="i * cw(r) + 3" y="0" :width="cw(r) - 6" :height="H" rx="14" />
                     <template v-if="b.yield != null">
-                      <template v-if="active(b)">
-                        <circle class="wave" :cx="x(i, r)" :cy="y(b.yield)" r="7" />
-                        <circle class="wave late" :cx="x(i, r)" :cy="y(b.yield)" r="7" />
-                        <circle :cx="x(i, r)" :cy="y(b.yield)" r="11" fill="var(--danger)" opacity="0.16" />
-                      </template>
-                      <circle class="pt" :cx="x(i, r)" :cy="y(b.yield)" :r="active(b) ? 8 : 6" />
-                      <circle v-if="active(b)" :cx="x(i, r)" :cy="y(b.yield)" r="2" fill="#fff" />
+                      <line v-if="TOP + PLOT + 8 - y(b.yield) > 16" class="drop" :x1="x(i, r)" :x2="x(i, r)" :y1="y(b.yield)" :y2="TOP + PLOT + 8" />
+                      <circle class="halo" :cx="x(i, r)" :cy="y(b.yield)" r="13" />
+                      <circle class="pt" :cx="x(i, r)" :cy="y(b.yield)" :r="active(b) ? 6 : 5" />
                       <text :x="x(i, r)" :y="TOP + PLOT + 28" text-anchor="middle" class="val num" :class="{ lowv: below(b) }">{{ b.yield.toFixed(2) }}</text>
                     </template>
                     <template v-if="b.state !== 'done'">
@@ -861,11 +861,11 @@ class="tip btip"
 .legend { margin-left: auto; display: flex; gap: 20px; color: var(--gray); font-size: 14px; align-items: center; flex-wrap: wrap; }
 .legend span { display: inline-flex; align-items: center; gap: 8px; }
 .lg { width: 10px; height: 10px; border-radius: 50%; display: inline-block; box-sizing: border-box; }
-.lg.act { background: var(--danger); box-shadow: 0 0 0 5px rgba(240, 68, 82, 0.18); margin: 0 5px; }
+.lg.act { background: var(--danger); box-shadow: 0 0 0 4px var(--status-danger-surface); margin: 0 4px; }
 .lg.closed { border: 2.5px solid var(--danger); background: #fff; }
-.lg.ok { border: 2px solid var(--data); }
+.lg.ok { background: var(--action-primary); }
 .lg.going { background: var(--accent); }
-.lg.dash { width: 22px; height: 0; border-radius: 0; border-top: 1.5px dashed var(--danger); }
+.lg.dash { width: 22px; height: 0; border-radius: 0; border-top: 2px dotted var(--border-control); }
 .runs { display: grid; gap: 4px; padding: 8px 16px 24px; }
 /* 배치 카드의 값을 기다리는 동안: 폭은 그대로 두고(그래프가 폭을 잰다) 높이만 없애 스켈레톤 아래에 숨긴다 */
 .runs.held { height: 0; padding-block: 0; overflow: hidden; visibility: hidden; }
@@ -888,14 +888,25 @@ g.sel .hit { fill: rgba(131, 162, 219, 0.08); }
 .plot { position: relative; padding-left: 102px; overflow-x: auto; overflow-y: visible; padding-top: 8px; margin-top: -8px; }
 .canvas { position: relative; }
 .plot svg { display: block; overflow: visible; }
-.limit-tag { position: absolute; left: 0; margin-top: 8px; height: 24px; padding: 0 7px; border-radius: 12px; background: var(--card); border: 1px solid #e3c4c0; color: #9a4a42; font-size: 13px; display: inline-flex; align-items: center; white-space: nowrap; }
-.limit-tag.hot { background: var(--danger); border-color: var(--danger); color: #fff; }
+/* 하한선은 조용한 점선과 글자 한 줄. 하한 아래로 내려간 것은 점과 숫자의 색으로만 말한다 */
+.limit-tag { position: absolute; left: 0; margin-top: 8px; height: 24px; color: var(--text-tertiary); font-size: var(--font-13); display: inline-flex; align-items: center; white-space: nowrap; }
+.limit-tag.hot { color: var(--status-danger-strong); font-weight: 600; }
+.limit-line { stroke: var(--border-control); stroke-width: 1.5; stroke-dasharray: 1 6; stroke-linecap: round; }
+.yline { fill: none; stroke: var(--action-primary); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.area { pointer-events: none; }
+/* 고른 점: 옅은 원이 둘러싸고 점선이 배치 번호까지 내려온다. 번지는 움직임과 그림자는 쓰지 않는다 */
+.halo { fill: var(--action-primary); opacity: 0; transition: opacity 0.15s ease; pointer-events: none; }
+.drop { stroke: var(--action-primary); stroke-width: 2; stroke-dasharray: 1 6; stroke-linecap: round; opacity: 0; transition: opacity 0.15s ease; pointer-events: none; }
+g.low .halo, g.act .halo { fill: var(--status-danger); }
+g.low .drop, g.act .drop { stroke: var(--status-danger); }
+g.act .halo { opacity: 0.18; }
+g.sel .halo, g.pick .halo, g.b:hover .halo, g.b:focus-visible .halo { opacity: 0.24; }
+g.sel .drop, g.pick .drop { opacity: 1; }
 g.b { outline: none; }
 g.b { cursor: pointer; }
-.pt { fill: #fff; stroke: var(--data); stroke-width: 2; transition: r 0.15s ease; }
-g.low .pt { stroke: var(--danger); stroke-width: 2.5; }
-g.act .pt { fill: var(--danger); stroke: #fff; }
-g.b:hover .pt, g.b:focus-visible .pt { stroke-width: 3; }
+.pt { fill: var(--action-primary); stroke: var(--surface-card); stroke-width: 2; }
+g.low .pt { fill: var(--surface-card); stroke: var(--status-danger); stroke-width: 2.5; }
+g.act .pt { fill: var(--status-danger); stroke: var(--surface-card); stroke-width: 2; }
 .tag { fill: #fff; stroke: var(--line); stroke-width: 1; transition: fill 0.15s ease, stroke 0.15s ease; }
 .st { font-size: 13px; fill: var(--mid); }
 .st.running { fill: var(--accent-ink); font-weight: 700; }
@@ -903,10 +914,6 @@ g.b:hover .pt, g.b:focus-visible .pt { stroke-width: 3; }
 g.sel .tag { stroke: var(--primary); stroke-width: 2; fill: var(--primary-tint); }
 g.pick.act .no, g.pick.running .no { fill: inherit; }
 /* 하한 아래로 떨어진 점에서 파장이 천천히 계속 퍼진다 */
-.wave { fill: none; stroke: var(--danger); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: wave 2.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite; pointer-events: none; }
-.wave.late { animation-delay: 1.3s; }
-@keyframes wave { 0% { transform: scale(0.8); opacity: 0.75; } 100% { transform: scale(3.4); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .wave { animation: none; opacity: 0; } }
 g.act .no { fill: #fff; font-weight: 700; }
 g.running .no { fill: var(--ink); font-weight: 700; }
 /* 값 풍선: 올려 둔 점의 오른쪽 위에, 조금 띄워서 */
@@ -957,9 +964,6 @@ g.running .no { fill: var(--ink); font-weight: 700; }
 /* 연속 생산마다 칸으로 띄운다 */
 article.run { padding: 20px 24px 22px; margin: 0 0 16px; border-radius: 26px; background: #fafbfc; box-shadow: 0 0 0 1px rgba(25, 31, 40, 0.06); border: 0; }
 article.run:last-child { margin-bottom: 0; }
-/* 묶음 줄의 선과 점도 파랑(피그마 하이파이) */
-.pt { stroke: #3182f6; }
-article.run svg polyline { stroke: #3182f6; }
 /* 지금 타정 중인 배치: 번호 원이 숨 쉬듯 번지고, "현재 공정" 글자가 깜빡인다 */
 g.running .tag { transform-box: fill-box; transform-origin: center; }
 .st.running { animation: runblink 1.6s ease-in-out infinite; }
@@ -1007,15 +1011,12 @@ g.sel .no, g.pick .no { fill: #2272eb; font-weight: 700; }
 g.low .tag { fill: #ffeeee; stroke: none; }
 g.low .no { fill: #d22030; }
 g.act .tag, g.pick.act .tag, g.sel.act .tag { fill: #f04452; stroke: none; }
-g.pick.act .tag { stroke: rgba(240, 68, 82, 0.28); stroke-width: 5; }
 g.act .no, g.pick.act .no, g.sel.act .no { fill: #fff; }
 g.running .tag { fill: #ffc342; stroke: none; }
 g.running .no { fill: #191f28; }
 g.planned .tag { fill: #fff; stroke: #e5e8eb; stroke-width: 1; stroke-dasharray: none; }
 g.planned .no { fill: #b0b8c1; font-weight: 500; }
 .tip.btip { display: grid; gap: 0; align-items: stretch; height: auto; padding: 14px 16px 10px; border-radius: 16px; border: 0; background: #fff; box-shadow: 0 12px 28px -10px rgba(25, 31, 40, 0.28), 0 0 0 1px rgba(2, 32, 71, 0.06); transform: none; animation: btip-in 0.16s ease-out both; }
-/* 살짝만 입체: 번호 원 아래에 옅은 그림자 */
-g.act .tag { filter: drop-shadow(0 3px 4px rgba(240, 68, 82, 0.35)); }
 g.done:not(.act) .tag { stroke: rgba(25, 31, 40, 0.1); stroke-width: 1; }
 g.running .tag { animation: runbeat-lite 1.6s ease-in-out infinite; }
 @keyframes runbeat-lite { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
