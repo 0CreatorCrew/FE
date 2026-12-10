@@ -15,6 +15,8 @@ export function skCount(key, fallback, max = MAX) {
 export function skSeen(key, count, max = MAX) {
   if (!Number.isInteger(count) || count < 1) return
   const n = Math.min(count, max)
+  // 같은 값을 다시 적지 않는다(크기 감시가 자주 불러도 저장소 쓰기가 늘지 않게)
+  if (seen.get(key) === n) return
   seen.set(key, n)
   try { store()?.setItem(KEY + key, String(n)) } catch { /* 저장이 막힌 브라우저에서는 이번 방문 동안만 기억한다 */ }
 }

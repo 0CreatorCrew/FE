@@ -4,7 +4,7 @@ import { reportValueParagraphs } from '../reportEvidence'
 import { reportRowDisplayValue, reportTableDisplayRows } from '../reportDatePresentation'
 import { isAiRevision } from '../rcaRevision'
 import sixFigure from '../assets/report/rca-sim02-six.png'
-import { computed, ref, watch, nextTick } from 'vue'
+import { computed, ref, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import Sk from './Sk.vue'
 import { skCount, skSeen } from '../skCount'
@@ -73,16 +73,31 @@ const SK_PARTS = { head: '.redit-head', toc: '.redit-toc', bar: '.redit-bar', do
 const narrowToc = () => window.innerWidth <= 900
 const SK_MAX = 20000
 const sizeKey = (part) => 'redit-' + part + ':' + reviewType.value + ':' + actor.value + ':' + window.innerWidth
-// 처음 여는 보고서는 기억한 높이가 없다. 목차가 위로 올라가는 폭(700~900)에서는 보고서 종류와 역할마다 잰 값을 쓴다(그 밖의 폭은 스켈레톤 줄 수로 잡는다)
-const FIRST = { 'incident:process': { toc: 337, doc: 903 }, 'rca:process': { head: 106, toc: 381, doc: 438 }, 'incident:quality': { head: 64, toc: 290 }, 'rca:quality': { toc: 579, doc: 684 } }
-const firstSize = (part) => window.innerWidth >= 700 && window.innerWidth <= 900 ? FIRST[reviewType.value + ':' + (actor.value === ROLE.PROCESS ? 'process' : 'quality')]?.[part] ?? 0 : 0
-const skSize = (part) => { const height = skCount(sizeKey(part), 0, SK_MAX) || firstSize(part); return height ? { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } : null }
+const skSize = (part) => { const height = skCount(sizeKey(part), 0, SK_MAX); return height ? { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } : null }
+// 본문은 두 번에 걸쳐 그려진다(글이 먼저, 몇 ms 뒤 입력 칸). 처음 값만 적으면 실제보다 작으므로, 조각의 크기가 바뀔 때마다 다시 적는다
+// 화면은 늘 같은 목차와 보기 방식으로 열린다. 다른 목차나 미리보기를 보는 동안의 높이를 적으면 다음 방문의 스켈레톤이 그 높이로 그려지므로, 열린 때의 모습일 때만 적는다
+let sizeWatch = null
+let sizeTimer = 0
+let opened = null
+function recordSizes() {
+  if (!doc.value || !root.value) return
+  if (!opened || current.value !== opened.section || selectedMode.value !== opened.mode) return
+  skSeen('redit-rows:' + reviewType.value + ':' + actor.value, root.value.querySelectorAll('.redit-doc tbody tr').length, 40)
+  for (const [part, selector] of Object.entries(SK_PARTS)) { if (part === 'toc' && !narrowToc()) continue; const height = Math.round(root.value.querySelector(selector)?.offsetHeight ?? 0); if (height) skSeen(sizeKey(part), height, SK_MAX) }
+}
 watch(doc, async (now) => {
+  sizeWatch?.disconnect()
+  sizeWatch = null
+  clearTimeout(sizeTimer)
   if (!now) return
   await nextTick()
-  skSeen('redit-rows:' + reviewType.value + ':' + actor.value, root.value?.querySelectorAll('.redit-doc tbody tr').length ?? 0, 40)
-  for (const [part, selector] of Object.entries(SK_PARTS)) skSeen(sizeKey(part), Math.round(root.value?.querySelector(selector)?.offsetHeight ?? 0), SK_MAX)
+  recordSizes()
+  if (typeof ResizeObserver !== 'function' || !root.value) return
+  // 창 폭을 끄는 동안에는 폭마다 적지 않고, 크기가 잠잠해진 뒤 한 번만 적는다
+  sizeWatch = new ResizeObserver(() => { clearTimeout(sizeTimer); sizeTimer = window.setTimeout(recordSizes, 200) })
+  for (const selector of Object.values(SK_PARTS)) { const part = root.value.querySelector(selector); if (part) sizeWatch.observe(part) }
 }, { flush: 'post' })
+onBeforeUnmount(() => { sizeWatch?.disconnect(); clearTimeout(sizeTimer) })
 const submitting = ref(false)
 watch(
   [() => props.report, () => props.rowLabels],
@@ -105,6 +120,7 @@ watch(
     if (!sameManagedReport) current.value = props.initialSection ?? (props.readOnly ? 1 : r.startSection ?? 1)
     // 작성 가능한 초안은 편집기로 열고 완료·읽기 전용 본문은 표시 모드에서 잠근다.
     if (!sameManagedReport) selectedMode.value = props.readOnly ? 'preview' : 'edit'
+    if (!sameManagedReport || !opened) opened = { section: current.value, mode: selectedMode.value }
   },
   { immediate: true },
 )

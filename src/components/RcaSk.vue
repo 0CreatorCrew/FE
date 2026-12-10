@@ -26,7 +26,8 @@ import Sk from './Sk.vue'
 /* 여백과 높이는 실제 결과 틀에서 잰 값이다(전체 1318). 조각 사이는 가까운 것 14, 먼 것 28 */
 /* 좁은 폭에서 안의 조각 폭 합(302)이 틀을 버텨 화면이 넘치지 않게 줄어들 수 있게 한다 */
 .rsk { min-width: 0; overflow: hidden; padding: var(--space-20); border-radius: var(--radius-16); background: var(--surface-sub); border: 1px solid var(--border-line); }
-.rsk-top { display: flex; align-items: center; justify-content: space-between; height: 44px; }
+.rsk-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); min-width: 0; height: 44px; }
+.rsk-top :deep(.sk) { flex: 0 1 auto; min-width: 0; }
 .rsk-h.near, .rsk-h.far + .rsk-g3, .rsk-h.far + .rsk-box { margin-top: 14px; }
 .rsk-h.near + .rsk-box { margin-top: 10px; }
 .far { margin-top: 28px; }

@@ -2,7 +2,8 @@
 // 연속 생산 한 줄 모양의 스켈레톤. 하한 점선 위로 수율 선이 왼쪽부터 그려지고, 배치 점과 번호 동그라미가 차례로 나타난다.
 import { computed } from 'vue'
 
-const props = defineProps({ n: { type: Number, default: 8 }, seed: { type: Number, default: 0 } })
+// flat: 달 보기의 줄. 좁은 폭에서 실시간 줄보다 낮다(210 안팎). tall: 전에 잰 줄 높이가 있으면 그 높이로 맞춘다
+const props = defineProps({ n: { type: Number, default: 8 }, seed: { type: Number, default: 0 }, flat: { type: Boolean, default: false }, tall: { type: Number, default: 0 } })
 // 줄마다 선 모양이 조금씩 다르다(seed). 값은 자리 표시일 뿐 실제 수율이 아니다
 const SHAPES = [[30, 34, 26, 40, 32, 58, 36, 30, 38, 28], [38, 30, 36, 28, 44, 34, 30, 40, 32, 36], [28, 36, 32, 30, 38, 26, 42, 34, 30, 38]]
 const pts = computed(() => Array.from({ length: props.n }, (_, i) => ({ x: ((i + 0.5) / props.n) * 100, y: SHAPES[props.seed % 3][i % 10] })))
@@ -10,7 +11,7 @@ const line = computed(() => pts.value.map((p) => p.x + ',' + p.y).join(' '))
 </script>
 
 <template>
-  <div class="csk" aria-hidden="true">
+  <div class="csk" :class="{ flat }" :style="tall ? { height: tall + 'px', overflow: 'hidden' } : null" aria-hidden="true">
     <div class="info"><span class="sk" style="width: 150px; height: 24px"></span><span class="sk" style="width: 120px; height: 16px"></span><span class="sk sk-pill" style="width: 72px; height: 30px"></span></div>
     <div class="plot">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="0" x2="100" y1="52" y2="52" class="limit" /></svg>
@@ -43,6 +44,6 @@ svg * { vector-effect: non-scaling-stroke; fill: none; }
 @keyframes pop { 0% { transform: translate(-50%, -50%) scale(0); opacity: 1; } 14% { transform: translate(-50%, -50%) scale(1.25); } 22% { transform: translate(-50%, -50%) scale(1); } 80% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 92%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 0; } }
 @keyframes sweep { 0%, 50% { transform: translateX(-100%); } 90%, 100% { transform: translateX(100%); } }
 .csk:last-child { margin-bottom: 0; }
-@media (max-width: 1000px) { .csk { grid-template-columns: 1fr; height: auto; } .plot { margin-left: 0; } }
+@media (max-width: 1000px) { .csk { grid-template-columns: 1fr; height: auto; } .plot { margin-left: 0; } .csk.flat { height: 210px; overflow: hidden; } }
 @media (prefers-reduced-motion: reduce) { .csk { animation: cskin 0.01s linear 0.15s both; } .reveal { animation: none; } .dot, .tag { animation: none; transform: translate(-50%, -50%); } .sweep { display: none; } }
 </style>

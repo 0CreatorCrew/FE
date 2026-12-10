@@ -1,7 +1,7 @@
 <script setup>
 // 수율 대시보드의 배치 카드 안쪽. 위: 알람 직후에 보는 것(타정 수율과 하한의 차이, 모자란 양품 수, 설비와 타정 시각, 원료 번호)과 유사 사례 표. 셋업 값은 유사 사례 표에 나온다.
 // 아래: 발생 보고서를 승인하면 같은 카드에 이어지는 RCA Agent 분석(진행 줄, 6M 여섯 칸, 원인 후보).
-import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { api, useLoad } from '../api'
 import Sk from './Sk.vue'
 import { skCount, skSeen } from '../skCount'
@@ -58,12 +58,16 @@ const openLog = ref(false)
 const rcaBox = ref(null)
 const rcaKey = () => 'bcase-rca:' + props.code + ':' + props.no + ':' + window.innerWidth
 const rcaSeen = () => skCount(rcaKey(), 0, 20000)
+let rcaTimer = 0
 const RCA_NONE = 1 // 구역이 없던 배치. skSeen은 1보다 작은 값을 적지 않는다
 watch(() => [loading.value, done.value, running.value], async ([waiting, , busy]) => {
   if (waiting || busy || props.readOnly) return
   await nextTick()
-  setTimeout(() => { if (!loading.value) skSeen(rcaKey(), Math.round(rcaBox.value?.offsetHeight ?? 0) || RCA_NONE, 20000) }, 600)
+  clearTimeout(rcaTimer)
+  rcaTimer = setTimeout(() => { if (!loading.value) skSeen(rcaKey(), Math.round(rcaBox.value?.offsetHeight ?? 0) || RCA_NONE, 20000) }, 600)
 }, { immediate: true, flush: 'post' })
+// 화면을 떠난 뒤에 재면 구역이 없다고 잘못 적힌다. 떠날 때 타이머를 걷는다
+onBeforeUnmount(() => clearTimeout(rcaTimer))
 const lines = computed(() => (Number(agent.batch) === props.no ? [...agent.log].reverse() : []))
 // 도는 동안에는 방금 한 일 네 줄만, 끝난 뒤 펼치면 전부
 const shown = computed(() => (running.value ? lines.value.slice(-4) : lines.value))
