@@ -14,7 +14,7 @@ import { toast } from '../toast'
 import { toastFor } from '../oops'
 import AgentThinking from '../components/AgentThinking.vue'
 import Sk from '../components/Sk.vue'
-import { skCount, skSeen } from '../skCount'
+import { skAllIn, skCount, skSeen } from '../skCount'
 import { nowMs } from '../clock'
 import { monitoringSelectionContext } from '../qaMonitoring'
 import { yieldProcessSteps, yieldBatchDetail, unavailableYieldAction } from '../yieldBatchCard'
@@ -135,6 +135,8 @@ const pastRuns = computed(() => hotFirst(pastExtra.value ? [...past.runs, pastEx
 const pastStat = computed(() => { const b = pastExtra.value?.batches ?? []; return { n: past.count + b.length, low: past.below + b.filter((v) => v.yield < limit.value).length } })
 // 받은 것이 지금 고른 제품과 기간의 것인지. 아니면 아직 받는 중이다
 const pastReady = computed(() => !onHistory.value || (!past.loading && past.key === pastKey.value))
+// 제품 목록(머리 줄), 연속 생산, 과거 이력은 따로 온다. 처음에는 셋이 다 온 뒤에만 머리 줄과 본문의 스켈레톤을 함께 걷는다
+const firstLoad = skAllIn(() => catalogLoading.value || loading.value || !pastReady.value)
 // 배치 수 글은 받는 동안 앞 값을 그대로 둔다(돌아온 연속 생산을 뺀 중간 숫자가 읽히지 않게)
 const pastShown = ref({ n: 0, low: 0 })
 // 달 보기: 주소에 ?month=2021-01 이 있을 때. 그 달에 걸친 연속 생산만 카드 하나에 모아 한 화면에 보여 준다
@@ -593,7 +595,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
     <template v-for="sec in sections" :key="sec.kind">
     <section class="card chartcard" :class="sec.kind" :data-sec="sec.kind" :style="{ order: sec.kind === 'past' ? 3 : 1 }">
       <!-- 제품 목록과 하한선도 서버에서 온다. 받기 전에는 머리 줄 전체가 스켈레톤이다 -->
-      <header v-if="catalogLoading" class="chart-head" aria-hidden="true">
+      <header v-if="catalogLoading || firstLoad" class="chart-head" aria-hidden="true">
         <template v-if="sec.kind === 'past'">
           <Sk class="sk-h2" w="78px" h="30px" /><Sk w="57px" h="23px" />
           <span class="sk-tabs"><Sk v-for="i in 4" :key="i" w="47px" h="28px" shape="pill" /></span>
@@ -643,7 +645,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
         <span class="pstat num" :class="{ stale: !pastReady }" role="status"><template v-if="!error && !past.error && past.key"><b>{{ pastShown.n }}</b>배치<template v-if="pastShown.low">, 하한 아래 <b class="red">{{ pastShown.low }}</b></template></template></span>
       </header>
 
-      <div v-if="loading || (onHistory && !pastReady && (!past.key || !past.runs.length))" class="runs" aria-busy="true"><ChartSk v-for="i in skCount('runs:' + sec.kind, sec.kind === 'live' ? 2 : 1)" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
+      <div v-if="loading || firstLoad || (onHistory && !pastReady && (!past.key || !past.runs.length))" class="runs" aria-busy="true"><ChartSk v-for="i in skCount('runs:' + sec.kind, sec.kind === 'live' ? 2 : 1)" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
       <LoadFail v-else-if="error" :error="error" @retry="reload" />
       <LoadFail v-else-if="onHistory && past.error" :error="past.error" @retry="retryPast" />
       <p v-else-if="!sec.runs.length" class="norun">{{ sec.kind === 'live' ? '진행 중인 연속 생산이 없습니다' : sec.kind === 'month' ? '이 달에 연속 생산이 없습니다' : '이 기간에 끝난 연속 생산이 없습니다' }}</p>

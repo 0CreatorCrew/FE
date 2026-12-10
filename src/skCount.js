@@ -1,3 +1,5 @@
+import { computed, ref, watch } from 'vue'
+
 // 스켈레톤 줄 수. 지난번에 본 줄 수를 기억해 두었다가 다음에 같은 수만큼 그린다(자료가 들어올 때 높이가 튀지 않게).
 const KEY = 'sk-count:', MAX = 8
 const seen = new Map()
@@ -15,4 +17,12 @@ export function skSeen(key, count, max = MAX) {
   const n = Math.min(count, max)
   seen.set(key, n)
   try { store()?.setItem(KEY + key, String(n)) } catch { /* 저장이 막힌 브라우저에서는 이번 방문 동안만 기억한다 */ }
+}
+
+// 한 화면이 자료를 여러 번에 나눠 받을 때, 처음에는 모두 다 온 뒤에만 스켈레톤을 걷는다(조각마다 따로 걷히면 화면이 여러 번 바뀐다).
+// pending은 아직 받는 것이 하나라도 있으면 참을 돌려준다. 한번 다 왔으면 거짓으로 남고, 그 뒤의 다시 받기는 그 조각의 스켈레톤만 다룬다
+export function skAllIn(pending) {
+  const done = ref(false)
+  watch(pending, (waiting) => { if (!waiting) done.value = true }, { immediate: true })
+  return computed(() => !done.value)
 }

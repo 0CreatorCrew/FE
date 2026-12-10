@@ -39,3 +39,25 @@ it('저장소를 쓰지 못해도 이번 방문 동안은 기억한다', async (
   skSeen('가', 3)
   expect(skCount('가', 2)).toBe(3)
 })
+
+it('여러 자료 가운데 하나라도 받는 중이면 스켈레톤을 두고, 다 온 뒤에는 다시 받아도 걷힌 채로 둔다', async () => {
+  const { skAllIn } = await fresh()
+  const { nextTick, ref } = await import('vue')
+  const head = ref(true), body = ref(true)
+  const waiting = skAllIn(() => head.value || body.value)
+  expect(waiting.value).toBe(true)
+  head.value = false
+  await nextTick()
+  expect(waiting.value).toBe(true)
+  body.value = false
+  await nextTick()
+  expect(waiting.value).toBe(false)
+  body.value = true
+  await nextTick()
+  expect(waiting.value).toBe(false)
+})
+
+it('처음부터 받을 것이 없으면 스켈레톤을 두지 않는다', async () => {
+  const { skAllIn } = await fresh()
+  expect(skAllIn(() => false).value).toBe(false)
+})
