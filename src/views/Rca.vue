@@ -9,6 +9,8 @@ import { agent, STEPS } from '../agent'
 import { flow } from '../flow'
 import RcaPanel from '../components/RcaPanel.vue'
 import RcaSk from '../components/RcaSk.vue'
+import Sk from '../components/Sk.vue'
+import { skCount, skSeen } from '../skCount'
 import RcaThread from '../components/RcaThread.vue'
 import LoadFail from '../components/LoadFail.vue'
 import { processReportTarget } from '../processReportNavigation'
@@ -46,6 +48,18 @@ const reportTarget = computed(() => processReportTarget(bc.value?.reportIdentity
 const busy = computed(() => loading.value || bcLoading.value || runs.loading)
 const failed = computed(() => error.value || bcError.value)
 // 결과 화면은 없고 기록만 남은 배치. 기록도 없으면 목록으로 돌려보낸다
+// 결과가 있는 배치와 기록만 있는 배치는 높이가 크게 다르고, 어느 쪽인지는 자료가 와야 안다. 다 그려진 뒤의 본문 높이를 배치와 폭마다 적어 두고 다음 방문의 스켈레톤을 그 높이로 그린다
+const bodyEl = ref(null)
+const heightKey = () => 'rca-height:' + (realRoute ? route.params.incidentId : batch) + ':' + window.innerWidth
+const seenHeight = () => skCount(heightKey(), 0, 20000)
+watch(() => busy.value, async (waiting) => {
+  if (waiting || failed.value) return
+  await nextTick()
+  const box = bodyEl.value
+  if (!box) return
+  const pad = getComputedStyle(box)
+  skSeen(heightKey(), Math.round(box.scrollHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom)), 20000)
+}, { immediate: true, flush: 'post' })
 const recordOnly = computed(() => !busy.value && !failed.value && !data.value && Boolean(run.value))
 watch([busy, failed, data, run, () => runs.loaded], () => {
   if (realRoute) return
@@ -102,7 +116,7 @@ const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes
     </template>
   </TopBar>
 
-  <div class="body">
+  <div ref="bodyEl" class="body">
     <template v-if="realRoute">
       <RcaExecutionPanel :remote="remote" :quality="!!route.meta.qa" :report-to="realReportTarget" />
     </template>
@@ -127,6 +141,7 @@ const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes
     </template>
 
     <LoadFail v-else-if="failed" :error="failed" @retry="reload(); reloadBc()" />
+    <Sk v-else-if="busy && seenHeight()" :h="seenHeight() + 'px'" role="status" aria-label="분석 결과 불러오는 중" :aria-hidden="false" />
     <RcaSk v-else-if="busy" />
 
     <!-- 결과 화면이 없는 배치: 분석 기록만 -->

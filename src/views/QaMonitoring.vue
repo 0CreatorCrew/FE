@@ -26,6 +26,8 @@ const capa = useQaCapa(monitoringRequest)
 const selectedCapaState = computed(() => request.value && request.value === monitoringRequest.value ? capa.state : { record: null, loading: false, processing: false, error: '' })
 const selectedCapa = { get state() { return selectedCapaState.value }, perform: action => request.value && capa.perform(action), load: () => request.value && capa.load() }
 const monitoring = ref(null), focusRequest = ref(0)
+// 검토 요청 목록을 받고 그 배치로 주소를 옮기는 동안. 수율 화면은 이때까지 스켈레톤을 걷지 않는다
+const redirecting = ref(false)
 const capaStarted = computed(() => hasStartedCapa(request.value, capa.state.record))
 const reportProgress = computed(() => qaReportProgress(sameCapaCase(request.value, capa.state.record) ? capa.state.record : null))
 const monitoringContext = computed(() => monitoringResultContext(monitoringRequest.value, capa.state.record, route.query))
@@ -45,13 +47,13 @@ async function showAnalysis() {
 watch([data, () => route.query.batch], ([requests, batch], [previousRequests]) => {
   if (REAL_YIELD || !requests || route.query.submission || (!batch && (requests === previousRequests || route.path.endsWith('/history')))) return
   const initial = requests.find((s) => (!route.query.code || String(s.report.code) === route.query.code) && (!route.query.batch || String(s.report.batch) === route.query.batch))
-  if (initial) router.replace(monitoringTarget(initial.report, { ...route.query, submission: initial.id }))
+  if (initial) { redirecting.value = true; router.replace(monitoringTarget(initial.report, { ...route.query, submission: initial.id })).finally(() => { redirecting.value = false }) }
 })
 </script>
 
 <template>
   <RcaDashboard v-if="REAL_YIELD" :context="rcaContext" headless @owner-state="rcaOwnerState = $event" />
-  <Monitoring ref="monitoring" :rca-owner-state="rcaOwnerState" read-only :monitoring-context="monitoringContext" :batch-layout="QaBatchTimeline" :batch-layout-props="{ request, capa: selectedCapa, loading, failed: !!error, focusRequest }" @rca-context="rcaContext = $event">
+  <Monitoring ref="monitoring" :rca-owner-state="rcaOwnerState" read-only :hold="loading || redirecting" :monitoring-context="monitoringContext" :batch-layout="QaBatchTimeline" :batch-layout-props="{ request, capa: selectedCapa, loading, failed: !!error, focusRequest }" @rca-context="rcaContext = $event">
     <template #selection-status>
       <div v-if="error" class="qamon-state"><LoadFail plain :error="error" @retry="reload" /></div>
       <p v-else-if="!loading && data && !data.length" class="qamon-state" role="status">품질 담당자 검토 요청이 없습니다.</p>

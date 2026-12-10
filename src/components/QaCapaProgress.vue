@@ -60,7 +60,7 @@ const shown = computed(() => progress.value.running ? progress.value.logs.slice(
 .ccprogress-line-leave-to { opacity: 0; transform: translateY(-8px); }
 .ccprogress-line-enter-active, .ccprogress-line-leave-active, .ccprogress-line-move { transition: opacity 0.3s, transform 0.3s; }
 .ccprogress-line-leave-active { position: absolute; }
-@keyframes ccprogress-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes ccprogress-in { from { opacity: 0; } to { opacity: 1; } }
 @container (max-width: 680px) { .ccprogress-causes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container (max-width: 440px) { .ccprogress-causes { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) {

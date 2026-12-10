@@ -42,7 +42,7 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
   <div class="rp rca-analysis-panel">
     <header class="rp-top">
       <h3 ref="titleElement" class="rca-analysis-title" tabindex="-1">RCA 분석</h3>
-      <slot name="actions"><p v-if="!detail" class="rp-acts"><RouterLink class="btn rp-btn" :to="reportTo ?? `/reports/${no}/rca`">RCA 보고서 열기</RouterLink><RouterLink class="btn primary rp-btn" :to="analysisTo ?? `/rca/${no}`">자세히 보기</RouterLink></p></slot>
+      <slot name="actions"><p v-if="!detail" class="rp-acts"><RouterLink class="btn rp-btn" :to="analysisTo ?? `/rca/${no}`">자세히 보기</RouterLink><RouterLink class="btn primary rp-btn" :to="reportTo ?? `/reports/${no}/rca`">RCA 보고서 열기</RouterLink></p></slot>
     </header>
 
     <h4>{{ data.causeHeading ?? '원인 후보' }}</h4>
@@ -53,7 +53,7 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
 
     <header class="rp-top gap"><h4>{{ data.reference ? '타정 공정 인자 · IPC 비교' : '영향을 준 인자' }}</h4><p v-if="data.reference" class="rp-lg"><span v-if="comparison?.comparison || causeTags.length">{{ comparison?.comparison ? '기준 배치(0) 대비 최근 5개 배치 추이' : causeTags.join('·') + ' 배지: 해당 원인 후보와 관련된 지표' }}</span><span v-if="comparison?.comparison">현재 배치 {{ no }} · 유사 사례 {{ comparison.no }}</span></p><p v-else-if="!data.real" class="rp-lg"><span><i class="rp-lg-now"></i>이번 배치</span><span><i class="rp-lg-prev"></i>앞 배치</span></p></header>
     <p v-if="data.real && !charts.length" class="rp-comparison-empty">연결된 인자 자료가 없습니다.</p>
-    <div class="rp-charts">
+    <div class="rp-charts" :class="{ 'rp-charts-fixed': !data.real && !!data.reference }">
       <figure v-for="t in charts" :key="t.key ?? t.name" class="rp-chart" :class="{ 'rp-chart-neutral': data.real && !t.used.length, 'rp-related': data.reference && selected && t.tags.includes(selected), 'rp-unrelated': data.reference && selected && causeTags.length && !t.tags.includes(selected) }">
         <figcaption><b>{{ t.name }}<i v-for="g in t.tags" :key="g" :class="{ hold: g === '보류' }">{{ g }}</i></b><span class="rp-now num">{{ t.current ?? t.now }}<template v-if="!data.real"> {{ t.unit }}</template></span></figcaption>
         <QaCapaPlot v-if="!data.real && t.plot" :plot="t.plot" :symbols="data.reference.symbols" :comparison="!!comparison?.comparison" :name="t.name" />
@@ -146,6 +146,8 @@ button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-lg-now { background: #f04452; box-shadow: 0 0 0 5px rgba(240, 68, 82, 0.18); margin: 0 5px; }
 .rp-lg-prev { border: 2px solid #3182f6; background: #fff; }
 .rp-charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
+/* 그림 폭이 정해진 차트(302)는 카드가 그보다 좁아지지 않게 칸 수를 줄인다(오른쪽 끝의 이번 배치 점이 잘리던 것) */
+.rp-charts.rp-charts-fixed { grid-template-columns: repeat(auto-fit, minmax(min(306px, 100%), 1fr)); }
 .rp-chart { margin: 0; padding: 14px 0 0; border-radius: 14px; background: #fff; border: 1px solid #e9ebef; overflow: hidden; }
 .rp-chart figcaption { display: flex; align-items: center; justify-content: space-between; padding: 0 18px 0 16px; }
 .rp-chart figcaption b { display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 500; color: #191f28; }
@@ -184,6 +186,6 @@ button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-kind.pre { background: #e8f3ff; color: #1b64da; }
 .rp-who { font-size: 13px; color: #6b7684; white-space: nowrap; }
 @media (max-width: 1100px) { .rp-charts { grid-template-columns: 1fr 1fr; } .rp-causes, .rp-whys, .rp-six { grid-template-columns: 1fr; } }
-@keyframes rp-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes rp-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .rp { animation: none; } }
 </style>

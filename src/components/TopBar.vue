@@ -80,4 +80,7 @@ function back() {
 .bell i.puffy-ball { border: 0; top: -5px; right: -5px; min-width: 22px; height: 22px; border-radius: 11px; }
 /* 끄는 선택자는 켜는 선택자와 같은 무게로 적는다. 가벼우면 설정을 켜도 종이 계속 흔들린다 */
 @media (prefers-reduced-motion: reduce) { .bell.has svg, .bell:hover svg, .bell.has i { animation: none; } }
+/* 이전 단추는 칩 모양 바탕 없이 꺾쇠와 글자로만 둔다. 올리면 옅은 바탕이 켜진다 */
+.top .back { height: var(--btn-h-sm); padding: 0 var(--space-12) 0 var(--space-8); margin-left: calc(-1 * var(--space-8)); border-radius: var(--radius-10); background: transparent; }
+.top .back:hover { background: var(--action-neutral); transform: none; }
 </style>

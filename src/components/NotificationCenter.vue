@@ -69,8 +69,20 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
         </button>
       </header>
 
-      <div v-if="center.loading" class="nc-list">
-        <div v-for="i in 2" :key="i" class="nc-card nc-sk-card"><Sk w="48px" h="48px" /><div><Sk w="60%" h="16px" /><Sk h="12px" /><Sk w="80%" h="12px" /></div></div>
+      <div v-if="center.loading" class="nc-list" role="status" aria-label="알림 불러오는 중">
+        <template v-for="i in 2" :key="i">
+          <!-- 실제 카드와 같은 틀에 같은 길이의 글을 보이지 않게 넣어, 폭이 좁아져 줄이 바뀔 때도 높이가 같이 따라가게 한다 -->
+          <p class="nc-day nc-sk-ghost" aria-hidden="true"><Sk w="56px" h="14px" /><span>1월 22일 금요일</span></p>
+          <div class="nc-card nc-sk-card" aria-hidden="true">
+            <Sk w="48px" h="48px" />
+            <div class="nc-text nc-sk-ghost">
+              <div class="nc-sk-lines"><Sk w="60%" h="20px" /><Sk h="14px" /><Sk w="72px" h="14px" /></div>
+              <div class="nc-head"><b>Batch 000 수율 일탈</b><time>오전 0:00</time></div>
+              <p>타정 수율이 하한 00.000보다 낮습니다. 확인</p>
+              <span class="nc-action">확인하기</span>
+            </div>
+          </div>
+        </template>
       </div>
       <LoadFail v-else-if="center.failed" plain :error="center.error" @retry="center.load()" />
       <div v-else-if="!center.items.length" class="nc-empty">
