@@ -13,6 +13,7 @@ import SimilarTable from './SimilarTable.vue'
 import { yieldGaugePosition, yieldSummaryGlance } from '../yieldBatchCard'
 import { yieldAnalysisState } from '../yieldPresentation'
 import { similar } from '../similar'
+import { useRise } from '../useRise'
 
 // 구슬을 그리는 엔진(13 kB)은 분석이 시작될 때 받는다. 승인하지 않는 사람은 받지 않는다
 const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
@@ -78,6 +79,10 @@ const need = computed(() => g.value.minGoodQty !== undefined ? g.value.minGoodQt
 const short = computed(() => g.value.shortQty !== undefined ? g.value.shortQty : Math.round((g.value.theory * (g.value.limit - g.value.y)) / 100))
 // 수율 자: 이번 값과 하한 사이가 가운데 넓게 오도록 양쪽에 같은 여유를 둔다
 const gp = v => yieldGaugePosition(g.value.y, g.value.limit, v)
+// 하한이 기준이다. 숫자와 막대는 하한 자리에서 시작해 이번 값까지 같이 움직인다(수율 차트가 하한선의 한 줄에서 펴지는 것과 같은 빠르기)
+const rise = useRise({ auto: false })
+const nowY = computed(() => measured.value ? g.value.limit + (g.value.y - g.value.limit) * rise() : g.value?.y)
+watch(() => !loading.value && measured.value ? props.no + ':' + g.value.y : '', (shown) => { if (shown) rise.play() }, { immediate: true, flush: 'post' })
 // 6M 한 칸의 지금 상태. Agent가 나아간 만큼 바뀐다(자료 모으기, 가설, 5 Why, 수율과의 관계, 겹침 확인, 번호 매기기)
 function cell(h, i) {
   // 마지막 단계(원인 번호 매기기)에서는 원인으로 남은 칸만 아직 도는 중이다. 번호는 끝난 뒤 아래 결과에 나온다
@@ -111,13 +116,13 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
     <div class="glance">
       <div class="bcase-now">
         <p class="q">{{ processName }} 수율</p>
-        <strong class="num" :class="{ red: !summary || measured && g.y < g.limit }">{{ valueText(g.y) }}<i v-if="g.y != null">%</i></strong>
+        <strong class="num" :class="{ red: !summary || measured && g.y < g.limit }">{{ valueText(nowY) }}<i v-if="g.y != null">%</i></strong>
         <div class="gauge" role="img" :aria-label="processName + ' 수율 ' + valueText(g.y) + ', 하한 ' + valueText(g.limit) + ', ' + differenceText">
           <p v-if="!measured">기록 없음</p>
           <template v-else>
-          <p class="gap num" :style="{ left: Math.min(gp(g.y), gp(g.limit)) + '%', width: Math.abs(gp(g.limit) - gp(g.y)) + '%' }"><b>{{ differenceText }}</b></p>
-          <div class="track"><i class="lack" :style="{ left: Math.min(gp(g.y), gp(g.limit)) + '%', width: Math.abs(gp(g.limit) - gp(g.y)) + '%' }"></i><i class="okz" :style="{ left: gp(g.limit) + '%' }"></i><i class="me" :style="{ left: gp(g.y) + '%' }"></i><i class="lim" :style="{ left: gp(g.limit) + '%' }"></i></div>
-          <p class="lab num"><span :style="{ left: gp(g.y) + '%' }">이번 <b>{{ g.y.toFixed(3) }}</b></span><span :style="{ left: gp(g.limit) + '%' }">하한 <b>{{ g.limit.toFixed(3) }}</b></span></p>
+          <p class="gap num" :style="{ left: Math.min(gp(nowY), gp(g.limit)) + '%', width: Math.abs(gp(g.limit) - gp(nowY)) + '%', opacity: rise() }"><b>{{ Math.abs(g.limit - nowY).toFixed(3) }}%p {{ g.y < g.limit ? '부족' : '높음' }}</b></p>
+          <div class="track"><i class="lack" :style="{ left: Math.min(gp(nowY), gp(g.limit)) + '%', width: Math.abs(gp(g.limit) - gp(nowY)) + '%' }"></i><i class="okz" :style="{ left: gp(g.limit) + '%' }"></i><i class="me" :style="{ left: gp(nowY) + '%' }"></i><i class="lim" :style="{ left: gp(g.limit) + '%' }"></i></div>
+          <p class="lab num"><span :style="{ left: gp(nowY) + '%' }">이번 <b>{{ nowY.toFixed(3) }}</b></span><span :style="{ left: gp(g.limit) + '%' }">하한 <b>{{ g.limit.toFixed(3) }}</b></span></p>
           </template>
         </div>
       </div>
