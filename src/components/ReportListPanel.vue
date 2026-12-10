@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { reportListScrollTop } from '../reportListScroll'
 import Sk from './Sk.vue'
+import AssetIcon from './AssetIcon.vue'
 import { skCount, skSeen } from '../skCount'
 import LoadFail from './LoadFail.vue'
 import ReportListFilters from './ReportListFilters.vue'
@@ -62,7 +63,7 @@ const ariaSort = key => props.sortKey === key ? (props.direction === 'asc' ? 'as
         </template>
         <template v-else>
           <button v-for="card in cards" :key="card.key" type="button" class="card rlp-summary" :class="{ 'rlp-selected': card.selected }" :aria-pressed="!!card.selected" @click="emit('summary', card.key)">
-            <span class="rlp-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="card.icon" /></svg></span>
+            <AssetIcon :name="card.icon" />
             <span class="rlp-text"><b>{{ card.label }}</b><strong class="num">{{ card.count }}건<small v-if="card.total != null"> / {{ card.total }}건</small></strong></span>
           </button>
         </template>
@@ -89,7 +90,7 @@ const ariaSort = key => props.sortKey === key ? (props.direction === 'asc' ? 'as
                 <tr :data-report-row="row.id" class="rlp-row" :class="{ 'rlp-open': opened.has(row.id) }">
                   <td v-for="(column, index) in columns" :key="column.key" :class="{ num: column.numeric, 'rlp-bold': column.bold }">
                     <button v-if="index === 0" type="button" class="rlp-go rlp-stretch" :aria-expanded="opened.has(row.id)" :aria-label="expandedLabel(row)" @click="emit('toggle', row.id)">
-                      <i v-if="row.marker" class="rlp-marker" :class="'rlp-' + row.marker" aria-hidden="true"></i>{{ row.values[column.key] }}
+                      <AssetIcon v-if="row.marker" :name="row.marker === 'danger' ? 'alert' : 'trend'" :size="24" bare />{{ row.values[column.key] }}
                     </button>
                     <span v-else-if="column.badge" class="status" :class="row.tone">{{ row.values[column.key] }}</span>
                     <template v-else>{{ row.values[column.key] }}</template>
@@ -149,7 +150,6 @@ button.rlp-summary { cursor: pointer; }
 button.rlp-summary.rlp-selected { box-shadow: inset 0 0 0 2px var(--action-primary-pressed); }
 button.rlp-summary:focus-visible { outline: 2px solid var(--action-primary); outline-offset: 2px; }
 button.rlp-summary:active { transform: scale(var(--press-scale)); }
-.rlp-icon { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--radius-12); background: var(--surface-muted); }
 .rlp-text { display: grid; gap: var(--space-4); min-width: 0; }
 .rlp-text b { font-size: var(--font-17); font-weight: 700; }
 .rlp-text strong { font-size: var(--font-30); font-weight: 700; line-height: 1.15; }
@@ -181,9 +181,6 @@ button.rlp-summary:active { transform: scale(var(--press-scale)); }
 .rlp-stretch:focus-visible::after { outline: 2px solid var(--action-primary); outline-offset: -2px; border-radius: var(--radius-8); }
 .rlp-chevron { transition: transform 0.2s var(--ease-out); }
 .rlp-open .rlp-chevron { transform: rotate(180deg); }
-.rlp-marker { width: var(--space-8); height: var(--space-8); transform: rotate(45deg); }
-.rlp-danger { background: var(--status-danger); }
-.rlp-warn { background: var(--status-warn); }
 .rlp-list .rlp-detail > td { width: auto; padding: 0 var(--space-16) var(--space-16); border-top: 0; color: inherit; text-align: left; }
 .rlp-documents { border-radius: var(--radius-12); background: var(--surface-muted); overflow: hidden; }
 .rlp-documents th { padding: var(--space-12) var(--space-12) var(--space-4); }
