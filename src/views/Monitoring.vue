@@ -62,7 +62,7 @@ function placeTip() {
   if (!hoverEl?.isConnected) return
   const box = (hoverEl.querySelector('.hit') ?? hoverEl).getBoundingClientRect()
   const middle = Math.max(8 + TIP_HALF, Math.min(window.innerHeight - 8 - TIP_HALF, box.top + box.height / 2))
-  hoverBox.value = { left: box.left, right: box.right, bottom: box.bottom, middle }
+  hoverBox.value = { left: box.left, right: box.right, top: box.top, bottom: box.bottom, middle }
 }
 function hoverOn(b, event) { hoverEl = event.currentTarget; placeTip(); hover.value = b.no }
 // 풍선이 떠 있는 동안 화면이나 차트가 스크롤되면 칸을 따라가게 다시 잰다
@@ -74,9 +74,9 @@ const tipOf = (r) => {
   const i = r.batches.findIndex((b) => b.no === hover.value)
   if (i < 0) return []
   const box = hoverBox.value, at = yieldTooltipLayout(box, { left: 8, width: window.innerWidth - 16 })
-  // 양쪽 옆에 자리가 없으면(좁은 화면) 올린 칸을 덮지 않게 칸 아래에 둔다
+  // 양쪽 옆에 자리가 없으면(좁은 화면) 올린 칸을 덮지 않게 칸 아래에 두고, 아래에도 자리가 없으면 칸 위에 둔다
   const beside = at.left >= box.right || at.left + at.width <= box.left
-  return [{ b: r.batches[i], ...at, top: beside ? box.middle : Math.min(window.innerHeight - 8 - TIP_HALF, box.bottom + 8 + TIP_HALF) }]
+  return [{ b: r.batches[i], ...at, top: beside ? box.middle : box.bottom + 8 + 2 * TIP_HALF <= window.innerHeight - 8 ? box.bottom + 8 + TIP_HALF : Math.max(8 + TIP_HALF, box.top - 8 - TIP_HALF) }]
 }
 
 const product = computed(() => data.value?.products[code.value])
@@ -708,12 +708,12 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
       <header v-if="catalogLoading || firstAll" class="chart-head" :style="skKind(sec) === 'month' ? monthHead() : null" aria-hidden="true">
         <template v-if="sec.kind === 'past'">
           <Sk class="sk-h2" w="78px" h="30px" /><Sk w="57px" h="23px" />
-          <span class="sk-tabs"><Sk v-for="i in 4" :key="i" w="47px" h="28px" shape="pill" /></span>
+          <span class="sk-tabs"><Sk v-for="i in 4" :key="i" w="47px" h="34px" /></span>
           <Sk w="276px" h="32px" /><Sk class="sk-end" w="51px" h="27px" />
         </template>
         <template v-else>
           <Sk class="sk-h2" w="56px" h="30px" />
-          <span class="sk-tabs"><Sk v-for="i in 3" :key="i" w="76px" h="28px" shape="pill" /></span>
+          <span class="sk-tabs"><Sk v-for="i in 3" :key="i" w="76px" h="34px" /></span>
           <span class="legend"><Sk v-for="i in (sec.kind === 'live' ? 5 : 4)" :key="i" w="64px" h="21px" /></span>
         </template>
       </header>

@@ -120,7 +120,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       <div class="side2"><p v-for="i in 6" :key="i"><Sk w="84px" h="16px" /><Sk w="120px" h="20px" /></p></div>
     </div>
     <!-- 분석 결과가 있던 배치는 지난 방문의 그 구역 높이만큼 자리를 잡아 둔다 -->
-    <Sk v-if="rcaSeen() > 1" class="bcase-sk-rca" :h="rcaSeen() + 'px'" />
+    <Sk v-if="!stage && rcaSeen() > 1" class="bcase-sk-rca" :h="rcaSeen() + 'px'" />
   </template>
   <LoadFail v-else-if="error" class="bcase-fail" :error="error" @retry="reload" />
         <template v-else>
@@ -162,6 +162,8 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 
         </template>
       </template>
+      <!-- 단계 줄이 있으면 분석 구역의 자리는 RCA 단계 안에 잡아 둔다(걷힐 때 높이가 바뀌지 않게) -->
+      <Sk v-if="loading && stage?.id === 'rca' && rcaSeen() > 1" class="bcase-sk-rca" :h="rcaSeen() + 'px'" />
       <template v-if="(!stage || stage.id === 'rca') && !loading && !error">
     <!-- 승인하면 Agent가 돈다. 6M 여섯 칸이 차례로 채워지고, 끝나면 그 아래에 원인 후보와 조치가 붙는다 -->
     <section v-if="!summary && !readOnly && (running || done || analysisMissing)" ref="rcaBox" class="bcase-rca" :class="{ 'bcase-run': running }">

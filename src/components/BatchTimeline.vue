@@ -68,7 +68,7 @@ const cascade = (index) => { const filled = cascadeFilled(index, lit.value.activ
 .btimeline-dot-on .btimeline-mark { transform: scale(1.1); box-shadow: 0 0 0 2px var(--action-primary); }
 .btimeline-mark { display: grid; place-items: center; background: var(--action-primary); font-size: var(--font-13); }
 .btimeline-mark b { font-weight: 700; line-height: 1; }
-.btimeline-stage.wait .btimeline-mark { background: var(--border-line); color: var(--text-secondary); }
+.btimeline-stage.wait .btimeline-mark { background: var(--border-line); color: var(--text-sub-strong); }
 /* 단계가 위에서부터 0.1초 간격으로 차례로 들어온다 */
 .btimeline-stage { animation: btimeline-in 0.4s var(--ease-out) both; }
 .btimeline-stage:nth-child(2) { animation-delay: 0.1s; } .btimeline-stage:nth-child(3) { animation-delay: 0.2s; } .btimeline-stage:nth-child(4) { animation-delay: 0.3s; } .btimeline-stage:nth-child(n + 5) { animation-delay: 0.4s; }
@@ -85,13 +85,11 @@ const cascade = (index) => { const filled = cascadeFilled(index, lit.value.activ
 @media (prefers-reduced-motion: reduce) { .btimeline-stage { animation: none; } .btimeline-stage.current .btimeline-mark::after { animation: none; opacity: 0; } .btimeline-fill, .btimeline-mark { transition: none; } }
 /* 단계마다 옅은 틀로 영역을 나눈다. 지금 단계의 틀만 키 컬러의 옅은 파랑으로 켠다(번쩍이는 색은 쓰지 않는다) */
 .btimeline { --btimeline-marker-size: 28px; --btimeline-stage-gap: var(--space-12); }
-.btimeline .btimeline-stage { --stage-bg: var(--surface-sub); --gauge-bg: var(--stage-bg); }
+.btimeline .btimeline-stage { --stage-bg: var(--surface-sub); }
 .btimeline .btimeline-stage.current { --stage-bg: color-mix(in srgb, var(--action-primary) 2.5%, var(--surface-card)); border-color: color-mix(in srgb, var(--action-primary) 18%, var(--border-line)); background: var(--stage-bg); }
 /* 틀 안쪽 좌우를 넉넉히 두고, 왼쪽 단계 칸을 넓혀 제목과 내용이 붙지 않게 한다 */
 .btimeline .btimeline-stage { padding-inline: var(--space-24); }
-@media (min-width: 1181px) { .btimeline .btimeline-stage { grid-template-columns: 184px minmax(0, 1fr); } }
-/* 폭이 좁으면 제목을 내용 위로 올려 한 칸으로 쌓는다(왼쪽 칸이 공정 띠를 눌러 글이 겹치던 것). 쌓였을 때는 잇는 선을 두지 않는다 */
-@media (max-width: 1180px) { .btimeline .btimeline-stage { grid-template-columns: minmax(0, 1fr); gap: var(--space-12); } .btimeline .btimeline-stage::after, .btimeline .btimeline-fill { display: none; } .btimeline .btimeline-stage:not(.wait) .btimeline-track { padding-top: 0; } }
+@media (min-width: 1381px) { .btimeline .btimeline-stage { grid-template-columns: 184px minmax(0, 1fr); } }
 .btimeline .btimeline-stage::after { border-color: var(--border-line); border-left-width: 2px; left: calc(var(--space-24) + var(--btimeline-marker-size) / 2 - 1px); }
 .btimeline .btimeline-fill { left: calc(var(--space-24) + var(--btimeline-marker-size) / 2 - 1px); }
 .btimeline .btimeline-track { gap: var(--space-8); }
@@ -106,6 +104,17 @@ const cascade = (index) => { const filled = cascadeFilled(index, lit.value.activ
 .btimeline .btimeline-mark { font-size: var(--font-14); }
 /* 지금 단계는 번지는 고리를 되풀이하지 않고, 번호 원 둘레에 옅은 테를 한 겹 두르는 것으로 알린다 */
 .btimeline .btimeline-stage.current .btimeline-mark::after { animation: none; inset: -4px; border: 0; background: none; box-shadow: 0 0 0 4px var(--action-primary-tint); opacity: 1; transform: none; }
-/* 내용이 없는 단계는 흰 칸을 그리지 않는다 */
-.btimeline-content:empty { display: none; }
+/* 내용 칸은 제 폭을 넘지 않는다. 공정 띠가 칸보다 길면 칸 안에서 가로로 민다(글이 겹치거나 화면이 넘치지 않게) */
+.btimeline .btimeline-content { grid-template-columns: minmax(0, 1fr); }
+.btimeline-content :deep(.steps.inpanel) { overflow-x: auto; }
+.btimeline-content :deep(.steps.inpanel .step) { flex-shrink: 0; min-width: max-content; }
+/* 내용이 없는 단계는 흰 칸을 그리지 않는다(빈 틀만 든 경우도 같다) */
+.btimeline-content:empty, .btimeline-content:not(:has(> :not(:empty), > .bcase-sk-rca)) { display: none; }
+/* 폭이 좁으면 제목을 내용 위로 올려 한 칸으로 쌓는다. 쌓였을 때는 잇는 선과 안쪽 흰 칸의 틀을 두지 않아 내용이 넓게 쓰인다 */
+@media (max-width: 1380px) {
+  .btimeline .btimeline-stage { grid-template-columns: minmax(0, 1fr); gap: var(--space-12); padding-inline: var(--space-12); --gauge-bg: var(--stage-bg); }
+  .btimeline .btimeline-stage::after, .btimeline .btimeline-fill { display: none; }
+  .btimeline .btimeline-stage:not(.wait) .btimeline-track { padding-top: 0; }
+  .btimeline .btimeline-content { border: 0; border-radius: 0; padding: 0; background: transparent; }
+}
 </style>

@@ -6,7 +6,7 @@ import LoginStory from '../components/LoginStory.vue'
 import logo from '../assets/login/sk-ax-logo.png'
 import poster from '../assets/login/press-poster.jpg'
 import clip from '../assets/login/press.mp4'
-// 광고 자막용 글씨체(Pretendard, SIL OFL). 쓰는 글자 묶음만 그때그때 받는다. 로그인 화면에서만 쓴다
+// 광고 자막용 글씨체(Pretendard, SIL OFL). 쓰는 글자가 든 조각만 그때그때 받는다. 로그인 화면에서만 쓴다
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css'
 import { springDone, springStep } from '../spring'
 import { badgePhoto } from '../faces'

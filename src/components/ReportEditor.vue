@@ -518,6 +518,7 @@ async function submit() {
 .redit-doc textarea:focus-visible { outline: 2px solid var(--action-primary); outline-offset: 1px; border-color: var(--border-line); }
 /* 고친 칸은 오른쪽에 고친 사람 표시가 놓이므로 그 자리만큼 비운다 */
 .redit-doc textarea.edited { padding-right: calc(var(--space-16) * 4); }
+.redit-doc textarea.edited:hover, .redit-doc textarea.edited:focus-visible { border-color: var(--accent); }
 .redit-by { position: absolute; right: 16px; top: 13px; font-size: 14px; font-weight: 500; color: #8f4a00; pointer-events: none; }
 
 .redit-raw { margin: 20px 24px 24px; padding: 14px 0; border-radius: 14px; background: var(--soft); font-size: 15px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; overflow-x: auto; }
