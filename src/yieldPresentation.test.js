@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { compile } from '@vue/compiler-dom'
 import * as Vue from 'vue'
 import monitoringSource from './views/Monitoring.vue?raw'
-import { summarizeYieldCampaign, yieldAnalysisState, yieldPlotDomain, yieldPlotLayout, yieldPlotSegments, yieldTooltipLayout } from './yieldPresentation'
+import { summarizeYieldCampaign, yieldAnalysisState, yieldPlotDomain, yieldPlotLayout, yieldPlotSegments, yieldTooltipLayout, yieldTooltipTop } from './yieldPresentation'
 import { YIELD_STATE } from './yieldDashboardApi'
 const batch = (values = {}) => ({ real: true, yield: 98, limit: 95, serverState: YIELD_STATE.NORMAL, ...values })
 it('수율이 정상 범위여도 사건이 조치 필요이면 조치 필요로 요약한다', () => {
@@ -179,4 +179,13 @@ it('mock 분석 중에는 완료 결과를 표시하지 않는다', () => {
 it('실제 결과가 있으면 표시하고 상세가 없으면 완료 상태를 만들지 않는다', () => {
   expect(yieldAnalysisState({ result: {} }, { real: true, analysed: false, agentRunning: false })).toEqual({ running: false, done: true })
   expect(yieldAnalysisState(null, { real: false, analysed: true, agentRunning: false })).toEqual({ running: false, done: false })
+})
+
+it('풍선을 옆에 둘 수 없으면 칸 아래에, 아래에도 자리가 없으면 칸 위에 둔다', () => {
+  // 칸 587~771, 화면 높이 1200: 아래에 자리가 있다(771 + 8 + 85)
+  expect(yieldTooltipTop({ top: 587, bottom: 771 }, 1200, 85)).toBe(864)
+  // 화면 높이 900: 아래에 170이 들어가지 않아 칸 위(587 - 8 - 85)
+  expect(yieldTooltipTop({ top: 587, bottom: 771 }, 900, 85)).toBe(494)
+  // 위에도 자리가 없으면 화면 위 끝에서 멈춘다
+  expect(yieldTooltipTop({ top: 60, bottom: 244 }, 300, 85)).toBe(93)
 })

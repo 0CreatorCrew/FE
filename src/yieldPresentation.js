@@ -63,3 +63,8 @@ export function yieldPlotSegments(batches, point) {
   })
   return segments.filter((segment) => segment.length).map((segment) => segment.join(' '))
 }
+
+// 풍선을 칸 옆에 둘 수 없을 때의 세로 가운데 자리. 칸 아래에 두고, 아래에 자리가 없으면 칸 위에 둔다(칸을 덮지 않게). half는 풍선 높이의 절반
+export function yieldTooltipTop(box, viewportHeight, half, gap = 8) {
+  return box.bottom + gap + 2 * half <= viewportHeight - gap ? box.bottom + gap + half : Math.max(gap + half, box.top - gap - half)
+}

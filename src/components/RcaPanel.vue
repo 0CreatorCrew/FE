@@ -157,7 +157,7 @@ button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-lg-prev { border: 2px solid #3182f6; background: #fff; }
 .rp-charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
 /* 그림 폭이 정해진 차트(302)는 카드가 그보다 좁아지지 않게 칸 수를 줄인다(오른쪽 끝의 이번 배치 점이 잘리던 것) */
-.rp-charts-fixed { grid-template-columns: repeat(auto-fit, minmax(306px, 1fr)); }
+.rp-charts.rp-charts-fixed { grid-template-columns: repeat(auto-fit, minmax(min(306px, 100%), 1fr)); }
 .rp-chart { margin: 0; padding: 14px 0 0; border-radius: 14px; background: #fff; border: 1px solid #e9ebef; overflow: hidden; }
 .rp-chart figcaption { display: flex; align-items: center; justify-content: space-between; padding: 0 18px 0 16px; }
 .rp-chart figcaption b { display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 500; color: #191f28; }

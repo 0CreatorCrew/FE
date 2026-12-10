@@ -106,7 +106,8 @@ const cascade = (index) => { const filled = cascadeFilled(index, lit.value.activ
 .btimeline .btimeline-stage.current .btimeline-mark::after { animation: none; inset: -4px; border: 0; background: none; box-shadow: 0 0 0 4px var(--action-primary-tint); opacity: 1; transform: none; }
 /* 내용 칸은 제 폭을 넘지 않는다. 공정 띠가 칸보다 길면 칸 안에서 가로로 민다(글이 겹치거나 화면이 넘치지 않게) */
 .btimeline .btimeline-content { grid-template-columns: minmax(0, 1fr); }
-.btimeline-content :deep(.steps.inpanel) { overflow-x: auto; }
+/* 가로로 밀게 하면 세로도 잘리므로, 붉은 칸의 아래 그림자가 들어갈 만큼 아래를 비우고 그만큼 당긴다 */
+.btimeline-content :deep(.steps.inpanel) { overflow-x: auto; padding-bottom: var(--space-24); margin-bottom: calc(var(--space-16) * -1); }
 .btimeline-content :deep(.steps.inpanel .step) { flex-shrink: 0; min-width: max-content; }
 /* 내용이 없는 단계는 흰 칸을 그리지 않는다(빈 틀만 든 경우도 같다) */
 .btimeline-content:empty, .btimeline-content:not(:has(> :not(:empty), > .bcase-sk-rca)) { display: none; }
@@ -115,6 +116,6 @@ const cascade = (index) => { const filled = cascadeFilled(index, lit.value.activ
   .btimeline .btimeline-stage { grid-template-columns: minmax(0, 1fr); gap: var(--space-12); padding-inline: var(--space-12); --gauge-bg: var(--stage-bg); }
   .btimeline .btimeline-stage::after, .btimeline .btimeline-fill { display: none; }
   .btimeline .btimeline-stage:not(.wait) .btimeline-track { padding-top: 0; }
-  .btimeline .btimeline-content { border: 0; border-radius: 0; padding: 0; background: transparent; }
+  .btimeline .btimeline-stage .btimeline-content { border: 0; border-radius: 0; padding: 0; background: transparent; }
 }
 </style>

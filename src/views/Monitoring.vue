@@ -1,7 +1,7 @@
 <script setup>
 import { hasPendingCapaFocus, withoutCapaContext } from '../qaCapa'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { riseAt, riseEnd } from '../chartRise'
+import { riseAt, riseEnd, RISE_SECONDS } from '../chartRise'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
 import ChartSk from '../components/ChartSk.vue'
@@ -21,7 +21,7 @@ import { skAllIn, skCount, skSeen } from '../skCount'
 import { nowMs } from '../clock'
 import { monitoringSelectionContext } from '../qaMonitoring'
 import { yieldProcessSteps, yieldBatchDetail, unavailableYieldAction } from '../yieldBatchCard'
-import { summarizeYieldCampaign, yieldPlotDomain, yieldPlotLayout, yieldPlotSegments, yieldTooltipLayout } from '../yieldPresentation'
+import { summarizeYieldCampaign, yieldPlotDomain, yieldPlotLayout, yieldPlotSegments, yieldTooltipLayout, yieldTooltipTop } from '../yieldPresentation'
 import { readYieldSelection, yieldSelectionQuery } from '../yieldSelection'
 import { createYieldRequest } from '../yieldRequest'
 import { REAL_YIELD } from '../yieldConfig'
@@ -76,7 +76,7 @@ const tipOf = (r) => {
   const box = hoverBox.value, at = yieldTooltipLayout(box, { left: 8, width: window.innerWidth - 16 })
   // 양쪽 옆에 자리가 없으면(좁은 화면) 올린 칸을 덮지 않게 칸 아래에 두고, 아래에도 자리가 없으면 칸 위에 둔다
   const beside = at.left >= box.right || at.left + at.width <= box.left
-  return [{ b: r.batches[i], ...at, top: beside ? box.middle : box.bottom + 8 + 2 * TIP_HALF <= window.innerHeight - 8 ? box.bottom + 8 + TIP_HALF : Math.max(8 + TIP_HALF, box.top - 8 - TIP_HALF) }]
+  return [{ b: r.batches[i], ...at, top: beside ? box.middle : yieldTooltipTop(box, window.innerHeight, TIP_HALF) }]
 }
 
 const product = computed(() => data.value?.products[code.value])
@@ -313,10 +313,11 @@ const grow = ref(0)
 let growFrame = 0
 function playRise() {
   cancelAnimationFrame(growFrame)
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { grow.value = growEnd.value; return }
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { grow.value = RISE_SECONDS; return }
   const began = performance.now()
   grow.value = 0
-  const step = (now) => { grow.value = Math.max(0, Math.min(growEnd.value, (now - began) / 1000)); if (grow.value < growEnd.value) growFrame = requestAnimationFrame(step) }
+  // 끝나면 RISE_SECONDS(어느 선이든 다 끝난 값)로 둔다. 그 뒤에 더 긴 선이 덧붙어도 끝 점이 덜 간 채 남지 않는다
+  const step = (now) => { const t = Math.max(0, (now - began) / 1000); if (t < growEnd.value) { grow.value = t; growFrame = requestAnimationFrame(step) } else grow.value = RISE_SECONDS }
   growFrame = requestAnimationFrame(step)
 }
 onBeforeUnmount(() => cancelAnimationFrame(growFrame))
@@ -325,7 +326,7 @@ const yy = (b, i, r) => { const to = y(b.yield); const from = flatY(r); return f
 // 선이 제 모양에 다 닿기 전에는 번지는 고리나 깜빡임 같은 되풀이 움직임을 시작하지 않는다
 // 지금 보이는 선 가운데 점이 가장 많은 선이 끝나는 때까지만 돈다
 const growEnd = computed(() => riseEnd(Math.max(1, ...sections.value.flatMap((q) => q.runs.map((r) => r.batches.length)))))
-const moving = computed(() => grow.value < growEnd.value)
+const moving = computed(() => grow.value < RISE_SECONDS)
 const plotSegments = r => yieldPlotSegments(r.batches, (b, i) => `${x(i, r)},${yy(b, i, r)}`)
 // 선 아래로 옅게 깔리는 면. 선분의 두 끝에서 바닥으로 내려 닫는다(점이 하나뿐인 선분은 면이 없다)
 const BASE = TOP + PLOT + 6
