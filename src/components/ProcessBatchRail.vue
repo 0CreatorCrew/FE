@@ -34,7 +34,8 @@ const setRca = (el) => { rcaSlot.value = el }
 <style scoped>
 .prail { grid-column: 1 / -1; display: grid; gap: var(--space-12); min-width: 0; }
 /* 단계마다 옅은 틀로 영역을 나눈다. 지금 단계의 틀만 키 컬러의 옅은 파랑으로 켠다 */
-.prail-stage.current { border-color: color-mix(in srgb, var(--action-primary) 45%, var(--border-line)); background: var(--action-primary-tint); }
+.prail-stage { --stage-bg: var(--surface-sub); --gauge-bg: var(--stage-bg); }
+.prail-stage.current { --stage-bg: color-mix(in srgb, var(--action-primary) 5%, var(--surface-card)); border-color: color-mix(in srgb, var(--action-primary) 28%, var(--border-line)); background: var(--stage-bg); }
 .prail-stage { position: relative; display: grid; grid-template-columns: 156px minmax(0, 1fr); min-width: 0; padding: var(--space-20) var(--space-24); border: 1px solid var(--border-line); border-radius: var(--radius-16); background: var(--surface-sub); animation: prail-in 0.4s var(--ease-out) both; }
 @keyframes prail-in { from { opacity: 0; } }
 .prail-body { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--space-24) calc(var(--space-16) * 2); align-content: start; }

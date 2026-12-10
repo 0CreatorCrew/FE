@@ -196,7 +196,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 .gauge { position: relative; margin: 40px 0 0; }
 .gauge .gap { position: relative; margin: 0 0 10px; height: 30px; border: solid var(--danger); border-width: 0 1.5px; box-sizing: border-box; text-align: center; }
 .gauge .gap::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1.5px solid var(--danger); }
-.gauge .gap b { position: relative; padding: 0 12px; background: var(--card, #fff); font-size: 22px; font-weight: 500; letter-spacing: -0.01em; color: var(--danger); line-height: 30px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gauge .gap b { position: relative; padding: 0 12px; background: var(--gauge-bg, var(--card, #fff)); font-size: 22px; font-weight: 500; letter-spacing: -0.01em; color: var(--danger); line-height: 30px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .track { position: relative; height: 14px; border-radius: 7px; background: var(--danger-soft); }
 .track .lack { position: absolute; top: 0; bottom: 0; background: var(--danger); }
 .track .okz { position: absolute; top: 0; bottom: 0; right: 0; border-radius: 0 7px 7px 0; background: var(--primary-tint, #e8f3ff); }

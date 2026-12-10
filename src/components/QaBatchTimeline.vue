@@ -151,7 +151,8 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
 @media (prefers-reduced-motion: reduce) { .qbatch-stage { animation: none; } .qbatch-stage.current .qbatch-mark::after { animation: none; opacity: 0; } .qbatch-fill, .qbatch-mark { transition: none; } }
 /* 단계마다 옅은 틀로 영역을 나눈다. 지금 단계의 틀만 키 컬러의 옅은 파랑으로 켠다(번쩍이는 색은 쓰지 않는다) */
 .qbatch { --qbatch-marker-size: 28px; --qbatch-stage-gap: var(--space-12); }
-.qbatch .qbatch-stage.current { border-color: color-mix(in srgb, var(--action-primary) 45%, var(--border-line)); background: var(--action-primary-tint); }
+.qbatch .qbatch-stage { --stage-bg: var(--surface-sub); --gauge-bg: var(--stage-bg); }
+.qbatch .qbatch-stage.current { --stage-bg: color-mix(in srgb, var(--action-primary) 5%, var(--surface-card)); border-color: color-mix(in srgb, var(--action-primary) 28%, var(--border-line)); background: var(--stage-bg); }
 /* 틀 안쪽 좌우를 넉넉히 두고, 왼쪽 단계 칸을 넓혀 제목과 내용이 붙지 않게 한다 */
 .qbatch .qbatch-stage { padding-inline: var(--space-24); }
 @media (min-width: 761px) { .qbatch .qbatch-stage { grid-template-columns: 156px minmax(0, 1fr); } }
