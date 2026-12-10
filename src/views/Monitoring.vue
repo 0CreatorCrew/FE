@@ -36,6 +36,7 @@ import { createProcessRcaFocus, processRcaSelection } from '../processRcaNavigat
 const props = defineProps({ readOnly: Boolean, monitoringContext: Object, batchLayout: [Object, Function], batchLayoutProps: Object, hold: Boolean })
 // 레이아웃을 지정하지 않은 공정 화면에서는 감싸는 DOM 없이 원래 콘텐츠 순서를 유지한다.
 const PlainBatchContent = (_, { slots }) => slots.default?.()
+const PlotScope = (_, { slots }) => slots.default?.()
 // 품질 화면은 제 단계 줄(batchLayout)을 끼운다. 공정 엔지니어 화면은 왼쪽에 같은 네 단계의 줄을 세운다
 const code = ref(String(useRoute().query.code ?? ''))
 const session = useYieldSession()
@@ -746,6 +747,8 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
             <div class="plot">
               <span v-if="runLimit(r) != null" class="limit-tag num" :style="{ top: y(runLimit(r)) - 12 + 'px' }">하한선 {{ fx(runLimit(r)) }}</span>
               <div class="canvas" :style="{ width: plotWidth(r) + 'px' }">
+                <!-- 차트가 펴지는 동안 프레임마다 바뀌는 값은 이 틀 안에서만 읽는다(화면 전체가 프레임마다 다시 그려지지 않게) -->
+                <PlotScope>
                 <svg :width="plotWidth(r)" :height="H" :class="{ moving }" role="group" :aria-label="'Batch ' + r.from + '부터 ' + r.to + '까지 타정 수율'">
                   <defs>
                     <!-- 색은 가로로 배치마다 정한다: 하한 아래는 붉게, 정상은 푸르게. 세로로는 아래로 갈수록 옅어진다 -->
@@ -778,6 +781,7 @@ v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month
                     <text :x="x(i, r)" :y="H - 19" text-anchor="middle" class="no num">{{ b.no }}</text>
                   </g>
                 </svg>
+                </PlotScope>
                 <template v-for="{ b, left, width, top } in tipOf(r)" :key="'t' + b.no">
                   <div
 class="tip btip"

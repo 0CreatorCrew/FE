@@ -84,6 +84,8 @@ const gp = v => yieldGaugePosition(g.value.y, g.value.limit, v)
 // 하한이 기준이다. 숫자와 막대는 하한 자리에서 시작해 이번 값까지 같이 움직인다(수율 차트가 하한선의 한 줄에서 펴지는 것과 같은 빠르기)
 // 공정 엔지니어 화면의 단계 줄 안에 있으면 분석 구역을 RCA 줄로 옮겨 그린다
 const rise = useRise({ auto: false })
+// 자의 막대와 표시는 끝 자리에 두고 transform으로만 옮긴다(프레임마다 자리 계산을 다시 하지 않게). 1cqw는 자 폭의 1%
+const back = computed(() => measured.value ? 'calc(' + ((gp(g.value.limit) - gp(g.value.y)) * (1 - rise())).toFixed(3) + ' * 1cqw)' : undefined)
 const nowY = computed(() => measured.value ? g.value.limit + (g.value.y - g.value.limit) * rise() : g.value?.y)
 watch(() => !loading.value && measured.value ? props.no + ':' + g.value.y : '', (shown) => { if (shown) rise.play() }, { immediate: true, flush: 'post' })
 // 6M 한 칸의 지금 상태. Agent가 나아간 만큼 바뀐다(자료 모으기, 가설, 5 Why, 수율과의 관계, 겹침 확인, 번호 매기기)
@@ -127,9 +129,9 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
         <div class="gauge" role="img" :aria-label="processName + ' 수율 ' + valueText(g.y) + ', 하한 ' + valueText(g.limit) + ', ' + differenceText">
           <p v-if="!measured">기록 없음</p>
           <template v-else>
-          <p class="gap num" :style="{ left: Math.min(gp(nowY), gp(g.limit)) + '%', width: Math.abs(gp(g.limit) - gp(nowY)) + '%', opacity: rise() }"><b>{{ Math.abs(g.limit - nowY).toFixed(3) }}%p {{ g.y < g.limit ? '부족' : '높음' }}</b></p>
-          <div class="track"><i class="lack" :style="{ left: Math.min(gp(nowY), gp(g.limit)) + '%', width: Math.abs(gp(g.limit) - gp(nowY)) + '%' }"></i><i class="okz" :style="{ left: gp(g.limit) + '%' }"></i><i class="me" :style="{ left: gp(nowY) + '%' }"></i><i class="lim" :style="{ left: gp(g.limit) + '%' }"></i></div>
-          <p class="lab num"><span :style="{ left: gp(nowY) + '%' }">이번 <b>{{ nowY.toFixed(3) }}</b></span><span :style="{ left: gp(g.limit) + '%' }">하한 <b>{{ g.limit.toFixed(3) }}</b></span></p>
+          <p class="gap num" :style="{ left: Math.min(gp(g.y), gp(g.limit)) + '%', width: Math.abs(gp(g.limit) - gp(g.y)) + '%', opacity: rise() }"><b>{{ Math.abs(g.limit - nowY).toFixed(3) }}%p {{ g.y < g.limit ? '부족' : '높음' }}</b></p>
+          <div class="track"><i class="lack" :style="{ left: Math.min(gp(g.y), gp(g.limit)) + '%', width: Math.abs(gp(g.limit) - gp(g.y)) + '%', transform: 'scaleX(' + rise() + ')', transformOrigin: g.y < g.limit ? '100% 50%' : '0 50%' }"></i><i class="okz" :style="{ left: gp(g.limit) + '%' }"></i><i class="me" :style="{ left: gp(g.y) + '%', translate: back }"></i><i class="lim" :style="{ left: gp(g.limit) + '%' }"></i></div>
+          <p class="lab num"><span :style="{ left: gp(g.y) + '%', translate: back }">이번 <b>{{ nowY.toFixed(3) }}</b></span><span :style="{ left: gp(g.limit) + '%' }">하한 <b>{{ g.limit.toFixed(3) }}</b></span></p>
           </template>
         </div>
       </div>
@@ -204,7 +206,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 .bcase-now strong { display: flex; align-items: baseline; gap: 6px; font-size: 54px; line-height: 60px; font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .bcase-now strong i { font-style: normal; font-size: 22px; line-height: 28px; font-weight: 400; letter-spacing: 0; }
 .red { color: var(--danger); }
-.gauge { position: relative; margin: 40px 0 0; }
+.gauge { position: relative; margin: 40px 0 0; container-type: inline-size; }
 .gauge .gap { position: relative; margin: 0 0 10px; height: 30px; border: solid var(--danger); border-width: 0 1.5px; box-sizing: border-box; text-align: center; }
 .gauge .gap::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1.5px solid var(--danger); }
 .gauge .gap b { position: relative; padding: 0 12px; background: var(--gauge-bg, var(--card, #fff)); font-size: 22px; font-weight: 500; letter-spacing: -0.01em; color: var(--danger); line-height: 30px; white-space: nowrap; font-variant-numeric: tabular-nums; }

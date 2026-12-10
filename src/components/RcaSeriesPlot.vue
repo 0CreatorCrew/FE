@@ -15,18 +15,21 @@ const lift = y => MID + (y - MID) * rise()
 const liftPath = d => d.replace(/([ML])(\S+) (\S+)/g, (_, kind, x, y) => kind + x + ' ' + lift(Number(y)).toFixed(1))
 const hot = point => point.focus && (!props.chart.real || props.chart.used.length > 0)
 const valueText = value => value == null ? '기록 없음' : value.toLocaleString('ko-KR', { maximumFractionDigits: 20 })
+// 글은 값이 바뀔 때만 만든다(움직이는 동안 프레임마다 숫자 글을 다시 만들지 않게)
+const titles = computed(() => plot.value.points.map(point => `Batch ${point.batch}: ${valueText(point.value)} ${props.chart.unit ?? ''}`))
+const label = computed(() => `${props.chart.name}: ${plot.value.points.map(point => `Batch ${point.batch} ${valueText(point.value)}`).join(', ')} ${props.chart.unit ?? ''}`)
 </script>
 
 <template>
   <p v-if="!plot.points.some(point => point.y !== null)" ref="root" class="rp-plot-empty">기록 없음</p>
-  <svg v-else ref="root" viewBox="0 0 352 136" preserveAspectRatio="xMidYMid meet" role="img" :aria-label="`${chart.name}: ${plot.points.map(point => `Batch ${point.batch} ${valueText(point.value)}`).join(', ')} ${chart.unit ?? ''}`">
+  <svg v-else ref="root" viewBox="0 0 352 136" preserveAspectRatio="xMidYMid meet" role="img" :aria-label="label">
     <text x="16" y="14" class="rp-unit">{{ chart.unit }}</text>
     <g class="rp-grid"><line x1="39" x2="319" y1="22" y2="22" /><line x1="39" x2="319" y1="61" y2="61" /><line x1="39" x2="319" y1="100" y2="100" /></g>
     <g transform="translate(0 -32)">
       <path :d="liftPath(plot.base)" class="rp-line" />
       <path :d="liftPath(plot.focus)" class="rp-line hot" />
       <template v-for="(point, i) in plot.points" :key="i">
-        <circle v-if="point.y !== null" class="rp-dot" :cx="point.x" :cy="lift(point.y)" :r="point.focus ? 4 : 3.5" :class="{ hot: hot(point) }"><title>Batch {{ point.batch }}: {{ valueText(point.value) }} {{ chart.unit }}</title></circle>
+        <circle v-if="point.y !== null" class="rp-dot" :cx="point.x" :cy="lift(point.y)" :r="point.focus ? 4 : 3.5" :class="{ hot: hot(point) }"><title>{{ titles[i] }}</title></circle>
       </template>
     </g>
     <text v-for="(point, i) in plot.points" :key="i" :x="point.x" y="124" text-anchor="middle" class="rp-bx" :class="{ hot: hot(point) }">{{ point.batch }}</text>

@@ -9,7 +9,7 @@ import clip from '../assets/login/press.mp4'
 // 광고 자막용 글씨체(Pretendard, SIL OFL). 쓰는 글자 묶음만 그때그때 받는다. 로그인 화면에서만 쓴다
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css'
 import { springDone, springStep } from '../spring'
-import { FACES } from '../faces'
+import { badgePhoto } from '../faces'
 import { auth, AUTH_STATE } from '../auth'
 import { useLoad } from '../api'
 import LoadFail from '../components/LoadFail.vue'
@@ -59,7 +59,7 @@ async function greet(value) {
   const info = roleInfo(value)
   const person = auth.user?.name || info.name
   let images = {}
-  try { images = await (await import('../lanyard/badge')).badgeImages({ photo: FACES[value], logo, name: person + ' 프로', label: info.label }) }
+  try { images = await (await import('../lanyard/badge')).badgeImages({ photo: await badgePhoto(value), logo, name: person + ' 프로', label: info.label }) }
   catch { /* 그림을 만들지 못하면 흰 명찰로 보여 준다 */ }
   if (!active) return
   // 그림이 다 된 뒤에 로그인 창을 걷는다(그 사이 처음 화면이 비치지 않게). 명찰이 화면을 덮는 동안 뒤의 영상은 세운다
