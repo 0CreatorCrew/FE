@@ -241,7 +241,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 .bcase-beam { position: absolute; inset: 0; border-radius: inherit; padding: 2px; overflow: hidden; pointer-events: none; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 .bcase-beam i { position: absolute; inset: -100%; background: conic-gradient(transparent 0 58%, #00b3ff 70%, #00f5d4 80%, #b6ff00 88%, #ff2bd6 95%, transparent 100%); animation: bcase-beam 2.6s linear infinite; }
 @keyframes bcase-beam { to { transform: rotate(360deg); } }
-@keyframes bcase-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes bcase-in { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 1100px) { .bcase-six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .simrow { grid-column: 1 / -1; margin-top: 20px; }
 /* 실제 요약과 같은 높이: 왼쪽 234, 오른쪽 첫 줄 40과 나머지 53 */

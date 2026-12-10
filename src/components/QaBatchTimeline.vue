@@ -134,7 +134,7 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
 /* 단계가 위에서부터 0.1초 간격으로 차례로 들어온다 */
 .qbatch-stage { animation: qbatch-in 0.4s var(--ease-out) both; }
 .qbatch-stage:nth-child(2) { animation-delay: 0.1s; } .qbatch-stage:nth-child(3) { animation-delay: 0.2s; } .qbatch-stage:nth-child(4) { animation-delay: 0.3s; } .qbatch-stage:nth-child(n + 5) { animation-delay: 0.4s; }
-@keyframes qbatch-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes qbatch-in { from { opacity: 0; } }
 .qbatch-stage.current .qbatch-mark::after { content: ''; position: absolute; inset: -1px; border: 1px solid var(--action-primary); border-radius: 50%; pointer-events: none; animation: qbatch-current-ring 2.6s var(--ease-out) infinite; }
 @keyframes qbatch-current-ring { 0% { transform: scale(0.85); opacity: 0.6; } 85%, 100% { transform: scale(1.6); opacity: 0; } }
 .qbatch-content { min-width: 0; border: 1px solid var(--border-line); border-radius: var(--radius-14); background: var(--surface-card); padding: var(--space-20); display: grid; gap: var(--space-24); }
@@ -161,4 +161,6 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
 .qbatch .qbatch-stage.current .qbatch-labels small { color: var(--action-primary); font-weight: 600; }
 .qbatch .qbatch-stage.wait .qbatch-labels > b { color: var(--text-tertiary); font-weight: 500; }
 .qbatch .qbatch-mark { font-size: var(--font-14); }
+/* 지금 단계는 번지는 고리를 되풀이하지 않고, 번호 원 둘레에 옅은 테를 한 겹 두르는 것으로 알린다 */
+.qbatch .qbatch-stage.current .qbatch-mark::after { animation: none; inset: -4px; border: 0; background: none; box-shadow: 0 0 0 4px var(--action-primary-tint); opacity: 1; transform: none; }
 </style>

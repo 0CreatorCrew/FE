@@ -321,8 +321,8 @@ input, select, textarea { border-radius: 14px; }
 
 /* 흰 불투명 면 뒤를 흐리는 계산이 남아 있었다. 눈에 안 보이는 비용이라 끈다 */
 .card, .side, .side .blob, .top .bell { backdrop-filter: none; -webkit-backdrop-filter: none; }
-/* 단계 하나가 끝날 때: 가는 빛줄기가 먼저 스치고, 그 뒤로 번진 색이 따라 지나간다. 양 끝은 흐리게 사라진다 */
-.wave-once { position: relative; animation: wave-ink 0.9s ease-out 1 both; }
+/* 단계 하나가 끝날 때: 가는 빛줄기가 먼저 스치고, 그 뒤로 번진 색이 따라 지나간다. 양 끝은 흐리게 사라진다. 눈으로 따라갈 수 있게 1.8초에 걸쳐 천천히 지나간다 */
+.wave-once { position: relative; animation: wave-ink 1.8s ease-out 1 both; }
 .wave-once::after {
   content: ''; position: absolute; inset: -3px -10px; border-radius: inherit; pointer-events: none; opacity: 0;
   background:
@@ -330,7 +330,7 @@ input, select, textarea { border-radius: 14px; }
     linear-gradient(104deg, transparent 30%, rgb(49 130 246 / 0.2) 41%, rgb(139 92 246 / 0.26) 50%, rgb(236 72 153 / 0.18) 59%, transparent 70%);
   background-size: 260% 100%, 260% 100%; background-repeat: no-repeat;
   -webkit-mask: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
-  animation: wave-pass 0.95s cubic-bezier(0.2, 0.8, 0.2, 1) 1 both;
+  animation: wave-pass 1.8s cubic-bezier(0.35, 0.1, 0.3, 1) 1 both;
 }
 @keyframes wave-pass {
   0% { background-position: 150% 0, 175% 0; opacity: 0; }

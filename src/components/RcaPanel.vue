@@ -194,6 +194,6 @@ button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-kind.pre { background: #e8f3ff; color: #1b64da; }
 .rp-who { font-size: 13px; color: #6b7684; white-space: nowrap; }
 @media (max-width: 1100px) { .rp-charts { grid-template-columns: 1fr 1fr; } .rp-causes, .rp-whys, .rp-six { grid-template-columns: 1fr; } }
-@keyframes rp-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes rp-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .rp { animation: none; } }
 </style>
