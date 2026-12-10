@@ -2,13 +2,11 @@
 import { hasPendingCapaFocus, withoutCapaContext } from '../qaCapa'
 import { processCapaFocus } from '../processCapaFocus'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { riseAt, riseEnd, RISE_SECONDS } from '../chartRise'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
 import { auth } from '../auth'
 import { role } from '../role'
 import ChartSk from '../components/ChartSk.vue'
-import { processStages as mockProcessStages } from '../processStages'
 import LoadFail from '../components/LoadFail.vue'
 import TopBar from '../components/TopBar.vue'
 import { processReportTarget as reportNavigationTarget } from '../processReportNavigation'
@@ -20,11 +18,10 @@ import { toast } from '../toast'
 import { toastFor } from '../oops'
 import AgentThinking from '../components/AgentThinking.vue'
 import Sk from '../components/Sk.vue'
-import { skAllIn, skCount, skSeen } from '../skCount'
 import { nowMs } from '../clock'
 import { monitoringSelectionContext } from '../qaMonitoring'
 import { yieldProcessSteps, yieldBatchDetail, unavailableYieldAction } from '../yieldBatchCard'
-import { summarizeYieldCampaign, yieldPlotDomain, yieldPlotLayout, yieldPlotSegments, yieldTooltipLayout, yieldTooltipTop } from '../yieldPresentation'
+import { summarizeYieldCampaign, yieldPlotDomain, yieldPlotLayout, yieldPlotSegments, yieldTooltipLayout } from '../yieldPresentation'
 import { readYieldSelection, yieldSelectionQuery } from '../yieldSelection'
 import { createYieldRequest } from '../yieldRequest'
 import { REAL_YIELD } from '../yieldConfig'
@@ -39,11 +36,9 @@ import { createProcessIncidentFocus, processIncidentSelection } from '../process
 import { yieldRcaTargets, yieldWorkflowFocusMatches } from '../yieldDocumentTargets'
 import { createProcessRcaFocus, processRcaSelection } from '../processRcaNavigation'
 
-const props = defineProps({ readOnly: Boolean, hold: Boolean, rcaOwnerState: Object, monitoringContext: Object, batchLayout: [Object, Function], batchLayoutProps: Object })
+const props = defineProps({ readOnly: Boolean, rcaOwnerState: Object, monitoringContext: Object, batchLayout: [Object, Function], batchLayoutProps: Object })
 // 레이아웃을 지정하지 않은 공정 화면에서는 감싸는 DOM 없이 원래 콘텐츠 순서를 유지한다.
 const PlainBatchContent = (_, { slots }) => slots.default?.()
-const PlotScope = (_, { slots }) => slots.default?.()
-// 품질 화면은 제 단계 줄(batchLayout)을 끼운다. 공정 엔지니어 화면은 왼쪽에 같은 네 단계의 줄을 세운다
 const code = ref(String(useRoute().query.code ?? ''))
 const session = useYieldSession()
 const dashboard = useYieldDashboard(code, () => props.monitoringContext)
@@ -59,32 +54,10 @@ const open = ref(null) // 펼친 배치 번호
 // 화면의 "몇 분째"는 분 단위라, 10초마다가 아니라 분이 바뀔 때만 다시 계산하게 한다
 const nowMin = computed(() => Math.floor(nowMs.value / 60000) * 60000)
 const hover = ref(null) // 올려 둔 배치 번호
-// 풍선은 스크롤 틀에 잘리지 않게 화면에 고정해 그린다. 올린 칸의 화면 자리를 그때 재어 둔다
-// 풍선의 세로 자리는 칸의 가운데에 맞추되 화면 위아래 밖으로 나가지 않게 한다(풍선 높이는 네 줄일 때 약 170)
-const TIP_HALF = 85
-const hoverBox = ref({ left: 0, right: 0, middle: 0 })
-let hoverEl = null
-function placeTip() {
-  if (!hoverEl?.isConnected) return
-  const box = (hoverEl.querySelector('.hit') ?? hoverEl).getBoundingClientRect()
-  const middle = Math.max(8 + TIP_HALF, Math.min(window.innerHeight - 8 - TIP_HALF, box.top + box.height / 2))
-  hoverBox.value = { left: box.left, right: box.right, top: box.top, bottom: box.bottom, middle }
-}
-function hoverOn(b, event) { hoverEl = event.currentTarget; placeTip(); hover.value = b.no }
-// 풍선이 떠 있는 동안 화면이나 차트가 스크롤되면 칸을 따라가게 다시 잰다
-const followTip = () => { if (hover.value != null) placeTip() }
-window.addEventListener('scroll', followTip, { capture: true, passive: true })
-onBeforeUnmount(() => window.removeEventListener('scroll', followTip, { capture: true }))
 // 값 풍선을 그릴 배치: 이 줄에 올려 둔 배치가 있으면 그것 하나, 없으면 없음
 const tipOf = (r) => {
   const i = r.batches.findIndex((b) => b.no === hover.value)
-  if (i < 0) return []
-  const box = hoverBox.value, at = yieldTooltipLayout(box, { left: 8, width: window.innerWidth - 16 })
-  // 양쪽 옆에 자리가 없으면(좁은 화면) 올린 칸을 덮지 않게 칸 아래에 두고, 아래에도 자리가 없으면 칸 위에 둔다
-  const beside = at.left >= box.right || at.left + at.width <= box.left
-  // 풍선 높이는 줄 수에 따라 다르다(머리 줄 60에 값 한 줄마다 32). 제 높이로 재야 칸과의 틈이 8로 맞는다
-  const b = r.batches[i], rows = b.yield == null ? 1 : lowerOf(b) != null ? 3 : 2
-  return [{ b, ...at, top: beside ? box.middle : yieldTooltipTop(box, window.innerHeight, (60 + 32 * rows) / 2) }]
+  return i < 0 ? [] : [{ b: r.batches[i], ...yieldTooltipLayout(x(i, r), { left: (plotScroll.get(r) ?? 0) - GUTTER, width: plotW.value + GUTTER }) }]
 }
 
 const product = computed(() => data.value?.products[code.value])
@@ -168,21 +141,6 @@ const pastRuns = computed(() => hotFirst(pastExtra.value ? [...past.runs, pastEx
 const pastStat = computed(() => { const b = pastExtra.value?.batches ?? []; return { n: past.count + b.length, low: past.below + b.filter((v) => v.yield < limit.value).length } })
 // 받은 것이 지금 고른 제품과 기간의 것인지. 아니면 아직 받는 중이다
 const pastReady = computed(() => !onHistory.value || (!past.loading && past.key === pastKey.value))
-// 제품 목록(머리 줄), 연속 생산, 과거 이력은 따로 온다. 처음에는 셋이 다 온 뒤에만 머리 줄과 본문의 스켈레톤을 함께 걷는다
-const firstLoad = skAllIn(() => catalogLoading.value || loading.value || !pastReady.value)
-// 처음 들어올 때 배치 하나가 저절로 펼쳐지는 경우(알림에서 배치 번호를 달고 옴, 품질 화면의 검토 요청)에는 그 배치 카드의 값까지 온 뒤에 걷는다.
-// hold는 이 화면을 감싼 화면이 아직 받는 중이라는 뜻(품질 화면의 검토 요청 목록). 그동안 목록과 카드는 보이지 않게 그려 두어 카드가 받기를 시작한다
-const caseSettled = ref(null)
-// 바깥 틀(품질 화면의 단계 줄)이 실패하면 배치 카드가 아예 그려지지 않아 끝났다는 알림도 오지 않는다. 그때는 기다리지 않는다
-const caseWait = computed(() => !!detail.value && (detail.value.real || detail.value.kind === 'active') && !props.batchLayoutProps?.failed && caseSettled.value !== detail.value.no)
-// 주소에 배치 번호가 있는데 아직 그 배치를 고르지 못했으면(탭을 옮기거나 달을 지우느라 주소를 고쳐 쓰는 중) 그것도 기다린다
-// 주소의 배치가 맞는 번호 모양일 때만 기다린다. 0, 글자, 0851, 851.0 같은 값은 고르는 쪽이 받아 주지 않거나 다른 글자로 남아 끝없이 기다리게 된다
-const ROUTE_BATCH = /^[1-9]\d*$/
-const routeWait = computed(() => ROUTE_BATCH.test(route.query.batch ?? '') && !!data.value && !error.value && Number(picked.value) !== Number(route.query.batch))
-const firstAll = skAllIn(() => catalogLoading.value || loading.value || !pastReady.value || props.hold || caseWait.value || routeWait.value, { late: true })
-const caseHold = computed(() => firstAll.value && !firstLoad.value && !error.value && !(onHistory.value && past.error))
-// 그래프 쪽이 처음 받는 중이면(과거 이력을 기다리는 동안 포함) 펼쳐진 배치 카드도 같이 가린다
-const cardHold = computed(() => (firstAll.value || firstLoad.value) && !error.value && !(onHistory.value && past.error))
 // 배치 수 글은 받는 동안 앞 값을 그대로 둔다(돌아온 연속 생산을 뺀 중간 숫자가 읽히지 않게)
 const pastShown = ref({ n: 0, low: 0 })
 // 달 보기: 주소에 ?month=2021-01 이 있을 때. 그 달에 걸친 연속 생산만 카드 하나에 모아 한 화면에 보여 준다
@@ -202,29 +160,6 @@ function leaveMonth() {
   month.value = ''; setSpan(3)
   if (route.query.month) router.replace({ query: { ...route.query, month: undefined, code: REAL_YIELD ? code.value : undefined, ...(REAL_YIELD ? yieldSelectionQuery({ span: 3, from: '', to: '' }) : {}) } })
 }
-// 스켈레톤은 자료가 오기 전에 그려진다. 주소에 달이 있으면 달 보기 모양으로, 배치가 있으면 처음부터 한 줄로 그린다(자료가 온 뒤 모양이 바뀌지 않게)
-const skKind = (sec) => sec.kind === 'live' && /^\d{4}-\d{2}$/.test(route.query.month ?? '') ? 'month' : sec.kind
-// 달 보기의 줄은 폭에 따라 높이가 다르다(768에서 210, 360에서 196). 그려진 뒤 잰 값을 폭마다 적어 둔다(달 보기는 줄을 줄여 그리므로 화면에 보이는 높이로 잰다). 실제 줄은 두 번에 걸쳐 자리를 잡으므로 조금 기다렸다 잰다
-// 달마다 연속 생산 수가 달라 높이도 다르므로 달도 열쇠에 넣는다
-const monthTallKey = () => 'runs-tall:month:' + (route.query.month ?? '') + ':' + window.innerWidth
-const monthBoxKey = () => 'runs-box:month:' + (route.query.month ?? '') + ':' + window.innerWidth
-// 달 보기의 머리 줄은 실시간 머리 줄과 높이가 다르다(폭 390에서 216, 768에서 104). 폭마다 적어 두고 처음 보는 좁은 폭에서는 잰 값을 쓴다
-const monthHeadKey = () => 'head-tall:month:' + window.innerWidth
-// 처음 보는 폭의 머리 줄 높이(잰 값): 폭 360 이하 257, 390과 414에서 216, 480에서 176, 600에서 1100까지 104. 더 넓으면 실시간 머리 줄과 같다
-const monthHeadFirst = () => { const w = window.innerWidth; return w <= 375 ? 257 : w <= 450 ? 216 : w <= 540 ? 176 : w <= 1150 ? 104 : 0 }
-const monthHead = () => { const height = skCount(monthHeadKey(), 0, 2000) || monthHeadFirst(); return height ? { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } : null }
-// 처음 보는 폭에서는 잰 값을 쓴다(줄 210과 틀 450, 폭 480 이하에서는 196과 420). 넓은 폭(1000 초과)은 실시간 줄과 같아 따로 맞추지 않는다
-const monthTall = () => window.innerWidth > 1000 ? 0 : skCount(monthTallKey(), 0, 2000) || (window.innerWidth <= 480 ? 196 : 210)
-// 처음 보는 폭의 틀 높이: 폭 480 이하 420, 768까지 450, 그 위로는 잰 값(900에서 499, 1000에서 588) 사이를 이어 쓴다
-const monthBoxFirst = () => { const w = window.innerWidth; return w <= 480 ? 420 : w <= 768 ? 450 : w <= 900 ? Math.round(450 + (w - 768) * 49 / 132) : Math.round(499 + (w - 900) * 89 / 100) }
-const monthBox = () => { if (window.innerWidth > 1000) return null; const height = skCount(monthBoxKey(), 0, 20000) || monthBoxFirst(); return { height: height + 'px', boxSizing: 'border-box', overflow: 'hidden' } }
-let monthTallTimer = 0
-watch(() => !!month.value && !loading.value && !error.value && monthRuns.value.length, (ready) => {
-  clearTimeout(monthTallTimer)
-  if (ready) monthTallTimer = window.setTimeout(() => { const head = document.querySelector('.chartcard.month .chart-head'); if (head) skSeen(monthHeadKey(), Math.round(head.getBoundingClientRect().height), 2000); const run = document.querySelector('.chartcard.month .run'); if (!run || window.innerWidth > 1000) return; skSeen(monthTallKey(), Math.round(run.getBoundingClientRect().height), 2000); skSeen(monthBoxKey(), Math.round(run.closest('.runs').getBoundingClientRect().height), 20000) }, 400)
-}, { immediate: true, flush: 'post' })
-onBeforeUnmount(() => clearTimeout(monthTallTimer))
-const skOne = computed(() => ROUTE_BATCH.test(route.query.batch ?? ''))
 const sections = computed(() => (month.value ? [{ kind: 'month', runs: monthRuns.value }] : route.path.endsWith('/history') ? [{ kind: 'past', runs: pastRuns.value }] : [{ kind: 'live', runs: liveRuns.value }]).map((q) => ({ ...q, has: q.runs.some((r) => r.batches.some((b) => b.no === pickNo.value)), opened: open.value == null ? null : q.runs.find((r) => r.batches.some((b) => b.no === open.value)) })))
 // 과거 이력의 배치는 따로 받으므로(past) 지금 제품이면 그것도 같이 찾는다
 const batchesOf = (c) => [...(data.value?.products[c]?.runs ?? []), ...(c === code.value ? past.runs : [])].flatMap((r) => r.batches)
@@ -300,6 +235,7 @@ const domain = computed(() => {
 const y = (v) => TOP + ((domain.value.hi - v) / (domain.value.hi - domain.value.lo)) * PLOT
 // 칸 너비는 화면 너비에 맞춘다. 넓으면 오른쪽 끝까지 펴고, 좁으면 76까지 줄인다.
 const plotW = ref(0)
+const plotScroll = reactive(new WeakMap())
 const plots = computed(() => new Map(sections.value.flatMap(q => q.runs.map(r => [r, yieldPlotLayout(r.batches.length, plotW.value)]))))
 const plotWidth = r => plots.value.get(r).width
 const cw = r => plots.value.get(r).cellWidth
@@ -316,49 +252,7 @@ const sumOf = (r) => {
 // 한 줄을 그리는 동안 요약을 여러 번 읽으므로, 화면에 있는 줄마다 한 번만 세어 둔다
 const sums = computed(() => new Map(sections.value.flatMap((q) => q.runs.map((r) => [r, sumOf(r)]))))
 const summary = (r) => sums.value.get(r)
-// 스켈레톤이 걷히면 선이 하한선 자리의 한 줄에서 시작해 왼쪽부터 차례로 제 값으로 올라간다(또는 내려간다). grow는 시작한 뒤 흐른 초
-const grow = ref(0)
-let growFrame = 0
-function playRise() {
-  cancelAnimationFrame(growFrame)
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { grow.value = RISE_SECONDS; return }
-  const began = performance.now()
-  grow.value = 0
-  // 끝나면 RISE_SECONDS(어느 선이든 다 끝난 값)로 둔다. 그 뒤에 더 긴 선이 덧붙어도 끝 점이 덜 간 채 남지 않는다
-  const step = (now) => { const t = Math.max(0, (now - began) / 1000); if (t < growEnd.value) { grow.value = t; growFrame = requestAnimationFrame(step) } else grow.value = RISE_SECONDS }
-  growFrame = requestAnimationFrame(step)
-}
-onBeforeUnmount(() => cancelAnimationFrame(growFrame))
-const flatY = (r) => runLimit(r) != null ? y(runLimit(r)) : TOP + PLOT / 2
-const yy = (b, i, r) => { const to = y(b.yield); const from = flatY(r); return from + (to - from) * riseAt(grow.value, i, r.batches.length) }
-// 선이 제 모양에 다 닿기 전에는 번지는 고리나 깜빡임 같은 되풀이 움직임을 시작하지 않는다
-// 지금 보이는 선 가운데 점이 가장 많은 선이 끝나는 때까지만 돈다
-const growEnd = computed(() => riseEnd(Math.max(1, ...sections.value.flatMap((q) => q.runs.map((r) => r.batches.length)))))
-const moving = computed(() => grow.value < RISE_SECONDS)
-const plotSegments = r => yieldPlotSegments(r.batches, (b, i) => `${x(i, r)},${yy(b, i, r)}`)
-// 선 아래로 옅게 깔리는 면. 선분의 두 끝에서 바닥으로 내려 닫는다(점이 하나뿐인 선분은 면이 없다)
-const BASE = TOP + PLOT + 6
-const plotAreas = r => plotSegments(r).filter((s) => s.includes(' ')).map((s) => { const pts = s.split(' '); return `${s} ${pts.at(-1).split(',')[0]},${BASE} ${pts[0].split(',')[0]},${BASE}` })
-// 선과 면의 색. 값이 있는 배치마다 그 자리에 색을 찍는다(이웃한 색 사이는 자연스럽게 섞인다)
-const mixTone = (token, share) => 'color-mix(in srgb, var(' + token + ') ' + share + '%, var(--surface-card))'
-const TONE = { good: mixTone('--action-primary', 86), goodSoft: mixTone('--action-primary', 46), bad: mixTone('--status-danger', 84), badSoft: mixTone('--status-danger', 46) }
-const plotTones = (r) => {
-  // 점마다 제 색을 두고, 색이 바뀌는 구간에는 옅은 색 두 곳을 더 거쳐 가게 해 보라색으로 탁해지지 않고 부드럽게 넘어간다
-  const points = r.batches.map((b, i) => b.yield == null ? null : { at: x(i, r) / plotWidth(r), bad: below(b) }).filter(Boolean)
-  if (!points.length) return [{ at: '0', color: TONE.good }]
-  const tones = []
-  points.forEach((p, i) => {
-    tones.push({ at: p.at.toFixed(4), color: p.bad ? TONE.bad : TONE.good })
-    const next = points[i + 1]
-    if (!next || next.bad === p.bad) return
-    const span = next.at - p.at
-    tones.push({ at: (p.at + span * 0.3).toFixed(4), color: p.bad ? TONE.bad : TONE.good })
-    tones.push({ at: (p.at + span * 0.46).toFixed(4), color: p.bad ? TONE.badSoft : TONE.goodSoft })
-    tones.push({ at: (p.at + span * 0.6).toFixed(4), color: next.bad ? TONE.badSoft : TONE.goodSoft })
-    tones.push({ at: (p.at + span * 0.78).toFixed(4), color: next.bad ? TONE.bad : TONE.good })
-  })
-  return tones
-}
+const plotSegments = r => yieldPlotSegments(r.batches, (b, i) => `${x(i, r)},${y(b.yield)}`)
 const tipState = (b) => REAL_YIELD ? b.serverState ?? '상태 기록 없음' : (b.state === 'running' ? '현재 공정' : b.state === 'planned' ? '예정' : active(b) ? '조치 필요' : below(b) ? '종결' : '정상')
 const tipTone = (b) => (b.state === 'running' ? 'run' : b.state === 'planned' ? 'plan' : below(b) ? 'bad' : 'good')
 const gap = (b) => lowerOf(b) == null ? null : Math.abs(b.yield - lowerOf(b)).toFixed(3)
@@ -381,17 +275,13 @@ function period(r) {
 
 let mounted = true
 onBeforeUnmount(() => { mounted = false; ro?.disconnect() })
-let ro, watchedPlot = null
-// 그래프 칸의 폭을 잰다. 카드 폭은 그대로인데 그래프 칸만 달라지는 때(스켈레톤이 걷힐 때 등)에도 다시 재도록 그 칸 자체도 지켜본다.
-// 그러지 않으면 처음에 좁게 잰 값이 남아 있다가 배치를 고를 때에야 고쳐져, 고르는 순간 칸 간격이 벌어진다
+let ro
 function measurePlot() {
   const el = [...(chartCard.value?.querySelectorAll('.plot') || [])].find((e) => e.offsetWidth > 0)
-  if (!el) return
-  if (ro && el !== watchedPlot) { if (watchedPlot) ro.unobserve(watchedPlot); ro.observe(el); watchedPlot = el }
-  plotW.value = Math.max(0, el.clientWidth - GUTTER)
+  if (el) plotW.value = Math.max(0, el.clientWidth - GUTTER)
 }
 watch(() => chartCard.value, (el) => {
-  ro?.disconnect(); watchedPlot = null
+  ro?.disconnect()
   if (!el) return
   ro = new ResizeObserver(measurePlot); ro.observe(el); nextTick(measurePlot)
 }, { flush: 'post' })
@@ -544,9 +434,6 @@ watch([rcaRunning, () => flow.confirmed, () => flow.analysed], async () => {
 // 배치 카드가 열려 있는 동안에는 그 배치가 든 연속 생산만 남긴다. 접으면 다시 다 보인다
 const alone = (sec, r) => !sec.opened || sec.opened === r
 const route = useRoute()
-// (route를 쓰므로 선언 뒤에 둔다. 앞에 두면 화면이 열릴 때마다 오류가 나 실패 안내가 뜬다)
-// 그래프가 새로 보일 때마다 편다: 스켈레톤이 걷힐 때, 제품을 바꿀 때, 실시간과 과거 이력을 오갈 때, 달이나 기간을 바꿀 때, 과거 이력 자료가 도착할 때
-watch([() => !loading.value && !firstAll.value && (!onHistory.value || pastReady.value), code, () => route.path, () => route.query.month, () => past.key], ([shown]) => { if (shown) playRise() }, { immediate: true, flush: 'post' })
 const router = useRouter()
 // 배치 카드 머리의 유사 사례 고르기에 쓰는 값. 배치 카드(BatchCase)가 받은 것을 올려 준다(호출은 한 번)
 const batchCase = reactive({})
@@ -566,8 +453,7 @@ function receiveBatchCase(record) {
   if (record?.real && (record.code !== code.value || record.no !== String(detail.value.no))) return
   batchCase[detail.value.no] = record
 }
-// 실제 자료는 서버가 준 단계를 쓰고, 목데이터는 생긴 단계만(일탈 발생, 승인하면 RCA, 보내면 CAPA) 한 줄씩 늘린다
-const processStages = computed(() => props.readOnly || !detail.value ? [] : detail.value.real ? processTimelineStages(detail.value, selectedCardState.value, batchCase[detail.value.no]) : mockProcessStages(detail.value.kind, flow))
+const processStages = computed(() => props.readOnly ? [] : processTimelineStages(detail.value, selectedCardState.value, batchCase[detail.value?.no]))
 const incidentApproved = computed(() => !detail.value?.real && (!!batchCase[detail.value?.no]?.rcaWorkflow?.status || incidentIsApproved(batchCase[detail.value?.no]?.incidentIdentity)))
 const incidentReportTarget = computed(() => {
   if (detail.value?.real) return serverIncidentTarget(selectedCardState.value?.data, route, props.readOnly) ?? detail.value.actions.reportTo
@@ -696,8 +582,6 @@ watch([sections, pastReady], ([ss]) => {
 // 최초 응답이나 기간 전환으로 그래프가 생긴 뒤 실제 표시 폭을 다시 읽는다.
 watch([sections, loading, () => past.loading], measurePlot, { flush: 'post' })
 // 처음에는 아무 배치도 펼치지 않는다. 배치를 누르거나 알림에서 배치 번호를 달고 들어왔을 때만 펼친다
-// 다음에 같은 줄 수만큼 스켈레톤을 그리려고, 다 받은 뒤의 줄 수를 적어 둔다
-watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.value && !error.value && (sec.kind !== 'past' || (pastReady.value && !past.error))]), (list) => list.forEach(([kind, n, ready]) => ready && skSeen('runs:' + kind, n)), { immediate: true })
 </script>
 
 <template>
@@ -714,17 +598,10 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
     <template v-for="sec in sections" :key="sec.kind">
     <section class="card chartcard" :class="sec.kind" :data-sec="sec.kind" :style="{ order: sec.kind === 'past' ? 3 : 1 }">
       <!-- 제품 목록과 하한선도 서버에서 온다. 받기 전에는 머리 줄 전체가 스켈레톤이다 -->
-      <header v-if="catalogLoading || firstAll" class="chart-head" :style="skKind(sec) === 'month' ? monthHead() : null" aria-hidden="true">
-        <template v-if="sec.kind === 'past'">
-          <Sk class="sk-h2" w="78px" h="30px" /><Sk w="57px" h="23px" />
-          <span class="sk-tabs"><Sk v-for="i in 4" :key="i" w="47px" h="34px" /></span>
-          <Sk w="276px" h="32px" /><Sk class="sk-end" w="51px" h="27px" />
-        </template>
-        <template v-else>
-          <Sk class="sk-h2" w="56px" h="30px" />
-          <span class="sk-tabs"><Sk v-for="i in 3" :key="i" w="76px" h="34px" /></span>
-          <span class="legend"><Sk v-for="i in (sec.kind === 'live' ? 5 : 4)" :key="i" w="64px" h="21px" /></span>
-        </template>
+      <header v-if="catalogLoading" class="chart-head" aria-hidden="true">
+        <Sk w="64px" h="24px" />
+        <span class="sk-tabs"><Sk v-for="i in 3" :key="i" w="76px" h="28px" /></span>
+        <span class="legend"><Sk v-for="i in (sec.kind === 'live' ? 5 : 2)" :key="i" w="64px" h="14px" /></span>
       </header>
       <header v-else-if="sec.kind === 'month'" class="chart-head">
         <h2 class="num">{{ month.slice(0, 4) }}년 {{ Number(month.slice(5)) }}월</h2>
@@ -764,50 +641,43 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
         <span class="pstat num" :class="{ stale: !pastReady }" role="status"><template v-if="!error && !past.error && past.key"><b>{{ pastShown.n }}</b>배치<template v-if="pastShown.low">, 하한 아래 <b class="red">{{ pastShown.low }}</b></template></template></span>
       </header>
 
-      <div v-if="loading || firstLoad || caseHold || (onHistory && !pastReady && (!past.key || !past.runs.length))" class="runs" :class="{ one: sec.opened || !!detail || skOne }" :style="skKind(sec) === 'month' ? monthBox() : null" aria-busy="true"><ChartSk v-for="i in ((caseHold && sec.opened) || skOne ? 1 : skCount('runs:' + skKind(sec), skKind(sec) === 'past' ? 1 : 2))" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" :flat="skKind(sec) === 'month'" :tall="skKind(sec) === 'month' ? monthTall() : 0" /></div>
-      <LoadFail v-if="!(loading || firstLoad) && error" :error="error" @retry="reload" />
-      <LoadFail v-else-if="!(loading || firstLoad) && onHistory && past.error" :error="past.error" @retry="retryPast" />
-      <p v-else-if="!(loading || firstLoad || caseHold || (onHistory && !pastReady && (!past.key || !past.runs.length))) && !sec.runs.length" class="norun">{{ sec.kind === 'live' ? '진행 중인 연속 생산이 없습니다' : sec.kind === 'month' ? '이 달에 연속 생산이 없습니다' : '이 기간에 끝난 연속 생산이 없습니다' }}</p>
+      <div v-if="loading || (onHistory && !pastReady && (!past.key || !past.runs.length))" class="runs" aria-busy="true"><ChartSk v-for="i in 2" :key="i" :n="sec.kind === 'live' ? 6 + i * 2 : 10" :seed="i + (sec.kind === 'live' ? 0 : 1)" /></div>
+      <LoadFail v-else-if="error" :error="error" @retry="reload" />
+      <LoadFail v-else-if="onHistory && past.error" :error="past.error" @retry="retryPast" />
+      <p v-else-if="!sec.runs.length" class="norun">{{ sec.kind === 'live' ? '진행 중인 연속 생산이 없습니다' : sec.kind === 'month' ? '이 달에 연속 생산이 없습니다' : '이 기간에 끝난 연속 생산이 없습니다' }}</p>
 
       <!-- 다시 받는 동안에는 앞 목록을 흐리게 남겨 높이가 튀지 않게 하고, 누르지 못하게 한다 -->
-      <div v-else-if="!(loading || firstLoad || (onHistory && !pastReady && (!past.key || !past.runs.length)))" class="runs" :class="{ stale: onHistory && !pastReady, held: caseHold }" :aria-busy="caseHold || (onHistory && !pastReady)" :inert="caseHold || (onHistory && !pastReady)">
-        <article v-for="r in sec.runs" v-show="alone(sec, r)" :key="r.id ?? r.from" :data-run="r.from" class="run" :class="{ open: sec.opened === r || r.batches.some((b) => b.no === pickNo) }">
+      <div v-else class="runs" :class="{ stale: onHistory && !pastReady }" :aria-busy="onHistory && !pastReady" :inert="onHistory && !pastReady">
+        <article v-for="r in sec.runs" v-show="alone(sec, r)" :key="r.id ?? r.from" :data-run="r.from" class="run" :class="{ hot: summary(r).active, open: sec.opened === r }">
           <div class="row">
             <button type="button" class="info" :aria-label="'Batch ' + r.from + '부터 ' + r.to + ' 열기'" @click="openRun(r)">
-              <p><b>Batch {{ r.from === r.to ? r.from : r.from + '~' + r.to }}</b></p>
+              <p><b>Batch {{ r.from === r.to ? r.from : r.from + '~' + r.to }}</b><span v-if="summary(r).active" class="bang" aria-label="조치 필요">!</span></p>
               <time class="when num">{{ period(r) }}</time>
-              <span v-if="summary(r).active" class="chip danger">조치 필요</span>
+              <span v-if="summary(r).active" class="chip danger">{{ summary(r).low ? '하한 아래 ' + summary(r).low + ' / ' + summary(r).done : '조치 필요' }}</span>
               <span v-else-if="!summary(r).done" class="chip">진행 중</span>
-              <span v-else-if="summary(r).low" class="chip">종결</span>
+              <span v-else-if="summary(r).low" class="chip">하한 아래 {{ summary(r).low }} / {{ summary(r).done }}</span>
               <span v-else class="chip ok">{{ summary(r).label }}</span>
             </button>
-            <div class="plot">
-              <span v-if="runLimit(r) != null" class="limit-tag num" :style="{ top: y(runLimit(r)) - 12 + 'px' }">하한선 {{ fx(runLimit(r)) }}</span>
+            <div class="plot" @scroll.passive="plotScroll.set(r, $event.target.scrollLeft)">
+              <span v-if="runLimit(r) != null" class="limit-tag num" :class="{ hot: summary(r).active }" :style="{ top: y(runLimit(r)) - 12 + 'px' }">하한선 {{ fx(runLimit(r)) }}</span>
               <div class="canvas" :style="{ width: plotWidth(r) + 'px' }">
-                <!-- 차트가 펴지는 동안 프레임마다 바뀌는 값은 이 틀 안에서만 읽는다(화면 전체가 프레임마다 다시 그려지지 않게) -->
-                <PlotScope>
-                <svg :width="plotWidth(r)" :height="H" :class="{ moving }" role="group" :aria-label="'Batch ' + r.from + '부터 ' + r.to + '까지 타정 수율'">
-                  <defs>
-                    <!-- 색은 가로로 배치마다 정한다: 하한 아래는 붉게, 정상은 푸르게. 세로로는 아래로 갈수록 옅어진다 -->
-                    <linearGradient :id="'ytone-' + r.from" gradientUnits="userSpaceOnUse" x1="0" :x2="plotWidth(r)" y1="0" y2="0"><stop v-for="tone in plotTones(r)" :key="tone.at" :offset="tone.at" :stop-color="tone.color" /></linearGradient>
-                    <linearGradient :id="'yfade-' + r.from" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--text-on-accent)" stop-opacity="0.3" /><stop offset="0.45" stop-color="var(--text-on-accent)" stop-opacity="0.14" /><stop offset="1" stop-color="var(--text-on-accent)" stop-opacity="0.02" /></linearGradient>
-                    <mask :id="'ymask-' + r.from" maskUnits="userSpaceOnUse" x="0" y="0" :width="plotWidth(r)" :height="H"><rect x="0" :y="TOP - 10" :width="plotWidth(r)" :height="PLOT + 16" :fill="'url(#yfade-' + r.from + ')'" /></mask>
-                  </defs>
-                  <polygon v-for="(area, areaIndex) in plotAreas(r)" :key="'a' + areaIndex" :points="area" class="area" :fill="'url(#ytone-' + r.from + ')'" :mask="'url(#ymask-' + r.from + ')'" />
-                  <line v-if="runLimit(r) != null" x1="0" :x2="plotWidth(r)" :y1="y(runLimit(r))" :y2="y(runLimit(r))" class="limit-line" />
-                  <polyline v-for="(segment, segmentIndex) in plotSegments(r)" :key="segmentIndex" :points="segment" class="yline" :style="{ stroke: 'url(#ytone-' + r.from + ')' }" />
+                <svg :width="plotWidth(r)" :height="H" role="group" :aria-label="'Batch ' + r.from + '부터 ' + r.to + '까지 타정 수율'">
+                  <rect v-if="summary(r).active && runLimit(r) != null" x="0" :y="y(runLimit(r))" :width="plotWidth(r)" :height="TOP + PLOT - y(runLimit(r)) + 4" fill="var(--danger-soft)" rx="6" />
+                  <line v-if="runLimit(r) != null" x1="0" :x2="plotWidth(r)" :y1="y(runLimit(r))" :y2="y(runLimit(r))" :stroke="summary(r).active ? 'var(--danger)' : '#c9a09b'" :stroke-width="summary(r).active ? 1.5 : 1.2" stroke-dasharray="5 4" />
+                  <polyline v-for="(segment, segmentIndex) in plotSegments(r)" :key="segmentIndex" :points="segment" fill="none" stroke="var(--data)" stroke-width="2" stroke-linejoin="round" />
                   <g
 v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month && !inMonth(b), sel: b.no === open, pick: b.no === pickedNo, act: active(b), low: below(b) && !active(b) }]"
                     :tabindex="0" role="button" :aria-label="'Batch ' + b.no + (b.yield != null ? ', 수율 ' + fx(b.yield) : '')"
-                    @click="toggle(b)" @keydown.enter="toggle(b)" @keydown.space.prevent="toggle(b)" @mouseenter="hoverOn(b, $event)" @mouseleave="hover = null" @focus="hoverOn(b, $event)" @blur="hover = null">
+                    @click="toggle(b)" @keydown.enter="toggle(b)" @keydown.space.prevent="toggle(b)" @mouseenter="hover = b.no" @mouseleave="hover = null" @focus="hover = b.no" @blur="hover = null">
                     <rect class="hit" :x="i * cw(r) + 3" y="0" :width="cw(r) - 6" :height="H" rx="14" />
                     <template v-if="b.yield != null">
-                      <line v-if="!below(b) && TOP + PLOT + 8 - y(b.yield) > 16" class="drop" :x1="x(i, r)" :x2="x(i, r)" :y1="yy(b, i, r)" :y2="TOP + PLOT + 8" />
                       <template v-if="active(b)">
-                        <circle class="wave" :cx="x(i, r)" :cy="yy(b, i, r)" r="7" />
+                        <circle class="wave" :cx="x(i, r)" :cy="y(b.yield)" r="7" />
+                        <circle class="wave late" :cx="x(i, r)" :cy="y(b.yield)" r="7" />
+                        <circle :cx="x(i, r)" :cy="y(b.yield)" r="11" fill="var(--danger)" opacity="0.16" />
                       </template>
-                      <circle class="halo" :cx="x(i, r)" :cy="yy(b, i, r)" r="13" />
-                      <circle class="pt" :cx="x(i, r)" :cy="yy(b, i, r)" :r="active(b) ? 6 : 5" />
+                      <circle class="pt" :cx="x(i, r)" :cy="y(b.yield)" :r="active(b) ? 8 : 6" />
+                      <circle v-if="active(b)" :cx="x(i, r)" :cy="y(b.yield)" r="2" fill="#fff" />
                       <text :x="x(i, r)" :y="TOP + PLOT + 28" text-anchor="middle" class="val num" :class="{ lowv: below(b) }">{{ b.yield.toFixed(2) }}</text>
                     </template>
                     <template v-if="b.state !== 'done'">
@@ -818,13 +688,10 @@ v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month
                     <text :x="x(i, r)" :y="H - 19" text-anchor="middle" class="no num">{{ b.no }}</text>
                   </g>
                 </svg>
-                </PlotScope>
-                <!-- 풍선 자리는 스크롤마다 바뀐다. 이 틀 안에서만 읽어 화면 전체가 다시 그려지지 않게 한다 -->
-                <PlotScope>
-                <template v-for="{ b, left, width, top } in tipOf(r)" :key="'t' + b.no">
+                <template v-for="{ b, left, width } in tipOf(r)" :key="'t' + b.no">
                   <div
 class="tip btip"
-                    :style="{ position: 'fixed', left: left + 'px', width: width + 'px', top: top + 'px', transform: 'translateY(-50%)' }">
+                    :style="{ left: left + 'px', width: width + 'px', top: (b.yield != null ? Math.min(H - 160, Math.max(-6, y(b.yield) - 30)) : TOP + 10) + 'px' }">
                     <p class="btip-hd"><b class="num">Batch {{ b.no }}</b><em :class="tipTone(b)">{{ tipState(b) }}</em></p>
                     <template v-if="b.yield != null">
                       <p><span>타정 수율</span><b class="num" :class="{ bad: below(b) }">{{ fx(b.yield) }}</b></p>
@@ -834,7 +701,6 @@ class="tip btip"
                     <p v-else><span>타정 수율</span><b class="none">{{ b.state === 'running' ? '타정이 끝나면 나옴' : b.state === 'planned' ? '아직 시작 전' : '기록 없음' }}</b></p>
                   </div>
                 </template>
-                </PlotScope>
               </div>
             </div>
           </div>
@@ -846,7 +712,7 @@ class="tip btip"
 
     <!-- 고른 배치: 위의 줄과 떨어진 따로 된 카드 -->
     <slot name="selection-status" :record-state="selectedCardState" />
-    <section v-if="(detail || pendingInfo) && !(month && !picked)" class="card pickedcard" :class="{ held: cardHold }" :aria-busy="cardHold || undefined" :style="{ order: route.path.endsWith('/history') && !month ? 4 : 2 }">
+    <section v-if="(detail || pendingInfo) && !(month && !picked)" class="card pickedcard" :style="{ order: route.path.endsWith('/history') && !month ? 4 : 2 }">
           <!-- 타정 중이거나 예정인 배치를 골랐을 때: 값이 아직 없다는 것을 알린다 -->
           <div v-if="pendingInfo" class="pending">
             <b>{{ pendingInfo.title }}</b>
@@ -890,7 +756,7 @@ class="tip btip"
                 <button class="fold" type="button" aria-label="접기" title="접기" @click="closeSelection"><svg width="22" height="13" viewBox="0 0 18 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5l7-7 7 7" /></svg></button>
               </div>
               <component :is="batchLayout || PlainBatchContent" v-bind="batchLayoutProps" :batch="detail" :code="code" :record-state="selectedCardState">
-              <component :is="detail.real || detail.kind === 'active' ? BatchCase : PlainBatchContent" :timeline-stages="processStages" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :summary="detail.kind === 'active' ? undefined : detail" :extra-info="detail.kind === 'active' ? undefined : summaryInfo" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase" @settled="caseSettled = $event">
+              <component :is="detail.real || detail.kind === 'active' ? BatchCase : PlainBatchContent" :timeline-stages="processStages" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :summary="detail.kind === 'active' ? undefined : detail" :extra-info="detail.kind === 'active' ? undefined : summaryInfo" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase">
               <Sk v-if="selectedCardState?.loading" h="56px" />
               <LoadFail v-else-if="selectedCardState?.error" :error="selectedCardState.error" @retry="selectedCard.reload" />
               <div v-else class="steps inpanel" aria-label="이 배치의 공정">
@@ -975,34 +841,33 @@ class="tip btip"
 .chart-head { flex-wrap: wrap; row-gap: 12px; }
 .think-btn { background: #f3f6ff; cursor: default; }
 .btn.think-btn[aria-disabled='true']:active { transform: none; }
-.sk-tabs { display: inline-flex; gap: var(--space-8); }
-.sk-h2 { margin-right: var(--space-12); }
-.sk-end { margin-left: auto; }
+.sk-tabs { display: inline-flex; gap: 8px; }
+.sk-tabs :deep(.sk) { border-radius: 14px; }
 .chart-head h2 { font-size: 20px; margin-right: 12px; }
 .tabs { display: flex; gap: 8px; }
-/* 고르는 칩은 알약이 아니라 단추와 같은 모양(모서리 10, 옅은 회색 바탕)으로 두고, 고른 것만 파랑으로 채운다. 글꼴은 Outfit */
-.tab { height: var(--btn-h-sm); padding: 0 var(--space-12); border-radius: var(--radius-10); border: 0; background: var(--action-neutral); font-family: 'Outfit', 'Noto Sans KR', system-ui, sans-serif; font-size: var(--font-14); font-weight: 500; color: var(--text-primary); transition: background 0.15s ease; }
-.tab:hover { background: color-mix(in srgb, var(--text-primary) 9%, transparent); }
-.tab.on { background: var(--action-primary); color: var(--text-on-accent); font-weight: 600; }
+.tab { height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); font-size: 14px; color: var(--gray); transition: background 0.15s ease; }
+.tab:hover { background: var(--soft); }
+.tab.on { background: var(--primary-tint); border-color: var(--primary); color: var(--primary); font-weight: 700; }
 .legend { margin-left: auto; display: flex; gap: 20px; color: var(--gray); font-size: 14px; align-items: center; flex-wrap: wrap; }
 .legend span { display: inline-flex; align-items: center; gap: 8px; }
 .lg { width: 10px; height: 10px; border-radius: 50%; display: inline-block; box-sizing: border-box; }
-.lg.act { background: var(--danger); box-shadow: 0 0 0 4px var(--status-danger-surface); margin: 0 4px; }
+.lg.act { background: var(--danger); box-shadow: 0 0 0 5px rgba(240, 68, 82, 0.18); margin: 0 5px; }
 .lg.closed { border: 2.5px solid var(--danger); background: #fff; }
-.lg.ok { background: var(--action-primary); }
+.lg.ok { border: 2px solid var(--data); }
 .lg.going { background: var(--accent); }
-.lg.dash { width: 22px; height: 0; border-radius: 0; border-top: 2px dotted var(--border-control); }
+.lg.dash { width: 22px; height: 0; border-radius: 0; border-top: 1.5px dashed var(--danger); }
 .runs { display: grid; gap: 4px; padding: 8px 16px 24px; }
-/* 배치 카드의 값을 기다리는 동안: 폭은 그대로 두고(그래프가 폭을 잰다) 높이만 없애 스켈레톤 아래에 숨긴다 */
-.runs.held { height: 0; padding-block: 0; overflow: hidden; visibility: hidden; }
 .run { border-radius: 16px; padding: 10px 8px 6px 20px; position: relative; transition: background 0.15s ease; scroll-margin-top: 108px; }
 .run:hover { background: var(--soft); }
 .hit { fill: transparent; transition: fill 0.12s ease; }
 g.b:hover .hit, g.b:focus-visible .hit { fill: rgba(63, 81, 72, 0.07); }
+g.sel .hit { fill: rgba(131, 162, 219, 0.08); }
+.run.hot::before { content: ''; position: absolute; left: 4px; top: 18px; height: 84px; width: 4px; border-radius: 2px; background: var(--danger); }
 .row { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 12px; }
 .info { display: grid; grid-template-rows: 26px 18px 26px; align-items: center; align-content: start; justify-items: start; gap: 6px; padding: 8px 0 0; border: 0; background: none; text-align: left; }
 .info p { display: flex; align-items: center; gap: 10px; }
 .info b { font-size: 16px; font-weight: 500; white-space: nowrap; }
+.bang { width: 20px; height: 20px; border-radius: 50%; background: var(--danger); color: #fff; font-size: 15px; font-weight: 700; display: grid; place-items: center; }
 /* 지금 도는 공정: 공정 칩과 범례의 표시가 같이 쓴다 */
 .going { color: var(--accent-ink); font-size: 14px; }
 .when { font-size: 14px; color: var(--gray); grid-row: 2; }
@@ -1011,36 +876,25 @@ g.b:hover .hit, g.b:focus-visible .hit { fill: rgba(63, 81, 72, 0.07); }
 .plot { position: relative; padding-left: 102px; overflow-x: auto; overflow-y: visible; padding-top: 8px; margin-top: -8px; }
 .canvas { position: relative; }
 .plot svg { display: block; overflow: visible; }
-/* 하한선은 조용한 점선과 글자 한 줄. 하한 아래로 내려간 것은 점과 숫자의 색으로만 말한다 */
-.limit-tag { position: absolute; left: 0; margin-top: 8px; height: 24px; color: var(--text-tertiary); font-size: var(--font-13); display: inline-flex; align-items: center; white-space: nowrap; }
-.limit-line { stroke: var(--border-control); stroke-width: 1.5; stroke-dasharray: 1 6; stroke-linecap: round; }
-.yline { fill: none; stroke: var(--action-primary); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; transition: stroke 0.45s ease; }
-/* 막 걷힌 참에는 스켈레톤 빛깔의 한 줄이고, 올라가면서 제 색이 들어온다 */
-.pt, .area, .val { transition: opacity 0.45s ease; }
-/* 조치가 필요한 배치는 점에서 고리가 번져 나간다 */
-.wave { fill: none; stroke: var(--status-danger); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: wave 2.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite; pointer-events: none; }
-@keyframes wave { 0% { transform: scale(0.8); opacity: 0.7; } 100% { transform: scale(3.4); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .wave { animation: none; opacity: 0; } .yline, .pt, .area, .val { transition: none; } }
-.area { pointer-events: none; }
-/* 고른 점: 옅은 원이 둘러싸고 점선이 배치 번호까지 내려온다. 번지는 움직임과 그림자는 쓰지 않는다 */
-.halo { fill: var(--action-primary); opacity: 0; transition: opacity 0.15s ease; pointer-events: none; }
-.drop { stroke: var(--action-primary); stroke-width: 2; stroke-dasharray: 1 6; stroke-linecap: round; opacity: 0; transition: opacity 0.15s ease; pointer-events: none; }
-g.low .halo, g.act .halo { fill: var(--status-danger); }
-g.sel .drop, g.pick .drop { opacity: 1; }
-/* 고르면 점에서 번호까지 잇는 선이 위에서 아래로 내려온다 */
-@media (prefers-reduced-motion: no-preference) { g.sel .drop, g.pick .drop { transform-box: fill-box; transform-origin: top; animation: drop-down 0.3s var(--ease-out) both; } }
-@keyframes drop-down { from { transform: scaleY(0); } }
+.limit-tag { position: absolute; left: 0; margin-top: 8px; height: 24px; padding: 0 7px; border-radius: 12px; background: var(--card); border: 1px solid #e3c4c0; color: #9a4a42; font-size: 13px; display: inline-flex; align-items: center; white-space: nowrap; }
+.limit-tag.hot { background: var(--danger); border-color: var(--danger); color: #fff; }
 g.b { outline: none; }
 g.b { cursor: pointer; }
-.pt { fill: var(--action-primary); stroke: var(--surface-card); stroke-width: 2; }
-g.low .pt { fill: var(--surface-card); stroke: var(--status-danger); stroke-width: 2.5; }
-g.act .pt { fill: var(--status-danger); stroke: var(--surface-card); stroke-width: 2; }
+.pt { fill: #fff; stroke: var(--data); stroke-width: 2; transition: r 0.15s ease; }
+g.low .pt { stroke: var(--danger); stroke-width: 2.5; }
+g.act .pt { fill: var(--danger); stroke: #fff; }
+g.b:hover .pt, g.b:focus-visible .pt { stroke-width: 3; }
 .tag { fill: #fff; stroke: var(--line); stroke-width: 1; transition: fill 0.15s ease, stroke 0.15s ease; }
 .st { font-size: 13px; fill: var(--mid); }
 .st.running { fill: var(--accent-ink); font-weight: 700; }
 .stem { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
+g.sel .tag { stroke: var(--primary); stroke-width: 2; fill: var(--primary-tint); }
 g.pick.act .no, g.pick.running .no { fill: inherit; }
 /* 하한 아래로 떨어진 점에서 파장이 천천히 계속 퍼진다 */
+.wave { fill: none; stroke: var(--danger); stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: wave 2.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite; pointer-events: none; }
+.wave.late { animation-delay: 1.3s; }
+@keyframes wave { 0% { transform: scale(0.8); opacity: 0.75; } 100% { transform: scale(3.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wave { animation: none; opacity: 0; } }
 g.act .no { fill: #fff; font-weight: 700; }
 g.running .no { fill: var(--ink); font-weight: 700; }
 /* 값 풍선: 올려 둔 점의 오른쪽 위에, 조금 띄워서 */
@@ -1053,12 +907,8 @@ g.running .no { fill: var(--ink); font-weight: 700; }
 .fold { width: 48px; height: 48px; margin-left: 4px; border-radius: 50%; border: 1px solid rgba(31, 38, 45, 0.14); background: #fff; color: var(--ink); display: grid; place-items: center; cursor: pointer; transition: background 0.15s ease, transform 0.15s ease; }
 .fold:hover { background: #f4f5f6; transform: translateY(-1px); }
 .fold:focus-visible { outline: 3px solid var(--primary-tint); outline-offset: 2px; }
-/* 배치 이름과 접기 단추는 줄지도 꺾이지도 않는다. 좁은 폭에서는 단추의 좌우 여백을 줄여 한 줄에 둔다(단추 글이 바뀔 때 머리 줄 높이가 달라지지 않게) */
-.who { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-.who b { font-size: 18px; white-space: nowrap; }
-.dhead > .fold { flex-shrink: 0; }
-/* 품질 화면은 단추를 슬롯으로 넣으므로 그쪽에도 같은 여백을 건다 */
-@media (max-width: 640px) { .dhead > .btn-lg, .dhead > :slotted(.btn-lg) { padding-inline: var(--space-8); } }
+.who { display: flex; align-items: center; gap: 10px; }
+.who b { font-size: 18px; }
 .big { font-size: 44px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; margin-top: 6px; }
 .big small { font-size: 20px; font-weight: 400; color: var(--gray); margin-left: 4px; }
 .line { margin: 2px 0 8px; }
@@ -1095,6 +945,9 @@ g.running .no { fill: var(--ink); font-weight: 700; }
 /* 연속 생산마다 칸으로 띄운다 */
 article.run { padding: 20px 24px 22px; margin: 0 0 16px; border-radius: 26px; background: #fafbfc; box-shadow: 0 0 0 1px rgba(25, 31, 40, 0.06); border: 0; }
 article.run:last-child { margin-bottom: 0; }
+/* 묶음 줄의 선과 점도 파랑(피그마 하이파이) */
+.pt { stroke: #3182f6; }
+article.run svg polyline { stroke: #3182f6; }
 /* 지금 타정 중인 배치: 번호 원이 숨 쉬듯 번지고, "현재 공정" 글자가 깜빡인다 */
 g.running .tag { transform-box: fill-box; transform-origin: center; }
 .st.running { animation: runblink 1.6s ease-in-out infinite; }
@@ -1110,25 +963,18 @@ g.running .tag { transform-box: fill-box; transform-origin: center; }
 /* 두 카드로 나눔: 위는 연속 생산 줄, 아래는 고른 배치 */
 .chartcard { margin-bottom: 0 !important; }
 .pickedcard { padding: 26px 28px 28px; scroll-margin-top: 20px; }
-/* 위의 그래프가 아직 스켈레톤인 동안에는 카드도 스켈레톤 한 장으로 가린다. 안의 내용은 자리를 지킨 채 그려 두어 걷힐 때 높이가 그대로다 */
-/* 가려진 카드의 넓은 내용이 문서 폭을 늘리면 그 위의 스켈레톤이 떠 있는 도중에 다시 놓인다. 가려진 동안에는 카드가 제 칸 폭을 넘지 못하게 한다 */
-.pickedcard.held { position: relative; overflow: hidden; contain: inline-size; }
-.pickedcard.held > * { visibility: hidden; }
-.pickedcard.held::before { content: ''; position: absolute; inset: 26px 28px 28px; border-radius: var(--radius-16); background: var(--surface-muted); animation: skin 0.01s linear 0.15s both; }
-/* 펼쳐진 연속 생산 한 줄은 아래에 16의 틈이 있다. 그 자리의 스켈레톤 한 칸도 같게 둔다 */
-.runs.one > :deep(.csk) { margin-bottom: var(--space-16); }
 .pickedcard .detail { border: 0 !important; background: none; box-shadow: none; padding: 0; margin: 0; border-radius: 0; }
 .monitoring-timeline-detail { row-gap: var(--space-12); }
 .monitoring-timeline-detail > .dhead { margin-bottom: 0; }
 .pickedcard .pending { padding: 0; margin: 0; background: none; border: 0; }
+article.run.open { box-shadow: 0 0 0 1.5px var(--cta); background: #f5f8fd; }
 /* 실시간과 과거 이력 */
 .pcode { font-size: 15px; color: var(--gray); margin-right: 4px; }
 .dates { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--line); background: #fff; }
 .dates input { border: 0; background: none; font: inherit; font-size: 14px; color: var(--ink); outline: none; }
 .dates:focus-within { border-color: var(--primary); }
 .dates i { font-style: normal; color: var(--mid); }
-/* 비어 있는 동안에도 자리를 지켜, 숫자가 들어올 때 머리 줄의 줄 수가 바뀌지 않게 한다 */
-.pstat { margin-left: auto; min-width: 51px; min-height: 27px; font-size: 14px; color: var(--gray); }
+.pstat { margin-left: auto; font-size: 14px; color: var(--gray); }
 .pstat.stale, .runs.stale { opacity: 0.4; }
 .pstat b { font-size: 18px; font-weight: 600; color: var(--ink); margin-right: 2px; } .pstat b.red { color: var(--danger); margin-left: 4px; }
 .norun { margin: 0; padding: 26px 28px 34px; color: var(--mid); font-size: 15px; }
@@ -1142,16 +988,21 @@ g.b.off { opacity: 0.32; }
 /* 배치 번호는 원, 올리면 한 줄씩 견주는 카드가 뜬다 */
 .tag { fill: #f2f4f6; stroke: none; stroke-width: 0; }
 .no { fill: #4e5968; font-weight: 600; }
-/* 올렸을 때 번호 원의 색은 바꾸지 않는다(칸 바탕이 켜지는 것으로 충분하다) */
+g.b:hover .tag, g.b:focus-visible .tag { fill: #e5e8eb; stroke: none; }
+g.sel .tag, g.pick .tag { fill: #e8f3ff; stroke: none; }
+g.sel .no, g.pick .no { fill: #2272eb; font-weight: 700; }
 g.low .tag { fill: #ffeeee; stroke: none; }
 g.low .no { fill: #d22030; }
 g.act .tag, g.pick.act .tag, g.sel.act .tag { fill: #f04452; stroke: none; }
+g.pick.act .tag { stroke: rgba(240, 68, 82, 0.28); stroke-width: 5; }
 g.act .no, g.pick.act .no, g.sel.act .no { fill: #fff; }
 g.running .tag { fill: #ffc342; stroke: none; }
 g.running .no { fill: #191f28; }
 g.planned .tag { fill: #fff; stroke: #e5e8eb; stroke-width: 1; stroke-dasharray: none; }
 g.planned .no { fill: #b0b8c1; font-weight: 500; }
 .tip.btip { display: grid; gap: 0; align-items: stretch; height: auto; padding: 14px 16px 10px; border-radius: 16px; border: 0; background: #fff; box-shadow: 0 12px 28px -10px rgba(25, 31, 40, 0.28), 0 0 0 1px rgba(2, 32, 71, 0.06); transform: none; animation: btip-in 0.16s ease-out both; }
+/* 살짝만 입체: 번호 원 아래에 옅은 그림자 */
+g.act .tag { filter: drop-shadow(0 3px 4px rgba(240, 68, 82, 0.35)); }
 g.done:not(.act) .tag { stroke: rgba(25, 31, 40, 0.1); stroke-width: 1; }
 g.running .tag { animation: runbeat-lite 1.6s ease-in-out infinite; }
 @keyframes runbeat-lite { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
@@ -1178,16 +1029,4 @@ g.b:focus-visible .tag { stroke: #3182f6; stroke-width: 2.5; }
 .unfold-enter-active { transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
 .unfold-enter-from { opacity: 0; transform: translateY(-8px); }
 @media (prefers-reduced-motion: reduce) { .unfold-enter-active, .tip.btip { transition: none; animation: none; } }
-/* 고른 배치는 번호를 짙은 색으로 채워 알린다(빛 번짐 없이). 붉은색은 조치가 필요하다는 뜻에만 쓰고, 그 배치를 고르면 붉은 채로 조금 커진다 */
-.tag { transform-box: fill-box; transform-origin: center; transition: fill 0.15s ease, transform 0.2s var(--ease-out); }
-g.act .tag, g.pick.act .tag, g.sel.act .tag { fill: var(--status-danger); }
-g.b:hover .halo, g.b:focus-visible .halo { opacity: 0.14; }
-@media (prefers-reduced-motion: reduce) { .tag { transition: none; } }
-/* 스켈레톤이 걷히면 한 줄을 바로 그리고 곧바로 제 모양으로 바뀐다. 다 바뀐 뒤에야 고리와 깜빡임이 시작된다 */
-.moving .wave { animation: none; opacity: 0; }
-.moving g.running .tag { animation: none; }
-/* 고른 배치는 올렸을 때보다 조금 더 짙은 바탕을 칸 전체에 깐다(테두리와 글은 두지 않는다) */
-g.sel .hit, g.pick .hit, g.sel:hover .hit, g.pick:hover .hit { fill: var(--action-neutral); }
-/* 고른 배치가 든 연속 생산은 올렸을 때와 같은 바탕에 테두리를 옅은 파랑으로 은은하게 두른다. 고른 배치의 번호 원과 점은 색도 크기도 바꾸지 않는다(칸 바탕만 조금 짙어진다) */
-.chartcard .run.open { background: var(--soft); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--action-primary) 50%, var(--border-control)); transition: box-shadow 0.2s ease; }
 </style>

@@ -27,7 +27,7 @@ const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
 const props = defineProps({ readOnly: Boolean, timelineStages: Array, code: String, reportTo: [String, Object], analysisTo: [String, Object], recordState: Object, summary: Object, extraInfo: { type: Array, default: () => [] }, no: { type: [Number, String], required: true } })
 // 배치 카드의 값은 api로 받는다. 받는 동안에는 같은 자리에 같은 모양의 스켈레톤을 보여 준다
 const PlainBatchContent = (_, { slots }) => slots.default?.({ stage: null })
-const emit = defineEmits(['loaded', 'settled', 'rca-ready', 'incident-ready'])
+const emit = defineEmits(['loaded', 'rca-ready', 'incident-ready'])
 const route = useRoute()
 const local = useLoad(() => props.recordState ? Promise.resolve(null) : props.readOnly ? api.qaBatchCase(props.code, props.no) : api.batchCase(props.no))
 const got = computed(() => props.recordState ? props.recordState.data : local.data.value)
@@ -37,8 +37,6 @@ const reload = () => props.recordState ? props.recordState.reload() : local.relo
 watch(() => [props.no, props.code], () => { if (!props.recordState) local.reload() })
 // 받은 값을 화면(Monitoring)에도 올린다. 받는 동안과 실패했을 때는 null을 올려 유사 사례 고르기를 숨긴다
 watch([got, loading], () => emit('loaded', loading.value ? null : got.value), { immediate: true })
-// develop의 최초 로딩 대기와 연결하되 기존 배치 카드 UI는 유지한다.
-watch(loading, waiting => { if (!waiting) emit('settled', props.no) }, { immediate: true })
 const c = computed(() => (loading.value ? null : got.value))
 const analysisState = computed(() => yieldAnalysisState(c.value, { real: !!props.recordState, analysed: flow.analysed, agentRunning: agent.running && Number(agent.batch) === props.no }))
 const actualRca = computed(() => props.recordState ? qaTimelineRca(props.recordState, route.query) : null)

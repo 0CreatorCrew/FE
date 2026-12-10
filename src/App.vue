@@ -27,10 +27,6 @@ import { qaViewKey } from './qaReportNavigation'
 import { REAL_NOTIFICATIONS } from './notificationConfig'
 import { useReportEvents } from './useReportEvents'
 import { serverNotifications, useNotificationSession } from './notificationUi'
-import logo from './assets/login/sk-ax-logo.png'
-import { FACES } from './faces'
-import AssetIcon from './components/AssetIcon.vue'
-import { welcoming } from './welcome'
 
 const route = useRoute()
 const logoutState = reactive({ processing: false, authenticating: false, error: '' })
@@ -91,38 +87,38 @@ const viewKey = computed(() => {
 })
 const { logout } = createAuthenticatedLogout(logoutState, role, auth, target => router.replace(target))
 watch(() => logoutState.error, message => { if (message && role.value) toast.show('fail', message) })
-watch(() => welcoming.value || logoutState.authenticating || logoutState.processing || logoutState.error ? null : authRouteRedirect(auth, role.value, route), redirect => { if (redirect) void router.replace(redirect) })
+watch(() => logoutState.authenticating || logoutState.processing || logoutState.error ? null : authRouteRedirect(auth, role.value, route), redirect => { if (redirect) void router.replace(redirect) })
 </script>
 
 <template>
   <div class="shell" :class="{ 'app-qa': qa, 'app-entry': !workspace, 'app-report-list': reportListLayout }">
     <aside v-if="workspace" class="side">
-      <div class="brand"><img :src="logo" alt="SK AX" width="81" height="46" /></div>
-      <p class="service">수율 분석 AI Agent</p>
+      <div class="brand"><i aria-hidden="true"></i>SK AX</div>
+      <p class="service"><span>수율 분석</span><b>AI Agent</b></p>
       <p class="when"><time class="num">{{ clock.date }}</time><b class="num">{{ clock.time }}</b></p>
       <nav>
         <span v-if="menu" class="blob" :class="{ moving }" :style="{ '--i': index }" aria-hidden="true" @animationend="moving = false"></span>
         <RouterLink :to="qa ? '/qa/monitoring' : '/monitoring'" :class="{ on: menu === 'monitoring' }">
-          <AssetIcon name="chart" :size="18" bare :inverse="menu === 'monitoring'" />
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1 1v16h16" /><path d="M4 12l4-5 3 3 5-6" /></svg>
           수율 대시보드
           <span v-if="!qa && !flow.confirmed && menu !== 'monitoring'" class="dot" aria-label="할 일 있음"></span>
         </RouterLink>
         <RouterLink :to="qa ? '/qa/reports' : '/reports'" :class="{ on: menu === 'reports' }">
-          <AssetIcon name="document" :size="18" bare :inverse="menu === 'reports'" />
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 1h8l4 4v12H3z" /><path d="M6 9h6M6 12h6" /></svg>
           보고서 관리
           <span v-if="!qa && flow.analysed && !flow.sent && menu !== 'reports'" class="dot" aria-label="할 일 있음"></span>
         </RouterLink>
         <RouterLink v-if="!qa" to="/rca" :class="{ on: menu === 'rca' }">
-          <AssetIcon name="search" :size="18" bare :inverse="menu === 'rca'" />
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="5.5" /><path d="M11.5 11.5L17 17" /></svg>
           RCA 분석
         </RouterLink>
-        <RouterLink v-if="qa" :to="capaMenu" :class="{ on: menu === 'capa' }"><AssetIcon name="shield" :size="18" bare :inverse="menu === 'capa'" />{{ CAPA_MENU_LABEL }}</RouterLink>
+        <RouterLink v-if="qa" :to="capaMenu" :class="{ on: menu === 'capa' }"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="5.5" /><path d="M11.5 11.5L17 17" /></svg>{{ CAPA_MENU_LABEL }}</RouterLink>
       </nav>
       <!-- RCA 분석 메뉴 아래: 분석이 있는 배치가 한 줄씩. 어느 화면에서나 보인다 -->
       <RcaHistory v-if="!qa" :batch="menu === 'rca' && route.params.batch ? Number(route.params.batch) : null" />
       <div class="me">
         <div class="who">
-          <span v-if="FACES[selectedRole?.value]" class="face"><img :src="FACES[selectedRole.value]" alt="" width="44" height="44" /></span><span v-else class="avatar" aria-hidden="true">{{ userName?.[0] }}</span>
+          <span class="avatar" aria-hidden="true">{{ userName?.[0] }}</span>
           <div><b>{{ userName }}</b><small>{{ selectedRole.label }}</small><small v-if="auth.user">{{ auth.user.department || '부서 없음' }}</small></div>
         </div>
         <button type="button" :disabled="logoutState.processing || auth.pending" @click="logout">

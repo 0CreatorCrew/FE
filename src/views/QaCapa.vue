@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, useLoad } from '../api'
 import { useQaCapa } from '../useQaCapa'
@@ -10,7 +10,6 @@ import { capaApprovalButton } from '../qaCapaView'
 import TopBar from '../components/TopBar.vue'
 import LoadFail from '../components/LoadFail.vue'
 import Sk from '../components/Sk.vue'
-import { skCount, skSeen } from '../skCount'
 import QaCapaState from '../components/QaCapaState.vue'
 import QaCapaDetail from '../components/QaCapaDetail.vue'
 import '../styles/rcaAnalysis.css'
@@ -37,13 +36,6 @@ function approve() {
   if (hasCapaResult(state.record)) router.push(capaEvaluationTarget(state.record, route.query, window.history.state))
   else perform(CAPA_ACTION.APPROVE)
 }
-// 이 화면은 CAPA 상태에 따라 높이가 크게 다르다. 다음에 같은 높이의 스켈레톤을 그리려고, 다 그려진 뒤의 높이를 적어 둔다
-// 빈 화면(고른 건 없음)은 스켈레톤을 띄우지 않으므로 적지 않는다. 좁은 폭에서는 글이 두 줄이 되어 높이가 다르므로 폭마다 따로 적는다
-const body = ref(null)
-const heightKey = () => 'qcapa-height:' + window.innerWidth
-// 폭 360 이하에서만 글이 두 줄이 된다(폭 390에서 480 사이는 넓은 폭과 같은 134)
-const narrow = () => window.innerWidth <= 375
-watch([loading, () => state.loading], async ([first, second]) => { if (first || second) return; await nextTick(); skSeen(heightKey(), Math.round(body.value?.querySelector('.ccapav-panel')?.offsetHeight ?? 0), 4000) }, { immediate: true, flush: 'post' })
 </script>
 
 <template>
@@ -52,9 +44,9 @@ watch([loading, () => state.loading], async ([first, second]) => { if (first || 
     <button v-if="ready" class="btn btn-lg" type="button" :disabled="state.processing || state.loading || !!state.error" @click="perform(CAPA_ACTION.REANALYZE)">다시 분석</button><button v-if="approval.visible" class="btn btn-lg" :class="{ primary: approval.primary }" type="button" :disabled="approval.disabled" @click="approve">{{ approval.label }}</button>
     <QaCapaReportLink v-if="completed" :record="state.record" />
   </TopBar>
-  <div ref="body" class="body">
+  <div class="body">
     <LoadFail v-if="error" :error="error" @retry="reload" />
-    <Sk v-else-if="loading || (!!request && state.loading && !state.record && !state.error)" :h="skCount(heightKey(), narrow() ? 157 : 134, 4000) + 'px'" role="status" aria-label="CAPA 분석 불러오는 중" :aria-hidden="false" />
+    <Sk v-else-if="loading" h="420px" />
     <section v-else-if="!request" class="card ccapav-empty"><h2>연결된 RCA 제출 건을 선택해 주세요</h2><p>수율 대시보드에서 같은 사건의 승인된 RCA와 CAPA를 확인할 수 있습니다.</p><RouterLink class="btn" to="/qa/monitoring">수율 대시보드</RouterLink></section>
     <section v-else class="ccapav-panel rca-analysis-panel"><header class="ccapav-title"><h2 class="rca-analysis-title">CAPA 분석</h2></header><div class="ccapav-content"><QaCapaState v-if="showState" :state="state" :approved="approved" :selected="route.query.capaCause" @select="choose" @retry="perform(CAPA_ACTION.RETRY)" @reload="load()" /><QaCapaDetail v-if="visible" :record="state.record" /></div></section>
   </div>

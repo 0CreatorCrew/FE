@@ -69,7 +69,7 @@ const FONTS = ['--font-12', '--font-14', '--font-16', '--font-18', '--font-20', 
 
     <section class="card dsys-block">
       <h2>스켈레톤</h2>
-      <div class="dsys-sk"><Sk w="160px" h="20px" /><Sk w="72px" h="30px" shape="pill" /><Sk w="48px" h="48px" shape="circle" /><Sk w="105px" h="40px" /></div>
+      <Sk h="20px" w="40%" />
       <Sk h="64px" />
     </section>
 
@@ -90,7 +90,6 @@ const FONTS = ['--font-12', '--font-14', '--font-16', '--font-18', '--font-20', 
 </template>
 
 <style scoped>
-.dsys-sk { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
 .dsys { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: var(--space-16); padding-bottom: var(--space-24); }
 .dsys-block { display: grid; gap: var(--space-16); align-content: start; padding: var(--space-24); }
 .dsys-block h2 { margin: 0; font-size: var(--font-18); font-weight: 700; color: var(--text-primary); }

@@ -51,8 +51,8 @@ it('실제 Monitoring 배지 분기가 요약 라벨·미측정·하한 집계�
     [{ batches: [batch(), batch()] }, '정상'],
     [{ batches: [batch(), batch({ serverState: YIELD_STATE.CLOSED })] }, '타정 완료'],
     [{ batches: [batch({ serverState: YIELD_STATE.CLOSED }), batch({ serverState: YIELD_STATE.CLOSED })] }, '종결'],
-    [{ batches: [batch(), batch({ yield: 94.217, serverState: YIELD_STATE.ACTION })] }, '조치 필요'],
-    [{ batches: [batch(), batch({ yield: 94.217, serverState: YIELD_STATE.CLOSED })] }, '종결'],
+    [{ batches: [batch(), batch({ yield: 94.217, serverState: YIELD_STATE.ACTION })] }, '하한 아래 1 / 2'],
+    [{ batches: [batch(), batch({ yield: 94.217, serverState: YIELD_STATE.CLOSED })] }, '하한 아래 1 / 2'],
     [{ batches: [batch(), batch({ yield: null, serverState: YIELD_STATE.CURRENT })] }, '진행 중'],
     [{ batches: [batch({ serverState: null })] }, '상태 기록 없음'],
     [{ history: true, status: '종료', batches: [batch({ history: true, campaignLimit: 95, serverState: null })] }, '타정 완료'],
@@ -188,4 +188,9 @@ it('풍선을 옆에 둘 수 없으면 칸 아래에, 아래에도 자리가 없
   expect(yieldTooltipTop({ top: 587, bottom: 771 }, 900, 85)).toBe(494)
   // 위에도 자리가 없으면 화면 위 끝에서 멈춘다
   expect(yieldTooltipTop({ top: 60, bottom: 244 }, 300, 85)).toBe(93)
+})
+
+it('기존 실연동 대시보드의 숫자 좌표도 동일한 풍선 배치를 유지한다', () => {
+  expect(yieldTooltipLayout(100, { left: 0, width: 500 })).toEqual({ left: 114, width: 208 })
+  expect(yieldTooltipLayout(450, { left: 0, width: 500 })).toEqual({ left: 228, width: 208 })
 })

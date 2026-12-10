@@ -1058,3 +1058,9 @@ npm run dev -- --host 127.0.0.1 --port 5200 --strictPort
 전용 FE 후보는 빈 포트를 확인한 5203이다. 인증·목록은 real, VITE_API_REAL은 `capaReport,saveCapaPlan,approveCapaPlan,capaEffectiveness,capaActions,capaAction,completionReport`만 지정한다. 계획 쓰기 키는 연결하지만 공유 사건에서 실행하지 않는다. QA 9/평가/완료보고서의 읽기는 real이고 해당 승인/쓰기 키는 이 조회 실행에서 켜지 않았다. 알림·수율·RCA는 mock이다.
 
 실제 요청은 인증·완료 사건 717(Code17/incident_id1)의 일반 GET 확인에 한정한다. 851 평가 GET·진행 SSE·업무 PATCH/승인 POST·알림 읽음·Agent·BE/DB/설정·다른 서버 조작은 하지 않는다. 활성 계획 저장/승인·실패·경합·승인 후 읽기 전용은 fixture 검증이다. 현재 통합본의 새 검사·실제 GET·실행 소스/모드·파일 해시·index tree는 저장소 밖 영구 recovery 검증 기록에 남긴다. 브라우저 배치·스타일 확인은 사용자 수행이며 이번 통합본 확인 전 merge commit/push·PR 작업은 하지 않는다.
+
+## D 실연동 실행 기준
+
+개발(`npm run dev`)과 프로덕션 빌드(`npm run build`)는 각각 `.env.development`, `.env.production`에 기록된 기존 D 실연동 모드를 사용한다. 셸에서 별도로 플래그를 넣지 않아도 인증·수율·알림·RCA·CAPA 보고서가 같은 실제 API 경로를 사용한다. Docker 빌드의 `VITE_API_REAL` 인수가 비어 있으면 이 기본값을 유지하고, 값이 있으면 해당 업무 모드만 재정의한다. 인증정보는 저장하지 않으며 `/api` 프록시·인그레스와 서버 세션은 기존 설정을 따른다.
+
+mock 확인이 필요하면 해당 모드의 `.env.local` 파일 또는 실행 환경변수에서 필요한 플래그를 명시적으로 재정의한다. Vitest의 `test` 모드는 위 두 파일을 로드하지 않으므로 기존 격리 테스트 설정을 유지한다.

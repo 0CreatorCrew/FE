@@ -5,4 +5,6 @@ dist
 docs
 .env
 .env.*
+# 인증정보가 없는 프로덕션 API 모드만 빌드에 포함한다.
+!.env.production
 *.md

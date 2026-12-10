@@ -1,10 +1,9 @@
 <script setup>
 // RCA 분석의 첫 화면. 분석이 있는 배치가 한 줄씩 나온다. 줄을 누르면 그 배치의 분석 화면으로 간다.
-import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import TopBar from '../components/TopBar.vue'
 import Sk from '../components/Sk.vue'
-import { skCount, skSeen } from '../skCount'
 import { runs } from '../runs'
 import { agent } from '../agent'
 import { flow } from '../flow'
@@ -44,8 +43,6 @@ async function remove(b) {
   const links = table.value?.querySelectorAll('.rlist-go') ?? []
   ;(links[Math.min(at, links.length - 1)] ?? emptyTitle.value)?.focus()
 }
-// 다음에 같은 줄 수만큼 스켈레톤을 그리려고, 다 받은 뒤의 줄 수를 적어 둔다
-watch(() => [runs.loading, rows.value.length], ([loading, count]) => { if (!loading) skSeen('rca-rows', count) }, { immediate: true })
 </script>
 
 <template>
@@ -57,7 +54,7 @@ watch(() => [runs.loading, rows.value.length], ([loading, count]) => { if (!load
           <tr><th scope="col">배치</th><th scope="col">유형</th><th scope="col">제품</th><th scope="col">원인 후보</th><th scope="col">마지막 분석</th><th scope="col">상태</th><th scope="col" class="rlist-end"><span class="rlist-hide">지우기</span></th></tr>
         </thead>
         <tbody v-if="runs.loading" aria-hidden="true">
-          <tr v-for="i in skCount('rca-rows', 1)" :key="i"><td v-for="j in 6" :key="j"><Sk :w="j === 4 ? '180px' : '72px'" h="20px" /></td><td class="rlist-end"></td></tr>
+          <tr v-for="i in 2" :key="i"><td v-for="j in 6" :key="j"><Sk :w="j === 4 ? '180px' : '72px'" h="20px" /></td><td class="rlist-end"></td></tr>
         </tbody>
         <tbody v-else>
           <tr v-for="b in rows" :key="b.batch" class="rlist-row" :data-batch="b.batch" @click="open(b)">

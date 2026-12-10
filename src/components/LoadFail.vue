@@ -6,7 +6,7 @@
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import OopsFace from './OopsFace.vue'
-import { ACT, LABEL, noticeFor } from '../oops'
+import { ACT, LABEL, PLAIN, WHERE, oopsFor } from '../oops'
 import { toast } from '../toast'
 import { LOGIN_PATH, role, roleInfo } from '../role'
 
@@ -18,10 +18,16 @@ const emit = defineEmits(['retry'])
 const route = useRoute()
 const router = useRouter()
 const start = computed(() => roleInfo(role.value)?.start ?? '/')
-const tip = computed(() => noticeFor(props.error, globalThis.navigator?.onLine !== false, route.path, start.value))
-const brief = computed(() => tip.value.brief)
-const line = computed(() => tip.value.line)
-watch(() => props.error, () => { if (tip.value.toast) toast.once('fail', tip.value.toast) }, { immediate: true })
+const tip = computed(() => {
+  const found = oopsFor(props.error, globalThis.navigator?.onLine !== false)
+  // 이미 첫 화면에 있으면 "첫 화면으로"가 아무 일도 하지 않는다. 그때는 다시 불러오기를 준다
+  return found.act === ACT.HOME && route.path === start.value ? { ...found, act: ACT.RETRY } : found
+})
+const brief = computed(() => tip.value.where === WHERE.TOAST)
+// 토스트가 사라진 뒤에도 단추가 왜 "다시 로그인"인지 알 수 있게, 로그인이 풀린 경우만 까닭을 본문에도 남긴다
+const line = computed(() => (brief.value && tip.value.act !== ACT.LOGIN ? PLAIN : tip.value.line))
+// 본문 한 줄이 이미 같은 글이면(401, 표에 없는 400번대) 토스트로 한 번 더 말하지 않는다
+watch(() => props.error, () => { if (brief.value && tip.value.line !== line.value) toast.once('fail', tip.value.line) }, { immediate: true })
 function act() {
   if (tip.value.act === ACT.HOME) return router.push(start.value)
   if (tip.value.act !== ACT.LOGIN) return emit('retry')

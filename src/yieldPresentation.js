@@ -14,6 +14,11 @@ export function yieldPlotLayout(batchCount, availableWidth) {
 
 // 풍선은 올린 칸의 오른쪽 옆에 둔다. 오른쪽에 자리가 없으면 왼쪽 옆에 두고, 양쪽 다 없으면 표시 영역 안으로 당긴다
 export function yieldTooltipLayout(box, viewport, gap = 12) {
+  if (typeof box === 'number') {
+    const width = Math.min(YIELD_TOOLTIP_WIDTH, viewport.width), end = viewport.left + viewport.width - width
+    const right = box + 14, left = right <= end ? right : box - 14 - width
+    return { left: Math.max(viewport.left, Math.min(end, left)), width }
+  }
   const width = Math.min(YIELD_TOOLTIP_WIDTH, viewport.width)
   const start = viewport.left
   const end = viewport.left + viewport.width - width
