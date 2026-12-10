@@ -936,9 +936,10 @@ class="tip btip"
 .sk-end { margin-left: auto; }
 .chart-head h2 { font-size: 20px; margin-right: 12px; }
 .tabs { display: flex; gap: 8px; }
-.tab { height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); font-size: 14px; color: var(--gray); transition: background 0.15s ease; }
-.tab:hover { background: var(--soft); }
-.tab.on { background: var(--primary-tint); border-color: var(--primary); color: var(--primary); font-weight: 700; }
+/* 고르는 칩은 알약이 아니라 단추와 같은 모양(모서리 10, 옅은 회색 바탕)으로 두고, 고른 것만 파랑으로 채운다. 글꼴은 Outfit */
+.tab { height: var(--btn-h-sm); padding: 0 var(--space-12); border-radius: var(--radius-10); border: 0; background: var(--action-neutral); font-family: 'Outfit', 'Noto Sans KR', system-ui, sans-serif; font-size: var(--font-14); font-weight: 500; color: var(--text-primary); transition: background 0.15s ease; }
+.tab:hover { background: color-mix(in srgb, var(--text-primary) 9%, transparent); }
+.tab.on { background: var(--action-primary); color: var(--text-on-accent); font-weight: 600; }
 .legend { margin-left: auto; display: flex; gap: 20px; color: var(--gray); font-size: 14px; align-items: center; flex-wrap: wrap; }
 .legend span { display: inline-flex; align-items: center; gap: 8px; }
 .lg { width: 10px; height: 10px; border-radius: 50%; display: inline-block; box-sizing: border-box; }

@@ -139,9 +139,9 @@ button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 /* 원인 후보 카드. 근거 한 줄이 잘리지 않게 두 줄까지 내려 쓴다 */
 .rp-causes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
 .rp-cause { display: flex; align-items: center; gap: 12px; min-height: 80px; padding: 12px 20px 12px 14px; border-radius: 12px; background: #fff; border: 1px solid rgba(25, 31, 40, 0.08); }
-.rp-id { flex: none; display: grid; place-items: center; width: 44px; height: 28px; border-radius: 14px; background: #1b64da; color: #fff; font-size: 14px; font-weight: 700; }
+.rp-id { flex: none; display: grid; place-items: center; width: 44px; height: 28px; border-radius: var(--radius-10); background: #1b64da; color: #fff; font-family: 'Outfit', 'Noto Sans KR', system-ui, sans-serif; font-size: 14px; font-weight: 600; }
 .rp-id.q { background: #fff; color: #6b7684; box-shadow: inset 0 0 0 1.5px #c9cdd5; }
-.rp-id.sm { width: 34px; height: 22px; font-size: 11px; }
+.rp-id.sm { width: 34px; height: 22px; border-radius: var(--radius-8); font-size: 11px; }
 .rp-tx { display: grid; gap: 6px; min-width: 0; }
 .rp-tx b { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; font-size: 16px; font-weight: 700; color: #191f28; }
 .rp-tx small { font-size: 13px; line-height: 18px; color: #6b7684; }
