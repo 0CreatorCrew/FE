@@ -35,8 +35,8 @@ async function close() {
     <AskPanel v-if="open" id="ask-panel" @close="close" />
     <button v-show="!open" ref="launch" type="button" class="ask-launch" aria-haspopup="dialog" :aria-expanded="open" @click="open = true; over = false; keyed = false" @pointerenter="over = true" @pointerleave="over = false" @focus="keyed = $event.target.matches(':focus-visible')" @blur="keyed = false">
       <span class="ask-face" aria-hidden="true">
-        <svg v-if="!faceReady" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v10.5H10l-4.5 3.5V16H4z" /></svg>
-        <AgentBot v-if="faceWanted" v-show="faceReady" :size="28" :happy="happy" calm />
+        <svg v-if="!faceReady" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v10.5H10l-4.5 3.5V16H4z" /></svg>
+        <AgentBot v-if="faceWanted" v-show="faceReady" :size="34" :happy="happy" calm />
       </span>물어보기
     </button>
   </div>
@@ -46,10 +46,10 @@ async function close() {
 /* 종(8)보다 위, 알림 센터(20)와 알림 띠(30)와 알림 창(90)보다 아래 */
 .ask { position: fixed; right: 28px; bottom: 28px; z-index: 15; display: grid; justify-items: end; pointer-events: none; }
 .ask > * { pointer-events: auto; }
-.ask-launch { display: inline-flex; align-items: center; gap: var(--space-8); height: 48px; padding: 0 var(--space-20) 0 var(--space-16); border-radius: var(--radius-14); border: 1px solid var(--border-line); background: var(--surface-card); color: var(--text-primary); font-size: var(--font-16); font-weight: 700; box-shadow: var(--float); }
+.ask-launch { display: inline-flex; align-items: center; gap: var(--space-8); height: 56px; padding: 0 var(--space-24) 0 var(--space-20); border-radius: var(--radius-16); border: 1px solid var(--border-line); background: var(--surface-card); color: var(--text-primary); font-size: var(--font-17); font-weight: 700; box-shadow: var(--float); }
 .ask-launch:hover { background: var(--action-primary-tint); }
 /* 얼굴은 뛸 때 단추 위로 나간다. 자리는 말풍선 그림과 같은 28로 잡아 받기 전과 뒤에 단추 폭이 같다 */
-.ask-face { display: inline-grid; place-items: center; width: 28px; height: 28px; flex: none; }
+.ask-face { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; }
 /* 가운데 아래에 뜨는 토스트와 가로로 겹치면 토스트가 떠 있는 동안 그 위로 비켜 선다.
    겹치는지는 Toast.vue가 재서 겹칠 때만 높이를 알려 주고, 창은 AskPanel.vue가 그만큼 줄인다 */
 .ask { bottom: calc(28px + var(--toast-lift, 0px)); transition: bottom 0.2s ease; }

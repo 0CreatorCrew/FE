@@ -58,12 +58,12 @@ const ariaSort = key => props.sortKey === key ? (props.direction === 'asc' ? 'as
       <div class="rlp-cards" :style="{ '--rlp-cards': cards.length }">
         <template v-if="loading">
           <div v-for="card in cards" :key="card.key" class="card rlp-summary" aria-hidden="true">
-            <Sk w="52px" h="52px" /><span class="rlp-text"><Sk w="110px" h="25px" /><Sk w="48px" h="35px" /></span>
+            <Sk w="60px" h="60px" /><span class="rlp-text"><Sk w="110px" h="25px" /><Sk w="48px" h="35px" /></span>
           </div>
         </template>
         <template v-else>
           <button v-for="card in cards" :key="card.key" type="button" class="card rlp-summary" :class="{ 'rlp-selected': card.selected }" :aria-pressed="!!card.selected" @click="emit('summary', card.key)">
-            <AssetIcon :name="card.icon" />
+            <AssetIcon :name="card.icon" :size="60" />
             <span class="rlp-text"><b>{{ card.label }}</b><strong class="num">{{ card.count }}건<small v-if="card.total != null"> / {{ card.total }}건</small></strong></span>
           </button>
         </template>

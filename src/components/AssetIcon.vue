@@ -10,7 +10,7 @@ defineProps({
 
 <template>
   <span class="asset" :class="[shape, { bare }]" :style="{ width: size + 'px', height: size + 'px' }" aria-hidden="true">
-    <svg :width="bare ? size : size * 0.62" :height="bare ? size : size * 0.62" viewBox="0 0 32 32" fill="none">
+    <svg :width="bare ? size : size * 0.7" :height="bare ? size : size * 0.7" viewBox="0 0 32 32" fill="none">
       <template v-if="name === 'document'">
         <path d="M8 4h11l6 6v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="var(--border-line)" />
         <path d="M19 4l6 6h-4a2 2 0 0 1-2-2V4z" fill="var(--border-control)" />

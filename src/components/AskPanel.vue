@@ -261,7 +261,7 @@ onBeforeUnmount(() => {
             <h3>무엇을 도와드릴까요</h3>
             <div v-if="suggestions.length" class="askp-picks">
               <button v-for="s in suggestions" :key="s.q" type="button" :disabled="waiting" @click="send(s.q)">
-                <span><small>{{ s.sub }}</small><b>{{ s.q }}</b></span><AssetIcon :name="s.icon" :size="40" />
+                <span><small>{{ s.sub }}</small><b>{{ s.q }}</b></span><AssetIcon :name="s.icon" :size="48" />
               </button>
             </div>
           </div>
