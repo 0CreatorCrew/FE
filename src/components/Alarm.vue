@@ -8,6 +8,7 @@ import { auth, AUTH_STATE } from '../auth'
 import { captureNotificationNavigation } from '../notificationNavigation'
 import { alarm as processAlarm, alarmTarget } from '../alarm'
 import AlarmMail from './AlarmMail.vue'
+import { askChartReplay } from '../chartReplay'
 
 const props = defineProps({ source: { type: Object, default: () => processAlarm }, review: Boolean })
 const item = computed(() => props.source.item)
@@ -21,16 +22,27 @@ const yieldNow = computed(() => item.value?.yield ?? null)
 const LIMIT = computed(() => item.value?.limit ?? null) // 제품마다 다른 하한. 알림이 같이 준다
 // 그림과 숫자는 수율, 하한, 앞 배치 수율이 다 있을 때만 그린다. 하나라도 없으면 알림의 글만 보인다
 const full = computed(() => !documentNotice.value && yieldNow.value != null && LIMIT.value != null && item.value?.recent?.length >= 4)
+// 서버 알림 가운데 하한에 못 미친 수율 일탈. 감지 당시 값(수율, 하한, 부족분)이 같이 오면 글 대신 숫자 둘을 나란히 보인다
+const serverYield = computed(() => {
+  const detail = props.source.server ? item.value?.yieldDetail : null
+  const values = detail ? [detail.yieldPct, detail.yieldLowerLimit, detail.shortfall].map(Number) : []
+  return detail && [detail.yieldPct, detail.yieldLowerLimit, detail.shortfall].every((value) => value != null) && values.every(Number.isFinite) && values[2] > 0 ? { process: detail.processName ?? '공정', now: values[0], limit: values[1], gap: values[2] } : null
+})
+// 그래프 다시 펴기는 도착한 곳이 수율 대시보드일 때만 청한다(보고서로 가는 알림이면 떠나는 그래프가 한 번 더 펴지지 않게)
+const onYieldDashboard = () => /\/monitoring$/.test(router.currentRoute.value.path)
 async function open() {
   const request = item.value, isDocument = documentNotice.value
   if (!request) return
   if (props.source.server) {
     const navigation = captureNotificationNavigation(api, router, auth, route, () => mounted && props.source.active && props.source.item?.id === request.id, AUTH_STATE.READY)
-    await props.source.visit(request, navigation); return
+    await props.source.visit(request, navigation)
+    if (onYieldDashboard()) askChartReplay()
+    return
   }
   if (isDocument && !(await props.source.visit(request))) return
   if (!isDocument) void props.source.close()
   await router.push(alarmTarget(request, props.review))
+  if (onYieldDashboard()) askChartReplay()
 }
 
 const box = ref(null)
@@ -82,6 +94,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <i aria-hidden="true"></i>
           <p><small>하한</small><b>{{ LIMIT.toFixed(3) }}</b></p>
           <span class="alarm-gap">하한보다 {{ (LIMIT - yieldNow).toFixed(3) }} 낮음</span>
+        </div>
+        <div v-else-if="serverYield" id="alarm-text" class="alarm-nums num">
+          <p class="now"><small>{{ serverYield.process }} 수율</small><b>{{ serverYield.now.toFixed(3) }}</b></p>
+          <i aria-hidden="true"></i>
+          <p><small>하한</small><b>{{ serverYield.limit.toFixed(3) }}</b></p>
+          <span class="alarm-gap">하한보다 {{ serverYield.gap.toFixed(3) }} 낮음</span>
         </div>
         <p v-else id="alarm-text" class="text num">{{ item.text }}</p>
         <p v-if="source.server" class="alarm-identity num">Batch {{ item.target.batchNo }}<template v-if="item.target.processName"> / {{ item.target.processName }}</template></p>
