@@ -5,11 +5,12 @@ import { riseAt, HOLD_SECONDS, RISE_SECONDS } from '../chartRise'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../api'
 import ChartSk from '../components/ChartSk.vue'
-import ProcessBatchRail from '../components/ProcessBatchRail.vue'
+import { processStages as mockProcessStages } from '../processStages'
 import LoadFail from '../components/LoadFail.vue'
 import TopBar from '../components/TopBar.vue'
 import { processReportTarget as reportNavigationTarget } from '../processReportNavigation'
 import BatchCase from '../components/BatchCase.vue'
+import { processTimelineStages } from '../batchTimeline'
 import { agent } from '../agent'
 import { flow } from '../flow'
 import { toast } from '../toast'
@@ -36,7 +37,6 @@ const props = defineProps({ readOnly: Boolean, monitoringContext: Object, batchL
 // 레이아웃을 지정하지 않은 공정 화면에서는 감싸는 DOM 없이 원래 콘텐츠 순서를 유지한다.
 const PlainBatchContent = (_, { slots }) => slots.default?.()
 // 품질 화면은 제 단계 줄(batchLayout)을 끼운다. 공정 엔지니어 화면은 왼쪽에 같은 네 단계의 줄을 세운다
-const plainLayout = computed(() => props.readOnly ? PlainBatchContent : ProcessBatchRail)
 const code = ref(String(useRoute().query.code ?? ''))
 const session = useYieldSession()
 const dashboard = useYieldDashboard(code, () => props.monitoringContext)
@@ -521,6 +521,8 @@ function receiveBatchCase(record) {
   if (record?.real && (record.code !== code.value || record.no !== String(detail.value.no))) return
   batchCase[detail.value.no] = record
 }
+// 실제 자료는 서버가 준 단계를 쓰고, 목데이터는 생긴 단계만(일탈 발생, 승인하면 RCA, 보내면 CAPA) 한 줄씩 늘린다
+const processStages = computed(() => props.readOnly || !detail.value ? [] : detail.value.real ? processTimelineStages(detail.value, selectedCardState.value, batchCase[detail.value.no]) : mockProcessStages(detail.value.kind, flow))
 const incidentApproved = computed(() => !detail.value?.real && (!!batchCase[detail.value?.no]?.rcaWorkflow?.status || incidentIsApproved(batchCase[detail.value?.no]?.incidentIdentity)))
 const incidentReportTarget = computed(() => {
   if (detail.value?.real) return serverIncidentTarget(selectedCardState.value?.data, route, props.readOnly) ?? detail.value.actions.reportTo
@@ -835,7 +837,8 @@ class="tip btip"
                 </slot>
                 <button class="fold" type="button" aria-label="접기" title="접기" @click="closeSelection"><svg width="22" height="13" viewBox="0 0 18 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5l7-7 7 7" /></svg></button>
               </div>
-              <component :is="batchLayout || plainLayout" v-bind="batchLayoutProps" :batch="detail" :code="code" :record-state="selectedCardState">
+              <component :is="batchLayout || PlainBatchContent" v-bind="batchLayoutProps" :batch="detail" :code="code" :record-state="selectedCardState">
+              <component :is="detail.real || detail.kind === 'active' ? BatchCase : PlainBatchContent" :timeline-stages="processStages" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :summary="detail.kind === 'active' ? undefined : detail" :extra-info="detail.kind === 'active' ? undefined : summaryInfo" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase" @settled="caseSettled = $event">
               <Sk v-if="selectedCardState?.loading" h="56px" />
               <LoadFail v-else-if="selectedCardState?.error" :error="selectedCardState.error" @retry="selectedCard.reload" />
               <div v-else class="steps inpanel" aria-label="이 배치의 공정">
@@ -861,7 +864,7 @@ class="tip btip"
                   <dt>생산 기간</dt><dd class="num">{{ shortDate(detail.start) }} ~ {{ shortDate(detail.end) }}</dd>
                 </dl>
               </div>
-              <BatchCase v-if="detail.real || detail.kind === 'active'" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :summary="detail.kind === 'active' ? undefined : detail" :extra-info="detail.kind === 'active' ? undefined : summaryInfo" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase" @settled="caseSettled = $event" />
+              </component>
               </component>
             </div>
           </Transition>
