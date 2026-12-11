@@ -24,7 +24,7 @@ it('칭량·혼합의 실제 상태만 유지하고 후속 공정을 미확정�
   const before = structuredClone(card)
   const steps = currentBatchSteps(card)
   expect(steps.slice(0, 2).map(step => step.tone)).toEqual(['going', 'wait'])
-  expect(steps.slice(2)).toEqual(['타정', '코팅', '포장'].map(name => ({ name, tone: 'wait' })))
+  expect(steps.slice(2)).toEqual(['타정', '코팅', '포장'].map(name => ({ name, tone: 'wait', value: '', note: '수행 전' })))
   expect(card).toEqual(before)
   expect(currentBatchSteps(null).every(step => step.tone === 'wait')).toBe(true)
 })
@@ -47,7 +47,7 @@ it('시연과 mock은 칭량·혼합 완료를 표시하고 실제 배치의 미
   for (const batch of [{ real: true, filler: true }, { real: true, demoCurrent: true }, { state: 'running' }]) {
     const steps = currentBatchSteps(null, batch)
     expect(steps.slice(0, 2)).toEqual(['칭량', '혼합'].map(name => ({ name, tone: 'done', note: '완료' })))
-    expect(steps.slice(2).every(step => step.tone === 'wait' && !step.note && !step.value)).toBe(true)
+    expect(steps.slice(2).every(step => step.tone === 'wait' && step.note === '수행 전' && !step.value)).toBe(true)
   }
   expect(currentBatchSteps(null, { real: true }).every(step => step.tone === 'wait')).toBe(true)
   expect(currentBatchSteps({ steps: [{ name: '칭량', state: '진행 중', yield: null }] }, { real: true, filler: true })[0].tone).toBe('going')

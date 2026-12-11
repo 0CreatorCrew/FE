@@ -11,7 +11,9 @@ export function currentBatchSteps(card, batch) {
   // 기존 시연·mock의 현재 공정은 타정 전 단계까지 완료한 표시 시나리오다.
   // 실제 배치에서는 카드에 없는 공정 상태를 추정하지 않는다.
   const demo = batch && (batch.filler || batch.demoCurrent || !batch.real)
-  return ['칭량', '혼합', '타정', '코팅', '포장'].map((name, index) => index < 2
+  const names = ['칭량', '혼합', '타정', '코팅', '포장']
+  const pending = yieldProcessSteps({ steps: names.map(name => ({ name, state: '수행 전', yield: null })) })
+  return names.map((name, index) => index < 2
     ? steps.find(step => step.name === name) ?? (demo ? { name, tone: 'done', note: '완료' } : { name, tone: 'wait' })
-    : { name, tone: 'wait' })
+    : pending[index])
 }
