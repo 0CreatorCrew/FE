@@ -467,6 +467,10 @@ const mock = {
     await wait(null, 300)
     return reviews().decide(identity, comment, status, initialReviewSource(request), Date.now())
   },
+  qaBatchIncident: async (code, batch) => {
+    const report = (await load.reports()).incidentReport[batch]
+    return wait(report && String(report.code) === String(code) ? { code: report.code, batch: report.batch, docNo: report.docNo } : null, 0)
+  },
   qaBatchCase: async (code, batch) => {
     const [cases, reports] = await Promise.all([load.batchCase(), load.reports()])
     if (String(reports.rcaReport[batch]?.code) !== String(code)) return wait(null)

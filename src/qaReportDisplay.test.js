@@ -66,7 +66,7 @@ function monitoringPage(initialQuery = {}, expanded = false) {
   const load = { data: Vue.ref(null), loading: Vue.ref(false), error: Vue.ref(null), reload: vi.fn() }
   const detail = Vue.ref(expanded)
   const monitoring = { default: { setup(_props, { slots }) { return () => Vue.h('main', [slots['selection-status']?.({ recordState: undefined }), detail.value ? Vue.h('article', '기존 배치 상세') : null]) } } }
-  const view = compileView('QaMonitoring', { 'vue-router': router(current), './Monitoring.vue': monitoring, '../components/QaBatchTimeline.vue': empty,
+  const view = compileView('QaMonitoring', { 'vue-router': router(current), './Monitoring.vue': monitoring, '../components/QaBatchDetail.vue': empty,
     '../components/RcaDashboard.vue': empty, '../components/LoadFail.vue': { default: { props: { error: Error }, emits: ['retry'], setup: (props, { emit }) => () => Vue.h('button', { onClick: () => emit('retry') }, props.error.message) } },
     '../yieldConfig': { REAL_YIELD: true }, '../api': { api: { qaSubmissions: vi.fn() }, useLoad: () => load },
     '../qaDashboard': { requestForBatch: () => null, monitoringAnalysis: () => null, monitoringTarget: vi.fn(), sameCapaCase: () => false },

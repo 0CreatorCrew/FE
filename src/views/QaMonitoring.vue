@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Monitoring from './Monitoring.vue'
-import QaBatchTimeline from '../components/QaBatchTimeline.vue'
+import QaBatchDetail from '../components/QaBatchDetail.vue'
 import LoadFail from '../components/LoadFail.vue'
 import RcaDashboard from '../components/RcaDashboard.vue'
 import { REAL_YIELD } from '../yieldConfig'
@@ -53,15 +53,15 @@ watch([data, () => route.query.batch], ([requests, batch], [previousRequests]) =
 
 <template>
   <RcaDashboard v-if="REAL_YIELD" :context="rcaContext" headless @owner-state="rcaOwnerState = $event" />
-  <Monitoring ref="monitoring" :rca-owner-state="rcaOwnerState" read-only :hold="loading || redirecting" :monitoring-context="monitoringContext" :batch-layout="QaBatchTimeline" :batch-layout-props="{ request, capa: selectedCapa, loading, failed: !!error, focusRequest }" @rca-context="rcaContext = $event">
+  <Monitoring ref="monitoring" :rca-owner-state="rcaOwnerState" read-only :hold="loading || redirecting" :monitoring-context="monitoringContext" :batch-layout="QaBatchDetail" :batch-layout-props="{ request, capa: selectedCapa, loading, failed: !!error, focusRequest }" @rca-context="rcaContext = $event">
     <template #selection-status>
       <div v-if="error" class="qamon-state"><LoadFail plain :error="error" @retry="reload" /></div>
       <p v-else-if="!loading && data && !data.length" class="qamon-state" role="status">품질 담당자 검토 요청이 없습니다.</p>
     </template>
-    <template #batch-actions="{ detail, incidentReportTo }">
+    <template #batch-actions="{ detail, recordState, incidentReportTo }">
       <RouterLink v-if="incidentReportTo" class="btn btn-lg" :to="incidentReportTo">발생 보고서 보기</RouterLink>
       <RouterLink v-else-if="request?.incident" class="btn btn-lg" :to="incident">발생 보고서 보기</RouterLink>
-      <button v-if="!request && detail.actions && !incidentReportTo" class="btn btn-lg" type="button" disabled title="연결된 발생 보고서 경로가 없습니다.">발생 보고서 보기</button>
+      <button v-if="!request && detail.actions && !incidentReportTo && recordState?.data?.incident?.incident_id != null" class="btn btn-lg" type="button" disabled title="연결된 발생 보고서 경로가 없습니다.">발생 보고서 보기</button>
       <button v-if="request && capaStarted && !reportProgress.completed" class="btn btn-lg" type="button" :disabled="loading || !!error" @click="showAnalysis">CAPA 분석 확인</button>
     </template>
   </Monitoring>

@@ -1062,3 +1062,18 @@ npm run dev -- --host 127.0.0.1 --port 5200 --strictPort
 ## #129 현재 공정 표시
 
 공정·QA 실시간 차트의 현재 공정 표시는 [설정·판정·검증 기록](docs/demo-current-batch-transition.md)을 따른다. 실제 API를 유지하며 `VITE_DEMO_CURRENT_BATCH`가 미설정·빈 값·`true`이면 기본 on, 명시적 `false`이면 off다. 실제 기록이 조회되면 서버 상태를 우선한다. Dockerfile과 실제 Deploy workflow가 네 시연 설정을 빌드 단계에 전달하며 Kubernetes 런타임 변수만으로는 결과물이 바뀌지 않는다.
+
+
+## #135 QA 사건 없는 배치 상세
+
+`QaMonitoring`은 `QaBatchDetail` 경계를 통해 기존 `Monitoring`의 공정 상세 슬롯과 `BatchCase`를 그대로 사용한다. 실제 카드 조회 성공·현재 선택 확인·`incident === null`일 때만 QA 사건 타임라인을 생략한다. 사건 식별자가 있는 카드와 종결 사건은 기존 `QaBatchTimeline`으로 연결하며 수율 정상/회복 여부는 분기에 사용하지 않는다. 카드·lifecycle 실패는 LoadFail, 조회 중/이전 선택은 Sk로 구분한다. 404 자료 없음은 기존 공정 상세의 자료 없음 표현을 사용한다.
+
+mock은 api.qaBatchIncident가 기존 발생보고서 자료의 제품·배치를 확인한다. QA 제출본이나 발생보고서가 있으면 사건 타임라인을 유지하며, 성공한 사건 없음 조회에서만 공정 상세를 사용한다. 이 조회는 업무 상태를 저장하지 않는다. mock의 배치·인증 세대를 대조하고 기존 useLoad의 늦은 응답 폐기를 재사용한다. QA 읽기 전용·접기·선택·라우터·복귀·공정 컴포넌트/CSS는 유지한다. 사건 없는 배치의 비활성 보고서 버튼만 숨기며 사건의 기존 안내는 유지한다.
+
+기준은 develop `0cc251356b38a2c1c9d2f1f9265c5fa0ea0a6a01`이다. #127 F 작업은 별도 작업본/브랜치에 보존했고 이 PR에 포함하지 않았다. 최신 develop의 현재 공정 기본 표시·차트·예정 자리·배포 설정을 유지했다. 스크롤 정책과 차트 스타일은 변경하지 않았다.
+
+전용 real 확인: `http://localhost:5316/#/qa/monitoring?code=13&batch=850`, mock 확인: `http://127.0.0.1:5315/#/qa/monitoring?code=13&batch=850`. QA로 로그인한 뒤 열고, 같은 주소의 공정 `/monitoring?code=13&batch=850`은 공정 계정으로 확인한다. real FE는 VITE_AUTH_MODE/VITE_REPORT_QUERY_MODE/VITE_NOTIFICATION_API/VITE_RCA_READ_API/VITE_RCA_REPORT_API=real, VITE_API_REAL=monitoring,yieldHistory,capaReport,completionReport,capaEffectiveness,capaActions,capaAction로 실행했다. 프록시는 기존 BE 127.0.0.1:8000이다. mock FE는 인증·목록·알림 mock, VITE_API_REAL은 빈 값이다.
+
+담당자 검증(2026-12-11): 실제 FE 프록시 GET /batches/850/card 200, incident=null, 5개 공정 완료, 타정 수율 98.400%, 하한 95.000%, 최소 양품 95,000정·부족 0정, 테스트 타정기·DEMO-13-API-01·11.24 08:54~14:50이 브라우저와 일치했다. 동일 탭에서 두 역할의 상세 텍스트 및 너비 913px이 일치했고 mock Batch 850의 상세 텍스트도 일치했다. QA→공정→QA 계정 전환·키보드 접기/재선택, mock 사건 851 및 실제 종결 사건 717의 기존 타임라인을 확인했다. 최신 develop의 현재 공정 851 표시와 비활성 선택은 유지된다. 실제 /batches/851/card는 incident=null, 모든 공정 수행 전·수율 null이며 시연 자료를 적재하지 않았다.
+
+390px viewport(clientWidth 375)에서 공정·QA 상세/수율 영역 너비는 모두 약 714.39px로 동일했다. 기존 5공정 띠의 가로 넘침은 남아 있으며 범위 밖인 스크롤·너비 변경은 하지 않았다. 조회 실패·lifecycle 실패·자료 없음·수율 회복 사건·늦은 응답·계정/배치 전환은 격리 테스트로 보강했다. 실제 서버의 업무·DB·적재·승인·분석은 변경하지 않았다. 스크린샷은 촬영하지 않았다. 사용자 직접 확인은 별도 미완료다.
