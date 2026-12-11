@@ -7,7 +7,6 @@ import { capaBackLink } from '../qaDashboard'
 import { CAPA_STATE, CAPA_ACTION, capaIdentity, capaPath } from '../qaCapa'
 import { REAL_YIELD } from '../yieldConfig'
 import EmptyState from '../components/EmptyState.vue'
-import AssetIcon from '../components/AssetIcon.vue'
 import { QA_REVIEW } from '../reviews'
 import { capaApprovalButton } from '../qaCapaView'
 import TopBar from '../components/TopBar.vue'
@@ -74,15 +73,17 @@ watch([loading, () => state.loading], async ([first, second]) => { if (first || 
       <Sk v-else-if="cases.loading.value" h="134px" role="status" aria-label="CAPA 사건 불러오는 중" :aria-hidden="false" />
       <section v-else-if="cases.data.value?.length" class="card ccapav-cases">
         <h2>CAPA 사건 <span class="num">{{ cases.data.value.length }}</span></h2>
-        <ul>
-          <li v-for="item in cases.data.value" :key="item.key">
-            <RouterLink class="ccapav-case" :to="item.to">
-              <span class="ccapav-case-icon"><AssetIcon name="shield" :size="22" bare /></span>
-              <span class="ccapav-case-text"><b>Batch {{ item.batch }} {{ item.type }}</b><small><span class="num">Code {{ item.code }}</span><i aria-hidden="true"></i><span class="num">{{ item.docNo }}</span><i aria-hidden="true"></i><span :class="{ 'ccapav-case-done': item.done }">{{ item.status }}</span></small></span>
-              <span class="ccapav-case-go">{{ item.action }}</span>
-            </RouterLink>
-          </li>
-        </ul>
+        <table>
+          <thead><tr><th scope="col">배치</th><th scope="col">사건 유형</th><th scope="col">제품</th><th scope="col">RCA 문서</th><th scope="col">상태</th><th scope="col"><span class="ccapav-hidden">열기</span></th></tr></thead>
+          <tbody>
+            <tr v-for="item in cases.data.value" :key="item.key" class="ccapav-case">
+              <td><RouterLink class="ccapav-case-go" :to="item.to">Batch {{ item.batch }}</RouterLink></td>
+              <td>{{ item.type }}</td><td class="num">Code {{ item.code }}</td><td class="num">{{ item.docNo }}</td>
+              <td><span class="ccapav-case-status" :class="{ 'ccapav-case-done': item.done }">{{ item.status }}</span></td>
+              <td class="ccapav-case-end"><span class="ccapav-case-open">{{ item.action }}</span></td>
+            </tr>
+          </tbody>
+        </table>
       </section>
       <section v-else class="card"><EmptyState title="아직 CAPA로 넘어온 사건이 없어요" text="RCA 보고서를 승인하면 그 사건의 CAPA가 여기에 보여요"><RouterLink class="btn" to="/qa/reports">보고서 관리에서 승인하기</RouterLink></EmptyState></section>
     </template>
@@ -98,14 +99,23 @@ watch([loading, () => state.loading], async ([first, second]) => { if (first || 
 .ccapav-cases { padding: var(--space-24); display: grid; gap: var(--space-12); }
 .ccapav-cases h2 { margin: 0; font-size: var(--font-18); font-weight: 700; }
 .ccapav-cases h2 span { margin-left: var(--space-4); color: var(--text-secondary); font-weight: 500; }
-.ccapav-cases ul { margin: 0; padding: 0; list-style: none; display: grid; }
-.ccapav-case { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-16); padding: var(--space-12) var(--space-8); border-radius: var(--radius-12); color: inherit; text-decoration: none; }
+.ccapav-cases { padding: var(--space-20) var(--space-16) var(--space-16); overflow-x: auto; }
+.ccapav-cases h2 { padding: 0 var(--space-12); }
+.ccapav-cases table { width: 100%; border-collapse: collapse; }
+.ccapav-cases th { padding: var(--space-4) var(--space-12); text-align: left; font-size: var(--font-13); font-weight: 500; color: var(--text-secondary); }
+.ccapav-cases td { padding: 0 var(--space-12); height: calc(var(--space-24) * 2); font-size: var(--font-15); color: var(--text-sub-strong); white-space: nowrap; }
+.ccapav-case { position: relative; }
 .ccapav-case:hover { background: var(--surface-muted); }
-.ccapav-case-icon { width: calc(var(--space-24) * 2); height: calc(var(--space-24) * 2); display: grid; place-items: center; border-radius: 50%; background: var(--action-primary-tint); }
-.ccapav-case-text { display: grid; gap: var(--space-4); min-width: 0; }
-.ccapav-case-text b { font-size: var(--font-17); font-weight: 700; color: var(--text-primary); }
-.ccapav-case-text small { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); font-size: var(--font-14); color: var(--text-sub-strong); }
-.ccapav-case-text i { width: 1px; height: var(--space-12); background: var(--border-control); }
-.ccapav-case-done { color: var(--action-primary-pressed); font-weight: 600; }
-.ccapav-case-go { padding: var(--space-8) var(--space-12); border-radius: var(--radius-8); background: var(--action-primary-tint); color: var(--action-primary-pressed); font-size: var(--font-14); font-weight: 600; white-space: nowrap; }
+.ccapav-case > td:first-child { border-radius: var(--radius-12) 0 0 var(--radius-12); }
+.ccapav-case > td:last-child { border-radius: 0 var(--radius-12) var(--radius-12) 0; }
+.ccapav-case-go { font-weight: 600; color: var(--text-primary); text-decoration: underline; text-underline-offset: var(--space-4); }
+/* 줄 어디를 눌러도 열리도록 링크의 누르는 자리를 줄 전체로 넓힌다 */
+.ccapav-case-go::after { content: ''; position: absolute; inset: 0; }
+.ccapav-case-go:focus-visible { outline: 2px solid var(--action-primary); outline-offset: 2px; border-radius: var(--radius-8); }
+.ccapav-case-status { display: inline-flex; align-items: center; gap: var(--space-8); font-weight: 600; color: var(--text-primary); }
+.ccapav-case-status::before { content: ''; width: var(--space-8); height: var(--space-8); border-radius: 50%; background: var(--border-control); }
+.ccapav-case-done::before { background: var(--action-primary); }
+.ccapav-case-end { width: 1%; text-align: right; }
+.ccapav-case-open { display: inline-block; padding: var(--space-4) var(--space-8); border-radius: var(--radius-8); background: var(--action-neutral); color: var(--text-primary); font-size: var(--font-13); font-weight: 600; }
+.ccapav-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>

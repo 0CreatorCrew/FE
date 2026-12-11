@@ -63,6 +63,7 @@ watch(() => [loading.value, rows.value.length], ([loading, count]) => { if (!loa
   <TopBar :crumbs="[{ label: 'RCA 분석' }]" />
   <div class="rlist-wrap">
     <section v-if="loading || rows.length" class="card rlist">
+      <header class="rlist-head"><h2>분석 기록 <span v-if="!loading" class="num">{{ rows.length }}</span></h2></header>
       <table ref="table">
         <thead>
           <tr><th scope="col">배치</th><th scope="col">유형</th><th scope="col">제품</th><th scope="col">원인 후보</th><th scope="col">마지막 분석</th><th scope="col">상태</th><th scope="col" class="rlist-end"><span class="rlist-hide">지우기</span></th></tr>
@@ -106,13 +107,18 @@ watch(() => [loading.value, rows.value.length], ([loading, count]) => { if (!loa
 
 <style scoped>
 .rlist-wrap { padding: var(--space-8) var(--space-24) 104px var(--space-8); }
-.rlist { padding: var(--space-8) var(--space-12); }
+.rlist { padding: var(--space-20) var(--space-16) var(--space-16); }
+.rlist-head { padding: 0 var(--space-12) var(--space-12); }
+.rlist-head h2 { margin: 0; font-size: var(--font-18); font-weight: 700; }
+.rlist-head h2 span { margin-left: var(--space-4); color: var(--text-secondary); font-weight: 500; }
 .rlist table { width: 100%; border-collapse: collapse; }
-.rlist th { padding: 14px 16px; text-align: left; font-size: var(--font-13); font-weight: 600; color: var(--text-secondary); }
-.rlist td { padding: 0 16px; height: 60px; font-size: var(--font-15); color: var(--text-sub-strong); border-top: 1px solid var(--surface-muted); white-space: nowrap; }
+.rlist th { padding: var(--space-4) var(--space-12); text-align: left; font-size: var(--font-13); font-weight: 500; color: var(--text-secondary); }
+.rlist td { padding: 0 var(--space-12); height: calc(var(--space-24) * 2); font-size: var(--font-15); color: var(--text-sub-strong); white-space: nowrap; }
+.rlist-row > td:first-child { border-radius: var(--radius-12) 0 0 var(--radius-12); }
+.rlist-row > td:last-child { border-radius: 0 var(--radius-12) var(--radius-12) 0; }
 .rlist td small { font-size: var(--font-13); }
 .rlist-row { cursor: pointer; transition: background 0.12s ease; }
-.rlist-row:hover { background: #f7f8fa; }
+.rlist-row:hover { background: var(--surface-muted); }
 .rlist-go { font-weight: 600; color: var(--text-primary); text-decoration: none; border-radius: 6px; }
 .rlist-go:focus-visible, .rlist-del:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 2px; }
 .rlist .rlist-end { width: 150px; padding: 0 12px 0 0; text-align: right; }

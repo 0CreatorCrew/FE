@@ -77,6 +77,7 @@ const ariaSort = key => props.sortKey === key ? (props.direction === 'asc' ? 'as
       </div>
       <ReportListFilters :id-prefix="idPrefix" :options="filterOptions" :values="filterValues" :loading="loading" :pending="pending" :pending-label="pendingLabel" :search="search" :search-label="searchLabel" :search-max-length="pagination ? 100 : null" @apply="emit('filter', $event)" @pending="emit('pending', $event)" @search="emit('search', $event)" />
       <section class="card rlp-list" aria-label="보고서 목록">
+        <header class="rlp-head"><h2>보고서 <span v-if="!loading" class="num">{{ rows.length }}</span></h2></header>
         <div class="rlp-scroll">
           <table class="rlp-table" :class="{ 'rlp-table-empty': !loading && !refreshing && !rows.length }">
             <thead v-if="loading" aria-hidden="true"><tr class="rlp-sk-head"><th v-for="column in columns" :key="column.key"><Sk w="56px" h="12px" /></th><th><Sk w="10px" h="12px" /></th></tr></thead>
@@ -161,7 +162,10 @@ button.rlp-summary:active { transform: scale(var(--press-scale)); }
 .rlp-text b { font-size: var(--font-17); font-weight: 700; }
 .rlp-text strong { font-size: var(--font-30); font-weight: 700; line-height: 1.15; }
 .rlp-body .rlp-failure { flex: 1 0 auto; min-height: 0; }
-.rlp-list { flex: 1 0 auto; display: flex; flex-direction: column; min-height: 0; padding: var(--space-8) 0; border-radius: var(--radius-24); }
+.rlp-list { flex: 1 0 auto; display: flex; flex-direction: column; min-height: 0; padding: var(--space-20) var(--space-16) var(--space-16); border-radius: var(--radius-24); }
+.rlp-head { padding: 0 var(--space-12) var(--space-12); }
+.rlp-head h2 { margin: 0; font-size: var(--font-18); font-weight: 700; }
+.rlp-head h2 span { margin-left: var(--space-4); color: var(--text-secondary); font-weight: 500; }
 .rlp-scroll { flex: 1 0 auto; display: flex; flex-direction: column; overflow-x: auto; }
 .rlp-list table { width: 100%; border-collapse: collapse; }
 .rlp-table { flex: none; min-width: 860px; }
@@ -169,16 +173,18 @@ button.rlp-summary:active { transform: scale(var(--press-scale)); }
 .rlp-table-empty { flex: 1 0 auto; }
 .rlp-table-empty > thead { height: 0; }
 .rlp-table-empty > tbody { height: 100%; }
-/* 스켈레톤 줄은 실제 머리 줄(54)과 본문 줄(61)의 높이를 그대로 쓴다 */
-.rlp-sk-head { height: 54px; }
-.rlp-sk-row { height: 61px; }
-.rlp-list th { padding: var(--space-8) var(--space-12); font-size: var(--font-15); font-weight: 500; color: var(--text-sub-strong); text-align: left; }
+/* 스켈레톤 줄은 실제 머리 줄(44)과 본문 줄(54)의 높이를 그대로 쓴다 */
+.rlp-sk-head { height: 44px; }
+.rlp-sk-row { height: 54px; }
+.rlp-list th { padding: var(--space-4) var(--space-12); font-size: var(--font-13); font-weight: 500; color: var(--text-secondary); text-align: left; }
 .rlp-sort { display: inline-flex; align-items: center; gap: var(--space-8); padding: var(--space-8) 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
 .rlp-sort:focus-visible, .rlp-go:focus-visible { outline: 2px solid var(--action-primary); outline-offset: 2px; border-radius: var(--radius-8); }
 .rlp-idle { color: var(--text-secondary); }
-.rlp-list th:first-child, .rlp-list td:first-child { padding-left: var(--space-24); }
-.rlp-list td { padding: var(--space-16) var(--space-12); border-top: 1px solid var(--border-line); white-space: nowrap; }
-.rlp-list td:last-child { width: var(--btn-h-md); padding-right: var(--space-24); color: var(--text-secondary); text-align: right; }
+.rlp-list th:first-child, .rlp-list td:first-child { padding-left: var(--space-12); }
+.rlp-row > td:first-child, .rlp-actionable > td:first-child { border-radius: var(--radius-12) 0 0 var(--radius-12); }
+.rlp-row > td:last-child, .rlp-actionable > td:last-child { border-radius: 0 var(--radius-12) var(--radius-12) 0; }
+.rlp-list td { padding: var(--space-12); white-space: nowrap; }
+.rlp-list td:last-child { width: var(--btn-h-md); padding-right: var(--space-12); color: var(--text-secondary); text-align: right; }
 .rlp-bold { font-weight: 700; }
 .rlp-row, .rlp-document { position: relative; }
 .rlp-row:hover, .rlp-actionable:hover { background: var(--surface-muted); }
