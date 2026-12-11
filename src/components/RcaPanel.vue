@@ -189,7 +189,7 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
 .rp-capa li:first-child { border-top: 0; }
 .rp-capa label { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; cursor: pointer; }
 .rp-capa.sent label { cursor: default; }
-.rp-capa input { width: 18px; height: 18px; accent-color: #3182f6; flex: none; }
+.rp-capa input { flex: none; }
 .rp-capa b { font-size: 15px; font-weight: 500; color: #191f28; }
 .rp-capa li.off b { color: #6b7684; text-decoration: line-through; }
 .rp-kind { flex: none; font-size: 12px; font-weight: 600; height: 22px; padding: 0 9px; border-radius: 11px; display: inline-flex; align-items: center; background: #ffeeee; color: #d22030; }
