@@ -148,12 +148,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .acts button { height: var(--btn-h-xl); border: 0; border-radius: var(--radius-16); font: inherit; font-size: var(--font-16); font-weight: 600; cursor: pointer; transition: transform 0.1s ease-in-out, background 0.2s var(--ease-out); }
 .acts button:disabled { cursor: wait; opacity: 0.6; }
 .acts button:active { transform: scale(var(--press-scale)); }
-.acts button:focus-visible { outline: 2px solid color-mix(in srgb, var(--action-primary) 55%, transparent); outline-offset: 2px; }
+.acts button:focus-visible { outline: none; filter: brightness(0.94); }
 .later { background: var(--surface-muted); color: var(--text-sub-strong); }
 .later:hover { background: var(--action-neutral); }
-/* 주 단추는 알림 종류와 상관없이 기준색 파랑 */
+/* 주 단추: 모양은 같고, 수율 일탈만 빨강, 나머지는 기준색 파랑 */
 .go { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-4); background: var(--action-primary); color: var(--text-on-accent); }
 .go:hover { background: var(--action-primary-pressed); }
+.deviation .go { background: var(--status-danger); }
+.deviation .go:hover { background: var(--status-danger-strong); }
 .go svg { transition: transform 0.2s var(--ease-out); }
 .go:hover svg { transform: translateX(var(--space-4)); }
 /* 나타나고 사라지는 움직임. 이름이 템플릿의 name에만 나오므로 지울 때 조심한다 */

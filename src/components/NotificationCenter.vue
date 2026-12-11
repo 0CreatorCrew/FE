@@ -161,7 +161,9 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
 .nc-action svg { flex: none; }
 .nc-action:disabled { opacity: 0.6; cursor: wait; }
 .nc-action:active, .nc-close:active { transform: scale(var(--press-scale)); }
-.nc-action:focus-visible, .nc-close:focus-visible { outline: 2px solid var(--nc-accent, var(--action-primary-pressed)); outline-offset: 2px; }
+.nc-action:focus-visible { outline: 2px solid var(--nc-accent, var(--action-primary-pressed)); outline-offset: 2px; }
+/* 닫기 단추는 테두리 없이, 초점은 옅은 바탕으로 알린다 */
+.nc-close:focus-visible { outline: none; background: var(--action-neutral); }
 .nc-sk-card > div { display: grid; gap: var(--space-8); }
 .nc-cards-move, .nc-cards-enter-active, .nc-cards-leave-active { transition: transform 0.25s var(--ease-out), opacity 0.2s var(--ease-out); }
 .nc-cards-leave-active { position: absolute; left: var(--space-16); right: var(--space-16); }

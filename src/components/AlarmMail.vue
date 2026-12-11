@@ -40,8 +40,8 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
       <div class="amail-flap">
         <svg viewBox="0 0 168 92" width="168" height="92">
           <defs>
-            <linearGradient id="amail-f1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" /><stop offset="1" stop-color="#ebe7fa" /></linearGradient>
-            <linearGradient id="amail-f2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a99cf2" /><stop offset="1" stop-color="#d3cbfa" /></linearGradient>
+            <linearGradient id="amail-f1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color: var(--surface-card)" /><stop offset="1" style="stop-color: var(--am-e4)" /></linearGradient>
+            <linearGradient id="amail-f2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color: var(--am-e1)" /><stop offset="1" style="stop-color: var(--am-e2)" /></linearGradient>
           </defs>
           <path d="M0 0H168L93.500 79.500Q84 89 74.500 79.500Z" fill="url(#amail-f1)" />
           <path class="amail-in" d="M0 0H168L93.500 79.500Q84 89 74.500 79.500Z" fill="url(#amail-f2)" />
@@ -68,7 +68,7 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
       </div>
       <svg class="amail-front" viewBox="0 0 168 124" width="168" height="124">
         <defs>
-          <linearGradient id="amail-b1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" /><stop offset="0.6" stop-color="#f4f2fc" /><stop offset="1" stop-color="#dcd6f3" /></linearGradient>
+          <linearGradient id="amail-b1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color: var(--surface-card)" /><stop offset="0.6" style="stop-color: var(--am-e5)" /><stop offset="1" style="stop-color: var(--am-e3)" /></linearGradient>
         </defs>
         <path d="M0 30A30 30 0 0 1 8.800 8.800L75 80.500Q84 86.500 93 80.500L159.200 8.800A30 30 0 0 1 168 30V94A30 30 0 0 1 138 124H30A30 30 0 0 1 0 94Z" fill="url(#amail-b1)" />
       </svg>
@@ -80,13 +80,13 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 
 <style scoped>
 .amail-float { position: relative; z-index: 2; margin-top: 118px; zoom: 0.86; display: grid; justify-items: center; animation: amail-float 3.4s ease-in-out 3; }
-.amail { position: relative; width: 168px; height: 124px; --a1: #ff8f98; --a2: #e42939; --ac: #f04452; --ag: rgba(240, 68, 82, 0.6); transform-origin: 50% 100%; animation: amail-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.amail { position: relative; width: 168px; height: 124px; --a1: #ff8f98; --a2: #e42939; --ac: #f04452; --ag: rgba(240, 68, 82, 0.6); --am-e1: color-mix(in srgb, var(--ac) 46%, var(--surface-card)); --am-e2: color-mix(in srgb, var(--ac) 28%, var(--surface-card)); --am-e3: color-mix(in srgb, var(--ac) 18%, var(--surface-card)); --am-e4: color-mix(in srgb, var(--ac) 11%, var(--surface-card)); --am-e5: color-mix(in srgb, var(--ac) 5%, var(--surface-card)); transform-origin: 50% 100%; animation: amail-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .amail.trend { --a1: var(--status-warn-surface); --a2: var(--status-warn); --ac: var(--status-warn); --ag: color-mix(in srgb, var(--status-warn) 60%, transparent); --amail-ink: var(--text-primary); }
 /* 일반 알림: 기준색 파랑 */
 .amail.amail-unlinked { --a1: color-mix(in srgb, var(--action-primary) 55%, var(--surface-card)); --a2: var(--action-primary-pressed); --ac: var(--action-primary); --ag: color-mix(in srgb, var(--action-primary) 45%, transparent); --amail-ink: var(--text-on-accent); }
 .amail.amail-unlinked .amail-ball { box-shadow: 0 8px 12px -4px var(--ag), inset 0 -4px 6px color-mix(in srgb, var(--action-primary-pressed) 45%, transparent); }
 .amail.amail-revision { --a1: var(--action-primary); --a2: var(--action-primary-pressed); --ac: var(--action-primary-pressed); --ag: color-mix(in srgb, var(--action-primary) 40%, transparent); --amail-ink: var(--text-on-accent); }
-.amail-back { position: absolute; inset: 0; border-radius: 30px; background: linear-gradient(180deg, #a99cf2 0%, #cfc6fa 50%, #ece8ff 100%); box-shadow: inset 0 10px 18px rgba(80, 60, 190, 0.35), 0 18px 26px -14px rgba(80, 70, 160, 0.5); }
+.amail-back { position: absolute; inset: 0; border-radius: 30px; background: linear-gradient(180deg, var(--am-e1) 0%, var(--am-e2) 50%, var(--am-e4) 100%); box-shadow: inset 0 10px 18px color-mix(in srgb, var(--a2) 30%, transparent), 0 18px 26px -14px color-mix(in srgb, var(--a2) 40%, transparent); }
 .amail-flap { position: absolute; left: 0; top: 0; z-index: 4; width: 168px; height: 92px; transform-origin: 50% 0; filter: drop-shadow(0 5px 6px rgba(90, 80, 160, 0.22)); animation: amail-flap 0.55s cubic-bezier(0.45, 0, 0.25, 1) 0.45s both; }
 .amail-flap svg, .amail-note svg, .amail-ball svg { display: block; }
 .amail-flap svg { clip-path: inset(0 round 30px 30px 0 0); }
