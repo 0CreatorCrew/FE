@@ -1,5 +1,5 @@
 <script setup>
-import { capaListBack } from '../qaCapaList'
+import { capaListBack, capaAnalysisReportOrigin } from '../qaCapaList'
 import { capaReportVisible } from '../capaReportVisibility'
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -35,7 +35,7 @@ async function approved() {
  const target = qaServerWorkflowTarget({ incidentId: report.incident_id, code: report.report.code, batch: report.report.batch }, auth.user, {}, 'capa')
  if (target) await router.push(target)
 }
-const reportTo = computed(() => data.value ? { path: quality.value ? `/qa/capa/incidents/${data.value.incident_id}/report` : `/reports/incidents/${data.value.incident_id}/capa`, query: { code: data.value.report.code, batch: data.value.report.batch, docNo: data.value.capa_no } } : null)
+const reportTo = computed(() => data.value ? { path: quality.value ? `/qa/capa/incidents/${data.value.incident_id}/report` : `/reports/incidents/${data.value.incident_id}/capa`, query: { code: data.value.report.code, batch: data.value.report.batch, docNo: data.value.capa_no }, state: capaAnalysisReportOrigin(data.value, route, auth.user, window.history.state) } : null)
 </script>
 <template>
  <TopBar :crumbs="[{label:listBack?.label ?? '수율 대시보드',to:back},{label:'CAPA 분석'}]"><CapaPlanDecision v-if="quality && data?.status === 'CAPA 보고서 작성 중'" :report="data" reanalyze @changed="approved" /><RouterLink v-else-if="reportTo && capaReportVisible(data)" class="btn btn-lg" :to="reportTo">CAPA 보고서 보기</RouterLink></TopBar>

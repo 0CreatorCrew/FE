@@ -61,3 +61,18 @@ export function capaListBack(data, state, user) {
     origin.incidentId === data?.incident_id && origin.code === data?.report?.code && origin.batch === data?.report?.batch
     ? { label: 'CAPA 관리', to: { path: '/qa/capa' } } : null
 }
+
+export function capaAnalysisReportOrigin(data, route, user, state = {}) {
+  if (user?.role !== ROLE.QUALITY || !user.personId || route.path !== `/qa/capa/incidents/${data?.incident_id}/analysis`) return {}
+  return { qaCapaAnalysisOrigin: { personId: user.personId, incidentId: data.incident_id,
+    code: data.report.code, batch: data.report.batch, docNo: data.capa_no,
+    query: JSON.parse(JSON.stringify(route.query)),
+    ...(capaListBack(data, state, user) ? { list: { ...state.qaCapaListOrigin } } : {}) } }
+}
+export function capaAnalysisReportBack(data, state, user) {
+  const origin = state?.qaCapaAnalysisOrigin
+  if (user?.role !== ROLE.QUALITY || !user.personId || origin?.personId !== user.personId ||
+    origin.incidentId !== data?.incident_id || origin.code !== data?.report?.code || origin.batch !== data?.report?.batch || origin.docNo !== data?.capa_no) return null
+  return { label: 'CAPA 관리', to: { path: `/qa/capa/incidents/${data.incident_id}/analysis`, query: { ...origin.query, code: origin.code, batch: origin.batch },
+    state: origin.list ? { qaCapaListOrigin: { ...origin.list } } : {} } }
+}

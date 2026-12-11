@@ -1,6 +1,6 @@
 import { reactive } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
-import { capaListTarget, capaListBack, mockCapaListRow, serverCapaListRow, uniqueCapaRows, readServerCapaList } from './qaCapaList'
+import { capaAnalysisReportOrigin, capaAnalysisReportBack, capaListTarget, capaListBack, mockCapaListRow, serverCapaListRow, uniqueCapaRows, readServerCapaList } from './qaCapaList'
 import { createQaCapaList } from './qaCapaListState'
 import { CAPA_STATE } from './qaCapa'
 import { QA_REVIEW } from './reviews'
@@ -109,4 +109,15 @@ it('mock·서버 CAPA 717은 목록과 사이드바 공유 자료에서 제외�
   const api = { incidents: vi.fn(async () => ({ offset: 0, limit: 100, total: 2, items: [{ ...past, documents: [{ kind: 'capa', available: true }] }, incident(9)] })), capaReport: vi.fn() }
   expect((await readServerCapaList(api, {})).map(row => row.batch)).toEqual(['851'])
   expect(api.capaReport).not.toHaveBeenCalled()
+})
+
+
+it('CAPA 분석에서 연 보고서는 동일 계정·사건·문서의 분석 화면으로 복귀한다', () => {
+  const data = { incident_id: 9, capa_no: 'CAPA-9', report: { code: '13', batch: '851' } }, user = { personId: 7, role: 'quality' }
+  const route = { path: '/qa/capa/incidents/9/analysis', query: { code: '13', batch: '851', capaCause: 'R1' } }
+  const state = capaAnalysisReportOrigin(data, route, user)
+  expect(capaAnalysisReportBack(data, state, user)).toMatchObject({ label: 'CAPA 관리', to: route })
+  expect(capaAnalysisReportBack(data, state, { ...user, personId: 8 })).toBeNull()
+  expect(capaAnalysisReportBack({ ...data, capa_no: 'other' }, state, user)).toBeNull()
+  expect(capaAnalysisReportBack(data, {}, user)).toBeNull()
 })
