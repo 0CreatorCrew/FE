@@ -88,7 +88,7 @@ describe('캠페인 표시 자리와 실제 데이터 분리', () => {
   })
 })
 
-it('실제 SVG 미수신 요소는 포커스·측정값·히트영역이 없고 번호와 점선만 가진다', () => {
+it('실제 SVG 미수신은 포커스·측정값 없이 hover 영역과 정렬된 번호·점선만 가진다', () => {
   const template = source.match(/<g\s+v-for="\(b, i\) in slotsOf\(r\)"[\s\S]*?<\/g>/)[0]
   const render = new Function('Vue', compile(template, { mode: 'function' }).code)(Vue)
   const placeholder = yieldCampaignDisplay(run([])).slots[0]
@@ -115,7 +115,10 @@ it('실제 SVG 미수신 요소는 포커스·측정값·히트영역이 없고 
   expect(vnode.props['aria-label']).toBe('Batch 850, 미수신')
   const flatten = (node) => [node, ...(Array.isArray(node?.children) ? node.children.flatMap(flatten) : [])]
   const nodes = flatten(vnode)
-  expect(nodes.some((n) => n.props?.class === 'hit')).toBe(false)
+  expect(nodes.some((n) => n.props?.class === 'hit')).toBe(true)
+  const stem = nodes.find(n => n.type === 'line' && n.props.class === 'stem')
+  expect(stem.props.y1).toBe(20)
+  expect(stem.props.y2).toBe(128)
   expect(nodes.some((n) => n.type === 'line' && n.props.class === 'stem')).toBe(true)
   expect(nodes.filter((n) => n.type === 'circle')).toHaveLength(1)
   expect(nodes.some((n) => n.type === 'text' && String(n.children) === '850')).toBe(true)

@@ -71,20 +71,20 @@ function placeTip() {
   const middle = Math.max(8 + TIP_HALF, Math.min(window.innerHeight - 8 - TIP_HALF, box.top + box.height / 2))
   hoverBox.value = { left: box.left, right: box.right, top: box.top, bottom: box.bottom, middle }
 }
-function hoverOn(b, event) { if (isYieldPlaceholder(b)) return; hoverEl = event.currentTarget; placeTip(); hover.value = b.no }
+function hoverOn(b, event) { hoverEl = event.currentTarget; placeTip(); hover.value = b.no }
 // 풍선이 떠 있는 동안 화면이나 차트가 스크롤되면 칸을 따라가게 다시 잰다
 const followTip = () => { if (hover.value != null) placeTip() }
 window.addEventListener('scroll', followTip, { capture: true, passive: true })
 onBeforeUnmount(() => window.removeEventListener('scroll', followTip, { capture: true }))
 // 값 풍선을 그릴 배치: 이 줄에 올려 둔 배치가 있으면 그것 하나, 없으면 없음
 const tipOf = (r) => {
-  const i = r.batches.findIndex((b) => b.no === hover.value)
+  const i = slotsOf(r).findIndex((b) => b.no === hover.value)
   if (i < 0) return []
   const box = hoverBox.value, at = yieldTooltipLayout(box, { left: 8, width: window.innerWidth - 16 })
   // 양쪽 옆에 자리가 없으면(좁은 화면) 올린 칸을 덮지 않게 칸 아래에 두고, 아래에도 자리가 없으면 칸 위에 둔다
   const beside = at.left >= box.right || at.left + at.width <= box.left
   // 풍선 높이는 줄 수에 따라 다르다(머리 줄 60에 값 한 줄마다 32). 제 높이로 재야 칸과의 틈이 8로 맞는다
-  const b = r.batches[i], rows = b.yield == null ? 1 : lowerOf(b) != null ? 3 : 2
+  const b = slotsOf(r)[i], rows = b.yield == null ? 1 : lowerOf(b) != null ? 3 : 2
   return [{ b, ...at, top: beside ? box.middle : yieldTooltipTop(box, window.innerHeight, (60 + 32 * rows) / 2) }]
 }
 
@@ -363,8 +363,8 @@ const plotTones = (r) => {
   })
   return tones
 }
-const tipState = (b) => REAL_YIELD ? b.serverState ?? '상태 기록 없음' : (b.state === 'running' ? '현재 공정' : b.state === 'planned' ? '예정' : active(b) ? '조치 필요' : below(b) ? '종결' : '정상')
-const tipTone = (b) => (b.state === 'running' ? 'run' : b.state === 'planned' ? 'plan' : below(b) ? 'bad' : 'good')
+const tipState = (b) => isYieldPlaceholder(b) ? YIELD_STATE.PLANNED : REAL_YIELD ? b.serverState ?? '상태 기록 없음' : (b.state === 'running' ? '현재 공정' : b.state === 'planned' ? '예정' : active(b) ? '조치 필요' : below(b) ? '종결' : '정상')
+const tipTone = (b) => isYieldPlaceholder(b) ? 'plan' : (b.state === 'running' ? 'run' : b.state === 'planned' ? 'plan' : below(b) ? 'bad' : 'good')
 const gap = (b) => lowerOf(b) == null ? null : Math.abs(b.yield - lowerOf(b)).toFixed(3)
 // 묶음이 언제부터 언제까지였는지. 아직 돌고 있으면 끝을 "진행 중"으로 적는다.
 function period(r) {
@@ -812,7 +812,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
 v-for="(b, i) in slotsOf(r)" :key="b.no" class="b" :class="[b.state, { 'yield-placeholder': isYieldPlaceholder(b), off: !isYieldPlaceholder(b) && month && !inMonth(b), sel: !isYieldPlaceholder(b) && b.no === open, pick: !isYieldPlaceholder(b) && b.no === pickedNo, act: active(b), low: below(b) && !active(b) }]"
                     :tabindex="isYieldPlaceholder(b) ? null : 0" :role="isYieldPlaceholder(b) ? 'img' : 'button'" :aria-label="'Batch ' + b.no + (isYieldPlaceholder(b) ? ', 미수신' : b.yield != null ? ', 수율 ' + fx(b.yield) : '')"
                     @click="toggle(b)" @keydown.enter="toggle(b)" @keydown.space.prevent="toggle(b)" @mouseenter="hoverOn(b, $event)" @mouseleave="hover = null" @focus="hoverOn(b, $event)" @blur="hover = null">
-                    <rect v-if="!isYieldPlaceholder(b)" class="hit" :x="i * cw(r) + 3" y="0" :width="cw(r) - 6" :height="H" rx="14" />
+                    <rect class="hit" :x="i * cw(r) + 3" y="0" :width="cw(r) - 6" :height="H" rx="14" />
                     <template v-if="b.yield != null">
                       <line v-if="!below(b) && TOP + PLOT + 8 - y(b.yield) > 16" class="drop" :x1="x(i, r)" :x2="x(i, r)" :y1="yy(b, i, r)" :y2="TOP + PLOT + 8" />
                       <template v-if="active(b)">
@@ -823,7 +823,7 @@ v-for="(b, i) in slotsOf(r)" :key="b.no" class="b" :class="[b.state, { 'yield-pl
                       <text :x="x(i, r)" :y="TOP + PLOT + 28" text-anchor="middle" class="val num" :class="{ lowv: below(b) }">{{ b.yield.toFixed(2) }}</text>
                     </template>
                     <template v-if="b.state !== 'done'">
-                      <line v-if="isYieldPlaceholder(b) || b.state === 'planned'" :x1="x(i, r)" :x2="x(i, r)" :y1="TOP + 26" :y2="H - 40" class="stem" />
+                      <line v-if="isYieldPlaceholder(b) || b.state === 'planned'" :x1="x(i, r)" :x2="x(i, r)" :y1="TOP" :y2="TOP + PLOT + 8" class="stem" />
                       <text :x="x(i, r)" :y="TOP + 16" text-anchor="middle" class="st" :class="b.state">{{ b.state === 'running' ? '현재 공정' : '' }}</text>
                     </template>
                     <circle class="tag" :cx="x(i, r)" :cy="H - 24" r="20" />
@@ -843,7 +843,7 @@ class="tip btip"
                       <p><span>하한</span><b class="num" :title="b.history ? '연속 생산 하한' : undefined">{{ fx(lowerOf(b)) }}</b></p>
                       <p v-if="lowerOf(b) != null"><span>차이</span><b class="num" :class="below(b) ? 'bad' : 'good'">{{ below(b) ? '-' : '+' }}{{ gap(b) }}</b></p>
                     </template>
-                    <p v-else><span>타정 수율</span><b class="none">{{ b.state === 'running' ? '타정이 끝나면 나옴' : b.state === 'planned' ? '아직 시작 전' : '기록 없음' }}</b></p>
+                    <p v-else><span>타정 수율</span><b class="none">{{ b.state === 'running' ? '타정이 끝나면 나옴' : isYieldPlaceholder(b) || b.state === 'planned' ? '아직 시작 전' : '기록 없음' }}</b></p>
                   </div>
                 </template>
                 </PlotScope>
@@ -1053,7 +1053,7 @@ g.act .pt { fill: var(--status-danger); stroke: var(--surface-card); stroke-widt
 .st.running { fill: var(--accent-ink); font-weight: 700; }
 g.yield-placeholder .tag { fill: var(--surface-muted); stroke: var(--border-line); stroke-width: 1; }
 g.yield-placeholder .no { fill: var(--text-tertiary); }
-g.b.yield-placeholder { opacity: 0.6; cursor: default; pointer-events: none; }
+g.b.yield-placeholder { opacity: 0.6; cursor: default; }
 .stem { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
 g.pick.act .no, g.pick.running .no { fill: inherit; }
 /* 하한 아래로 떨어진 점에서 파장이 천천히 계속 퍼진다 */
