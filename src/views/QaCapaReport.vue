@@ -1,4 +1,5 @@
 <script setup>
+import { useSidebarDocumentDisplayed } from '../useSidebarHistory'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { beginReportVisit } from '../reportStarts'
@@ -39,6 +40,7 @@ const mockLoad = useLoad(() => realQuery.value ? null : api.qaCapaReport(...scop
 const load = computed(() => realQuery.value ? processMode.value ? process : actual : mockLoad)
 const data = computed(() => load.value.data.value), loading = computed(() => load.value.loading.value), error = computed(() => load.value.error.value)
 const reload = () => load.value.reload()
+useSidebarDocumentDisplayed(() => data.value, () => loading.value, () => error.value, () => realQuery.value)
 const mockState = reactive({ report: null, source: null, status: CAPA_REPORT_STATE.DRAFT, revision: 0, processing: false, error: '' })
 const state = computed(() => realQuery.value ? processMode.value ? { report: data.value?.report, server: data.value, processing: false, error: '' } : planStage.value ? planActual.form.value : actual.state : mockState)
 const editor = ref(null), validation = ref(null)

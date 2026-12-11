@@ -1,4 +1,6 @@
 <script setup>
+import { useSidebarDisplayed } from '../useSidebarHistory'
+import { sidebarBatchRecords } from '../sidebarHistoryData'
 import { demoCurrentBatchDisplay } from '../demoCurrentBatch'
 import { chartReplay, leaveChart, shouldPlayChart } from '../chartReplay'
 import { hasPendingCapaFocus, withoutCapaContext } from '../qaCapa'
@@ -120,6 +122,8 @@ const liveDisplayRuns = computed(() => liveRuns.value.map(run => REAL_YIELD ? de
 // 과거 이력은 제품과 기간을 서버에 보내 받는다. 단추나 날짜를 바꿀 때마다 다시 받고, 늦게 온 앞 응답은 버린다
 const past = reactive({ runs: [], count: 0, below: 0, loading: false, error: null, key: '' })
 const onHistory = computed(() => (route.path.endsWith('/history') && !month.value) || (REAL_YIELD && !!month.value))
+useSidebarDisplayed(() => product.value, () => !loading.value && !error.value && !dashboard.stale?.value && !onHistory.value && !month.value,
+  value => sidebarBatchRecords(value.runs, code.value, REAL_YIELD ? 'server' : 'mock'))
 // 끝 날짜 칸을 비우면 오늘까지로 본다
 const pastTo = computed(() => to.value || (REAL_YIELD ? '' : today.value))
 // 품질 화면의 조건 중 과거 이력 결과를 바꾸는 것만 넣는다(고른 배치가 바뀔 때마다 다시 받지 않게)
