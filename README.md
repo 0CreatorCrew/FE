@@ -1062,3 +1062,7 @@ npm run dev -- --host 127.0.0.1 --port 5200 --strictPort
 ## #129 현재 공정 표시
 
 공정·QA 실시간 차트의 현재 공정 표시는 [설정·판정·검증 기록](docs/demo-current-batch-transition.md)을 따른다. 실제 API를 유지하며 `VITE_DEMO_CURRENT_BATCH`가 미설정·빈 값·`true`이면 기본 on, 명시적 `false`이면 off다. 실제 기록이 조회되면 서버 상태를 우선한다. Dockerfile과 실제 Deploy workflow가 네 시연 설정을 빌드 단계에 전달하며 Kubernetes 런타임 변수만으로는 결과물이 바뀌지 않는다.
+
+## #132 전면 알림 유형별 표시
+
+공정 `/system`, QA `/qa/system`에서 같은 Alarm/AlarmMail의 격리 견본을 확인한다. 견본의 mock/API는 자료 형태만 다르며 실제 큐·읽음·업무 요청을 변경하지 않는다. 유형별 조사·기존 역할 정책·설정·검증 범위는 [전면 알림 검토](docs/front-notification-presentation.md)를 따른다.
