@@ -4,10 +4,10 @@ const DEFAULT_CELL_WIDTH = 104
 const MIN_CELL_WIDTH = 76
 export const YIELD_TOOLTIP_WIDTH = 208
 
-export function yieldPlotLayout(batchCount, availableWidth) {
+export function yieldPlotLayout(batchCount, availableWidth, capacity = batchCount) {
   if (!Number.isInteger(batchCount) || batchCount <= 0) return { width: 0, cellWidth: 0, centers: [] }
   const cellWidth = Number.isFinite(availableWidth) && availableWidth > 0
-    ? Math.max(MIN_CELL_WIDTH, availableWidth / batchCount)
+    ? Math.max(MIN_CELL_WIDTH, availableWidth / Math.min(batchCount, capacity))
     : DEFAULT_CELL_WIDTH
   return { width: batchCount * cellWidth, cellWidth, centers: Array.from({ length: batchCount }, (_, i) => (i + 0.5) * cellWidth) }
 }

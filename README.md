@@ -1058,3 +1058,7 @@ npm run dev -- --host 127.0.0.1 --port 5200 --strictPort
 전용 FE 후보는 빈 포트를 확인한 5203이다. 인증·목록은 real, VITE_API_REAL은 `capaReport,saveCapaPlan,approveCapaPlan,capaEffectiveness,capaActions,capaAction,completionReport`만 지정한다. 계획 쓰기 키는 연결하지만 공유 사건에서 실행하지 않는다. QA 9/평가/완료보고서의 읽기는 real이고 해당 승인/쓰기 키는 이 조회 실행에서 켜지 않았다. 알림·수율·RCA는 mock이다.
 
 실제 요청은 인증·완료 사건 717(Code17/incident_id1)의 일반 GET 확인에 한정한다. 851 평가 GET·진행 SSE·업무 PATCH/승인 POST·알림 읽음·Agent·BE/DB/설정·다른 서버 조작은 하지 않는다. 활성 계획 저장/승인·실패·경합·승인 후 읽기 전용은 fixture 검증이다. 현재 통합본의 새 검사·실제 GET·실행 소스/모드·파일 해시·index tree는 저장소 밖 영구 recovery 검증 기록에 남긴다. 브라우저 배치·스타일 확인은 사용자 수행이며 이번 통합본 확인 전 merge commit/push·PR 작업은 하지 않는다.
+
+## #129 현재 공정 표시
+
+공정 엔지니어 실시간 차트의 선택적 현재 공정 표시는 [설정·판정·검증 기록](docs/demo-current-batch-transition.md)을 따른다. 실제 API를 유지하며 `VITE_DEMO_CURRENT_BATCH=true`로 켜고, 실제 기록이 조회되면 서버 상태를 우선한다. 기본값은 off다.
