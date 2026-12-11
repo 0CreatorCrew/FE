@@ -21,5 +21,5 @@ const target = computed(() => {
 </script>
 
 <template>
-  <RouterLink v-if="target" class="btn" :class="{ primary: !progress.capaCompleted, 'btn-lg': progress.capaCompleted }" :to="target" :title="record?.capaReportError">{{ label }}</RouterLink>
+  <RouterLink v-if="target" class="btn btn-lg" :class="{ primary: !progress.capaCompleted }" :to="target" :title="record?.capaReportError">{{ label }}</RouterLink>
 </template>

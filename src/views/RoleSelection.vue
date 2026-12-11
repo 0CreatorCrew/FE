@@ -218,7 +218,7 @@ const cut = computed(() => time.value > TOTAL - 0.45 || time.value < 0.25)
 </template>
 
 <style scoped>
-.rselect { position: relative; flex: 1; min-height: 100dvh; overflow: hidden; background: var(--bg-canvas); --ad-font: 'Pretendard Variable', Pretendard, 'Noto Sans KR', system-ui, sans-serif; font-family: var(--ad-font); }
+.rselect { position: relative; flex: 1; min-height: 100dvh; overflow: hidden; background: var(--bg-canvas); --ad-font: 'Pretendard Variable', Pretendard, 'Noto Sans KR Variable', system-ui, sans-serif; font-family: var(--ad-font); }
 .rselect :deep(*), .rselect :deep(.num) { font-family: var(--ad-font); }
 .rselect input, .rselect button { font-family: var(--ad-font); }
 .rselect-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -232,7 +232,8 @@ const cut = computed(() => time.value > TOTAL - 0.45 || time.value < 0.25)
 .rselect-back { transition: filter 0.6s ease, transform 0.6s ease; }
 
 /* 로그인 창: 유리처럼 비치는 판 하나를 화면 가운데에 둔다 */
-.rselect-card { position: absolute; left: 50%; top: 50%; width: min(420px, calc(100vw - var(--space-24) * 2)); margin: -240px 0 0 calc(min(420px, 100vw - var(--space-24) * 2) / -2); display: grid; justify-items: center; gap: var(--space-8); padding: calc(var(--space-16) * 2) calc(var(--space-16) * 2) var(--space-24); border-radius: var(--radius-24); border: 1px solid color-mix(in srgb, var(--surface-card) 80%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--action-primary-tint) 80%, transparent), color-mix(in srgb, var(--surface-card) 88%, transparent) 44%); backdrop-filter: blur(22px) saturate(1.2); box-shadow: 0 40px 80px -32px color-mix(in srgb, var(--text-primary) 50%, transparent), inset 0 1px 0 color-mix(in srgb, var(--surface-card) 90%, transparent); will-change: transform; z-index: 2; }
+/* 뒤의 영상이 이미 흐려져 있으므로 판에서 한 번 더 흐리지 않는다(영상 프레임마다 화면 전체를 두 번 흐리던 것을 한 번으로) */
+.rselect-card { position: absolute; left: 50%; top: 50%; width: min(420px, calc(100vw - var(--space-24) * 2)); margin: -240px 0 0 calc(min(420px, 100vw - var(--space-24) * 2) / -2); display: grid; justify-items: center; gap: var(--space-8); padding: calc(var(--space-16) * 2) calc(var(--space-16) * 2) var(--space-24); border-radius: var(--radius-24); border: 1px solid color-mix(in srgb, var(--surface-card) 80%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--action-primary-tint) 80%, transparent), color-mix(in srgb, var(--surface-card) 88%, transparent) 44%); box-shadow: 0 40px 80px -32px color-mix(in srgb, var(--text-primary) 50%, transparent), inset 0 1px 0 color-mix(in srgb, var(--surface-card) 90%, transparent); will-change: transform; z-index: 2; }
 .rselect-mark { display: block; height: 52px; width: auto; padding: var(--space-8) var(--space-16); border-radius: var(--radius-16); background: var(--surface-card); box-shadow: 0 8px 20px -12px color-mix(in srgb, var(--text-primary) 40%, transparent); box-sizing: content-box; }
 .rselect-card h2 { margin-top: var(--space-12); font-size: var(--font-24); color: var(--text-primary); }
 .rselect-sub { margin: 0 0 var(--space-12); font-size: var(--font-14); color: var(--text-sub-strong); }

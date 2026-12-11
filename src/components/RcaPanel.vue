@@ -3,6 +3,7 @@
 // 숫자는 레크 배치별 지표의 Code 13 값이다. 그래프는 앞의 다섯 배치와 이번 배치를 잇고, 이번 배치로 가는 선과 점만 빨갛다(값이 유난하다는 뜻이 아니라 이번 배치라는 뜻).
 // detail이면 RCA 분석 화면용: 유사 사례, 6M, 5 Whys를 더 보여 준다.
 import RcaCauseCard from './RcaCauseCard.vue'
+import { useEntrance } from '../entrance'
 import { rcaVisibleCauses } from '../rcaVisibleCauses'
 import { computed, ref } from 'vue'
 import { toast } from '../toast'
@@ -17,6 +18,8 @@ import RcaSeriesPlot from './RcaSeriesPlot.vue'
 import { rcaEvidencePath } from '../rcaReadContract'
 
 const props = defineProps({ no: { type: [Number, String], required: true }, quality: Boolean, reportPrimary: { type: Boolean, default: true }, data: { type: Object, required: true }, reportTo: [String, Object], analysisTo: [String, Object], actions: { type: Array, default: () => [] }, whys: { type: Array, default: () => [] }, six: { type: Array, default: () => [] }, dashboard: Boolean, detail: Boolean, selectable: Boolean, selected: String, showWhys: Boolean, comparison: Object })
+// 결과 패널의 등장은 이번 방문에서 한 번만 표시한다.
+const panelEntering = useEntrance('rca-panel:' + props.no, 600)
 const emit = defineEmits(['select'])
 const titleElement = ref(null)
 const selectedSimilar = ref(null)
@@ -44,7 +47,7 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
 </script>
 
 <template>
-  <div class="rp rca-analysis-panel">
+  <div class="rp rca-analysis-panel" :class="{ 'rp-entered': !panelEntering }">
     <header class="rp-top">
       <h3 ref="titleElement" class="rca-analysis-title" tabindex="-1">RCA 분석</h3>
       <slot name="actions"><p v-if="!detail" class="rp-acts"><RouterLink class="btn btn-lg" :to="analysisTo ?? `/rca/${no}`">자세히 보기</RouterLink><RouterLink class="btn btn-lg" :class="{ primary: reportPrimary }" :to="reportTo ?? `/reports/${no}/rca`">RCA 보고서 보기</RouterLink></p></slot>
@@ -125,6 +128,7 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
 .rp-unrelated { opacity: 0.45; }
 .rp-comparison-empty { padding: var(--space-8); border-radius: var(--radius-8); background: var(--surface-muted); font-size: var(--font-12); color: var(--text-secondary); }
 .rp { animation: rp-in 0.4s ease both; }
+.rp.rp-entered { animation: none; }
 .rp-top { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
 .rp-top.gap { margin-top: 28px; height: 30px; }
 .rp h3:focus:not(:focus-visible) { outline: 0; }
@@ -185,7 +189,7 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
 .rp-capa li:first-child { border-top: 0; }
 .rp-capa label { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; cursor: pointer; }
 .rp-capa.sent label { cursor: default; }
-.rp-capa input { width: 18px; height: 18px; accent-color: #3182f6; flex: none; }
+.rp-capa input { flex: none; }
 .rp-capa b { font-size: 15px; font-weight: 500; color: #191f28; }
 .rp-capa li.off b { color: #6b7684; text-decoration: line-through; }
 .rp-kind { flex: none; font-size: 12px; font-weight: 600; height: 22px; padding: 0 9px; border-radius: 11px; display: inline-flex; align-items: center; background: #ffeeee; color: #d22030; }

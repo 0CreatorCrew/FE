@@ -38,7 +38,7 @@ body {
   background: var(--bg);
   background-attachment: fixed;
   color: var(--ink);
-  font-family: 'Noto Sans KR', system-ui, -apple-system, 'Apple SD Gothic Neo', sans-serif;
+  font-family: 'Noto Sans KR Variable', system-ui, -apple-system, 'Apple SD Gothic Neo', sans-serif;
   font-size: 16px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -178,13 +178,15 @@ a.hitem:hover { background: rgba(255, 255, 255, 0.7); }
 
 /* 스켈레톤 */
 /* 색은 토큰만 쓴다. 0.15초 안에 자료가 오면 보이지 않고, 그 뒤에 천천히 나타난다 */
-.sk { display: block; flex: none; max-width: 100%; border-radius: var(--radius-10); background: linear-gradient(100deg, var(--border-line) 30%, var(--surface-muted) 46%, var(--surface-sub) 50%, var(--surface-muted) 54%, var(--border-line) 70%); background-size: 300% 100%; animation: sk 1.6s ease-in-out infinite, skin 0.2s ease 0.15s both; }
+.sk { position: relative; overflow: hidden; display: block; flex: none; max-width: 100%; border-radius: var(--radius-10); background: var(--border-line); animation: skin 0.2s ease 0.15s both; }
+/* 흐르는 빛은 겹친 조각을 옆으로 미는 것으로 그린다(바탕 위치를 움직이면 매 프레임 다시 칠한다) */
+.sk::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, var(--surface-muted) 46%, var(--surface-sub) 50%, var(--surface-muted) 54%, transparent 70%); transform: translateX(-100%); animation: sk 1.6s ease-in-out infinite; }
 .sk-pill { border-radius: var(--radius-24); }
 .sk-circle { border-radius: 50%; }
-@keyframes sk { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+@keyframes sk { to { transform: translateX(100%); } }
 @keyframes skin { from { opacity: 0; } to { opacity: 1; } }
 /* 움직임 줄이기: 흐르는 빛은 끄되, 0.15초 뒤에 나타나는 것은 그대로 둔다(금방 온 자료에 번쩍이지 않게) */
-@media (prefers-reduced-motion: reduce) { .sk { animation: skin 0.01s linear 0.15s both; background: var(--border-line); } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: skin 0.01s linear 0.15s both; } .sk::after { display: none; } }
 
 .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--primary); animation: spin 0.9s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -210,7 +212,7 @@ a.hitem:hover { background: rgba(255, 255, 255, 0.7); }
 }
 
 /* 숫자는 가늘고 넓은 글꼴 */
-.num, strong.num { font-family: 'Lufga', 'Outfit', 'Noto Sans KR', system-ui, sans-serif; font-feature-settings: 'tnum'; }
+.num, strong.num { font-family: 'Lufga', 'Outfit Variable', 'Noto Sans KR Variable', system-ui, sans-serif; font-feature-settings: 'tnum'; }
 /* 카드: 밝은 서리 유리. 두꺼운 흰 테두리 */
 .card { border-radius: 32px; background: linear-gradient(145deg, rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.55)); border: 1px solid rgba(255, 255, 255, 0.9); box-shadow: inset 0 1px 0 #fff, inset 0 0 0 5px rgba(255, 255, 255, 0.35), 0 22px 44px -22px rgba(50, 60, 75, 0.3); }
 /* 표면의 고운 알갱이 */
@@ -239,7 +241,7 @@ body::after { content: ''; position: fixed; inset: 0; z-index: 60; pointer-event
 body { font-weight: 400; }
 .card { border-radius: 28px; box-shadow: 0 0 0 1px rgba(31, 38, 45, 0.05), 0 20px 40px -30px rgba(45, 55, 70, 0.3); }
 .card > header h2 { font-size: 18px; font-weight: 500; }
-.top .title { font-size: 28px; font-weight: 400; letter-spacing: -0.02em; font-family: 'Lufga', 'Outfit', 'Noto Sans KR', sans-serif; }
+.top .title { font-size: 28px; font-weight: 400; letter-spacing: -0.02em; font-family: 'Lufga', 'Outfit Variable', 'Noto Sans KR Variable', sans-serif; }
 .btn { border-color: rgba(31, 38, 45, 0.14); color: var(--ink); background: #fff; font-weight: 500; }
 .btn:hover { background: #f4f5f6; }
 .btn.primary { background: var(--cta); border-color: var(--cta); color: #fff; }
@@ -249,11 +251,11 @@ body::after { opacity: 0.04; }
 
 
 /* ---- 참고 그림의 결: 회색에서 푸른 보라로 번지는 바탕, 흰 둥근 카드, 검은 알약, 가는 테두리의 둥근 단추 ---- */
-body { font-family: 'Lufga', 'Outfit', 'Noto Sans KR', system-ui, sans-serif; background: linear-gradient(160deg, #e9e9eb 0%, #dfe2ea 45%, #c9d3ea 100%) fixed; }
+body { font-family: 'Lufga', 'Outfit Variable', 'Noto Sans KR Variable', system-ui, sans-serif; background: linear-gradient(160deg, #e9e9eb 0%, #dfe2ea 45%, #c9d3ea 100%) fixed; }
 .card { border-radius: 30px; box-shadow: 0 24px 48px -34px rgba(60, 75, 120, 0.45); }
 .side { background: rgba(255, 255, 255, 0.72); box-shadow: 0 24px 48px -34px rgba(60, 75, 120, 0.45); }
 .side .brand { justify-content: flex-start; }
-.axmark { width: 46px; height: 46px; border-radius: 15px; background: var(--cta); color: #fff; display: grid; place-items: center; font-family: 'Lufga', 'Outfit', sans-serif; font-weight: 600; font-size: 17px; letter-spacing: 0.02em; }
+.axmark { width: 46px; height: 46px; border-radius: 15px; background: var(--cta); color: #fff; display: grid; place-items: center; font-family: 'Lufga', 'Outfit Variable', sans-serif; font-weight: 600; font-size: 17px; letter-spacing: 0.02em; }
 /* 서비스 이름은 칩 없이 글자로만 둔다 */
 .side .service { display: block; font-size: var(--font-18); font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; }
 .side nav a.on { color: #fff; }
@@ -344,3 +346,11 @@ input, select, textarea { border-radius: 14px; }
 .side .me .face img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; }
 /* 옆 메뉴의 그림은 틀 없이 그림만 둔다 */
 .side nav a { height: 48px; padding: 0 var(--space-16); gap: var(--space-12); }
+
+/* 체크박스: 고르면 파란 바탕에 흰 체크, 고르지 않으면 흰 바탕에 회색 테. 모든 화면이 이 규칙 하나를 쓴다 */
+input[type="checkbox"] { appearance: none; -webkit-appearance: none; flex: none; width: var(--space-20); height: var(--space-20); margin: 0; border: 1.5px solid var(--border-control); border-radius: calc(var(--radius-12) / 2); background: var(--surface-card) center / 12px 10px no-repeat; cursor: pointer; transition: background-color 0.12s ease, border-color 0.12s ease; }
+input[type="checkbox"]:hover { border-color: var(--action-primary); }
+input[type="checkbox"]:checked { border-color: var(--action-primary); background-color: var(--action-primary); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M1.5 5.2l3.2 3.1L10.5 1.8' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+input[type="checkbox"]:focus-visible { outline: 2px solid var(--action-primary); outline-offset: 2px; }
+input[type="checkbox"]:disabled { opacity: 0.5; cursor: default; }
+@media (prefers-reduced-motion: reduce) { input[type="checkbox"] { transition: none; } }

@@ -14,6 +14,7 @@ import { COMPLETION_REPORT_STATE, completionReportLabel, createCompletionReportA
 import { capaResultDocuments } from '../qaCapaResult'
 import { toast } from '../toast'
 import TopBar from '../components/TopBar.vue'
+import EmptyState from '../components/EmptyState.vue'
 import { ROLE, role } from '../role'
 import { fieldReviewScope, reportFieldPolicy, policyRowReview, policyCellReview, canEditReportField, editTableField } from '../reportFieldPolicy'
 import { editReportRow } from '../reportReview'
@@ -123,7 +124,7 @@ const batchLabel = computed(() => realQuery.value ? data.value?.report.batch ?? 
   <TopBar :crumbs="[entryBack, { label: 'Batch ' + batchLabel }, { label: '완료보고서' }]"><RouterLink v-if="data && !fromDashboard" class="btn btn-lg" :to="dashboard">수율 대시보드에서 보기</RouterLink></TopBar>
   <div v-if="error || (!loading && !data)" class="body">
     <LoadFail v-if="error" :error="error" @retry="reload" />
-    <section v-else class="card qcompletion-state" role="status"><h2>작성 완료된 CAPA 보고서가 없습니다</h2><RouterLink class="btn" :to="back">보고서 관리</RouterLink></section>
+    <section v-else class="card"><EmptyState title="작성 완료된 CAPA 보고서가 없습니다" text="CAPA 보고서 작성을 마친 뒤 완료 보고서를 쓸 수 있습니다."><RouterLink class="btn" :to="back">보고서 관리</RouterLink></EmptyState></section>
   </div>
   <ReportEditor v-else ref="editor" :actor="processMode ? ROLE.PROCESS : ROLE.QUALITY" :review-source="state.source" :report="state.report" :row-labels="rowLabels" :table-labels="COMPLETION_LINK_LABELS" :validation-error="validation" :end-actions-section="1" managed :read-only="readOnly" :busy="editorBusy" review-type="completion" :status-label="statusLabel" @edit-row="editRow" @edit-cell="editCell" @open-document="openDocument($event.id, $event.section)">
     <template #header-actions><button v-if="!readOnly" class="btn" type="button" :disabled="saveDisabled" @click="save">{{ state.processing ? '저장 중' : '임시저장' }}</button><button v-if="showComplete" class="btn" :class="{ primary: !completed }" type="button" :title="realQuery ? actual.reason.value : undefined" :disabled="completeDisabled" @click="complete">작성 완료</button></template>
@@ -133,7 +134,5 @@ const batchLabel = computed(() => realQuery.value ? data.value?.report.batch ?? 
 </template>
 
 <style scoped>
-.qcompletion-state { padding: var(--space-24); display: grid; justify-items: start; gap: var(--space-16); }
-.qcompletion-state h2 { font-size: var(--font-20); }
 .qcompletion-error { margin: 0; padding: var(--space-16); color: var(--status-danger-strong); font-size: var(--font-14); line-height: 1.6; overflow-wrap: anywhere; }
 </style>
