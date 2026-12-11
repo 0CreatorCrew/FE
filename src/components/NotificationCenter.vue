@@ -103,6 +103,7 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
             <div class="nc-text">
               <div class="nc-head"><b><span v-if="r.n.unread" class="nc-unread" role="img" aria-label="읽지 않음"></span>{{ r.n.title }}<small v-if="center.server && !general(r.n)" class="nc-read-state">{{ r.n.read ? '읽음' : '읽지 않음' }}</small></b><time v-if="r.n.time" :datetime="r.n.createdAt">{{ r.n.time }}</time><span v-else class="nc-time">일시 기록 없음</span></div>
               <p>{{ r.n.brief ?? line(r.n) }}</p>
+              <p v-if="r.n.brief && r.n.docNo" class="nc-doc num">{{ r.n.docNo }}</p>
               <ul v-if="r.n.more?.length" class="nc-more"><li v-for="m in r.n.more" :key="m">{{ m }}</li></ul>
               <button type="button" class="nc-action" :aria-label="r.n.title + ' ' + r.n.action" :disabled="center.processing" @click="go(r.n)">{{ r.n.action }}<svg width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 1l5 5-5 5" /></svg></button>
               <p v-if="r.message" class="nc-entry-message" role="status">{{ r.message }}</p>
@@ -153,6 +154,7 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
 .nc-head time, .nc-time { flex: none; font-size: var(--font-12); color: var(--text-secondary); }
 .nc-unread { display: inline-block; width: var(--space-8); height: var(--space-8); margin-right: var(--space-8); border-radius: 50%; background: var(--nc-accent); }
 .nc-text p { margin: 0; font-size: var(--font-14); line-height: 1.6; color: var(--text-sub-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
+.nc-text .nc-doc { margin-top: calc(var(--space-4) * -1); color: var(--text-secondary); font-size: var(--font-13); }
 .nc-more { margin: 0; padding: var(--space-8) 0 0; list-style: none; border-top: 1px solid var(--border-line); display: grid; gap: var(--space-4); color: var(--text-secondary); font-size: var(--font-13); line-height: 1.6; overflow-wrap: anywhere; }
 .nc-action { align-self: flex-end; max-width: 100%; min-height: var(--btn-h-sm); margin-top: var(--space-4); padding: var(--space-8) var(--space-12); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-12); border-radius: var(--radius-10); border: 1px solid var(--nc-accent); background: var(--surface-card); color: var(--text-primary); font: inherit; font-size: var(--font-14); font-weight: 500; overflow-wrap: anywhere; cursor: pointer; transition: background 0.2s var(--ease-out), transform 0.2s var(--ease-out); }
 .nc-unread-card .nc-action, .nc-action:hover { background: var(--nc-accent); color: var(--nc-on); }

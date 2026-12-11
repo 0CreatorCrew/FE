@@ -105,3 +105,12 @@ it('알림 센터 줄은 일반 알림에만 한 줄 설명을 붙이고 서버 
   expect(general.text).toBe('타정 RCA-2026-1211-851 승인됐습니다. CAPA 분석을 시작합니다')
   expect(notificationRow({ ...item, type: '수율 일탈' }).brief).toBeUndefined()
 })
+
+it('일반 알림 줄은 서버 요약에서 문서번호를 꺼내고 문서번호 모양이 아니면 비워 둔다', async () => {
+  const { summaryDocumentNo } = await import('./notificationPresentation')
+  expect(summaryDocumentNo('타정 RCA-2026-1211-851 승인됐습니다. CAPA 분석을 시작합니다')).toBe('RCA-2026-1211-851')
+  expect(summaryDocumentNo('타정 CR-POWDER-851 완료보고서가 승인되어 사건이 종결됐습니다')).toBe('CR-POWDER-851')
+  expect(summaryDocumentNo('타정 수율 96.506, 하한 97.684 아래')).toBeNull()
+  expect(summaryDocumentNo(null)).toBeNull()
+  expect(notificationRow({ ...item, type: 'RCA 승인', text: '타정 RCA-2026-1211-851 승인됐습니다. CAPA 분석을 시작합니다' }).docNo).toBe('RCA-2026-1211-851')
+})

@@ -14,6 +14,8 @@ const GENERAL_NOTICES = new Map([
   ['CAPA 보고서 승인', { brief: 'CAPA 보고서가 승인됐습니다', motion: 'stamp' }],
   ['완료보고서 승인', { brief: '사건이 종결됐습니다', motion: 'close' }],
 ])
+// 서버 요약은 "공정 이름 문서번호 내용" 꼴이다. 둘째 낱말이 문서번호 모양일 때만 꺼낸다
+export const summaryDocumentNo = (text) => { const word = String(text ?? '').split(' ')[1]; return /^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$/.test(word ?? '') ? word : null }
 export const generalNotice = (type) => GENERAL_NOTICES.get(type) ?? null
 
 export function notificationRow(item) {
@@ -22,7 +24,7 @@ export function notificationRow(item) {
   const date = reportListDate(Date.parse(item.createdAt))
   const analysisComplete = item.type === 'RCA 완료' && !item.reviewRequestConfirmed
   return { ...item, category: ['수율 일탈', '수율 이상'].includes(item.type) ? 'yield' : ['RCA 완료', 'CAPA 완료', '유효성 평가'].includes(item.type) && !item.reviewRequestConfirmed ? 'analysis' : 'report', ...(analysisComplete ? { title: item.title.replace('RCA 보고서 작성 완료', 'RCA 분석 완료'), popupTitle: item.popupTitle?.replace('RCA 보고서 작성 완료', 'RCA 분석 완료') } : {}), day: date === '기록 없음' ? date : date.slice(0, 10),
-    time: date === '기록 없음' ? '' : date.slice(11), more: [], action: '지금 확인하기', ...(generalNotice(item.type) ?? {}) }
+    time: date === '기록 없음' ? '' : date.slice(11), more: [], action: '지금 확인하기', ...(generalNotice(item.type) ? { ...generalNotice(item.type), docNo: item.docNo ?? summaryDocumentNo(item.text) } : {}) }
 }
 
 export function notificationBadge(unread, error = false) {

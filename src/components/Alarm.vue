@@ -7,7 +7,7 @@ import { api } from '../api'
 import { auth, AUTH_STATE } from '../auth'
 import { captureNotificationNavigation } from '../notificationNavigation'
 import { alarm as processAlarm, alarmTarget } from '../alarm'
-import AlarmIcon from './AlarmIcon.vue'
+import AlarmMail from './AlarmMail.vue'
 import { askChartReplay } from '../chartReplay'
 import { generalNotice } from '../notificationPresentation'
 
@@ -84,8 +84,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   <Transition name="alarm">
     <div v-if="item" class="veil" :class="[generalAlarm ? null : item.kind, { 'alarm-unlinked': generalAlarm, 'alarm-revision': item.revision }]" @click.self="props.source.close()">
       <section ref="box" class="box" role="alertdialog" aria-modal="true" aria-labelledby="alarm-head" aria-describedby="alarm-text">
-        <!-- 맨 위 작은 그림: 수율 알림은 떨어지는 그래프, 일반 알림은 문서나 돋보기 -->
-        <div class="alarm-art"><AlarmIcon :key="item.id" :tone="generalAlarm ? 'general' : item.revision ? 'general' : item.kind ?? 'deviation'" :motion="general?.motion ?? null" :scan="generalAlarm && (general?.motion === 'scan' || item.category === 'analysis')" /></div>
+        <!-- 그림: 봉투가 열리고 쪽지가 올라온다. 수율 알림은 떨어지는 그래프, 일반 알림은 문서나 돋보기 -->
+        <div class="alarm-art"><AlarmMail :key="item.id" :request="full ? undefined : { ...item, kind: generalAlarm ? null : item.kind ?? 'deviation', category: documentNotice && (generalAlarm || item.revision) ? item.category ?? 'report' : 'yield', motion: general?.motion ?? null }" :value="yieldNow" :limit="LIMIT" :recent="item.recent" /></div>
         <h2 id="alarm-head">{{ source.server ? item.popupTitle : documentNotice ? item.title : `Batch ${batch} 수율 일탈` }}</h2>
         <!-- 수율 일탈은 숫자 둘을 나란히: 이번 수율과 하한, 그리고 얼마나 낮은지 -->
         <div v-if="!documentNotice && full" id="alarm-text" class="alarm-nums num">
@@ -100,8 +100,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <p><small>하한</small><b>{{ serverYield.limit.toFixed(3) }}</b></p>
           <span class="alarm-gap">하한보다 {{ serverYield.gap.toFixed(3) }} 낮음</span>
         </div>
-        <p v-else id="alarm-text" class="text num">{{ general?.brief ?? item.text }}</p>
-        <p v-if="source.server" class="alarm-identity num">Batch {{ item.target.batchNo }}<template v-if="item.target.processName"> / {{ item.target.processName }}</template></p>
+        <p v-else-if="!general" id="alarm-text" class="text num">{{ item.text }}</p>
+        <!-- 일반 알림은 어느 배치의 어떤 문서인지를 수율 알림의 숫자 칸과 같은 모양으로 보인다 -->
+        <div v-if="generalAlarm" :id="general ? 'alarm-text' : undefined" class="alarm-nums alarm-info num">
+          <p><small>배치</small><b>{{ source.server ? `Batch ${item.target.batchNo}` : `Code ${item.code}, Batch ${item.batch}` }}</b></p>
+          <i aria-hidden="true"></i>
+          <p><small>문서번호</small><b>{{ item.docNo || '기록 없음' }}</b></p>
+          <span v-if="general" class="alarm-gap">{{ general.brief }}</span>
+        </div>
+        <p v-else-if="source.server" class="alarm-identity num">Batch {{ item.target.batchNo }}<template v-if="item.target.processName"> / {{ item.target.processName }}</template></p>
         <p v-else-if="documentNotice" class="alarm-identity num">Code {{ item.code }}, Batch {{ item.batch }}<br>{{ item.docNo }}</p>
         <p v-if="source.server && source.message(item.id)" class="alarm-entry-message" role="status">{{ source.message(item.id) }}</p>
         <div class="acts">
@@ -118,8 +125,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .veil { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: var(--space-24); background: color-mix(in srgb, var(--text-primary) 55%, transparent); --tone: var(--status-danger); --tone-strong: var(--status-danger-strong); }
 .veil.trend { --tone: var(--status-warn); --tone-strong: var(--status-warn-text); }
 .veil.alarm-unlinked, .veil.alarm-revision { --tone: var(--action-primary); --tone-strong: var(--action-primary-pressed); }
-.box { width: min(calc(var(--space-24) * 15), 100%); max-height: calc(100dvh - var(--space-24) * 2); overflow-y: auto; padding: var(--space-24) var(--space-20) var(--space-20); border-radius: var(--radius-24); background: var(--surface-card); box-shadow: 0 var(--space-24) calc(var(--space-24) * 2) calc(var(--space-12) * -1) color-mix(in srgb, var(--text-primary) 40%, transparent); text-align: center; }
-.alarm-art { display: grid; place-items: center; margin-bottom: var(--space-16); }
+.box { width: min(calc(var(--space-24) * 15), 100%); max-height: calc(100dvh - var(--space-24) * 2); overflow-x: hidden; overflow-y: auto; padding: var(--space-24) var(--space-20) var(--space-20); border-radius: var(--radius-24); background: var(--surface-card); box-shadow: 0 var(--space-24) calc(var(--space-24) * 2) calc(var(--space-12) * -1) color-mix(in srgb, var(--text-primary) 40%, transparent); text-align: center; }
+.alarm-art { position: relative; height: calc(var(--space-24) * 9); margin: calc(var(--space-24) * -1) calc(var(--space-20) * -1) var(--space-20); display: grid; place-items: center; overflow: hidden; background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 7%, var(--surface-muted)), var(--surface-card)); }
 .box h2 { margin: 0; font-size: var(--font-20); font-weight: 700; line-height: 1.35; color: var(--text-primary); overflow-wrap: anywhere; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: calc(var(--space-24) * 6); overflow-y: auto; margin: var(--space-8) 0 0; font-size: var(--font-16); line-height: 1.5; color: var(--text-sub-strong); }
 .alarm-identity { margin-top: var(--space-8); color: var(--text-secondary); font-size: var(--font-13); line-height: 1.6; overflow-wrap: anywhere; }
@@ -131,6 +138,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .alarm-nums p.now b { color: var(--tone-strong); }
 .alarm-nums > i { width: 1px; height: var(--btn-h-sm); background: var(--border-line); }
 .alarm-gap { grid-column: 1 / -1; justify-self: center; padding: var(--space-4) var(--space-12); border-radius: var(--radius-8); background: color-mix(in srgb, var(--tone) 14%, transparent); color: var(--tone-strong); font-size: var(--font-14); font-weight: 700; }
+/* 일반 알림의 정보 칸: 이름은 왼쪽, 값은 오른쪽에 한 줄씩 */
+.alarm-nums.alarm-info { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-8); padding: var(--space-12) var(--space-16); }
+.alarm-nums.alarm-info p { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-12); }
+.alarm-nums.alarm-info b { font-size: var(--font-16); font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.alarm-nums.alarm-info > i { display: none; }
+.alarm-nums.alarm-info .alarm-gap { margin-top: var(--space-4); }
 .acts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-8); margin-top: var(--space-24); }
 .acts button { height: var(--btn-h-xl); border: 0; border-radius: var(--radius-16); font: inherit; font-size: var(--font-16); font-weight: 600; cursor: pointer; transition: transform 0.1s ease-in-out, background 0.2s var(--ease-out); }
 .acts button:disabled { cursor: wait; opacity: 0.6; }
