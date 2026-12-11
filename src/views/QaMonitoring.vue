@@ -61,7 +61,7 @@ watch([data, () => route.query.batch], ([requests, batch], [previousRequests]) =
     <template #batch-actions="{ detail, incidentReportTo }">
       <RouterLink v-if="incidentReportTo" class="btn btn-lg" :to="incidentReportTo">발생 보고서 보기</RouterLink>
       <RouterLink v-else-if="request?.incident" class="btn btn-lg" :to="incident">발생 보고서 보기</RouterLink>
-      <button v-if="!request && detail.actions && !incidentReportTo" class="btn btn-lg" type="button" disabled title="연결된 발생 보고서 경로가 없습니다.">발생 보고서 보기</button>
+      <button v-if="!request && detail.kind !== 'ok' && detail.actions && !incidentReportTo" class="btn btn-lg" type="button" disabled title="연결된 발생 보고서 경로가 없습니다.">발생 보고서 보기</button>
       <button v-if="request && capaStarted && !reportProgress.completed" class="btn btn-lg" type="button" :disabled="loading || !!error" @click="showAnalysis">CAPA 분석 확인</button>
     </template>
   </Monitoring>

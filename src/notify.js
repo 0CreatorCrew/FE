@@ -1,4 +1,5 @@
 // 알림 센터의 상태. 위 줄의 알림 단추와 알림 판이 같이 쓴다.
+import { notificationBatchVisible } from './notificationVisibility'
 import { reactive } from 'vue'
 import { toast } from './toast'
 import { api } from './api'
@@ -29,7 +30,7 @@ export const notify = reactive({
     try {
       const items = await api.notifications()
       if (version !== loadVersion) return this.items
-      this.items = items.filter(item => item.revision || !dismissed.has(item.id))
+      this.items = items.filter(item => notificationBatchVisible(item) && (item.revision || !dismissed.has(item.id)))
       this.loaded = true
     } catch (error) {
       if (version !== loadVersion) return this.items
