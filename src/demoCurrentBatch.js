@@ -2,10 +2,10 @@ import { YIELD_STATE } from './yieldDashboardApi'
 
 export function demoCurrentBatchConfig(env = import.meta.env) {
   return Object.freeze({
-    enabled: env.VITE_DEMO_CURRENT_BATCH === 'true',
-    product: String(env.VITE_DEMO_CURRENT_PRODUCT ?? '13'),
-    campaign: String(env.VITE_DEMO_CURRENT_CAMPAIGN ?? '920013'),
-    batch: String(env.VITE_DEMO_CURRENT_BATCH_NO ?? '851'),
+    enabled: ['', 'true'].includes(String(env.VITE_DEMO_CURRENT_BATCH ?? '').trim()),
+    product: String(env.VITE_DEMO_CURRENT_PRODUCT ?? '').trim() || '13',
+    campaign: String(env.VITE_DEMO_CURRENT_CAMPAIGN ?? '').trim() || '920013',
+    batch: String(env.VITE_DEMO_CURRENT_BATCH_NO ?? '').trim() || '851',
   })
 }
 

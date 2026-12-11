@@ -339,7 +339,7 @@ README.md           시작하는 법과 화면 주소
 - 백엔드와 주고받는 모양(엔드포인트, 칸 이름, 시각 표기).
 
 **배포**
-- `Dockerfile`과 nginx 설정이 아직 없다. 10장은 정해 둔 방향이다.
+- `Dockerfile`·nginx 설정과 main Deploy workflow가 존재한다. #129 현재 공정 표시는 공정·QA 공통, 기본 on이며 네 시연 설정을 Docker 빌드 인자로 전달한다. 실제 기록 우선과 빌드 시 반영 규칙은 docs/demo-current-batch-transition.md를 따른다.
 
 
 ## 13. PR #77 고정 기준 통합 경계
