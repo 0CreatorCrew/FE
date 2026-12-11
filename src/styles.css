@@ -178,13 +178,15 @@ a.hitem:hover { background: rgba(255, 255, 255, 0.7); }
 
 /* 스켈레톤 */
 /* 색은 토큰만 쓴다. 0.15초 안에 자료가 오면 보이지 않고, 그 뒤에 천천히 나타난다 */
-.sk { display: block; flex: none; max-width: 100%; border-radius: var(--radius-10); background: linear-gradient(100deg, var(--border-line) 30%, var(--surface-muted) 46%, var(--surface-sub) 50%, var(--surface-muted) 54%, var(--border-line) 70%); background-size: 300% 100%; animation: sk 1.6s ease-in-out infinite, skin 0.2s ease 0.15s both; }
+.sk { position: relative; overflow: hidden; display: block; flex: none; max-width: 100%; border-radius: var(--radius-10); background: var(--border-line); animation: skin 0.2s ease 0.15s both; }
+/* 흐르는 빛은 겹친 조각을 옆으로 미는 것으로 그린다(바탕 위치를 움직이면 매 프레임 다시 칠한다) */
+.sk::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, var(--surface-muted) 46%, var(--surface-sub) 50%, var(--surface-muted) 54%, transparent 70%); transform: translateX(-100%); animation: sk 1.6s ease-in-out infinite; }
 .sk-pill { border-radius: var(--radius-24); }
 .sk-circle { border-radius: 50%; }
-@keyframes sk { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+@keyframes sk { to { transform: translateX(100%); } }
 @keyframes skin { from { opacity: 0; } to { opacity: 1; } }
 /* 움직임 줄이기: 흐르는 빛은 끄되, 0.15초 뒤에 나타나는 것은 그대로 둔다(금방 온 자료에 번쩍이지 않게) */
-@media (prefers-reduced-motion: reduce) { .sk { animation: skin 0.01s linear 0.15s both; background: var(--border-line); } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: skin 0.01s linear 0.15s both; } .sk::after { display: none; } }
 
 .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--primary); animation: spin 0.9s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }

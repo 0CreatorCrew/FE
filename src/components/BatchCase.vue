@@ -2,6 +2,7 @@
 // 수율 대시보드의 배치 카드 안쪽. 위: 알람 직후에 보는 것(타정 수율과 하한의 차이, 모자란 양품 수, 설비와 타정 시각, 원료 번호)과 유사 사례 표. 셋업 값은 유사 사례 표에 나온다.
 // 아래: 발생 보고서를 승인하면 같은 카드에 이어지는 RCA Agent 분석(진행 줄, 6M 여섯 칸, 원인 후보).
 import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { firstEntrance, entranceOnce } from '../entrance'
 import { useRoute } from 'vue-router'
 import { auth } from '../auth'
 import { api, useLoad } from '../api'
@@ -25,6 +26,7 @@ import { similar } from '../similar'
 // 구슬을 그리는 엔진(13 kB)은 분석이 시작될 때 받는다. 승인하지 않는 사람은 받지 않는다
 const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
 const props = defineProps({ readOnly: Boolean, timelineStages: Array, code: String, reportTo: [String, Object], analysisTo: [String, Object], recordState: Object, summary: Object, extraInfo: { type: Array, default: () => [] }, no: { type: [Number, String], required: true } })
+// RCA 구역이 들어오는 움직임은 화면에 들어왔을 때 한 번만
 // 배치 카드의 값은 api로 받는다. 받는 동안에는 같은 자리에 같은 모양의 스켈레톤을 보여 준다
 const PlainBatchContent = (_, { slots }) => slots.default?.({ stage: null })
 const emit = defineEmits(['loaded', 'settled', 'rca-ready', 'incident-ready'])
@@ -47,6 +49,11 @@ const running = computed(() => analysisState.value.running)
 const done = computed(() => analysisState.value.done)
 const analysisMissing = computed(() => !!c.value?.actions && !c.value.result && !c.value?.rca?.running)
 const analysisVisible = computed(() => props.recordState ? !props.readOnly && !!c.value?.rca?.expected : !props.summary && !props.readOnly && (running.value || done.value || analysisMissing.value))
+// 분석 구역이 실제로 나타나는 때에 이번 방문의 첫 등장인지 정한다. 자료가 늦게 와도 움직임이 끊기지 않고, 다시 불러와 새로 그려질 때는 움직이지 않는다
+const rcaEntering = ref(false)
+// 6M 칸이 끝날 때 스치는 빛도 이번 방문에서 처음일 때만 돈다
+const waveOnce = entranceOnce('bcase-wave:' + props.no + ':')
+watch(analysisVisible, visible => { if (visible) rcaEntering.value = firstEntrance('bcase-rca:' + props.no) }, { immediate: true })
 const analysisLabel = computed(() => props.recordState ? c.value?.rca?.snapshot?.stage_label ?? 'RCA 분석' : agent.label)
 const incidentTitle = ref(null), incidentFocusRequest = ref(0)
 const repeatIncidentFocus = () => { incidentFocusRequest.value++ }
@@ -66,7 +73,7 @@ watch([c, approvalRcaAnchor], async () => {
   const focus = window.history.state?.processApprovalRcaFocus, element = approvalRcaAnchor.value
   if (props.readOnly || !focus || card !== c.value || !element?.isConnected || auth.user?.role !== 'process' ||
       focus.incidentId !== card?.incident?.incident_id || focus.code !== card.code || focus.batch !== card.no) return
-  element.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  element.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
   element.focus({ preventScroll: true })
   const state = { ...window.history.state }; delete state.processApprovalRcaFocus
   window.history.replaceState(state, '')
@@ -161,7 +168,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
     <!-- 승인하면 Agent가 돈다. 6M 여섯 칸이 차례로 채워지고, 끝나면 그 아래에 원인 후보와 조치가 붙는다 -->
     <span v-if="recordState && actualRca && !readOnly" ref="approvalRcaAnchor" tabindex="-1" aria-label="RCA 영역" class="bcase-rca-anchor"></span>
     <RcaExecutionPanel v-if="recordState && actualRca && !readOnly" ref="rcaPanel" :remote="actualRca.remote" dashboard :quality="readOnly" :report-to="reportTo" :analysis-to="analysisTo" />
-    <section v-else-if="!recordState && analysisVisible" class="bcase-rca" :class="{ 'bcase-run': running }">
+    <section v-else-if="!recordState && analysisVisible" class="bcase-rca" :class="{ 'bcase-run': running, 'bcase-entered': !rcaEntering }">
       <div class="bcase-think" :class="{ 'bcase-think-run': running }">
         <button class="bcase-th" type="button" :disabled="running || !lines.length" :aria-expanded="running || openLog" @click="openLog = !openLog">
           <span v-if="!analysisMissing" class="bcase-orb"><AgentOrb :size="32" :state="running ? (recordState ? 'working' : agent.orb) : 'working'" :still="!running" /></span>
@@ -180,7 +187,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       <p v-else-if="c.rca?.notice" role="status">{{ c.rca.notice }}</p>
       <Sk v-else-if="c.rca?.loading && !running" h="56px" />
       <div v-if="running" class="bcase-six">
-        <div v-for="h in cells" :key="h.m" class="bcase-m6" :class="[h.tone, { 'wave-once': h.tone !== 'wait' && !h.busy }]">
+        <div v-for="h in cells" :key="h.m" class="bcase-m6" :class="[h.tone, { 'wave-once': h.tone !== 'wait' && !h.busy && waveOnce(h.m) }]">
           <span v-if="h.beam" class="bcase-beam" aria-hidden="true"><i></i></span>
           <p class="m">{{ h.m }}</p>
           <b class="num">{{ h.v }}</b>
@@ -254,6 +261,8 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 .bcase-fail { grid-column: 1 / -1; }
 .bcase-rca-anchor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); scroll-margin-top: 24px; outline: none; }
 .bcase-rca { grid-column: 1 / -1; padding-top: 4px; display: grid; gap: 14px; animation: bcase-in 0.4s ease both; }
+/* 같은 화면에서 자료를 다시 불러와 구역이 새로 그려질 때는 들어오는 움직임을 다시 하지 않는다 */
+.bcase-rca.bcase-entered { animation: none; }
 .bcase-think { display: grid; gap: 10px; padding: 4px 0 2px; }
 .bcase-rca.bcase-run { padding: 16px; border-radius: 22px; background: linear-gradient(180deg, #f7f9ff, #fff 60%); }
 .bcase-think.bcase-think-run { padding: 14px 18px; border-radius: 16px; background: #fff; border: 1px solid #e3e9f3; }
