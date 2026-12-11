@@ -90,3 +90,13 @@ it('실제 RCA 명칭은 제목·Raw/미리보기의 공통 제목과 같고 중
   expect(visible(report, report.title)).toBe(false)
   expect(visible({ type: '다른 문서', title: '다른 문서' }, '다른 문서')).toBe(true)
 })
+
+import { rcaDashboardReportPrimary } from './rcaReportPresentation'
+it('서버와 mock에서 보고서 승인 후 강조를 해제한다', () => {
+  expect(rcaDashboardReportPrimary({ workflow: { stages: [{ id: 'rca', state: 'done' }] } })).toBe(false)
+  expect(rcaDashboardReportPrimary({ rcaWorkflow: { approved: true } })).toBe(false)
+})
+it('분석 완료만으로 보고서 승인을 추정하지 않는다', () => {
+  expect(rcaDashboardReportPrimary({ result: {}, workflow: { stages: [{ id: 'rca', state: 'current' }] } })).toBe(true)
+  expect(rcaDashboardReportPrimary({ rcaWorkflow: { approved: false } })).toBe(true)
+})

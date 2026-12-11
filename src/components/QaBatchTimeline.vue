@@ -8,6 +8,7 @@ import QaCapaSummary from './QaCapaSummary.vue'
 import QaCompletionReportLink from './QaCompletionReportLink.vue'
 import { qaReportProgress } from '../qaCompletionReport'
 import RcaPanel from './RcaPanel.vue'
+import { rcaDashboardReportPrimary } from '../rcaReportPresentation'
 import RcaExecutionPanel from './RcaExecutionPanel.vue'
 import { qaTimelineRca } from '../qaTimelineRca'
 import { serverRcaReportTarget } from '../rcaReportNavigation'
@@ -88,7 +89,7 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
         </template>
         <template v-else-if="stage.id === 'rca'">
           <h2 id="qa-rca-analysis" class="qbatch-focus" tabindex="-1">RCA 분석</h2>
-          <RcaExecutionPanel v-if="recordState && serverRca" :remote="serverRca.remote" dashboard quality :report-to="serverRcaReport" />
+          <RcaExecutionPanel v-if="recordState && serverRca" :remote="serverRca.remote" :report-primary="rcaDashboardReportPrimary(recordState?.data)" dashboard quality :report-to="serverRcaReport" />
           <template v-else-if="!recordState">
           <RcaPanel v-if="analysis" :no="batch.no" :data="analysis.result" :comparison="comparison" selectable :selected="selected" :show-whys="expanded && !!whys.length" :whys="whys" @select="chooseCause">
             <template #actions><div class="qbatch-actions"><button class="btn btn-lg" type="button" :aria-expanded="expanded" @click="toggleDetails">{{ expanded ? '상세 접기' : '자세히 보기' }}</button><RouterLink class="btn btn-lg" :class="{ primary: rcaPrimary }" :to="target()">RCA 보고서 보기</RouterLink></div></template>

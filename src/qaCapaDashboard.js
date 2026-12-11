@@ -39,3 +39,14 @@ export function qaCapaDashboardTargets(report, identity, user, route) {
     evaluation: [INCIDENT_STATUS.CAPA_RUNNING, INCIDENT_STATUS.COMPLETION, INCIDENT_STATUS.CLOSED].includes(report.status) ? target('evaluation', report.capa_no) : null,
     completion: completion ? target('completion', completion.document_no) : null }
 }
+
+// 서버의 평가 승인과 최종 보고서 승인 기록을 구분한다. 화면 진입만으로 완료를 추정하지 않는다.
+export function pendingCapaReportPrimary(report) {
+  return !!report?.sections?.effectiveness?.approved_at && report.report_approved_at === null
+}
+
+export function pendingCapaEvaluationPrimary(report) {
+  const actions = report?.sections?.tracking?.actions
+  return !!actions?.length && actions.every(action => action.actual_done_date || action.status === '완료') &&
+    !!report.sections.effectiveness?.overall_judgment && !report.sections.effectiveness.approved_at && !report.report_approved_at
+}

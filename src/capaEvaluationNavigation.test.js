@@ -132,3 +132,14 @@ describe('C 의존 실패: 입력을 정리하지 않은 실제 생성 query', (
     expect(evaluation.state).toEqual(before)
   })
 })
+
+
+it('알림에서 평가로 진입한 뒤 대시보드 복귀는 같은 사건 CAPA 영역을 지정한다', () => {
+  const dto = effectiveness()
+  const history = { notificationDocumentOrigin: { personId: 8, role: 'quality', incidentId: dto.incident_id, productCode: dto.product_code, batchNo: dto.batch_no, kind: 'effectiveness', returnTo: { path: '/qa/monitoring/history', query: { code: dto.product_code, batch: dto.batch_no, span: '0' } } } }
+  const back = capaEvaluationBack(dto, {}, history, user)
+  expect(back.label).toBe('수율 대시보드')
+  expect(back.to.path).toBe('/qa/monitoring/history')
+  expect(back.to.query.span).toBe('0')
+  expect(back.to.state.qaServerWorkflowFocus).toEqual({ personId: 8, role: 'quality', incidentId: dto.incident_id, code: dto.product_code, batch: dto.batch_no, stage: 'capa' })
+})

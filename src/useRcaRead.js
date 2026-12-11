@@ -16,7 +16,10 @@ export function useRcaRead(incidentId, tab = () => null, { awaitingRun = () => f
   const session = computed(identity)
   const state = createRcaReadState((query, options) => loadRcaRead(api, query, options), () => session.value)
   const progress = createRcaProgressState((id, onEvent, options) => api.rcaEvents(id, onEvent, options), () => session.value, {
-    onSnapshot: () => state.invalidate(),
+    onSnapshot: next => {
+      const run = state.data?.result?.run
+      if (next.run.status !== RCA_RUN_STATUS.DONE || run?.run_id !== next.run.run_id || run?.run_no !== next.run.run_no || run?.status !== next.run.status) state.invalidate()
+    },
     onDone: () => { void loadCurrent(true) },
   })
   let missingTimer = null, missingAttempts = 0, missingKey = ''

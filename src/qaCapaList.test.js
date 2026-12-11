@@ -35,8 +35,11 @@ describe('CAPA 목록 의미와 식별자', () => {
     expect(serverCapaListRow(incident())).toMatchObject({ at: '기록 없음', cause: '', statusLabel: INCIDENT_STATUS.CAPA_WRITING, to: { path: '/qa/capa/incidents/1/analysis', query: { code: '0013', batch: '851' } } })
   })
   it('CAPA 보고서의 원인만 연결하고 다른 사건의 응답을 거부한다', () => {
-    const report = { incident_id: 1, report: { code: '0013', batch: '851' }, sections: { plan: { root_causes: [{ cause_desc: '서버 CAPA 원인' }] } } }
-    expect(serverCapaListRow(incident(), report).cause).toBe('서버 CAPA 원인')
+    const report = { incident_id: 1, report: { code: '0013', batch: '851' }, sections: { plan: { rca_no: 'RCA-1', root_causes: [{ label: 'R1', cause_desc: '긴 비교시험 설명' }] } } }
+    const rca = { incident_id: 1, rca_no: 'RCA-1', batch: '851', cards: [{ label: 'R1', title: '투입 수분 상승' }] }
+    expect(serverCapaListRow(incident(), report, rca).cause).toBe('투입 수분 상승')
+    expect(serverCapaListRow(incident(), report).cause).toBe('')
+    expect(serverCapaListRow(incident(), report, { ...rca, incident_id: 2 }).cause).toBe('')
     expect(() => serverCapaListRow(incident(2), report)).toThrow('일치하지')
   })
   it('100개 이후 페이지까지 읽고 동일 사건의 기존 상세를 연결한다', async () => {
@@ -120,4 +123,12 @@ it('CAPA 분석에서 연 보고서는 동일 계정·사건·문서의 분석 �
   expect(capaAnalysisReportBack(data, state, { ...user, personId: 8 })).toBeNull()
   expect(capaAnalysisReportBack({ ...data, capa_no: 'other' }, state, user)).toBeNull()
   expect(capaAnalysisReportBack(data, {}, user)).toBeNull()
+})
+
+it('서버 목록은 상세와 동일한 RCA 원인 제목을 조회한다', async () => {
+ const report = { incident_id: 1, report: { code: '0013', batch: '851' }, sections: { plan: { rca_no: 'RCA-1', root_causes: [{label:'R1',cause_desc:'긴 설명'}] } } }
+ const api = { incidents: vi.fn(async () => ({offset:0,limit:100,total:1,items:[{...incident(),documents:[{kind:'capa',available:true}]}]})), capaReport: vi.fn(async()=>report), rcaResult:vi.fn(async()=>({incident_id:1,rca_no:'RCA-1',batch:'851',cards:[{label:'R1',title:'투입 수분 상승'}]})) }
+ const options = { signal: new AbortController().signal }
+ expect((await readServerCapaList(api,options))[0].cause).toBe('투입 수분 상승')
+ expect(api.rcaResult).toHaveBeenCalledWith(1,options)
 })

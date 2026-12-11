@@ -17,8 +17,8 @@ import '../styles/rcaAnalysis.css'
 import RcaSeriesPlot from './RcaSeriesPlot.vue'
 import { rcaEvidencePath } from '../rcaReadContract'
 
-const props = defineProps({ no: { type: [Number, String], required: true }, quality: Boolean, data: { type: Object, required: true }, reportTo: [String, Object], analysisTo: [String, Object], actions: { type: Array, default: () => [] }, whys: { type: Array, default: () => [] }, six: { type: Array, default: () => [] }, dashboard: Boolean, detail: Boolean, selectable: Boolean, selected: String, showWhys: Boolean, comparison: Object })
-// 결과 패널이 들어오는 움직임은 화면에 들어왔을 때 한 번만
+const props = defineProps({ no: { type: [Number, String], required: true }, quality: Boolean, reportPrimary: { type: Boolean, default: true }, data: { type: Object, required: true }, reportTo: [String, Object], analysisTo: [String, Object], actions: { type: Array, default: () => [] }, whys: { type: Array, default: () => [] }, six: { type: Array, default: () => [] }, dashboard: Boolean, detail: Boolean, selectable: Boolean, selected: String, showWhys: Boolean, comparison: Object })
+// 결과 패널의 등장은 이번 방문에서 한 번만 표시한다.
 const panelEntering = useEntrance('rca-panel:' + props.no, 600)
 const emit = defineEmits(['select'])
 const titleElement = ref(null)
@@ -50,7 +50,7 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
   <div class="rp rca-analysis-panel" :class="{ 'rp-entered': !panelEntering }">
     <header class="rp-top">
       <h3 ref="titleElement" class="rca-analysis-title" tabindex="-1">RCA 분석</h3>
-      <slot name="actions"><p v-if="!detail" class="rp-acts"><RouterLink class="btn btn-lg" :to="analysisTo ?? `/rca/${no}`">자세히 보기</RouterLink><RouterLink class="btn primary btn-lg" :to="reportTo ?? `/reports/${no}/rca`">RCA 보고서 보기</RouterLink></p></slot>
+      <slot name="actions"><p v-if="!detail" class="rp-acts"><RouterLink class="btn btn-lg" :to="analysisTo ?? `/rca/${no}`">자세히 보기</RouterLink><RouterLink class="btn btn-lg" :class="{ primary: reportPrimary }" :to="reportTo ?? `/reports/${no}/rca`">RCA 보고서 보기</RouterLink></p></slot>
     </header>
 
     <h4>{{ data.causeHeading ?? '원인 후보' }}</h4>

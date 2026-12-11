@@ -41,7 +41,7 @@ export function processCapaBack(data, reference) {
   if (path === '/reports') return { label: '보고서 관리', to: { path, query: incidentRouteQuery(readIncidentQuery(reference.returnTo.query), incidentOpened(reference.returnTo.query)),
     state: { reportQueryListFocus: { personId: reference.personId, incidentId: reference.id } } } }
   const code = data?.report?.code ?? data?.product_code, batch = data?.report?.batch ?? data?.batch_no
-  if (['/monitoring','/monitoring/history'].includes(path)) return { label: '수율 대시보드', to: { path, query: { ...dashboardQuery(reference.returnTo.query), code, batch } } }
+  if (['/monitoring','/monitoring/history'].includes(path)) return { label: '수율 대시보드', to: { path, query: { ...dashboardQuery(reference.returnTo.query), code, batch }, state: { processCapaFocus: { personId: reference.personId, role: ROLE.PROCESS, incidentId: reference.id, code, batch, stage: reference.kind === 'completion' ? 'complete' : 'capa' } } } }
   return { label: '보고서 관리', to: { path: '/reports' } }
 }
 export const processCapaDashboard = (data, query) => ({ path: '/monitoring', query: { ...dashboardQuery(query), code: data?.report?.code ?? data?.product_code, batch: data?.report?.batch ?? data?.batch_no } })

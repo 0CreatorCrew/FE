@@ -11,6 +11,7 @@ import LoadFail from './LoadFail.vue'
 import { agent } from '../agent'
 import { flow } from '../flow'
 import RcaPanel from './RcaPanel.vue'
+import { rcaDashboardReportPrimary } from '../rcaReportPresentation'
 import RcaExecutionPanel from './RcaExecutionPanel.vue'
 import { qaTimelineRca } from '../qaTimelineRca'
 import QaCapaSummary from './QaCapaSummary.vue'
@@ -171,7 +172,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       <template v-if="(!stage || stage.id === 'rca') && !loading && !error">
     <!-- 승인하면 Agent가 돈다. 6M 여섯 칸이 차례로 채워지고, 끝나면 그 아래에 원인 후보와 조치가 붙는다 -->
     <span v-if="!currentProcess && recordState && actualRca && !readOnly" ref="approvalRcaAnchor" tabindex="-1" aria-label="RCA 영역" class="bcase-rca-anchor"></span>
-    <RcaExecutionPanel v-if="!currentProcess && recordState && actualRca && !readOnly" ref="rcaPanel" :remote="actualRca.remote" dashboard :quality="readOnly" :report-to="reportTo" :analysis-to="analysisTo" />
+    <RcaExecutionPanel v-if="!currentProcess && recordState && actualRca && !readOnly" ref="rcaPanel" :remote="actualRca.remote" :report-primary="rcaDashboardReportPrimary(c)" dashboard :quality="readOnly" :report-to="reportTo" :analysis-to="analysisTo" />
     <section v-else-if="!currentProcess && !recordState && analysisVisible" class="bcase-rca" :class="{ 'bcase-run': running, 'bcase-entered': !rcaEntering }">
       <div class="bcase-think" :class="{ 'bcase-think-run': running }">
         <button class="bcase-th" type="button" :disabled="running || !lines.length" :aria-expanded="running || openLog" @click="openLog = !openLog">
@@ -189,7 +190,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 
       <LoadFail v-if="c.rca?.error" :error="c.rca.error" @retry="reload" />
       <p v-else-if="c.rca?.notice" role="status">{{ c.rca.notice }}</p>
-      <Sk v-else-if="c.rca?.loading && !running" h="56px" />
+      <Sk v-else-if="c.rca?.loading && !running && !c.result" h="56px" />
       <div v-if="running" class="bcase-six">
         <div v-for="h in cells" :key="h.m" class="bcase-m6" :class="[h.tone, { 'wave-once': h.tone !== 'wait' && !h.busy && waveOnce(h.m) }]">
           <span v-if="h.beam" class="bcase-beam" aria-hidden="true"><i></i></span>
@@ -201,9 +202,9 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       </div>
 
       <p v-if="c.rcaWorkflow?.status" class="bcase-revision-status" role="status">{{ c.rcaWorkflow.status }}</p>
-      <RcaPanel v-if="done" ref="rcaPanel" :quality="readOnly" :six="c.six" :no="no" :data="c.rcaWorkflow?.status ? c.rcaWorkflow.analysis?.result ?? c.result : c.result" :report-to="c.rcaWorkflow?.status ? c.rcaWorkflow.to : reportTo"  :analysis-to="analysisTo">
+      <RcaPanel v-if="done" ref="rcaPanel" :inert="c.rca?.loading" :aria-busy="c.rca?.loading" :quality="readOnly" :report-primary="rcaDashboardReportPrimary(c)" :six="c.six" :no="no" :data="c.rcaWorkflow?.status ? c.rcaWorkflow.analysis?.result ?? c.result : c.result" :report-to="c.rcaWorkflow?.status ? c.rcaWorkflow.to : reportTo"  :analysis-to="analysisTo">
         <template v-if="recordState" #actions>
-          <p class="rp-acts"><RouterLink v-if="analysisTo" class="btn btn-lg" :to="analysisTo">자세히 보기</RouterLink><RouterLink v-if="reportTo" class="btn primary btn-lg" :to="reportTo">RCA 보고서 보기</RouterLink></p>
+          <p class="rp-acts"><RouterLink v-if="analysisTo" class="btn btn-lg" :to="analysisTo">자세히 보기</RouterLink><RouterLink v-if="reportTo" class="btn btn-lg" :class="{ primary: rcaDashboardReportPrimary(c) }" :to="reportTo">RCA 보고서 보기</RouterLink></p>
         </template>
       </RcaPanel>
     </section>

@@ -273,7 +273,7 @@ const mock = {
     const saved = report ? incidentStore().get(report) : null
     if (report) receiveIncidentStatus({ ...report, incidentRevision: saved?.revision ?? 0, incidentApproved: saved?.approved ?? flow.confirmed })
     const workflow = await processRcaWorkflow(batch)
-    return wait(body ? { ...body, rcaWorkflow: workflow ? { status: workflow.status, to: workflow.to, analysis: workflow.request.analysis ?? null } : null, incidentIdentity: report ? { code: report.code, batch: report.batch, docNo: report.docNo } : null } : null, 450)
+    return wait(body ? { ...body, rcaWorkflow: workflow ? { status: workflow.status, approved: workflow.request.review?.status === 'approved', to: workflow.to, analysis: workflow.request.analysis ?? null } : null, incidentIdentity: report ? { code: report.code, batch: report.batch, docNo: report.docNo } : null } : null, 450)
   },
   rca: async (batch) => wait((await processRcaScenario(batch))?.analysis ?? (await load.rca()).rca[batch] ?? null),
   rcaSources: async (batch) => wait((await load.sources()).sources[batch] ?? null),
