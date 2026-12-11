@@ -67,7 +67,8 @@ watch(() => [loading.value, rows.value.length], ([loading, count]) => { if (!loa
   <TopBar :crumbs="[{ label: title }]" />
   <div class="rlist-wrap">
     <section v-if="!failed && (loading || rows.length)" class="card rlist">
-      <table ref="table">
+      <table ref="table" :class="{ 'rlist-table-fixed': source }">
+        <colgroup v-if="source"><col class="rlist-col-batch"><col class="rlist-col-type"><col class="rlist-col-product"><col class="rlist-col-cause"><col class="rlist-col-date"><col class="rlist-col-status"></colgroup>
         <thead>
           <tr><th scope="col">배치</th><th scope="col">유형</th><th scope="col">제품</th><th scope="col">원인 후보</th><th scope="col">마지막 분석</th><th scope="col">상태</th><th v-if="!source" scope="col" class="rlist-end"><span class="rlist-hide">지우기</span></th></tr>
         </thead>
@@ -79,7 +80,7 @@ watch(() => [loading.value, rows.value.length], ([loading, count]) => { if (!loa
             <td><RouterLink class="rlist-go" :to="b.to" @click.stop>Batch {{ b.batch }}</RouterLink></td>
             <td>{{ b.type }}</td>
             <td class="num">Code {{ b.code }}</td>
-            <td v-if="source">{{ b.cause || '기록 없음' }}</td>
+            <td v-if="source" class="rlist-cause" :title="b.cause || '기록 없음'">{{ b.cause || '기록 없음' }}</td>
             <td v-else>{{ b.cause || (b.failed ? '분석하지 못함' : b.running || !b.server ? '찾는 중' : '없음') }}</td>
             <td class="num">{{ b.at }}<small v-if="b.count > 1"> ({{ b.count }}회째)</small></td>
             <td>
@@ -116,6 +117,13 @@ watch(() => [loading.value, rows.value.length], ([loading, count]) => { if (!loa
 .rlist-wrap { padding: var(--space-8) var(--space-24) 104px var(--space-8); }
 .rlist { overflow-x: auto; padding: var(--space-8) var(--space-12); }
 .rlist table { width: 100%; border-collapse: collapse; }
+.rlist .rlist-table-fixed { table-layout: fixed; min-width: 960px; }
+.rlist-col-batch { width: 13%; }
+.rlist-col-type, .rlist-col-product { width: 12%; }
+.rlist-col-cause { width: 25%; }
+.rlist-col-date { width: 15%; }
+.rlist-col-status { width: 23%; }
+.rlist-cause { overflow: hidden; text-overflow: ellipsis; }
 .rlist th { padding: 14px 16px; text-align: left; font-size: var(--font-13); font-weight: 600; color: var(--text-secondary); }
 .rlist td { padding: 0 16px; height: 60px; font-size: var(--font-15); color: var(--text-sub-strong); border-top: 1px solid var(--surface-muted); white-space: nowrap; }
 .rlist td small { font-size: var(--font-13); }
