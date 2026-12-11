@@ -1,5 +1,6 @@
 <script setup>
 // 옆 메뉴의 RCA 분석 아래에 붙는 배치 목록. 분석이 있는 배치만 한 줄씩 나온다. 누르면 그 배치의 분석 화면으로 간다.
+import { analysisListBatchVisible } from '../analysisListVisibility'
 import { computed, defineAsyncComponent, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { REAL_RCA_LIST, rcaIncidents } from '../rcaIncidents'
@@ -19,11 +20,11 @@ const props = defineProps({ batch: { type: Number, default: null }, source: { ty
 if (!props.source && REAL_RCA_LIST) watch(() => route.path, () => { void rcaIncidents.load() }, { immediate: true })
 else if (!props.source) runs.load()
 const loading = computed(() => props.source ? props.source.loading : REAL_RCA_LIST ? rcaIncidents.loading : runs.loading)
-const live = computed(() => !props.source && !REAL_RCA_LIST && agent.running)
+const live = computed(() => !props.source && !REAL_RCA_LIST && agent.running && analysisListBatchVisible(agent.batch))
 // 분석 중인 배치는 맨 위의 분석 중 줄로만 보여 준다
 const rows = computed(() => props.source ? props.source.rows.map(row => ({ ...row, on: row.incidentId ? String(row.incidentId) === route.params.incidentId : route.params.submission === String(row.submission) && route.params.docNo === String(row.docNo) && route.params.code === String(row.code) && route.params.batch === String(row.batch) })) : REAL_RCA_LIST
   ? rcaIncidents.rows.map((r) => ({ key: r.id, batch: r.batch, type: r.type, to: r.to, on: route.params.incidentId === String(r.id) }))
-  : runs.batches.filter((b) => !(agent.running && b.batch === agent.batch)).map((b) => ({ ...b, key: b.batch, to: '/rca/' + b.batch })))
+  : runs.batches.filter((b) => analysisListBatchVisible(b.batch) && !(agent.running && b.batch === agent.batch)).map((b) => ({ ...b, key: b.batch, to: '/rca/' + b.batch })))
 // 다음에 같은 줄 수만큼 스켈레톤을 그리려고, 다 받은 뒤의 줄 수를 적어 둔다
 watch(() => [loading.value, rows.value.length], ([loading, count]) => { if (!loading) skSeen(props.source ? 'capa-history-rows' : 'rhist-rows', count) }, { immediate: true })
 </script>

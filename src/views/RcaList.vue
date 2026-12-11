@@ -1,5 +1,6 @@
 <script setup>
 // RCA 분석의 첫 화면. 분석이 있는 배치가 한 줄씩 나온다. 줄을 누르면 그 배치의 분석 화면으로 간다.
+import { analysisListBatchVisible } from '../analysisListVisibility'
 import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import TopBar from '../components/TopBar.vue'
@@ -28,7 +29,7 @@ const error = computed(() => props.source ? props.source.error : rcaIncidents.er
 const rows = computed(() => {
   if (props.source) return props.source.rows
   if (REAL_RCA_LIST) return rcaIncidents.rows.map((r) => ({ ...r, key: r.id, count: 0, running: r.state === 'running', failed: r.state === 'failed', closed: r.state === 'closed', server: true }))
-  return localRows.value.map((b) => ({ ...b, key: b.batch, to: '/rca/' + b.batch, at: b.at.slice(5) }))
+  return localRows.value.filter(b => analysisListBatchVisible(b.batch)).map((b) => ({ ...b, key: b.batch, to: '/rca/' + b.batch, at: b.at.slice(5) }))
 })
 const localRows = computed(() => {
   const live = agent.running ? Number(agent.batch) : null

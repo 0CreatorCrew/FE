@@ -1,3 +1,4 @@
+import { analysisListBatchVisible } from './analysisListVisibility'
 import { markRaw } from 'vue'
 import { ROLE } from './role'
 import { CAPA_STATE, capaIdentity, capaPath } from './qaCapa'
@@ -11,7 +12,7 @@ import { isCapaEvaluationCompleted } from './qaCapaEvaluation'
 export const CAPA_LIST_STATUSES = [INCIDENT_STATUS.CAPA_WRITING, INCIDENT_STATUS.CAPA_RUNNING, INCIDENT_STATUS.COMPLETION, INCIDENT_STATUS.CLOSED]
 const labels = { [CAPA_STATE.STARTING]: '분석 요청 중', [CAPA_STATE.RUNNING]: '분석 중', [CAPA_STATE.READY]: '분석 끝', [CAPA_STATE.ACTIVE]: '조치 중', [CAPA_STATE.FAILED]: '분석 실패', [CAPA_STATE.EMPTY]: '분석 자료 없음' }
 export function mockCapaListRow(request, record) {
-  if (request.review?.status !== QA_REVIEW.APPROVED) return null
+  if (!analysisListBatchVisible(request.report?.batch) || request.review?.status !== QA_REVIEW.APPROVED) return null
   const identity = capaIdentity(request), status = record?.status
   const done = [CAPA_STATE.READY, CAPA_STATE.ACTIVE].includes(status)
   return { key: reviewKey(identity), ...identity, type: request.incident?.type ?? '',
@@ -22,7 +23,7 @@ export function mockCapaListRow(request, record) {
     closed: record?.completionReport?.status === COMPLETION_REPORT_STATE.COMPLETED, to: capaPath(identity), server: true }
 }
 export function serverCapaListRow(incident, report = null) {
-  if (!CAPA_LIST_STATUSES.includes(incident.status)) return null
+  if (!analysisListBatchVisible(incident.batchNo) || !CAPA_LIST_STATUSES.includes(incident.status)) return null
   if (report && (report.incident_id !== incident.incidentId || report.report.code !== incident.productCode || report.report.batch !== incident.batchNo)) throw new Error('CAPA 목록의 사건·제품·배치가 보고서와 일치하지 않습니다.')
   return { key: String(incident.incidentId), incidentId: incident.incidentId, code: incident.productCode, batch: incident.batchNo,
     type: incident.incidentTypeLabel, cause: report?.sections.plan.root_causes.map(cause => cause.cause_desc).filter(Boolean).join(', ') ?? '',
@@ -37,7 +38,7 @@ export async function readServerCapaList(api, options) {
     const page = await api.incidents({ status: CAPA_LIST_STATUSES, pending_only: false, sort: 'updated_at', order: 'desc', limit: 100, offset }, options)
     if (page.offset !== offset || page.limit !== 100 || (!page.items.length && page.total > offset)) throw new Error('CAPA 사건 목록의 페이지 응답을 확인해 주세요.')
     for (const incident of page.items) {
-      if (!CAPA_LIST_STATUSES.includes(incident.status)) continue
+      if (!analysisListBatchVisible(incident.batchNo) || !CAPA_LIST_STATUSES.includes(incident.status)) continue
       const document = incident.documents.find(doc => doc.kind === 'capa' && doc.available)
       const report = document ? await api.capaReport(incident.incidentId, options) : null
       rows.push(serverCapaListRow(incident, report))

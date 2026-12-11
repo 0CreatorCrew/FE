@@ -99,3 +99,14 @@ it('신규 대상 갱신은 동일 사건을 중복하지 않고 공유 목록�
   await state.load(); expect(state.rows.map(row => row.key)).toEqual(['2', '1'])
   expect(state.failed).toBe(false)
 })
+
+
+it('mock·서버 CAPA 717은 목록과 사이드바 공유 자료에서 제외한다', async () => {
+  const past = { ...incident(), batchNo: '717' }
+  expect(serverCapaListRow(past)).toBeNull()
+  const mock = request(); mock.report.batch = '717'
+  expect(mockCapaListRow(mock, { status: CAPA_STATE.READY })).toBeNull()
+  const api = { incidents: vi.fn(async () => ({ offset: 0, limit: 100, total: 2, items: [{ ...past, documents: [{ kind: 'capa', available: true }] }, incident(9)] })), capaReport: vi.fn() }
+  expect((await readServerCapaList(api, {})).map(row => row.batch)).toEqual(['851'])
+  expect(api.capaReport).not.toHaveBeenCalled()
+})
