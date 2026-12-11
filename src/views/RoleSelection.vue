@@ -218,7 +218,7 @@ const cut = computed(() => time.value > TOTAL - 0.45 || time.value < 0.25)
 </template>
 
 <style scoped>
-.rselect { position: relative; flex: 1; min-height: 100dvh; overflow: hidden; background: var(--bg-canvas); --ad-font: 'Pretendard Variable', Pretendard, 'Noto Sans KR', system-ui, sans-serif; font-family: var(--ad-font); }
+.rselect { position: relative; flex: 1; min-height: 100dvh; overflow: hidden; background: var(--bg-canvas); --ad-font: 'Pretendard Variable', Pretendard, 'Noto Sans KR Variable', system-ui, sans-serif; font-family: var(--ad-font); }
 .rselect :deep(*), .rselect :deep(.num) { font-family: var(--ad-font); }
 .rselect input, .rselect button { font-family: var(--ad-font); }
 .rselect-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
