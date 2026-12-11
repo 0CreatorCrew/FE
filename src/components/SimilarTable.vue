@@ -2,9 +2,12 @@
 // 유사 사례 비교 표: 이번 배치와 고른 배치를 같은 항목으로 나란히 놓는다. 고른 것이 없으면 그리지 않는다.
 import { computed, ref } from 'vue'
 import { similar } from '../similar'
+import { entranceOnce } from '../entrance'
 
 const props = defineProps({ data: { type: Object, required: true }, selected: { type: [Number, String], default: undefined } })
 const folded = ref(false)
+// 고른 사례마다 이번 방문에서 처음 나타날 때만 움직인다
+const once = entranceOnce('simtable:')
 const closed = computed(() => props.data.real ? folded.value : similar.shut)
 function toggle() { if (props.data.real) folded.value = !folded.value; else similar.shut = !similar.shut }
 const sim = computed(() => props.data.cases.find((k) => k.no === (props.selected === undefined ? similar.no : props.selected)))
@@ -31,7 +34,7 @@ const rows = computed(() => {
 </script>
 
 <template>
-  <div v-if="sim" class="simtable">
+  <div v-if="sim" class="simtable" :class="{ 'simtable-enter': once(String(selected ?? '')) }">
     <button type="button" class="simtable-hd" :aria-expanded="!closed" :title="closed ? '펴기' : '접기'" @click="toggle">
       <span>유사 사례 비교</span><b class="simtable-who"><i class="hot"></i>Batch {{ data.now.no }}<i></i>Batch {{ sim.no }}<small class="num">{{ sim.when }}, {{ sim.why }}</small></b><b class="hot">Batch {{ data.now.no }}</b><b>Batch {{ sim.no }}</b><em>차이</em>
       <svg class="simtable-arrow" :class="{ shut: closed }" width="18" height="11" viewBox="0 0 18 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9.5l7-7 7 7" /></svg>
@@ -52,7 +55,8 @@ const rows = computed(() => {
 </template>
 
 <style scoped>
-.simtable { margin-top: 10px; padding: 6px 18px; border-radius: 16px; background: #fff; border: 1px solid #e5e8eb; animation: in 0.3s ease both; }
+.simtable { margin-top: 10px; padding: 6px 18px; border-radius: 16px; background: #fff; border: 1px solid #e5e8eb; }
+.simtable-enter { animation: in 0.3s ease both; }
 .simtable p { margin: 0; display: grid; grid-template-columns: 140px 1fr 130px 130px 84px 18px; gap: 24px; align-items: center; min-height: 56px; border-top: 1px solid #f2f4f6; font-size: 14px; color: #6b7684; }
 .simtable-hd { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 140px 1fr 130px 130px 84px 18px; gap: 24px; align-items: center; min-height: 48px; font-size: 14px; color: #6b7684; cursor: pointer; border-radius: 10px; }
 .simtable-hd:focus-visible { outline: 2px solid #3182f6; outline-offset: 2px; }

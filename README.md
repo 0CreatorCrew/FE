@@ -1059,6 +1059,36 @@ npm run dev -- --host 127.0.0.1 --port 5200 --strictPort
 
 실제 요청은 인증·완료 사건 717(Code17/incident_id1)의 일반 GET 확인에 한정한다. 851 평가 GET·진행 SSE·업무 PATCH/승인 POST·알림 읽음·Agent·BE/DB/설정·다른 서버 조작은 하지 않는다. 활성 계획 저장/승인·실패·경합·승인 후 읽기 전용은 fixture 검증이다. 현재 통합본의 새 검사·실제 GET·실행 소스/모드·파일 해시·index tree는 저장소 밖 영구 recovery 검증 기록에 남긴다. 브라우저 배치·스타일 확인은 사용자 수행이며 이번 통합본 확인 전 merge commit/push·PR 작업은 하지 않는다.
 
+
+### SCRUM-143 CAPA 관리 목록과 배치 이력
+
+`/#/qa/capa`는 `RcaList`의 카드·표·배지·초점·빈 상태를 재사용한다. `RcaHistory`는 같은 공유 조회의 배치·유형·식별자·순서를 사용하며 다른 QA 메뉴에서도 유지된다. 배치가 없으면 사이드바 이력 영역은 표시하지 않는다. 기존 CAPA 상세·평가·보고서 경로는 유지한다.
+
+- `VITE_API_REAL`에 `capaReport`가 있으면 기존 실제 사건 목록(`/incidents`, CAPA 작성·진행·완료보고서 작성·완료 상태, 100개씩 전체 페이지)과 available CAPA 문서의 `/capa/{incident_id}` GET을 사용한다. 같은 사건·제품·배치를 검증한 뒤 기존 `/qa/capa/incidents/:incidentId/analysis`로 이동한다. 별도 목록 API나 쓰기 요청은 추가하지 않았다.
+- 그 밖에는 기존 QA 제출·검토·CAPA 저장 자료를 사용한다. 승인된 제출 건만 대상이며 시작 기록이 없으면 분석 기록 없음이다. 원인과 마지막 분석 시각은 완료된 CAPA 계획과 그 readyAt에서만 읽는다. RCA mock 기록은 사용하지 않는다. 같은 배치의 서로 다른 제출을 임의로 합치지 않는다.
+- `qaCapaListState`가 본문과 사이드바의 자료·로딩·실패를 공유한다. 기존 reportListChanges·알림 조회 결과 변경·화면 이동·focus로 다시 읽고 기존 createReportQueryRefresh로 경합을 합친다. 새 SSE·반복 polling은 없다. 인증·계정·역할 세대가 바뀌면 자료와 요청을 폐기한다. 실조회 실패는 mock이나 빈 성공으로 대체하지 않는다.
+- 실제 계약에는 CAPA 분석 완료 시각과 CAPA 실행의 진행/실패 상태가 없다. 사건 updated_at·RCA 시각을 대신 쓰지 않으며 마지막 분석은 기록 없음, 상태는 서버의 사건 업무 상태를 그대로 표시한다. 이 두 필드는 BE 계약 보완이 필요하다. CAPA 보고서가 아직 available이 아니면 원인을 만들지 않는다.
+
+검증 환경은 F 전용 mock `http://127.0.0.1:5313/#/qa/capa`, real `http://localhost:5314/#/qa/capa`다. mock은 VITE_AUTH_MODE·VITE_REPORT_QUERY_MODE·VITE_NOTIFICATION_API=mock 및 빈 VITE_API_REAL, real은 인증·목록·알림·RCA 읽기를 real로 두고 VITE_API_REAL=capaReport,monitoring,yieldHistory,capaActions,capaAction,capaEffectiveness,completionReport로 실행했다. 공유 BE 8000의 서버·설정·DB는 변경하지 않았다.
+
+2026-12-10 브라우저에서 실제 Code 17 / Batch 717 / incident 1의 목록·사이드바 동일 링크, 상세·선택·뒤로 가기·키보드 이동, 다른 QA 메뉴의 이력 유지와 새로고침을 확인했다. F 프록시의 실제 Network GET /incidents 및 /capa/1은 200이며 사건 1·Batch 717·완료와 CAPA-SIM-17-717의 원인이 화면과 일치했다. 390px에서 페이지 폭 390, 표 영역 폭 358·내부 스크롤 폭 1123, 표 행 60px·이력 40px을 확인했다. F 프록시에만 일시 503을 적용하여 두 위치의 LoadFail·이전 자료 제거·재시도 복구를 확인하고 즉시 해제했다. 정상 실조회 콘솔 오류는 없었다. QA 로그아웃 후 공정 계정으로 전환해 CAPA 이력이 남지 않는 것과 mock Batch 850, real Batch 851·717의 기존 RCA 목록·이력이 유지되는 것도 확인했다. 스크린샷은 촬영하지 않았다.
+
+mock 초기 미승인 상태의 본문 빈 목록과 사이드바 미표시를 확인했다. 분석·승인·데모 적재 금지 조건 때문에 mock 비어 있지 않은 화면·신규 대상 생성 및 실제 진행/실패 상태를 브라우저에서 만들지 않았다. 상태별 변환·중복 제거·전체 페이지·실패/재시도·사용자 전환/늦은 응답은 자동 테스트로 확인했다. 모든 상태의 UI/UX 검증 완료를 뜻하지 않는다. 확인 순서는 QA 로그인 → CAPA 관리 → Batch 717 행/사이드바 → 뒤로 → 보고서 관리에서 이력 유지 → 좁은 폭이다. mock은 기존 승인된 CAPA 저장본이 있는 별도 탭에서 같은 순서로 확인할 수 있다.
+
 ## #129 현재 공정 표시
 
-공정 엔지니어 실시간 차트의 선택적 현재 공정 표시는 [설정·판정·검증 기록](docs/demo-current-batch-transition.md)을 따른다. 실제 API를 유지하며 `VITE_DEMO_CURRENT_BATCH=true`로 켜고, 실제 기록이 조회되면 서버 상태를 우선한다. 기본값은 off다.
+공정·QA 실시간 차트의 현재 공정 표시는 [설정·판정·검증 기록](docs/demo-current-batch-transition.md)을 따른다. 실제 API를 유지하며 `VITE_DEMO_CURRENT_BATCH`가 미설정·빈 값·`true`이면 기본 on, 명시적 `false`이면 off다. 실제 기록이 조회되면 서버 상태를 우선한다. Dockerfile과 실제 Deploy workflow가 네 시연 설정을 빌드 단계에 전달하며 Kubernetes 런타임 변수만으로는 결과물이 바뀌지 않는다.
+
+## #139 QA 사이드바 신규 이력
+
+QA 메뉴의 신규 자료 점은 공정 업무 flow와 별도로 관리한다. CAPA 관리의 점은 현재 비활성화하며, CAPA 보고서 신규 자료는 보고서 관리에만 연결한다. 메뉴 진입 대신 성공한 실제 표시 자료를 기준으로 확인하며, 필터/페이지 밖 문서와 조회 도중 도착한 자료는 남긴다. 사용자·역할별 저장, 메뉴별 API/mock 출처, 초기 접속과 CAPA 계약 한계는 [QA 신규 이력 기록](docs/qa-sidebar-new-history.md)을 따른다.
+
+## #132 전면 알림 유형별 표시
+
+공정 `/system`, QA `/qa/system`에서 같은 Alarm/AlarmMail의 격리 견본을 확인한다. 견본의 mock/API는 자료 형태만 다르며 실제 큐·읽음·업무 요청을 변경하지 않는다. 유형별 조사·기존 역할 정책·설정·검증 범위는 [전면 알림 검토](docs/front-notification-presentation.md)를 따른다.
+
+## #142 CAPA 분석 근거 연결
+
+실제 CAPA GET의 유사 사례·문서 인용구절을 공정·QA 공통 분석 상세에 연결한다. 실제 발췌는 카드 펼침으로 읽고 별도 발췌 버튼은 제공하지 않는다. 기존 mock 원문 열람은 유지한다. 실제/격리 검증·확인 주소와 한계는 [CAPA 분석 근거 연결](docs/capa-analysis-evidence.md)을 따른다.
+
+이번 최신 develop 통합과 새 검증·전용 포트·남은 범위는 [SCRUM-143 통합 검증 기록](docs/qa-capa-list-integration.md)을 따른다. 위 2026-12-10 검증은 과거 기록이며 이번 결과로 재사용하지 않는다.

@@ -1,3 +1,4 @@
+import { isCurrentBatch } from './currentBatchDetail'
 import { describe, expect, it, vi } from 'vitest'
 import { compile } from '@vue/compiler-dom'
 import * as Vue from 'vue'
@@ -127,22 +128,22 @@ it('실제 SVG 미수신은 포커스·측정값 없이 hover 영역과 정렬�
 it('미수신에 click·Enter·Space가 전달돼도 선택·이동 전에 차단한다', () => {
   const body = source.match(/function toggle\(b\) \{([\s\S]*?)\n\}/)[1]
   const clear = vi.fn()
-  const toggle = new Function('b', 'isYieldPlaceholder', 'clearProcessReturn', body)
+  const toggle = new Function('b', 'isYieldPlaceholder', 'clearProcessReturn', 'isCurrentBatch', body)
   for (const event of ['click', 'Enter', 'Space']) {
     toggle({ no: 851, yield: null, placeholder: true, event }, isYieldPlaceholder, clear)
   }
   expect(clear).not.toHaveBeenCalled()
 })
 
-it('mock 현재 공정·예정 배치는 원본 상태를 보존하고 동일한 빈 자리로 표시한다', () => {
+it('mock 현재 공정은 선택 가능한 원본을 유지하고 예정 배치만 빈 자리로 표시한다', () => {
   const current = { no: 852, yield: null, state: 'running' }
   const planned = { no: 853, yield: null, state: 'planned' }
   const campaign = run([batch(850), batch(851), current, planned])
   const before = structuredClone(campaign)
   const display = yieldCampaignDisplay(campaign)
-  expect(display.slots[2]).toEqual({ no: 852, yield: null, placeholder: true })
+  expect(display.slots[2]).toBe(current)
   expect(display.slots[3]).toEqual({ no: 853, yield: null, placeholder: true })
-  expect(isYieldPlaceholder(current)).toBe(true)
+  expect(isYieldPlaceholder(current)).toBe(false)
   expect(isYieldPlaceholder(planned)).toBe(true)
   expect(campaign).toEqual(before)
   expect(summarizeYieldCampaign(campaign).done).toBe(2)
@@ -170,9 +171,9 @@ it('develop의 880~887 표시 줄은 8개 그대로 보존하고 E의 12자리�
   expect(shown.slots[4]).toMatchObject({ no: '884', state: 'running', yield: null })
   const body = source.match(/function toggle\(b\) \{([\s\S]*?)\n\}/)[1]
   const clear = vi.fn()
-  const toggle = new Function('b', 'isYieldPlaceholder', 'clearProcessReturn', body)
-  toggle(filler.batches[0], isYieldPlaceholder, clear)
-  toggle(shown.slots[5], isYieldPlaceholder, clear)
+  const toggle = new Function('b', 'isYieldPlaceholder', 'clearProcessReturn', 'isCurrentBatch', body)
+  toggle(filler.batches[0], isYieldPlaceholder, clear, isCurrentBatch)
+  toggle(shown.slots[5], isYieldPlaceholder, clear, isCurrentBatch)
   expect(clear).not.toHaveBeenCalled()
 })
 
@@ -192,15 +193,9 @@ it('G 현재 공정 표시를 E 자리 위에 적용해 851 부재·예정 모�
     expect(source).toEqual(before)
     expect(view.sourceRun).toBe(source)
     expect(summarizeYieldCampaign(view.sourceRun)).toEqual(summarizeYieldCampaign(source))
-    const body = sourceCodeToggle()
-    const clear = vi.fn()
-    new Function('b', 'isYieldPlaceholder', 'clearProcessReturn', body)(view.batches[1], isYieldPlaceholder, clear)
-    expect(clear).not.toHaveBeenCalled()
+    expect(isCurrentBatch(view.batches[1])).toBe(true)
   }
 })
-function sourceCodeToggle() {
-  return source.match(/function toggle\(b\) \{([\s\S]*?)\n\}/)[1]
-}
 it.each([
   ['0', '정상'],
   ['94.002', '조치 필요'],

@@ -15,7 +15,7 @@ export function qaReportDocumentTarget(document, group, query) {
 function documentPresentation(document, group, query) {
   const to = qaReportDocumentTarget(document, group, query)
   const operation = document.current && !document.completed ? ((document.savedRevision === undefined ? document.exists : document.savedRevision > 0) ? '이어쓰기' : '작성하기') : '보기'
-  return { id: document.id, number: document.docNo || '기록 없음', kindLabel: document.label, changed: reportListDate(document.updatedAt), status: reportDocumentStatus({ exists: document.exists !== false, completed: document.completed, submitted: document.kind === QA_REPORT_KIND.RCA, editing: document.exists && [QA_REPORT_KIND.CAPA, QA_REPORT_KIND.COMPLETION].includes(document.kind) }),
+  return { id: document.id, sidebarRevision: document.savedRevision ?? null, number: document.docNo || '기록 없음', kindLabel: document.label, changed: reportListDate(document.updatedAt), status: reportDocumentStatus({ exists: document.exists !== false, completed: document.completed, submitted: document.kind === QA_REPORT_KIND.RCA, editing: document.exists && [QA_REPORT_KIND.CAPA, QA_REPORT_KIND.COMPLETION].includes(document.kind) }),
     action: to ? { to, label: `${document.label} ${operation}` } : null }
 }
 export function qaReportListRows(groups, query) {

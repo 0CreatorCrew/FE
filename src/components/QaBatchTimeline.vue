@@ -91,7 +91,7 @@ watch([() => props.loading, () => props.failed, () => props.request, () => capa.
           <RcaExecutionPanel v-if="recordState && serverRca" :remote="serverRca.remote" dashboard quality :report-to="serverRcaReport" />
           <template v-else-if="!recordState">
           <RcaPanel v-if="analysis" :no="batch.no" :data="analysis.result" :comparison="comparison" selectable :selected="selected" :show-whys="expanded && !!whys.length" :whys="whys" @select="chooseCause">
-            <template #actions><div class="qbatch-actions"><button class="btn" type="button" :aria-expanded="expanded" @click="toggleDetails">{{ expanded ? '상세 접기' : '자세히 보기' }}</button><RouterLink class="btn btn-lg" :class="{ primary: rcaPrimary }" :to="target()">RCA 보고서 보기</RouterLink></div></template>
+            <template #actions><div class="qbatch-actions"><button class="btn btn-lg" type="button" :aria-expanded="expanded" @click="toggleDetails">{{ expanded ? '상세 접기' : '자세히 보기' }}</button><RouterLink class="btn btn-lg" :class="{ primary: rcaPrimary }" :to="target()">RCA 보고서 보기</RouterLink></div></template>
           </RcaPanel>
           <p v-if="analysis && expanded && !whys.length" class="qbatch-note">선택한 후보의 추가 분석 자료가 연결되지 않았습니다.</p>
           <div v-if="!analysis" class="qbatch-note"><p>{{ recordState ? '연결된 RCA 분석 자료가 없습니다.' : request ? '제출본에 연결된 RCA 분석 자료가 없습니다.' : '이 제품과 배치에 연결된 품질 담당자 검토 요청이 없습니다.' }}</p><RouterLink v-if="request" class="btn btn-lg" :class="{ primary: rcaPrimary }" :to="target()">RCA 보고서 보기</RouterLink><button v-else-if="recordState" type="button" class="btn btn-lg" disabled :title="unavailableYieldAction">RCA 보고서 보기</button></div>

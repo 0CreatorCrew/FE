@@ -5,7 +5,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 // 값은 모두 알림이 준다. 여기에 수율이나 하한을 적어 두지 않는다
-const props = defineProps({ value: Number, limit: Number, recent: Array, request: Object })
+const props = defineProps({ value: Number, limit: Number, recent: Array, request: Object, tone: { type: String, default: 'deviation' } })
 const shown = ref('')
 let raf = 0
 // 앞선 네 배치의 타정 수율과 이번 값. 수율 일탈은 하한선 아래로 떨어진다
@@ -35,7 +35,7 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 
 <template>
   <div class="amail-float" aria-hidden="true">
-    <div class="amail" :class="[request?.kind ?? (request ? 'amail-unlinked' : ''), { 'amail-revision': request?.revision }]">
+    <div class="amail" :class="tone">
       <i class="amail-back"></i>
       <div class="amail-flap">
         <svg viewBox="0 0 168 92" width="168" height="92">
@@ -52,6 +52,7 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
         <svg v-if="request?.category === 'analysis'" viewBox="0 0 116 60" width="116" height="60" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="amail-stroke" d="m40 29 9-12 9 7 7-11" pathLength="1" /><g class="amail-lens"><circle cx="52" cy="24" r="18" /><path d="m65 37 19 19" /></g></svg>
         <!-- 앞 배치 값이 없는 수율 알림: 숫자 없이 하한선 아래로 떨어지는 선만 그린다 -->
         <svg v-else-if="request?.category === 'yield'" viewBox="0 0 116 60" width="116" height="60" fill="none" stroke-linecap="round" stroke-linejoin="round"><path class="amail-limit" d="M-6 32H122" /><path class="amail-line" d="M8 20 33 15 58 19 83 14" pathLength="1" /><path class="amail-drop" :d="request.kind === 'trend' ? 'M83 14 108 27' : 'M83 14 108 50'" pathLength="1" /><circle class="amail-ripple" cx="108" :cy="request.kind === 'trend' ? 27 : 50" r="5" /><circle class="amail-yield-end" cx="108" :cy="request.kind === 'trend' ? 27 : 50" r="5" /></svg>
+        <svg v-else-if="request?.category === 'review'" viewBox="0 0 116 60" width="116" height="60" fill="none" stroke="currentColor" stroke-width="2"><path d="M38 2h26l14 14v42H38zM64 2v15h14M46 30l6 6 14-14M46 47h24" /></svg>
         <svg v-else-if="request" viewBox="0 0 116 60" width="116" height="60" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M38 2h26l14 14v42H38zM64 2v15h14" /><path class="amail-stroke" d="M46 29h24" pathLength="1" /><path class="amail-stroke amail-stroke-2" d="M46 38h24" pathLength="1" /><path class="amail-stroke amail-stroke-3" d="M46 47h16" pathLength="1" /><circle v-if="request.motion === 'close'" class="amail-done" cx="78" cy="46" r="11" /><g v-if="request.motion === 'stamp' || request.motion === 'close'" class="amail-seal"><circle cx="78" cy="46" r="11" /><path class="amail-stroke amail-check" d="m73 46 4 4 7-8" pathLength="1" /></g></svg>
         <svg v-else viewBox="0 0 116 60" width="116" height="60">
           <defs><linearGradient id="amail-u1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity="0.16" /><stop offset="1" stop-color="currentColor" stop-opacity="0" /></linearGradient></defs>
@@ -82,10 +83,10 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 .amail-float { position: relative; z-index: 2; margin-top: 118px; zoom: 1; display: grid; justify-items: center; animation: amail-float 3.4s ease-in-out 3; }
 .amail { position: relative; width: 168px; height: 124px; --a1: #ff8f98; --a2: #e42939; --ac: #f04452; --ag: rgba(240, 68, 82, 0.6); --am-e1: color-mix(in srgb, var(--ac) 46%, var(--surface-card)); --am-e2: color-mix(in srgb, var(--ac) 28%, var(--surface-card)); --am-e3: color-mix(in srgb, var(--ac) 18%, var(--surface-card)); --am-e4: color-mix(in srgb, var(--ac) 11%, var(--surface-card)); --am-e5: color-mix(in srgb, var(--ac) 5%, var(--surface-card)); transform-origin: 50% 100%; animation: amail-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .amail.trend { --a1: var(--status-warn-surface); --a2: var(--status-warn); --ac: var(--status-warn); --ag: color-mix(in srgb, var(--status-warn) 60%, transparent); --amail-ink: var(--text-primary); }
-/* 일반 알림: 기준색 파랑 */
-.amail.amail-unlinked { --a1: color-mix(in srgb, var(--action-primary) 55%, var(--surface-card)); --a2: var(--action-primary-pressed); --ac: var(--action-primary); --ag: color-mix(in srgb, var(--action-primary) 45%, transparent); --amail-ink: var(--text-on-accent); }
-.amail.amail-unlinked .amail-ball { box-shadow: 0 8px 12px -4px var(--ag), inset 0 -4px 6px color-mix(in srgb, var(--action-primary-pressed) 45%, transparent); }
-.amail.amail-revision { --a1: var(--action-primary); --a2: var(--action-primary-pressed); --ac: var(--action-primary-pressed); --ag: color-mix(in srgb, var(--action-primary) 40%, transparent); --amail-ink: var(--text-on-accent); }
+/* 일반 알림: 기준색 파랑. 색조 이름(primary, neutral)은 알림 창이 넘겨 준다 */
+.amail.neutral { --a1: var(--surface-muted); --a2: var(--text-sub-strong); --ac: var(--text-secondary); --ag: transparent; }
+.amail.primary { --a1: color-mix(in srgb, var(--action-primary) 55%, var(--surface-card)); --a2: var(--action-primary-pressed); --ac: var(--action-primary); --ag: color-mix(in srgb, var(--action-primary) 45%, transparent); --amail-ink: var(--text-on-accent); }
+.amail.primary .amail-ball { box-shadow: 0 8px 12px -4px var(--ag), inset 0 -4px 6px color-mix(in srgb, var(--action-primary-pressed) 45%, transparent); }
 .amail-back { position: absolute; inset: 0; border-radius: 30px; background: linear-gradient(180deg, var(--am-e1) 0%, var(--am-e2) 50%, var(--am-e4) 100%); box-shadow: inset 0 10px 18px color-mix(in srgb, var(--a2) 30%, transparent), 0 18px 26px -14px color-mix(in srgb, var(--a2) 40%, transparent); }
 .amail-flap { position: absolute; left: 0; top: 0; z-index: 4; width: 168px; height: 92px; transform-origin: 50% 0; filter: drop-shadow(0 5px 6px rgba(90, 80, 160, 0.22)); animation: amail-flap 0.55s cubic-bezier(0.45, 0, 0.25, 1) 0.45s both; }
 .amail-flap svg, .amail-note svg, .amail-ball svg { display: block; }

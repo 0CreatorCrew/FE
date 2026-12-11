@@ -31,7 +31,13 @@ jobs:
           if docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
             echo "이미 올라간 이미지라 만들지 않습니다: $IMAGE"
           else
-            docker build --platform "$PLATFORM" --build-arg VITE_API_REAL="${{ vars.VITE_API_REAL }}" -t "$IMAGE" .
+            docker build --platform "$PLATFORM" \
+              --build-arg VITE_API_REAL="${{ vars.VITE_API_REAL }}" \
+              --build-arg VITE_DEMO_CURRENT_BATCH="${{ vars.VITE_DEMO_CURRENT_BATCH || 'true' }}" \
+              --build-arg VITE_DEMO_CURRENT_PRODUCT="${{ vars.VITE_DEMO_CURRENT_PRODUCT || '13' }}" \
+              --build-arg VITE_DEMO_CURRENT_CAMPAIGN="${{ vars.VITE_DEMO_CURRENT_CAMPAIGN || '920013' }}" \
+              --build-arg VITE_DEMO_CURRENT_BATCH_NO="${{ vars.VITE_DEMO_CURRENT_BATCH_NO || '851' }}" \
+              -t "$IMAGE" .
             docker push "$IMAGE"
           fi
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"

@@ -3,6 +3,7 @@
 // 숫자는 레크 배치별 지표의 Code 13 값이다. 그래프는 앞의 다섯 배치와 이번 배치를 잇고, 이번 배치로 가는 선과 점만 빨갛다(값이 유난하다는 뜻이 아니라 이번 배치라는 뜻).
 // detail이면 RCA 분석 화면용: 유사 사례, 6M, 5 Whys를 더 보여 준다.
 import RcaCauseCard from './RcaCauseCard.vue'
+import { useEntrance } from '../entrance'
 import { rcaVisibleCauses } from '../rcaVisibleCauses'
 import { computed, ref } from 'vue'
 import { toast } from '../toast'
@@ -17,6 +18,8 @@ import RcaSeriesPlot from './RcaSeriesPlot.vue'
 import { rcaEvidencePath } from '../rcaReadContract'
 
 const props = defineProps({ no: { type: [Number, String], required: true }, quality: Boolean, data: { type: Object, required: true }, reportTo: [String, Object], analysisTo: [String, Object], actions: { type: Array, default: () => [] }, whys: { type: Array, default: () => [] }, six: { type: Array, default: () => [] }, dashboard: Boolean, detail: Boolean, selectable: Boolean, selected: String, showWhys: Boolean, comparison: Object })
+// 결과 패널이 들어오는 움직임은 화면에 들어왔을 때 한 번만
+const panelEntering = useEntrance('rca-panel:' + props.no, 600)
 const emit = defineEmits(['select'])
 const titleElement = ref(null)
 const selectedSimilar = ref(null)
@@ -44,10 +47,10 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
 </script>
 
 <template>
-  <div class="rp rca-analysis-panel">
+  <div class="rp rca-analysis-panel" :class="{ 'rp-entered': !panelEntering }">
     <header class="rp-top">
       <h3 ref="titleElement" class="rca-analysis-title" tabindex="-1">RCA 분석</h3>
-      <slot name="actions"><p v-if="!detail" class="rp-acts"><RouterLink class="btn rp-btn" :to="analysisTo ?? `/rca/${no}`">자세히 보기</RouterLink><RouterLink class="btn primary rp-btn" :to="reportTo ?? `/reports/${no}/rca`">RCA 보고서 열기</RouterLink></p></slot>
+      <slot name="actions"><p v-if="!detail" class="rp-acts"><RouterLink class="btn btn-lg" :to="analysisTo ?? `/rca/${no}`">자세히 보기</RouterLink><RouterLink class="btn primary btn-lg" :to="reportTo ?? `/reports/${no}/rca`">RCA 보고서 보기</RouterLink></p></slot>
     </header>
 
     <h4>{{ data.causeHeading ?? '원인 후보' }}</h4>
@@ -108,7 +111,7 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
       <header class="rp-top gap">
         <h4>CAPA</h4>
         <span v-if="capa.sent" class="rp-done">요청함, {{ picked.length }}건</span>
-        <button v-else class="btn primary rp-btn" type="button" :disabled="!picked.length" @click="send">CAPA 요청 {{ picked.length }}건</button>
+        <button v-else class="btn primary btn-lg" type="button" :disabled="!picked.length" @click="send">CAPA 요청 {{ picked.length }}건</button>
       </header>
       <ul class="rp-capa" :class="{ sent: capa.sent }">
         <li v-for="a in actions" :key="a.text" :class="{ off: capa.off.has(a.text) }">
@@ -125,6 +128,7 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
 .rp-unrelated { opacity: 0.45; }
 .rp-comparison-empty { padding: var(--space-8); border-radius: var(--radius-8); background: var(--surface-muted); font-size: var(--font-12); color: var(--text-secondary); }
 .rp { animation: rp-in 0.4s ease both; }
+.rp.rp-entered { animation: none; }
 .rp-top { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
 .rp-top.gap { margin-top: 28px; height: 30px; }
 .rp h3:focus:not(:focus-visible) { outline: 0; }
@@ -133,10 +137,6 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
 .rp h4.gap { margin-top: 28px; margin-bottom: 14px; }
 .rp-top h4 { margin: 0; }
 .rp-acts { margin: 0; display: flex; gap: 8px; }
-.rp-btn { height: 48px; padding: 0 18px; border-radius: 14px; font-size: 17px; text-decoration: none; }
-.rp-btn:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 2px; }
-button.rp-btn { border: 0; cursor: pointer; font-family: inherit; }
-button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-done { font-size: 13px; font-weight: 500; color: #1b64da; background: #e8f3ff; height: 30px; padding: 0 14px; border-radius: 15px; display: inline-flex; align-items: center; }
 /* 원인 후보 카드. 근거 한 줄이 잘리지 않게 두 줄까지 내려 쓴다 */
 .rp-causes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
@@ -189,7 +189,7 @@ button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-capa li:first-child { border-top: 0; }
 .rp-capa label { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; cursor: pointer; }
 .rp-capa.sent label { cursor: default; }
-.rp-capa input { width: 18px; height: 18px; accent-color: #3182f6; flex: none; }
+.rp-capa input { flex: none; }
 .rp-capa b { font-size: 15px; font-weight: 500; color: #191f28; }
 .rp-capa li.off b { color: #6b7684; text-decoration: line-through; }
 .rp-kind { flex: none; font-size: 12px; font-weight: 600; height: 22px; padding: 0 9px; border-radius: 11px; display: inline-flex; align-items: center; background: #ffeeee; color: #d22030; }

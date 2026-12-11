@@ -29,18 +29,26 @@ export function rcaReportRouteIdentity(route, history, personId) {
   }
   return identity
 }
-export function serverRcaReportTarget(result, quality, personId, route) {
+export function serverRcaReportTarget(result, quality, personId, route, history = {}) {
   if (!REAL_RCA_REPORT || !result?.incident_id || !result.rca_id) return null
   const id = rcaReportIncidentId(result.incident_id)
+  const analysisOrigin = history.rcaAnalysisOrigin, prefix = quality ? '/qa' : ''
+  const dashboard = analysisOrigin?.incidentId === id && [prefix + '/monitoring', prefix + '/monitoring/history'].includes(analysisOrigin.path)
+    && String(analysisOrigin.query?.batch) === String(result.batch)
+  const originRoute = dashboard ? analysisOrigin : route
   return { path: `${quality ? '/qa' : ''}/reports/incidents/${id}/rca`,
     query: { ...(result.focus?.product_code != null ? { code: String(result.focus.product_code) } : {}), batch: String(result.batch), rcaId: String(result.rca_id), ...(result.rca_no ? { docNo: result.rca_no } : {}) },
-    state: { rcaReportOrigin: { personId, incidentId: id, batch: result.batch, rcaId: result.rca_id, docNo: result.rca_no, path: route.path, query: { ...route.query } } } }
+    state: { rcaReportOrigin: { personId, incidentId: id, batch: result.batch, rcaId: result.rca_id, docNo: result.rca_no, path: originRoute.path, query: { ...originRoute.query } } } }
 }
 export function serverRcaReportBack(report, route, history, personId) {
   const quality = route.meta.qa === true, origin = history?.rcaReportOrigin
   const prefix = quality ? '/qa' : '', expected = [`${prefix}/rca/incidents/${report?.incidentId}`, `${prefix}/monitoring`, `${prefix}/monitoring/history`]
   const matches = report && ['batch', 'rcaId', 'docNo', 'code'].every(key => origin?.[key] == null || String(origin[key]) === String(report[key]))
-  if (matches && origin?.personId === personId && origin.incidentId === report.incidentId && expected.includes(origin.path)) return { label: origin.path.includes('/monitoring') ? '수율 대시보드' : 'RCA 분석', to: { path: origin.path, query: { ...origin.query } } }
+  if (matches && origin?.personId === personId && origin.incidentId === report.incidentId && expected.includes(origin.path)) {
+    const dashboard = origin.path.includes('/monitoring')
+    return { label: dashboard ? '수율 대시보드' : 'RCA 분석', to: { path: origin.path, query: { ...origin.query },
+      ...(dashboard && !quality ? { state: { processApprovalRcaFocus: { incidentId: report.incidentId, code: String(report.code), batch: String(report.batch) } } } : {}) } }
+  }
   const reference = reportQueryReference(history?.reportQueryTarget, personId, { ...route.params, kind: 'rca' })
   return { label: '보고서 관리', to: reportQueryBack(reference, quality) }
 }

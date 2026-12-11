@@ -77,7 +77,7 @@ onBeforeUnmount(() => { window.removeEventListener('pointerdown', outside); wind
 @keyframes rlf-drop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 .rlf-menu legend { float: left; width: 100%; margin: 0 0 var(--space-12); padding: 0; font-weight: 700; }
 .rlf-menu label { clear: both; display: flex; align-items: center; gap: var(--space-12); font-size: var(--font-15); white-space: nowrap; cursor: pointer; }
-.rlf-menu input { width: var(--space-16); height: var(--space-16); margin: 0; accent-color: var(--action-primary-pressed); }
+.rlf-menu input { margin: 0; }
 .rlf-all { padding-bottom: var(--space-12); border-bottom: 1px solid var(--border-line); }
 .rlf-options { display: grid; grid-template-columns: repeat(var(--rlf-columns), auto); gap: var(--space-12) var(--space-24); padding: var(--space-16) 0; border-bottom: 1px solid var(--border-line); }
 .rlf-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-8); min-width: 220px; padding-top: var(--space-16); }

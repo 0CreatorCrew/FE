@@ -1,3 +1,4 @@
+import { notificationBatchVisible } from './notificationVisibility'
 import { reactive } from 'vue'
 import { api } from './api'
 import { QA_NOTICE_ACTION } from './qaNotices'
@@ -34,8 +35,8 @@ export function createQaNotify(load, save, fail) {
       try {
         const items = await load()
         if (this.active && loadVersionAtStart === loadVersion) {
-          this.items = items
-          if (items.some((n) => !n.frontClosed)) this.open = false
+          this.items = items.filter(notificationBatchVisible)
+          if (this.items.some((n) => !n.frontClosed)) this.open = false
         }
       } catch {
         if (this.active && loadVersionAtStart === loadVersion) {

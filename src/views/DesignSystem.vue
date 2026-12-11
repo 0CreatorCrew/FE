@@ -3,9 +3,17 @@
 import TopBar from '../components/TopBar.vue'
 import Sk from '../components/Sk.vue'
 import LoadFail from '../components/LoadFail.vue'
-import { ref } from 'vue'
+import { reactive, ref } from 'vue'
+import Alarm from '../components/Alarm.vue'
+import { NOTIFICATION_PREVIEWS, notificationPreviewItem } from '../notificationPreview'
 import { toast } from '../toast'
 
+const preview = reactive({ active: true, server: true, processing: false, item: null,
+  close() { this.item = null }, message() { return '' } })
+function showNotification(index, server) {
+  preview.server = server
+  preview.item = notificationPreviewItem(index, server)
+}
 const COLORS = ['--action-primary', '--text-primary', '--text-secondary', '--text-tertiary', '--bg-canvas', '--surface-card', '--surface-muted', '--border-line', '--status-danger', '--status-warn', '--status-ok']
 const RADII = ['--radius-8', '--radius-10', '--radius-12', '--radius-14', '--radius-16', '--radius-20', '--radius-24']
 // 실패 안내 견본에 넣어 볼 코드. null은 코드가 없는 보통 오류, 0은 서버에 닿지 못함
@@ -23,7 +31,17 @@ const FONTS = ['--font-12', '--font-14', '--font-16', '--font-18', '--font-20', 
 
 <template>
   <TopBar :crumbs="[{ label: '디자인 시스템' }]" />
+  <Alarm :source="preview" preview />
   <div class="dsys">
+    <section class="card dsys-block">
+      <h2>전면 알림</h2>
+      <p>격리 견본입니다. 알림 읽음이나 업무 상태를 변경하지 않습니다.</p>
+      <div v-for="(notice, index) in NOTIFICATION_PREVIEWS" :key="index" class="dsys-row">
+        <span>{{ notice.title }}</span>
+        <button type="button" class="btn small" @click="showNotification(index, false)">mock {{ index + 1 }}</button>
+        <button type="button" class="btn small" @click="showNotification(index, true)">API {{ index + 1 }}</button>
+      </div>
+    </section>
     <section class="card dsys-block">
       <h2>단추</h2>
       <div class="dsys-row">
@@ -91,7 +109,7 @@ const FONTS = ['--font-12', '--font-14', '--font-16', '--font-18', '--font-20', 
 
 <style scoped>
 .dsys-sk { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
-.dsys { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: var(--space-16); padding-bottom: var(--space-24); }
+.dsys { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--space-16); padding-bottom: var(--space-24); }
 .dsys-block { display: grid; gap: var(--space-16); align-content: start; padding: var(--space-24); }
 .dsys-block h2 { margin: 0; font-size: var(--font-18); font-weight: 700; color: var(--text-primary); }
 .dsys-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
