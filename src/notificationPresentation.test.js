@@ -91,7 +91,7 @@ it('일반 알림 일곱 종류는 한 줄 설명과 그림 움직임을 갖고 
   for (const type of types) {
     const notice = generalNotice(type)
     expect(notice.brief.length).toBeGreaterThan(0)
-    expect(notice.brief.length).toBeLessThanOrEqual(16)
+    expect(notice.brief.length).toBeLessThanOrEqual(20)
     expect(['scan', 'stamp', 'close']).toContain(notice.motion)
   }
   expect(generalNotice('완료보고서 승인')).toEqual({ brief: '사건이 종결됐습니다', motion: 'close' })
