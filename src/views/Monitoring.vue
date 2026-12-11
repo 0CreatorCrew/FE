@@ -26,6 +26,7 @@ import { skAllIn, skCount, skSeen } from '../skCount'
 import { nowMs } from '../clock'
 import { monitoringSelectionContext } from '../qaMonitoring'
 import { yieldProcessSteps, yieldBatchDetail, unavailableYieldAction } from '../yieldBatchCard'
+import { yieldCampaignDisplay, isYieldPlaceholder } from '../yieldCampaignDisplay'
 import { summarizeYieldCampaign, yieldPlotDomain, yieldPlotLayout, yieldPlotSegments, yieldTooltipLayout, yieldTooltipTop } from '../yieldPresentation'
 import { readYieldSelection, yieldSelectionQuery } from '../yieldSelection'
 import { createYieldRequest } from '../yieldRequest'
@@ -79,13 +80,13 @@ window.addEventListener('scroll', followTip, { capture: true, passive: true })
 onBeforeUnmount(() => window.removeEventListener('scroll', followTip, { capture: true }))
 // 값 풍선을 그릴 배치: 이 줄에 올려 둔 배치가 있으면 그것 하나, 없으면 없음
 const tipOf = (r) => {
-  const i = r.batches.findIndex((b) => b.no === hover.value)
+  const i = slotsOf(r).findIndex((b) => b.no === hover.value)
   if (i < 0) return []
   const box = hoverBox.value, at = yieldTooltipLayout(box, { left: 8, width: window.innerWidth - 16 })
   // 양쪽 옆에 자리가 없으면(좁은 화면) 올린 칸을 덮지 않게 칸 아래에 두고, 아래에도 자리가 없으면 칸 위에 둔다
   const beside = at.left >= box.right || at.left + at.width <= box.left
   // 풍선 높이는 줄 수에 따라 다르다(머리 줄 60에 값 한 줄마다 32). 제 높이로 재야 칸과의 틈이 8로 맞는다
-  const b = r.batches[i], rows = b.yield == null ? 1 : lowerOf(b) != null ? 3 : 2
+  const b = slotsOf(r)[i], rows = b.yield == null ? 1 : lowerOf(b) != null ? 3 : 2
   return [{ b, ...at, top: beside ? box.middle : yieldTooltipTop(box, window.innerHeight, (60 + 32 * rows) / 2) }]
 }
 
@@ -115,7 +116,7 @@ function setSpan(m) {
 }
 if (!REAL_YIELD || !initialSelection.from && !initialSelection.to) setSpan(span.value)
 const liveRuns = computed(() => runs.value.filter(isLive))
-const liveDisplayRuns = computed(() => liveRuns.value.map(run => REAL_YIELD && !props.readOnly ? demoCurrentBatchDisplay(run, code.value) : run))
+const liveDisplayRuns = computed(() => liveRuns.value.map(run => REAL_YIELD && !props.readOnly ? demoCurrentBatchDisplay(run, code.value, undefined, yieldCampaignDisplay(run).slots) : run))
 // 과거 이력은 제품과 기간을 서버에 보내 받는다. 단추나 날짜를 바꿀 때마다 다시 받고, 늦게 온 앞 응답은 버린다
 const past = reactive({ runs: [], count: 0, below: 0, loading: false, error: null, key: '' })
 const onHistory = computed(() => (route.path.endsWith('/history') && !month.value) || (REAL_YIELD && !!month.value))
@@ -239,7 +240,7 @@ const bandBatch = computed(() => {
   if (REAL_YIELD && onHistory.value && (past.loading || past.key !== pastKey.value || past.error)) return null
   const source = REAL_YIELD && onHistory.value ? past.runs.flatMap(r => r.batches) : batchesOf(code.value)
   const b = source.find((v) => v.no === pickedNo.value)
-  return b ? { ...b, code: code.value } : null
+  return b && !isYieldPlaceholder(b) ? { ...b, code: code.value } : null
 })
 // 타정만 값이 있다. 앞 공정은 지났다는 것만, 뒤 공정은 아직이라는 것만 적는다(레크에 타정 기록만 있다).
 const bandSteps = computed(() => {
@@ -303,7 +304,13 @@ const domain = computed(() => {
 const y = (v) => TOP + ((domain.value.hi - v) / (domain.value.hi - domain.value.lo)) * PLOT
 // 칸 너비는 화면 너비에 맞춘다. 넓으면 오른쪽 끝까지 펴고, 좁으면 76까지 줄인다.
 const plotW = ref(0)
-const plots = computed(() => new Map(sections.value.flatMap(q => q.runs.map(r => [r, yieldPlotLayout(r.batches.length, plotW.value)]))))
+const displays = computed(() => new Map(sections.value.flatMap(q => q.runs.map(r => {
+  const display = yieldCampaignDisplay(r.sourceRun ?? r)
+  return [r, r.sourceRun ? { ...display, slots: r.batches, from: r.from, to: r.to } : display]
+}))))
+const displayOf = r => displays.value.get(r)
+const slotsOf = r => displayOf(r).slots
+const plots = computed(() => new Map(sections.value.flatMap(q => q.runs.map(r => [r, yieldPlotLayout(slotsOf(r).length, plotW.value, displayOf(r).capacity)]))))
 const plotWidth = r => plots.value.get(r).width
 const cw = r => plots.value.get(r).cellWidth
 const x = (i, r) => plots.value.get(r).centers[i]
@@ -333,12 +340,12 @@ function playRise() {
 }
 onBeforeUnmount(() => cancelAnimationFrame(growFrame))
 const flatY = (r) => runLimit(r) != null ? y(runLimit(r)) : TOP + PLOT / 2
-const yy = (b, i, r) => { const to = y(b.yield); const from = flatY(r); return from + (to - from) * riseAt(grow.value, i, r.batches.length) }
+const yy = (b, i, r) => { const to = y(b.yield); const from = flatY(r); return from + (to - from) * riseAt(grow.value, i, slotsOf(r).length) }
 // 선이 제 모양에 다 닿기 전에는 번지는 고리나 깜빡임 같은 되풀이 움직임을 시작하지 않는다
 // 지금 보이는 선 가운데 점이 가장 많은 선이 끝나는 때까지만 돈다
-const growEnd = computed(() => riseEnd(Math.max(1, ...sections.value.flatMap((q) => q.runs.map((r) => r.batches.length)))))
+const growEnd = computed(() => riseEnd(Math.max(1, ...sections.value.flatMap((q) => q.runs.map((r) => slotsOf(r).length)))))
 const moving = computed(() => grow.value < RISE_SECONDS)
-const plotSegments = r => yieldPlotSegments(r.batches, (b, i) => `${x(i, r)},${yy(b, i, r)}`)
+const plotSegments = r => yieldPlotSegments(slotsOf(r), (b, i) => `${x(i, r)},${yy(b, i, r)}`)
 // 선 아래로 옅게 깔리는 면. 선분의 두 끝에서 바닥으로 내려 닫는다(점이 하나뿐인 선분은 면이 없다)
 const BASE = TOP + PLOT + 6
 const plotAreas = r => plotSegments(r).filter((s) => s.includes(' ')).map((s) => { const pts = s.split(' '); return `${s} ${pts.at(-1).split(',')[0]},${BASE} ${pts[0].split(',')[0]},${BASE}` })
@@ -347,7 +354,7 @@ const mixTone = (token, share) => 'color-mix(in srgb, var(' + token + ') ' + sha
 const TONE = { good: mixTone('--action-primary', 86), goodSoft: mixTone('--action-primary', 46), bad: mixTone('--status-danger', 84), badSoft: mixTone('--status-danger', 46) }
 const plotTones = (r) => {
   // 점마다 제 색을 두고, 색이 바뀌는 구간에는 옅은 색 두 곳을 더 거쳐 가게 해 보라색으로 탁해지지 않고 부드럽게 넘어간다
-  const points = r.batches.map((b, i) => b.yield == null ? null : { at: x(i, r) / plotWidth(r), bad: below(b) }).filter(Boolean)
+  const points = slotsOf(r).map((b, i) => b.yield == null ? null : { at: x(i, r) / plotWidth(r), bad: below(b) }).filter(Boolean)
   if (!points.length) return [{ at: '0', color: TONE.good }]
   const tones = []
   points.forEach((p, i) => {
@@ -362,8 +369,8 @@ const plotTones = (r) => {
   })
   return tones
 }
-const tipState = (b) => REAL_YIELD ? b.displayState ?? b.serverState ?? '상태 기록 없음' : (b.state === 'running' ? '현재 공정' : b.state === 'planned' ? '예정' : active(b) ? '조치 필요' : below(b) ? '종결' : '정상')
-const tipTone = (b) => (b.state === 'running' ? 'run' : b.state === 'planned' ? 'plan' : below(b) ? 'bad' : 'good')
+const tipState = (b) => isYieldPlaceholder(b) ? YIELD_STATE.PLANNED : REAL_YIELD ? b.displayState ?? b.serverState ?? '상태 기록 없음' : (b.state === 'running' ? '현재 공정' : b.state === 'planned' ? '예정' : active(b) ? '조치 필요' : below(b) ? '종결' : '정상')
+const tipTone = (b) => isYieldPlaceholder(b) ? 'plan' : (b.state === 'running' ? 'run' : b.state === 'planned' ? 'plan' : below(b) ? 'bad' : 'good')
 const gap = (b) => lowerOf(b) == null ? null : Math.abs(b.yield - lowerOf(b)).toFixed(3)
 // 묶음이 언제부터 언제까지였는지. 아직 돌고 있으면 끝을 "진행 중"으로 적는다.
 function period(r) {
@@ -443,7 +450,7 @@ const pickedNo = computed(() => {
   const top = liveRuns.value[0] ?? runs.value[0]
   if (!top) return null
   const done = top.batches.filter((b) => b.state === 'done')
-  return (done.find(active) ?? top.batches.find((b) => b.state === 'running') ?? done[done.length - 1] ?? top.batches[0]).no
+  return (done.find(active) ?? (REAL_YIELD ? top.batches.find((b) => b.state === 'running') : null) ?? done[done.length - 1] ?? top.batches.find(b => !isYieldPlaceholder(b)))?.no ?? null
 })
 // 배치를 고르면 그 배치가 든 구역이 보이게 부드럽게 옮긴다
 async function focusRun() {
@@ -477,6 +484,7 @@ function closeSelection() {
   if (props.readOnly) router.replace({ query: selectionQuery(undefined) })
 }
 function toggle(b) {
+  if (!b || isYieldPlaceholder(b)) return
   if (b.filler || b.demoCurrent) return // 화면을 채우는 만든 배치는 서버에 카드가 없어 열지 않는다
   clearProcessReturn()
   picked.value = b.no
@@ -698,6 +706,10 @@ function openFromQuery() {
   if (route.path !== want) return router.replace({ path: want, query: route.query })
   // 끝난 배치만 카드를 연다. 타정 중이거나 시작 전인 배치는 값이 없으므로 고르기만 한다
   const b = data.value.products[c].runs.flatMap((r) => r.batches).find((v) => v.no === no)
+  if (isYieldPlaceholder(b)) {
+    picked.value = null; open.value = null
+    return router.replace({ query: { ...route.query, batch: undefined } })
+  }
   const sameSelection = picked.value === no && open.value === no
   picked.value = no; open.value = b.state === 'done' ? no : null
   // 끝난 연속 생산의 배치인데 지금 기간 밖이면 기간을 전체로 넓힌다
@@ -780,7 +792,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
           <span><i class="lg act"></i>조치 필요</span>
           <span><i class="lg closed"></i>종결</span>
           <span><i class="lg ok"></i>정상</span>
-          <span><i class="lg going"></i>현재 공정</span>
+          <span v-if="REAL_YIELD"><i class="lg going"></i>현재 공정</span>
           <span v-if="limit != null || runs.some(r => r.limit != null)"><i class="lg dash"></i>하한선</span>
         </span>
       </header>
@@ -804,7 +816,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
       <div v-else-if="!(loading || firstLoad || (onHistory && !pastReady && (!past.key || !past.runs.length)))" class="runs" :class="{ stale: onHistory && !pastReady, held: caseHold }" :aria-busy="caseHold || (onHistory && !pastReady)" :inert="caseHold || (onHistory && !pastReady)">
         <article v-for="r in sec.runs" v-show="alone(sec, r)" :key="r.id ?? r.from" :data-run="r.from" class="run" :class="{ open: sec.opened === r || r.batches.some((b) => b.no === pickNo) }">
           <div class="row">
-            <button type="button" class="info" :aria-label="'Batch ' + r.from + '부터 ' + r.to + (r.filler ? '' : ' 열기')" :aria-disabled="r.filler || undefined" @click="openRun(r)">
+            <button type="button" class="info" :disabled="!r.batches.length" :aria-label="'Batch ' + r.from + '부터 ' + r.to + (r.filler ? '' : ' 열기')" :aria-disabled="r.filler || undefined" @click="openRun(r)">
               <p><b>Batch {{ r.from === r.to ? r.from : r.from + '~' + r.to }}</b></p>
               <time class="when num">{{ period(r) }}</time>
               <span v-if="summary(r).active" class="chip danger">조치 필요</span>
@@ -817,7 +829,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
               <div class="canvas" :style="{ width: plotWidth(r) + 'px' }">
                 <!-- 차트가 펴지는 동안 프레임마다 바뀌는 값은 이 틀 안에서만 읽는다(화면 전체가 프레임마다 다시 그려지지 않게) -->
                 <PlotScope>
-                <svg :width="plotWidth(r)" :height="H" :class="{ moving }" role="group" :aria-label="'Batch ' + r.from + '부터 ' + r.to + '까지 타정 수율'">
+                <svg :width="plotWidth(r)" :height="H" :class="{ moving }" role="group" :aria-label="'Batch ' + displayOf(r).from + '부터 ' + displayOf(r).to + '까지 타정 수율'">
                   <defs>
                     <!-- 색은 가로로 배치마다 정한다: 하한 아래는 붉게, 정상은 푸르게. 세로로는 아래로 갈수록 옅어진다 -->
                     <linearGradient :id="'ytone-' + r.from" gradientUnits="userSpaceOnUse" x1="0" :x2="plotWidth(r)" y1="0" y2="0"><stop v-for="tone in plotTones(r)" :key="tone.at" :offset="tone.at" :stop-color="tone.color" /></linearGradient>
@@ -828,8 +840,8 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
                   <line v-if="runLimit(r) != null" x1="0" :x2="plotWidth(r)" :y1="y(runLimit(r))" :y2="y(runLimit(r))" class="limit-line" />
                   <polyline v-for="(segment, segmentIndex) in plotSegments(r)" :key="segmentIndex" :points="segment" class="yline" :style="{ stroke: 'url(#ytone-' + r.from + ')' }" />
                   <g
-v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month && !inMonth(b), sel: b.no === open, pick: b.no === pickedNo, act: active(b), low: below(b) && !active(b) }]"
-                    :tabindex="0" role="button" :aria-label="'Batch ' + b.no + (b.yield != null ? ', 수율 ' + fx(b.yield) : '')" :aria-disabled="b.filler || b.demoCurrent || undefined"
+v-for="(b, i) in slotsOf(r)" :key="b.no" class="b" :class="[b.state, { 'yield-placeholder': isYieldPlaceholder(b), off: !isYieldPlaceholder(b) && month && !inMonth(b), sel: !isYieldPlaceholder(b) && b.no === open, pick: !isYieldPlaceholder(b) && b.no === pickedNo, act: active(b), low: below(b) && !active(b) }]"
+                    :tabindex="isYieldPlaceholder(b) ? null : 0" :role="isYieldPlaceholder(b) ? 'img' : 'button'" :aria-disabled="b.filler || b.demoCurrent || undefined" :aria-label="'Batch ' + b.no + (isYieldPlaceholder(b) ? ', 미수신' : b.yield != null ? ', 수율 ' + fx(b.yield) : '')"
                     @click="toggle(b)" @keydown.enter="toggle(b)" @keydown.space.prevent="toggle(b)" @mouseenter="hoverOn(b, $event)" @mouseleave="hover = null" @focus="hoverOn(b, $event)" @blur="hover = null">
                     <rect class="hit" :x="i * cw(r) + 3" y="0" :width="cw(r) - 6" :height="H" rx="14" />
                     <template v-if="b.yield != null">
@@ -842,7 +854,7 @@ v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month
                       <text :x="x(i, r)" :y="TOP + PLOT + 28" text-anchor="middle" class="val num" :class="{ lowv: below(b) }">{{ b.yield.toFixed(2) }}</text>
                     </template>
                     <template v-if="b.state !== 'done'">
-                      <line v-if="b.state === 'planned'" :x1="x(i, r)" :x2="x(i, r)" :y1="TOP + 26" :y2="H - 40" class="stem" />
+                      <line v-if="isYieldPlaceholder(b) || b.state === 'planned'" :x1="x(i, r)" :x2="x(i, r)" :y1="TOP" :y2="TOP + PLOT + 8" class="stem" />
                       <text :x="x(i, r)" :y="TOP + 16" text-anchor="middle" class="st" :class="b.state">{{ b.state === 'running' ? '현재 공정' : '' }}</text>
                     </template>
                     <circle class="tag" :cx="x(i, r)" :cy="H - 24" r="20" />
@@ -862,7 +874,7 @@ class="tip btip"
                       <p><span>하한</span><b class="num" :title="b.history ? '연속 생산 하한' : undefined">{{ fx(lowerOf(b)) }}</b></p>
                       <p v-if="lowerOf(b) != null"><span>차이</span><b class="num" :class="below(b) ? 'bad' : 'good'">{{ below(b) ? '-' : '+' }}{{ gap(b) }}</b></p>
                     </template>
-                    <p v-else><span>타정 수율</span><b class="none">{{ b.state === 'running' ? '타정이 끝나면 나옴' : b.state === 'planned' ? '아직 시작 전' : '기록 없음' }}</b></p>
+                    <p v-else><span>타정 수율</span><b class="none">{{ b.state === 'running' ? '타정이 끝나면 나옴' : isYieldPlaceholder(b) || b.state === 'planned' ? '아직 시작 전' : '기록 없음' }}</b></p>
                   </div>
                 </template>
                 </PlotScope>
@@ -1071,6 +1083,9 @@ g.act .pt { fill: var(--status-danger); stroke: var(--surface-card); stroke-widt
 .tag { fill: #fff; stroke: var(--line); stroke-width: 1; transition: fill 0.15s ease, stroke 0.15s ease; }
 .st { font-size: 13px; fill: var(--mid); }
 .st.running { fill: var(--accent-ink); font-weight: 700; }
+g.yield-placeholder .tag { fill: var(--surface-muted); stroke: var(--border-line); stroke-width: 1; }
+g.yield-placeholder .no { fill: var(--text-tertiary); }
+g.b.yield-placeholder { opacity: 0.6; cursor: default; }
 .stem { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
 g.pick.act .no, g.pick.running .no { fill: inherit; }
 /* 하한 아래로 떨어진 점에서 파장이 천천히 계속 퍼진다 */
