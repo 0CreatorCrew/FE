@@ -89,6 +89,7 @@ const quantityText = value => value == null ? '기록 없음' : fmt(value) + (g.
 const measured = computed(() => g.value?.y != null && g.value?.limit != null)
 const difference = computed(() => measured.value ? Math.abs(g.value.limit - g.value.y) : null)
 const differenceText = computed(() => difference.value == null ? '기록 없음' : `${difference.value.toFixed(3)}%p ${g.value.y < g.value.limit ? '부족' : '높음'}`)
+const currentLimitLabel = computed(() => Number.isFinite(g.value.limit) ? `하한 ${g.value.limit.toFixed(3)}` : '수율 하한')
 const processName = computed(() => g.value?.process ?? '타정')
 // 하한을 채우는 데 필요한 가장 적은 양품 수: 배치 크기 x 하한
 const need = computed(() => g.value.minGoodQty !== undefined ? g.value.minGoodQty : Math.round((g.value.theory * g.value.limit) / 100))
@@ -129,10 +130,10 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       <div class="bcase-now">
         <p class="q">{{ processName }} 수율</p>
         <strong class="num" :class="{ red: !summary || measured && g.y < g.limit }"><template v-if="!currentProcess">{{ valueText(g.y) }}<i v-if="g.y != null">%</i></template></strong>
-        <div class="gauge" :class="{ 'gauge-ok': measured && g.y >= g.limit }" role="img" :aria-label="currentProcess ? '타정 수율 미확정, 수율 하한' : processName + ' 수율 ' + valueText(g.y) + ', 하한 ' + valueText(g.limit) + ', ' + differenceText">
+        <div class="gauge" :class="{ 'gauge-ok': measured && g.y >= g.limit }" role="img" :aria-label="currentProcess ? '타정 수율 미확정, ' + currentLimitLabel : processName + ' 수율 ' + valueText(g.y) + ', 하한 ' + valueText(g.limit) + ', ' + differenceText">
           <template v-if="currentProcess">
             <div class="track"><i class="okz" style="left: 50%"></i><i class="lim" style="left: 50%"></i></div>
-            <p class="lab"><span style="left: 50%">수율 하한</span></p>
+            <p class="lab num"><span style="left: 50%">{{ currentLimitLabel }}</span></p>
           </template>
           <p v-else-if="!measured">기록 없음</p>
           <template v-else>
