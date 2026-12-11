@@ -2,7 +2,8 @@
 export function qaBatchDetailMode(recordState, request, lookup) {
   if (recordState) {
     if (recordState.error || recordState.data?.workflowError) return 'error'
-    if (recordState.loading || recordState.current === false) return 'loading'
+    // current는 업무 권한의 최신 여부다. 같은 배치의 재조회는 기존 상세를 유지한다.
+    if (recordState.loading || recordState.current === false && !recordState.data) return 'loading'
     if (!recordState.data) return 'missing'
     return recordState.data.incident === null ? 'plain' : 'incident'
   }

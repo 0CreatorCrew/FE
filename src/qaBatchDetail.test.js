@@ -25,3 +25,9 @@ it('mock 로딩·실패·계정/배치 전환의 이전 응답을 구분한다',
   expect(qaBatchDetailMode(null, null, { ...lookup, error: new Error('실패') })).toBe('error')
   expect(qaBatchDetailMode(null, null, { ...lookup, current: false })).toBe('loading')
 })
+
+it('동일 배치 재조회 중에는 기존 사건/정상 상세를 유지한다', () => {
+  expect(qaBatchDetailMode({ current: false, refreshing: true, data: { incident: { incident_id: 5 } } })).toBe('incident')
+  expect(qaBatchDetailMode({ current: false, refreshing: true, data: { incident: null } })).toBe('plain')
+  expect(qaBatchDetailMode({ current: false, data: null })).toBe('loading')
+})

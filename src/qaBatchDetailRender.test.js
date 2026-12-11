@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { h, nextTick, reactive } from 'vue'
 import { useLoad } from './api'
-import { compileView, mount, text, unmountViews } from '../tools/fixtures/vueMemory'
+import { createYieldCardRefresh, emptyYieldCard } from './yieldCardRefresh'
+import { compileView, mount, nodes, text, unmountViews } from '../tools/fixtures/vueMemory'
 afterEach(unmountViews)
 function page(read, recordState) {
   const actor = reactive({ version: 1 }), session = reactive({ status: 'ready', pending: false, version: () => actor.version })
@@ -37,4 +38,38 @@ it('mock 배치와 계정 전환 후 이전 조회의 늦은 응답을 폐기한
 it('mock 조회 실패 시 빈 사건 타임라인을 표시하지 않는다', async () => {
   const { root } = page(vi.fn().mockRejectedValue(new Error('실패')))
   await vi.waitFor(() => expect(text(root)).toBe('조회 실패'))
+})
+
+it('재조회 중 사건 타임라인 DOM을 유지하고 배치 초기화와 실패에서는 제거한다', async () => {
+  const record = reactive({ current: true, refreshing: false, loading: false, data: { incident: { incident_id: 5 } }, error: null })
+  const { root } = page(vi.fn(), record)
+  await nextTick()
+  const timeline = nodes(root).find(n => n.tag === 'p' && n.text === '사건 타임라인')
+  record.current = false; record.refreshing = true; await nextTick()
+  expect(text(root)).toBe('사건 타임라인')
+  expect(nodes(root)).toContain(timeline)
+  record.current = true; record.refreshing = false; record.data = { incident: { incident_id: 5 } }; await nextTick()
+  expect(nodes(root)).toContain(timeline)
+  record.error = new Error('재조회 실패'); await nextTick()
+  expect(text(root)).toBe('조회 실패'); expect(nodes(root)).not.toContain(timeline)
+  record.error = null; record.data = null; record.current = false; record.loading = true; await nextTick()
+  expect(text(root)).toBe('불러오는 중')
+})
+
+it('실제 카드 갱신 컨트롤러의 current=false 중에도 일탈 블록을 재생성하지 않는다', async () => {
+  const record = reactive(emptyYieldCard())
+  let finish
+  const fetch = vi.fn().mockResolvedValueOnce({ incident: { incident_id: 5 } }).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  const controller = createYieldCardRefresh(record, fetch, () => ({ owner: { personId: 8, role: 'quality', version: 1 }, code: '13', batch: '851', view: '/qa/monitoring' }))
+  await controller.sync()
+  const { root } = page(vi.fn(), record)
+  await nextTick()
+  const timeline = nodes(root).find(n => n.tag === 'p' && n.text === '사건 타임라인')
+  const pending = controller.reload()
+  await nextTick()
+  expect(record.current).toBe(false); expect(record.refreshing).toBe(true)
+  expect(text(root)).toBe('사건 타임라인'); expect(nodes(root)).toContain(timeline)
+  finish({ incident: { incident_id: 5 } }); await pending; await nextTick()
+  expect(record.current).toBe(true); expect(nodes(root)).toContain(timeline)
+  controller.dispose()
 })
