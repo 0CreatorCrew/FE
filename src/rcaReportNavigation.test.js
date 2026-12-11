@@ -54,3 +54,20 @@ it('공식 5Why 요약은 R1 원인 내용으로 임의 연결하지 않고 기�
   const mock = { sections: [{ no: 4, rows: [{ k: 'R1 근본원인', v: '원문' }] }, { no: 5, rows: [{ k: 'Why 1', v: '원문' }] }] }
   expect(reportRowPresentation(mock, mock.sections[1], 'rca')[0]).toMatchObject({ grouped: true, causeId: 'R1' })
 })
+
+it('대시보드 직접 진입과 분석 경유 진입 모두 같은 배치 RCA 영역으로 복귀한다', async () => {
+  vi.stubEnv('VITE_RCA_REPORT_API', 'real')
+  const { yieldRcaTargets } = await import('./yieldDocumentTargets')
+  const { serverRcaReportTarget, serverRcaReportBack } = await import('./rcaReportNavigation')
+  const result = { incident_id: 2, rca_id: 22, rca_no: 'RCA-fixture-2', batch: '00851', focus: { product_code: '013' } }
+  const dashboard = { path: '/monitoring/history', query: { code: '013', batch: '00851', from: '2026-09-11', to: '2026-12-11', span: 'custom' } }
+  const card = { code: '013', no: '00851', result }
+  const direct = yieldRcaTargets(card, dashboard, false, 7)
+  const via = serverRcaReportTarget(result, false, 7, { path: '/rca/incidents/2', query: dashboard.query }, direct.analysis.state)
+  const report = { incidentId: 2, code: '013', batch: '00851', rcaId: 22, docNo: 'RCA-fixture-2' }
+  for (const target of [direct.report, via]) {
+    expect(serverRcaReportBack(report, route(), target.state, 7)).toEqual({ label: '수율 대시보드', to: { ...dashboard,
+      state: { processApprovalRcaFocus: { incidentId: 2, code: '013', batch: '00851' } } } })
+    expect(serverRcaReportBack(report, route(), target.state, 8).label).toBe('보고서 관리')
+  }
+})

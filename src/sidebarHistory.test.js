@@ -240,3 +240,20 @@ it('CAPA 본문 조회는 해당 보고서만 확인하고 같은 사건의 다�
   state.bind(owner(9))
   expect(state.confirmDocument({ ref: capa.ref, documentId: 'v1' }, snapshot)).toBe(false)
 })
+
+
+it('Batch 717은 두 모드의 사이드바 신규 표시에서만 제외하고 다른 배치는 유지한다', () => {
+  for (const mode of ['server', 'mock']) {
+    const run = { live: true, batches: [717, 851].map(no => ({ no, state: 'running', yield: 94 })) }
+    const batches = sidebarBatchRecords([run], '17', mode)
+    expect(batches).toHaveLength(1)
+    expect(batches[0].ref).toBe(`${mode}:batch:17:851`)
+    const past = { ...row(1), incident: { incidentId: 1, batchNo: '717' }, values: { batch: 717 } }
+    const current = { ...row(2), incident: { incidentId: 2, batchNo: '851' }, values: { batch: 851 } }
+    const before = JSON.stringify([past, current])
+    expect(sidebarReportRecords([past, current], mode)).toHaveLength(1)
+    expect(JSON.stringify([past, current])).toBe(before)
+    delete past.incident
+    expect(sidebarReportRecords([past], mode)).toEqual([])
+  }
+})
