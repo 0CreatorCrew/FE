@@ -87,15 +87,65 @@ flowchart LR
 
 ### 주요 화면
 
-| RCA 분석 | 보고서 편집 |
-|---|---|
-| ![RCA 분석](docs/screens/polish-rca-detail-after.png) | ![보고서 편집](docs/screens/polish-report-editor-after.png) |
+시연 흐름 차례입니다. 수율 일탈 알림에서 시작해 발생 보고서, RCA 분석, RCA 보고서, CAPA, 유효성 평가, 완료 보고서로 이어집니다. 그림은 프론트만 띄운 가짜 자료(mock) 화면에서 찍었습니다.
 
-| 알림 센터 | 물어보기 |
-|---|---|
-| ![알림 센터](docs/screens/polish-notification-center-after.png) | ![물어보기](docs/screens/polish-ask-panel-after.png) |
+#### 공정 엔지니어
 
-화면 그림 전체는 [`docs/screens/`](docs/screens)에 있습니다.
+| 수율 대시보드 | 수율 일탈 알림 |
+|---|---|
+| ![수율 대시보드](docs/readme/screens/01-dashboard.png) | ![수율 일탈 알림](docs/readme/screens/02-alarm-deviation.png) |
+
+| 알림 센터 | 배치 카드(수율 일탈) |
+|---|---|
+| ![알림 센터](docs/readme/screens/03-notification-center.png) | ![배치 카드(수율 일탈)](docs/readme/screens/04-batch-card.png) |
+
+| 발생 보고서 편집 | RCA Agent 분석 중 |
+|---|---|
+| ![발생 보고서 편집](docs/readme/screens/05-incident-report.png) | ![RCA Agent 분석 중](docs/readme/screens/06-rca-agent-running.png) |
+
+| RCA 분석 결과 | RCA 분석 상세 |
+|---|---|
+| ![RCA 분석 결과](docs/readme/screens/07-rca-result.png) | ![RCA 분석 상세](docs/readme/screens/08-rca-detail.png) |
+
+| RCA 근거 자료 | RCA 분석 목록 |
+|---|---|
+| ![RCA 근거 자료](docs/readme/screens/09-rca-evidence.png) | ![RCA 분석 목록](docs/readme/screens/10-rca-list.png) |
+
+| RCA 보고서 편집 | 보고서 관리 |
+|---|---|
+| ![RCA 보고서 편집](docs/readme/screens/11-rca-report.png) | ![보고서 관리](docs/readme/screens/12-report-list-process.png) |
+
+| 물어보기 |
+|---|
+| ![물어보기](docs/readme/screens/13-ask.png) |
+
+#### 품질 담당자
+
+| RCA 보고서 검토 요청 알림 | RCA 보고서 검토 |
+|---|---|
+| ![RCA 보고서 검토 요청 알림](docs/readme/screens/14-alarm-review-request.png) | ![RCA 보고서 검토](docs/readme/screens/15-rca-review.png) |
+
+| CAPA Agent 분석 중 | CAPA 계획 |
+|---|---|
+| ![CAPA Agent 분석 중](docs/readme/screens/16-capa-agent-running.png) | ![CAPA 계획](docs/readme/screens/17-capa-plan.png) |
+
+| CAPA 분석 상세 | CAPA 조치 결과 알림 |
+|---|---|
+| ![CAPA 분석 상세](docs/readme/screens/18-capa-detail.png) | ![CAPA 조치 결과 알림](docs/readme/screens/19-alarm-capa-result.png) |
+
+| 유효성 평가 | CAPA 보고서 |
+|---|---|
+| ![유효성 평가](docs/readme/screens/20-effectiveness.png) | ![CAPA 보고서](docs/readme/screens/21-capa-report.png) |
+
+| 완료 보고서 | CAPA 관리 목록 |
+|---|---|
+| ![완료 보고서](docs/readme/screens/22-completion-report.png) | ![CAPA 관리 목록](docs/readme/screens/23-capa-list.png) |
+
+| 보고서 관리 | 조치 완료 뒤 수율 대시보드 |
+|---|---|
+| ![보고서 관리](docs/readme/screens/24-report-list-quality.png) | ![조치 완료 뒤 수율 대시보드](docs/readme/screens/25-dashboard-closed.png) |
+
+화면 그림 전체는 [`docs/screens/`](docs/screens)와 [`docs/readme/screens/`](docs/readme/screens)에 있습니다.
 
 ## 3. 시스템 구성
 
