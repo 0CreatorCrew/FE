@@ -28,5 +28,5 @@ function restart(){
 }
 
 </script>
-<template><div class="capa-plan-decision"><button v-if="reanalyze" class="btn" type="button" :disabled="restartDisabled" @click="restart">다시 분석</button><button class="btn primary" type="button" :disabled="disabled" :title="planApprovalReason(state)" @click="approve">{{state.processing?'승인 확인 중':'승인하기'}}</button><span v-if="state.error || notice" role="status">{{state.error || notice}}</span></div></template>
+<template><div class="capa-plan-decision"><button v-if="reanalyze" class="btn btn-lg" type="button" :disabled="restartDisabled" @click="restart">다시 분석</button><button class="btn primary btn-lg" type="button" :disabled="disabled" :title="planApprovalReason(state)" @click="approve">{{state.processing?'승인 확인 중':'승인하기'}}</button><span v-if="state.error || notice" role="status">{{state.error || notice}}</span></div></template>
 <style scoped>.capa-plan-decision{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-8)}.capa-plan-decision [role='status']{flex-basis:100%;font-size:var(--font-14)}</style>

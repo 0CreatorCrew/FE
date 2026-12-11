@@ -5,6 +5,7 @@ import { api, useLoad } from '../api'
 import { submissionPath } from '../submissions'
 import { monitoringTarget } from '../qaDashboard'
 import TopBar from '../components/TopBar.vue'
+import EmptyState from '../components/EmptyState.vue'
 import ReportEditor from '../components/ReportEditor.vue'
 import LoadFail from '../components/LoadFail.vue'
 import QaReviewPanel from '../components/QaReviewPanel.vue'
@@ -59,11 +60,10 @@ async function performReview(status) {
   </TopBar>
   <div v-if="error || (!loading && (!data || !report || evidence))" class="body">
     <LoadFail v-if="error" :error="error" @retry="reload" />
-    <section v-else class="card qar-empty" role="status">
-      <h2>{{ !data ? '보관된 제출본이 없습니다' : evidence ? '연결된 분석 실행과 근거 정보가 없습니다' : '연결된 발생보고서가 없습니다' }}</h2>
-      <p v-if="!data">이 주소의 제품, 배치, 문서, 제출 건을 확인해 주세요. 전송 완료 표시만 있는 보고서는 제출 당시 내용을 확인할 수 없습니다.</p>
-      <p v-else-if="evidence">다른 실행이나 현재 최신 근거로 대신 연결하지 않습니다.</p>
-      <RouterLink class="btn" :to="{ path: data ? base : '/qa/reports', query: route.query }">{{ data ? 'RCA 제출본으로 돌아가기' : '보고서 관리로 돌아가기' }}</RouterLink>
+    <section v-else class="card">
+      <EmptyState :title="!data ? '보관된 제출본이 없습니다' : evidence ? '연결된 분석 실행과 근거 정보가 없습니다' : '연결된 발생보고서가 없습니다'" :text="!data ? '이 주소의 제품, 배치, 문서, 제출 건을 확인해 주세요. 전송 완료 표시만 있는 보고서는 제출 당시 내용을 확인할 수 없습니다.' : evidence ? '다른 실행이나 현재 최신 근거로 대신 연결하지 않습니다.' : ''">
+        <RouterLink class="btn" :to="{ path: data ? base : '/qa/reports', query: route.query }">{{ data ? 'RCA 제출본으로 돌아가기' : '보고서 관리로 돌아가기' }}</RouterLink>
+      </EmptyState>
     </section>
   </div>
   <template v-else>
@@ -83,6 +83,4 @@ async function performReview(status) {
 
 <style scoped>
 .qar-return { padding: var(--space-16); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); color: var(--text-primary); }
-.qar-empty { padding: var(--space-24); display: grid; justify-items: start; gap: var(--space-16); color: var(--text-sub-strong); }
-.qar-empty h2 { font-size: var(--font-18); color: var(--text-primary); }
 </style>

@@ -10,6 +10,7 @@ import { capaEvaluationBack } from '../capaEvaluationNavigation'
 import { useCapaEvaluationWrite } from '../useCapaEvaluationWrite'
 import { EVALUATION_JUDGMENTS } from '../capaEvaluationWriteData'
 import CapaEvidencePreview from '../components/CapaEvidencePreview.vue'
+import EmptyState from '../components/EmptyState.vue'
 import QaCapaActionPreview from '../components/QaCapaActionPreview.vue'
 import { capaPath, CAPA_MENU_LABEL } from '../qaCapa'
 import { capaCorrectivePoints, capaResultDocuments } from '../qaCapaResult'
@@ -112,11 +113,11 @@ function closeRecords() { router.replace({ query: { ...route.query, capaRecords:
 </script>
 
 <template>
-  <TopBar :crumbs="[back, { label: batchLabel }]"><button v-if="showComplete" class="btn primary" type="button" :disabled="approveDisabled" :title="realQuery ? formState.reason : undefined" @click="complete">유효성 평가 완료</button></TopBar>
+  <TopBar :crumbs="[back, { label: batchLabel }]"><button v-if="showComplete" class="btn primary btn-lg" type="button" :disabled="approveDisabled" :title="realQuery ? formState.reason : undefined" @click="complete">유효성 평가 완료</button></TopBar>
   <div class="body qceval-body">
     <LoadFail v-if="error" :error="error" @retry="reload" />
     <div v-else-if="loading" class="qceval-loading" aria-label="조치 결과 불러오는 중"><div class="qceval-main"><Sk h="290px" /><Sk h="290px" /></div><div class="qceval-metrics"><Sk v-for="i in 4" :key="i" h="180px" /></div><Sk h="300px" /></div>
-    <section v-else-if="!data" class="card qceval-empty" role="status"><h2>조치 결과 자료가 없습니다</h2><p>해당 사건과 CAPA 실행의 완료 결과를 확인해 주세요.</p><RouterLink class="btn" :to="plan">{{ CAPA_MENU_LABEL }}로 돌아가기</RouterLink></section>
+    <section v-else-if="!data" class="card"><EmptyState title="조치 결과 자료가 없습니다" text="해당 사건과 CAPA 실행의 완료 결과를 확인해 주세요."><RouterLink class="btn" :to="plan">{{ CAPA_MENU_LABEL }}로 돌아가기</RouterLink></EmptyState></section>
     <template v-else>
       <div class="qceval-main">
         <QaCapaYieldComparison v-if="comparison" :comparison="comparison" />

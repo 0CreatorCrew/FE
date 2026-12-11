@@ -48,7 +48,7 @@ watch([loading, () => state.loading], async ([first, second]) => { if (first || 
 
 <template>
   <TopBar :crumbs="[{ label: back.label, to: back.to }, { label: request ? 'Batch ' + request.report.batch : '연결된 RCA 확인' }]">
-    <RouterLink v-if="progress.showEvaluation" class="btn btn-lg" :to="evaluationTarget">평가 내용 보기</RouterLink>
+    <RouterLink v-if="progress.showEvaluation" class="btn btn-lg" :to="evaluationTarget">유효성 평가 보기</RouterLink>
     <button v-if="ready" class="btn btn-lg" type="button" :disabled="state.processing || state.loading || !!state.error" @click="perform(CAPA_ACTION.REANALYZE)">다시 분석</button><button v-if="approval.visible" class="btn btn-lg" :class="{ primary: approval.primary }" type="button" :disabled="approval.disabled" @click="approve">{{ approval.label }}</button>
     <QaCapaReportLink v-if="completed" :record="state.record" />
   </TopBar>

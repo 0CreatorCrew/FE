@@ -1,16 +1,19 @@
 <script setup>
 import { computed, defineAsyncComponent } from 'vue'
 import { capaAnalysisProgress } from '../qaCapaProgress'
+import { entranceOnce } from '../entrance'
 
 const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
 const props = defineProps({ record: { type: Object, required: true }, selected: String, embedded: Boolean })
 defineEmits(['select'])
 const progress = computed(() => capaAnalysisProgress(props.record))
+// 들어오는 움직임과 단계가 끝날 때 스치는 빛은 이번 방문에서 처음일 때만 돈다
+const once = entranceOnce('ccprogress:' + (props.record?.runId ?? '') + ':')
 const shown = computed(() => progress.value.running ? progress.value.logs.slice(-4) : progress.value.logs)
 </script>
 
 <template>
-  <div class="ccprogress" :class="{ 'ccprogress-running': progress.running, 'ccprogress-embedded': embedded }">
+  <div class="ccprogress" :class="{ 'ccprogress-running': progress.running, 'ccprogress-embedded': embedded, 'ccprogress-still': progress.running && !once('in') }">
     <!-- 공정 BatchCase의 구슬, 진행 줄과 같은 표현을 사건별 CAPA 기록에 적용한다. -->
     <div class="ccprogress-think" :class="{ 'ccprogress-think-running': progress.running && !embedded }">
       <div class="ccprogress-title">
@@ -23,7 +26,7 @@ const shown = computed(() => progress.value.running ? progress.value.logs.slice(
       </TransitionGroup>
     </div>
     <div v-if="progress.running && progress.causes.length" class="ccprogress-causes">
-      <button v-for="cause in progress.causes" :key="cause.id" class="ccprogress-cause" :class="[cause.tone, { 'wave-once': cause.tone === 'done' }]" type="button" :aria-pressed="selected === cause.id" @click="$emit('select', cause.id)">
+      <button v-for="cause in progress.causes" :key="cause.id" class="ccprogress-cause" :class="[cause.tone, { 'wave-once': cause.tone === 'done' && once('wave:' + cause.id) }]" type="button" :aria-pressed="selected === cause.id" @click="$emit('select', cause.id)">
         <span class="ccprogress-id">{{ cause.id }}</span><b>{{ cause.title }}</b><small>{{ cause.text }}</small><span class="ccprogress-status"><i v-if="cause.tone === 'busy'" class="spin" aria-hidden="true"></i>{{ cause.status }}</span>
       </button>
     </div>
@@ -33,6 +36,7 @@ const shown = computed(() => progress.value.running ? progress.value.logs.slice(
 <style scoped>
 .ccprogress { display: grid; gap: var(--space-12); min-width: 0; container-type: inline-size; }
 .ccprogress-running:not(.ccprogress-embedded) { padding: var(--space-16); border-radius: var(--radius-24); background: linear-gradient(180deg, var(--surface-sub), var(--surface-card) 60%); animation: ccprogress-in 0.4s var(--ease-out) both; }
+.ccprogress-still.ccprogress-running:not(.ccprogress-embedded) { animation: none; }
 .ccprogress-embedded { scroll-margin-top: calc(var(--btn-h-lg) + var(--space-24)); }
 .ccprogress-think { display: grid; gap: 10px; padding: var(--space-4) 0 2px; }
 .ccprogress-think-running { padding: 14px 18px; border-radius: var(--radius-16); background: var(--surface-card); border: 1px solid var(--border-line); }

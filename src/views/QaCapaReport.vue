@@ -18,6 +18,7 @@ import { CAPA_REPORT_STATE, createCapaReportActions, reportLabel, restoreCapaRep
 import { capaResultDocuments } from '../qaCapaResult'
 import { toast } from '../toast'
 import TopBar from '../components/TopBar.vue'
+import EmptyState from '../components/EmptyState.vue'
 import { ROLE, role } from '../role'
 import { fieldReviewScope, reportFieldPolicy, policyRowReview, policyCellReview, canEditReportField, editTableField } from '../reportFieldPolicy'
 import { editReportRow } from '../reportReview'
@@ -122,7 +123,7 @@ function editCell({ section, table, row, column, value }) {
   <TopBar :crumbs="[entryBack, { label: 'Batch ' + batchLabel }, { label: 'CAPA 보고서' }]"><RouterLink v-if="evaluationLink" class="btn btn-lg" :to="evaluationLink">유효성 평가 보기</RouterLink><RouterLink v-if="data && !fromDashboard" class="btn btn-lg" :to="dashboard">수율 대시보드에서 보기</RouterLink></TopBar>
   <div v-if="error || (!loading && !data)" class="body">
     <LoadFail v-if="error" :error="error" @retry="reload" />
-    <section v-else class="card qcr-state" role="status"><h2>연결된 완료 평가가 없습니다</h2><p>같은 사건의 유효성 평가를 완료한 뒤 보고서를 작성할 수 있습니다.</p><RouterLink class="btn" :to="back.to">수율 대시보드</RouterLink></section>
+    <section v-else class="card"><EmptyState title="연결된 완료 평가가 없습니다" text="같은 사건의 유효성 평가를 완료한 뒤 보고서를 작성할 수 있습니다."><RouterLink class="btn" :to="back.to">수율 대시보드</RouterLink></EmptyState></section>
   </div>
   <ReportEditor v-else ref="editor" :actor="processMode ? ROLE.PROCESS : ROLE.QUALITY" :review-source="state.source" :validation-error="validation" :report="state.report" managed :read-only="readOnly" :busy="editorBusy" review-type="capa" :status-label="label" @edit-row="editRow" @edit-cell="editCell" @open-document="openDocument($event.id, $event.section)">
     <template #header-actions><button v-if="showSave" class="btn" type="button" :disabled="saveDisabled" @click="save">{{ planStage ? planActual.saveLabel.value : state.processing ? '저장 중' : '임시저장' }}</button><button v-if="showComplete" class="btn" :class="{ primary: !completed }" type="button" :title="planStage ? planActual.reason.value : undefined" :disabled="completeDisabled" @click="complete">{{ planStage ? 'CAPA 계획 승인' : '작성 완료' }}</button></template>
@@ -132,8 +133,5 @@ function editCell({ section, table, row, column, value }) {
 </template>
 
 <style scoped>
-.qcr-state { padding: var(--space-24); display: grid; justify-items: start; gap: var(--space-16); }
-.qcr-state h2 { font-size: var(--font-20); }
-.qcr-state p { color: var(--text-sub-strong); }
 .qcr-error { margin: 0; padding: var(--space-16); color: var(--status-danger-strong); font-size: var(--font-14); line-height: 1.6; overflow-wrap: anywhere; }
 </style>
