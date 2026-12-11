@@ -1053,8 +1053,7 @@ g.b:hover .hit, g.b:focus-visible .hit { fill: rgba(63, 81, 72, 0.07); }
 .when { font-size: 14px; color: var(--gray); grid-row: 2; }
 .info > p { grid-row: 1; }
 .info > .chip { grid-row: 3; }
-.plot { position: relative; padding-left: 102px; overflow-x: auto; scrollbar-width: none; overflow-y: visible; padding-top: 8px; margin-top: -8px; }
-.plot::-webkit-scrollbar { display: none; }
+.plot { position: relative; padding-left: 102px; overflow-x: auto; overflow-y: visible; padding-top: 8px; margin-top: -8px; }
 .canvas { position: relative; }
 .plot svg { display: block; overflow: visible; }
 /* 하한선은 조용한 점선과 글자 한 줄. 하한 아래로 내려간 것은 점과 숫자의 색으로만 말한다 */
