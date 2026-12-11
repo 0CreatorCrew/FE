@@ -5,22 +5,22 @@ import currentIcon from '../assets/qa-stage-current.svg'
 import doneIcon from '../assets/qa-stage-done.svg'
 import waitIcon from '../assets/qa-stage-wait.svg'
 
-const props = defineProps({ stages: { type: Array, required: true }, contentAttrs: { type: Object, default: () => ({}) } })
-const items = computed(() => props.stages.map(timelineStageView))
+const props = defineProps({ stages: { type: Array, default: () => [] }, standalone: Boolean, contentAttrs: { type: Object, default: () => ({}) } })
+const items = computed(() => props.standalone ? [{ id: 'normal', label: '정상', state: null, status: null }] : props.stages.map(timelineStageView))
 </script>
 
 <template>
   <div class="btimeline">
-    <section v-for="stage in items" :key="stage.id" class="btimeline-stage" :class="stage.state" :aria-current="stage.state === 'current' ? 'step' : undefined">
+    <section v-for="stage in items" :key="stage.id" class="btimeline-stage" :class="[stage.state, { 'btimeline-standalone': standalone }]" :aria-current="stage.state === 'current' ? 'step' : undefined">
       <div class="btimeline-track">
-        <span class="btimeline-mark" aria-hidden="true">
+        <span v-if="!standalone" class="btimeline-mark" aria-hidden="true">
           <img v-if="stage.state === 'current'" class="btimeline-icon" :src="currentIcon" alt="" />
           <template v-else-if="stage.state === 'done'"><img class="btimeline-icon" :src="doneIcon" alt="" /><svg class="btimeline-check" width="10" height="8" viewBox="0 0 10 8"><path d="M1 4l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" /></svg></template>
           <img v-else class="btimeline-icon" :src="waitIcon" alt="" />
         </span>
-        <div class="btimeline-labels"><b>{{ stage.label }}</b><small>{{ stage.status }}</small></div>
+        <div class="btimeline-labels"><b>{{ stage.label }}</b><small v-if="stage.status">{{ stage.status }}</small></div>
       </div>
-      <div v-bind="contentAttrs[stage.id]" class="btimeline-content"><slot v-if="stage.state === 'current' || stage.state === 'done'" :stage="stage" /></div>
+      <div v-bind="contentAttrs[stage.id]" class="btimeline-content"><slot v-if="standalone || stage.state === 'current' || stage.state === 'done'" :stage="stage" /></div>
     </section>
   </div>
 </template>
@@ -36,7 +36,8 @@ const items = computed(() => props.stages.map(timelineStageView))
 /* 끝난 단계에서 내려가는 선은 굵은 파랑, 지금 단계부터 아래는 회색 점선 */
 .btimeline-stage.done::after { border-left-color: var(--action-primary); }
 .btimeline-stage:not(.done)::after { border-left: var(--btimeline-line) dotted var(--border-control); }
-.btimeline-stage:last-child::after { display: none; }
+.btimeline-stage:last-child::after, .btimeline-standalone::after { display: none; }
+.btimeline-standalone .btimeline-labels { padding-left: calc(var(--btimeline-marker-size) + var(--btimeline-marker-gap)); }
 .btimeline-track { position: relative; display: flex; gap: var(--btimeline-marker-gap); align-items: flex-start; padding-top: var(--space-12); }
 .btimeline-labels { display: grid; flex: 1; align-content: start; gap: calc(var(--space-4) / 2); min-width: 0; padding-right: var(--space-12); }
 .btimeline-labels > b { font-size: var(--font-17); font-weight: 600; line-height: normal; white-space: nowrap; }
@@ -64,5 +65,6 @@ const items = computed(() => props.stages.map(timelineStageView))
 .btimeline-stage.wait .btimeline-track { padding-top: calc(var(--space-12) + var(--space-4) / 2); }
 .btimeline-stage.wait .btimeline-content { min-height: 44px; padding: var(--space-12) var(--space-16); align-content: center; }
 @media (max-width: 760px) { .btimeline-stage { grid-template-columns: 1fr; gap: var(--space-16); } .btimeline-content { padding: var(--space-12); margin-left: calc(var(--btimeline-marker-size) + var(--btimeline-marker-gap)); } }
+@media (max-width: 760px) { .btimeline-standalone .btimeline-content :deep(.steps.inpanel) { overflow-x: auto; } .btimeline-standalone .btimeline-content :deep(.step) { flex: none; min-width: max-content; } .btimeline-standalone .btimeline-content :deep(.glance), .btimeline-standalone .btimeline-content :deep(.side2) { min-width: 0; } .btimeline-standalone .btimeline-content :deep(.kv) { grid-template-columns: minmax(0, 1fr); } .btimeline-standalone .btimeline-content :deep(.kv dd) { white-space: normal; overflow-wrap: anywhere; min-width: 0; } }
 @media (prefers-reduced-motion: reduce) { .btimeline-stage.current .btimeline-mark::after { animation: none; opacity: 0; } }
 </style>

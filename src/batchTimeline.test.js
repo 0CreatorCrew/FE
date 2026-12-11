@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { processTimelineStages, timelineStageView } from './batchTimeline'
+import { normalBatchSection, processTimelineStages, timelineStageView } from './batchTimeline'
 
 describe('공통 진행 단계 표시', () => {
   it.each([['current', '진행 중'], ['done', '완료'], ['wait', '예정']])('확정된 %s 상태만 그대로 표시한다', (state, status) => {
@@ -35,5 +35,26 @@ describe('공정 단계 소비 경계', () => {
   it('mock 분석 완료로 QA 승인·CAPA·종결을 추론하지 않는다', () => {
     const local = { incidentIdentity: { code: '13', batch: 851 }, result: {}, analysed: true }
     expect(processTimelineStages({ no: 851, kind: 'active' }, null, local).map(stage => stage.state)).toEqual([null, null, null, null])
+  })
+})
+
+
+describe('정상 배치의 독립 상세 영역', () => {
+  const batch = { no: 850, kind: 'ok', state: 'done', yield: 98 }
+  it('mock과 실제 정상 배치에 같은 영역을 사용한다', () => {
+    expect(normalBatchSection(batch, null, 95)).toBe(true)
+    expect(normalBatchSection({ ...batch, real: true }, { data: { no: '850', glance: { y: 98, limit: 95 }, incident: null } }, null)).toBe(true)
+    expect(normalBatchSection({ ...batch, yield: 0 }, null, 0)).toBe(true)
+  })
+  it.each([{ kind: 'active' }, { kind: 'closed' }, { kind: 'unknown' }, { state: 'planned' }, { state: 'running' }, { yield: null }, { yield: 94 }, { incidentId: 3 }])('비정상·미측정·사건 배치는 정상으로 바꾸지 않는다: %o', extra => {
+    expect(normalBatchSection({ ...batch, ...extra }, null, 95)).toBe(false)
+  })
+  it.each([{ loading: true }, { error: new Error('실패') }, { data: null }, { data: { no: '851' } }, { data: { no: '850', incident: { incident_id: 3, status: '완료' } } }, { data: { no: '850', workflow: { stages: [{}] } } }])('실제 조회 실패·경합·종결 사건을 보존한다: %o', extra => {
+    expect(normalBatchSection({ ...batch, real: true }, { data: { no: '850' }, ...extra }, 95)).toBe(false)
+  })
+  it('수율이 회복돼도 기존 mock 사건과 진행 단계를 대체하지 않는다', () => {
+    expect(normalBatchSection(batch, null, 95, { incidentIdentity: { batch: 850 } })).toBe(false)
+    expect(normalBatchSection(batch, null, 95, { workflow: { stages: [{}] } })).toBe(false)
+    expect(normalBatchSection(batch, null, null)).toBe(false)
   })
 })
