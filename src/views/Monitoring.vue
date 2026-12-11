@@ -1,4 +1,5 @@
 <script setup>
+import { demoCurrentBatchDisplay } from '../demoCurrentBatch'
 import { chartReplay, leaveChart, shouldPlayChart } from '../chartReplay'
 import { hasPendingCapaFocus, withoutCapaContext } from '../qaCapa'
 import { processCapaFocus } from '../processCapaFocus'
@@ -114,6 +115,7 @@ function setSpan(m) {
 }
 if (!REAL_YIELD || !initialSelection.from && !initialSelection.to) setSpan(span.value)
 const liveRuns = computed(() => runs.value.filter(isLive))
+const liveDisplayRuns = computed(() => liveRuns.value.map(run => REAL_YIELD && !props.readOnly ? demoCurrentBatchDisplay(run, code.value) : run))
 // 과거 이력은 제품과 기간을 서버에 보내 받는다. 단추나 날짜를 바꿀 때마다 다시 받고, 늦게 온 앞 응답은 버린다
 const past = reactive({ runs: [], count: 0, below: 0, loading: false, error: null, key: '' })
 const onHistory = computed(() => (route.path.endsWith('/history') && !month.value) || (REAL_YIELD && !!month.value))
@@ -226,7 +228,7 @@ watch(() => !!month.value && !loading.value && !error.value && monthRuns.value.l
 }, { immediate: true, flush: 'post' })
 onBeforeUnmount(() => clearTimeout(monthTallTimer))
 const skOne = computed(() => ROUTE_BATCH.test(route.query.batch ?? ''))
-const sections = computed(() => (month.value ? [{ kind: 'month', runs: monthRuns.value }] : route.path.endsWith('/history') ? [{ kind: 'past', runs: pastRuns.value }] : [{ kind: 'live', runs: liveRuns.value }]).map((q) => ({ ...q, has: q.runs.some((r) => r.batches.some((b) => b.no === pickNo.value)), opened: open.value == null ? null : q.runs.find((r) => r.batches.some((b) => b.no === open.value)) })))
+const sections = computed(() => (month.value ? [{ kind: 'month', runs: monthRuns.value }] : route.path.endsWith('/history') ? [{ kind: 'past', runs: pastRuns.value }] : [{ kind: 'live', runs: liveDisplayRuns.value }]).map((q) => ({ ...q, has: q.runs.some((r) => r.batches.some((b) => b.no === pickNo.value)), opened: open.value == null ? null : q.runs.find((r) => r.batches.some((b) => b.no === open.value)) })))
 // 과거 이력의 배치는 따로 받으므로(past) 지금 제품이면 그것도 같이 찾는다
 const batchesOf = (c) => [...(data.value?.products[c]?.runs ?? []), ...(c === code.value ? past.runs : [])].flatMap((r) => r.batches)
 // 분을 먼저 내림한 뒤 시간과 분으로 나눈다(따로 반올림하면 "6시간 60분"이 나온다)
@@ -309,7 +311,7 @@ const lowerOf = b => REAL_YIELD ? batchLowerLimit(b) : limit.value
 const below = b => belowYieldLimit(b, limit.value)
 const active = b => REAL_YIELD ? b.serverState === YIELD_STATE.ACTION : below(b) && data.value.activeDeviations.includes(b.no)
 const sumOf = (r) => {
-  if (REAL_YIELD) return summarizeYieldCampaign(r)
+  if (REAL_YIELD) return summarizeYieldCampaign(r.sourceRun ?? r)
   const done = r.batches.filter((b) => REAL_YIELD ? b.yield != null : b.state === 'done')
   const low = done.filter(below).length
   return { low, done: done.length, active: done.some(active), label: low ? `하한 아래 ${low} / ${done.length}` : !done.length ? '진행 중' : '정상' }
@@ -360,7 +362,7 @@ const plotTones = (r) => {
   })
   return tones
 }
-const tipState = (b) => REAL_YIELD ? b.serverState ?? '상태 기록 없음' : (b.state === 'running' ? '현재 공정' : b.state === 'planned' ? '예정' : active(b) ? '조치 필요' : below(b) ? '종결' : '정상')
+const tipState = (b) => REAL_YIELD ? b.displayState ?? b.serverState ?? '상태 기록 없음' : (b.state === 'running' ? '현재 공정' : b.state === 'planned' ? '예정' : active(b) ? '조치 필요' : below(b) ? '종결' : '정상')
 const tipTone = (b) => (b.state === 'running' ? 'run' : b.state === 'planned' ? 'plan' : below(b) ? 'bad' : 'good')
 const gap = (b) => lowerOf(b) == null ? null : Math.abs(b.yield - lowerOf(b)).toFixed(3)
 // 묶음이 언제부터 언제까지였는지. 아직 돌고 있으면 끝을 "진행 중"으로 적는다.
@@ -399,6 +401,7 @@ watch(() => chartCard.value, (el) => {
 const picked = ref(null)
 const cardSelection = computed(() => {
   const batch = picked.value == null ? null : batchesOf(code.value).find(item => item.no === picked.value)
+  if (batch && !onHistory.value && liveDisplayRuns.value.some(run => run.batches.some(item => item.demoCurrent && item.no === picked.value))) return null
   return batch && (open.value != null || batch.state !== 'done') ? { code: code.value, batch: batch.no } : null
 })
 const emit = defineEmits(['rca-context'])
@@ -474,7 +477,7 @@ function closeSelection() {
   if (props.readOnly) router.replace({ query: selectionQuery(undefined) })
 }
 function toggle(b) {
-  if (b.filler) return // 화면을 채우는 만든 배치는 서버에 카드가 없어 열지 않는다
+  if (b.filler || b.demoCurrent) return // 화면을 채우는 만든 배치는 서버에 카드가 없어 열지 않는다
   clearProcessReturn()
   picked.value = b.no
   if (b.state === 'done') open.value = open.value === b.no ? null : b.no
@@ -826,7 +829,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
                   <polyline v-for="(segment, segmentIndex) in plotSegments(r)" :key="segmentIndex" :points="segment" class="yline" :style="{ stroke: 'url(#ytone-' + r.from + ')' }" />
                   <g
 v-for="(b, i) in r.batches" :key="b.no" class="b" :class="[b.state, { off: month && !inMonth(b), sel: b.no === open, pick: b.no === pickedNo, act: active(b), low: below(b) && !active(b) }]"
-                    :tabindex="0" role="button" :aria-label="'Batch ' + b.no + (b.yield != null ? ', 수율 ' + fx(b.yield) : '')" :aria-disabled="b.filler || undefined"
+                    :tabindex="0" role="button" :aria-label="'Batch ' + b.no + (b.yield != null ? ', 수율 ' + fx(b.yield) : '')" :aria-disabled="b.filler || b.demoCurrent || undefined"
                     @click="toggle(b)" @keydown.enter="toggle(b)" @keydown.space.prevent="toggle(b)" @mouseenter="hoverOn(b, $event)" @mouseleave="hover = null" @focus="hoverOn(b, $event)" @blur="hover = null">
                     <rect class="hit" :x="i * cw(r) + 3" y="0" :width="cw(r) - 6" :height="H" rx="14" />
                     <template v-if="b.yield != null">
