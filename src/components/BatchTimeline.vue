@@ -27,9 +27,10 @@ const items = computed(() => props.stages.map(timelineStageView))
 
 <style scoped>
 .btimeline { --btimeline-marker-size: 22px; --btimeline-marker-gap: calc(var(--space-12) / 2); --btimeline-stage-border: 1px; --btimeline-stage-gap: var(--space-12); --btimeline-marker-offset: calc(var(--space-16) + var(--space-12) + var(--btimeline-marker-size) / 2); grid-column: 1 / -1; min-width: 0; isolation: isolate; }
-.btimeline-stage { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 0; position: relative; padding: var(--space-16); margin-top: var(--btimeline-stage-gap); border: var(--btimeline-stage-border) solid var(--border-line); border-radius: var(--radius-16); background: var(--surface-sub); }
+.btimeline-stage { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 0; position: relative; padding: var(--space-16); margin-top: var(--btimeline-stage-gap); border: var(--btimeline-stage-border) solid transparent; border-radius: var(--radius-16); background: transparent; }
 .btimeline-stage:first-child { margin-top: 0; }
-.btimeline-stage.current { border-color: var(--action-primary); background: var(--action-primary-tint); }
+/* 단계 줄은 테두리와 바탕 없이 왼쪽 표시와 잇는 선만 둔다. 지금 단계는 이름과 표시의 색으로 알린다 */
+.btimeline-stage.current { border-color: transparent; background: transparent; }
 /* 아이콘 아래부터 다음 카드 상단까지만 잇고, 카드 상단과 아이콘 사이는 비운다. */
 .btimeline-stage::after { content: ''; position: absolute; left: calc(var(--space-16) + var(--btimeline-marker-size) / 2 - 0.5px); top: calc(var(--btimeline-marker-offset) + var(--btimeline-marker-size) / 2); bottom: calc(-1 * var(--btimeline-stage-gap) - var(--btimeline-stage-border)); border-left: 1px solid var(--border-qa-timeline); z-index: 1; pointer-events: none; }
 .btimeline-stage:not(.done):not(.current)::after { border-left-style: dashed; border-color: var(--border-line); }
