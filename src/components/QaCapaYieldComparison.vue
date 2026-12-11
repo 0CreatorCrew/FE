@@ -2,15 +2,18 @@
 import { computed } from 'vue'
 import { CAPA_YIELD_CHART, capaYieldPlot, capaYieldGain, formatCapaNumber, formatCapaMetric } from '../qaCapaResult'
 import { capaQueryYieldPlot, capaQueryYieldGain } from '../capaQueryChart'
+import { useEntrance } from '../entrance'
 const props = defineProps({ comparison: { type: Object, required: true } })
 const plot = computed(() => props.comparison.points ? capaQueryYieldPlot(props.comparison) : capaYieldPlot(props.comparison))
 const chart = computed(() => plot.value.chart ?? CAPA_YIELD_CHART)
 const gain = computed(() => formatCapaMetric(props.comparison.points ? capaQueryYieldGain(props.comparison) : capaYieldGain(props.comparison), '%p'))
+// 화면에 들어왔을 때 한 번만: 선이 왼쪽부터 그려지고 점과 값이 차례로 나타난다
+const entering = useEntrance('capa-yield')
 const description = computed(() => plot.value.points.map(point => `Batch ${point.batch} ${point.label}: ${point.text}`).join(', '))
 </script>
 
 <template>
-  <section class="card qcyield">
+  <section class="card qcyield" :class="{ 'qcyield-enter': entering }">
     <h2>{{ comparison.yield.label }}</h2>
     <div class="qcyield-chart-scroll">
       <p v-if="plot.empty">연결된 비교 기록이 없습니다.</p>
@@ -28,8 +31,8 @@ const description = computed(() => plot.value.points.map(point => `Batch ${point
         <text x="12" :y="chart.top + 4" class="qcyield-tick">{{ formatCapaNumber(plot.high) }}%</text><text x="12" :y="chart.bottom" class="qcyield-tick">{{ formatCapaNumber(plot.low) }}%</text>
         <template v-if="comparison.points"><text v-for="limit in plot.limits" :key="limit.x1" :x="limit.x1 + 8" :y="limit.y - 8" class="qcyield-limit-label">수율 하한 {{ formatCapaNumber(limit.value) }}%</text></template>
         <text v-else :x="chart.left + 8" :y="plot.limitY - 8" class="qcyield-limit-label">수율 하한 {{ formatCapaNumber(comparison.yield.limit) }}%</text>
-        <line v-for="segment in plot.segments" :key="segment.x1" :x1="segment.x1" :y1="segment.y1" :x2="segment.x2" :y2="segment.y2" class="qcyield-line" :class="{ 'qcyield-after': segment.after }" />
-        <g v-for="point in plot.points" :key="point.order_id ?? point.batch" :class="{ 'qcyield-after': point.after }">
+        <line v-for="(segment, index) in plot.segments" :key="segment.x1" :x1="segment.x1" :y1="segment.y1" :x2="segment.x2" :y2="segment.y2" pathLength="1" class="qcyield-line" :class="{ 'qcyield-after': segment.after }" :style="{ '--qc-step': index }" />
+        <g v-for="(point, index) in plot.points" :key="point.order_id ?? point.batch" class="qcyield-mark" :class="{ 'qcyield-after': point.after }" :style="{ '--qc-step': index }">
           <title>{{ `Batch ${point.batch} ${point.label}: ${point.text}` }}{{ point.work_end ? ` / ${point.work_end}` : '' }}</title>
           <circle v-if="point.after && point.y != null" :cx="point.x" :cy="point.y" r="12" class="qcyield-halo" />
           <circle v-if="point.y != null" :cx="point.x" :cy="point.y" r="5" class="qcyield-point" />
@@ -56,12 +59,23 @@ const description = computed(() => plot.value.points.map(point => `Batch ${point
 .qcyield-axis, .qcyield-limit, .qcyield-boundary { fill: none; stroke: var(--border-control); stroke-width: 1; }
 .qcyield-limit, .qcyield-boundary { stroke-dasharray: 4 4; }
 .qcyield-chart .qcyield-limit-label { fill: var(--text-sub-strong); paint-order: stroke; stroke: var(--surface-muted); stroke-width: 4; stroke-linejoin: round; }
-.qcyield-line { fill: none; stroke: var(--text-strong); stroke-width: 2; }
+.qcyield-line { fill: none; stroke: var(--text-strong); stroke-width: 3; stroke-linecap: round; }
 .qcyield-line.qcyield-after { stroke: var(--action-primary); }
 .qcyield-point { fill: var(--surface-card); stroke: var(--text-strong); stroke-width: 2; }
 .qcyield-after .qcyield-point { stroke: var(--action-primary); stroke-width: 2.5; }
 .qcyield-halo { fill: var(--action-primary); opacity: 0.12; }
 .qcyield-chart .qcyield-value { fill: var(--text-strong); font-size: 14px; font-weight: 700; }
 .qcyield-chart .qcyield-after .qcyield-value { fill: var(--action-primary-pressed); }
+/* 들어오는 움직임: 선은 구간마다 0.35초씩 이어서 그려지고, 점과 값은 선이 닿는 때에 맞춰 나타난다 */
+.qcyield-enter .qcyield-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: qcyield-draw 0.35s ease-out calc(0.25s + var(--qc-step) * 0.35s) forwards; }
+.qcyield-enter .qcyield-mark circle, .qcyield-enter .qcyield-mark .qcyield-value { opacity: 0; animation: qcyield-show 0.3s ease-out calc(0.2s + var(--qc-step) * 0.35s) forwards; }
+.qcyield-enter .qcyield-after .qcyield-band { opacity: 0; animation: qcyield-band 0.5s ease-out 0.1s forwards; }
+.qcyield-enter .qcyield-mark .qcyield-halo { animation-name: qcyield-halo; }
+@keyframes qcyield-halo { from { opacity: 0; } to { opacity: 0.12; } }
+.qcyield-enter .qcyield-change { opacity: 0; animation: qcyield-show 0.3s ease-out 1.2s forwards; }
+@keyframes qcyield-draw { to { stroke-dashoffset: 0; } }
+@keyframes qcyield-show { from { opacity: 0; transform: translateY(var(--space-4)); } to { opacity: 1; transform: none; } }
+@keyframes qcyield-band { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .qcyield-enter .qcyield-line { animation: none; stroke-dashoffset: 0; } .qcyield-enter .qcyield-mark circle, .qcyield-enter .qcyield-mark .qcyield-value, .qcyield-enter .qcyield-after .qcyield-band, .qcyield-enter .qcyield-change { animation: none; opacity: 1; } .qcyield-enter .qcyield-halo { opacity: 0.12; } }
 .qcyield-change { margin: 0; color: var(--action-primary-pressed); font-size: var(--font-12); line-height: 1.5; }
 </style>
