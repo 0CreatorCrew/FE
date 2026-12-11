@@ -40,7 +40,7 @@ export function createNotificationCenter(transport, { live = false } = {}) {
     setUser: (id, version, role = null) => bindUser(context, id, version, role),
     suspend: (id, version, role = context.role) => {
       if (requests.personId !== id || context.version !== version || context.role !== role) { bindUser(context, null, version); return }
-      ++context.epoch; context.subscription?.pause(); requests.suspend(); context.alarm.suspend()
+      ++context.epoch; context.subscription?.pause(); requests.suspend()
       context.entry?.controller.abort(); context.entry = null
       Object.assign(context.ui, { open: false, active: false, processing: false, messages: {} })
     },
