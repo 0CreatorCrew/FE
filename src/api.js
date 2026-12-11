@@ -719,3 +719,5 @@ export function useLoad(fn, { sk = true } = {}) {
   run()
   return { data, loading, error, stale, reload: () => run(), refresh: () => run(true) }
 }
+
+api.sidebarHistory = async options => (await import('./sidebarHistoryData')).readSidebarCatalog(api, options)

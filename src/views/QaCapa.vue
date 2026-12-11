@@ -1,4 +1,5 @@
 <script setup>
+import { useSidebarCaseDisplayed } from '../useSidebarHistory'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, useLoad } from '../api'
@@ -23,6 +24,7 @@ const route = useRoute(), router = useRouter()
 function choose(cause) { router.replace({ query: { ...route.query, capaCause: route.query.capaCause === cause ? undefined : cause } }) }
 const { data: request, loading, error, reload } = useLoad(() => route.params.submission ? api.qaSubmission(route.params) : Promise.resolve(null))
 const { state, load, perform } = useQaCapa(request)
+useSidebarCaseDisplayed(() => state.record, () => loading.value || state.loading, () => error.value || state.error, () => false)
 const approved = computed(() => request.value?.review.status === QA_REVIEW.APPROVED)
 const ready = computed(() => state.record?.status === CAPA_STATE.READY)
 const approval = computed(() => capaApprovalButton(state))

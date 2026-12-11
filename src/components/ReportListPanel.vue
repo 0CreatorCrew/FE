@@ -1,6 +1,8 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
 import { reportListScrollTop } from '../reportListScroll'
+import { useSidebarDisplayed } from '../useSidebarHistory'
+import { sidebarReportRecords } from '../sidebarHistoryData'
 import Sk from './Sk.vue'
 import AssetIcon from './AssetIcon.vue'
 import { skCount, skSeen } from '../skCount'
@@ -14,8 +16,12 @@ const props = defineProps({
   direction: { type: String, required: true }, search: { type: String, required: true }, searchLabel: { type: String, required: true },
   pending: Boolean, pendingLabel: { type: String, required: true },
   refreshing: Boolean, updating: Boolean, pagination: { type: Object, default: null },
+  confirmationReady: { type: Boolean, default: true },
   loading: Boolean, error: { type: [Object, String], default: null }, emptyText: { type: String, required: true },
 })
+useSidebarDisplayed(() => ({ rows: props.rows, opened: props.opened }),
+  () => props.confirmationReady && !props.loading && !props.refreshing && !props.updating && !props.error,
+  value => sidebarReportRecords(value.rows, props.idPrefix === 'server-reports' ? 'server' : 'mock', value.opened))
 const root = ref(null)
 const page = computed(() => props.pagination ? Math.floor(props.pagination.offset / props.pagination.limit) + 1 : 1)
 const pages = computed(() => props.pagination ? Math.max(1, Math.ceil(props.pagination.total / props.pagination.limit)) : 1)

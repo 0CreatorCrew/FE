@@ -1,3 +1,4 @@
+import { useSidebarCaseDisplayed } from './useSidebarHistory'
 import { computed, onBeforeUnmount, reactive, watch } from 'vue'
 import { api } from './api'
 import { auth } from './auth'
@@ -38,6 +39,7 @@ export function useQaCapaDashboard(recordState, route) {
     finally { if (current()) state.loading = false }
     return state.data
   }
+  useSidebarCaseDisplayed(() => state.data, () => state.loading, () => state.error, () => true)
   const refresh = createReportQueryRefresh(async () => {
     const before = recordState()?.data
     await recordState()?.reload?.()

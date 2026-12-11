@@ -1062,3 +1062,7 @@ npm run dev -- --host 127.0.0.1 --port 5200 --strictPort
 ## #129 현재 공정 표시
 
 공정·QA 실시간 차트의 현재 공정 표시는 [설정·판정·검증 기록](docs/demo-current-batch-transition.md)을 따른다. 실제 API를 유지하며 `VITE_DEMO_CURRENT_BATCH`가 미설정·빈 값·`true`이면 기본 on, 명시적 `false`이면 off다. 실제 기록이 조회되면 서버 상태를 우선한다. Dockerfile과 실제 Deploy workflow가 네 시연 설정을 빌드 단계에 전달하며 Kubernetes 런타임 변수만으로는 결과물이 바뀌지 않는다.
+
+## #139 QA 사이드바 신규 이력
+
+QA 메뉴의 신규 자료 점은 공정 업무 flow와 별도로 관리한다. 메뉴 진입 대신 성공한 실제 표시 자료를 기준으로 확인하며, 필터/페이지 밖 문서와 조회 도중 도착한 자료는 남긴다. 사용자·역할별 저장, 메뉴별 API/mock 출처, 초기 접속과 CAPA 계약 한계는 [QA 신규 이력 기록](docs/qa-sidebar-new-history.md)을 따른다.
