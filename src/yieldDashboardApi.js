@@ -20,13 +20,14 @@ function batch(row, campaign, history) {
     yield: value,
     start: history ? null : date(row.work_start),
     end: date(row.work_end),
-    state: history || value != null ? 'done' : row.state === YIELD_STATE.CURRENT ? 'running' : row.state === YIELD_STATE.PLANNED ? 'planned' : null,
-    serverState: history ? null : row.state,
-    orderId: history ? null : (row.order_id ?? null),
-    incidentId: history ? null : (row.incident_id ?? null),
+    state: row.state === YIELD_STATE.PLANNED ? 'planned' : value != null ? 'done' : !history && row.state === YIELD_STATE.CURRENT ? 'running' : null,
+    serverState: row.state ?? null,
+    orderId: row.order_id ?? null,
+    incidentId: row.incident_id ?? null,
     process: history ? null : (row.process_name ?? null),
-    limit: history ? null : yieldNumber(row.yield_lower_limit),
-    upper: history ? null : yieldNumber(row.yield_upper_limit),
+    limit: yieldNumber(row.yield_lower_limit),
+    hasBatchLimit: Object.hasOwn(row, 'yield_lower_limit'),
+    upper: yieldNumber(row.yield_upper_limit),
     campaignLimit: yieldNumber(campaign.yield_lower_limit),
     history,
     real: true,
@@ -42,11 +43,13 @@ function campaign(row, history) {
     live: row.status === '운영 중',
     startedAt: history ? null : date(row.started_at),
     limit: yieldNumber(row.yield_lower_limit),
-    upper: history ? null : yieldNumber(row.yield_upper_limit),
+    upper: yieldNumber(row.yield_upper_limit),
     history,
-    needsAction: history ? null : row.needs_action ?? null,
+    needsAction: history ? null : (row.needs_action ?? null),
     from: batches[0]?.no ?? '',
     to: batches.at(-1)?.no ?? '',
+    batchCount: row.batch_count ?? null,
+    plannedCount: row.planned_count ?? null,
     batches,
   }
 }
@@ -54,7 +57,7 @@ function campaigns(body, code, history) {
   if (String(body?.product_code) !== String(code) || !Array.isArray(body.campaigns)) throw invalid()
   return body.campaigns.map((row) => campaign(row, history))
 }
-export const batchLowerLimit = (b) => (b.real ? (b.history ? b.campaignLimit : b.limit) : undefined)
+export const batchLowerLimit = (b) => (b.real ? (b.history ? (b.hasBatchLimit ? b.limit : b.campaignLimit) : b.limit) : undefined)
 export function belowYieldLimit(b, fallback) {
   const limit = b.real ? batchLowerLimit(b) : fallback
   return b.yield != null && limit != null && b.yield < limit

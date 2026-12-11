@@ -145,3 +145,14 @@ it('mock 현재 공정·예정 배치는 원본 상태를 보존하고 동일한
   expect(summarizeYieldCampaign(campaign).done).toBe(2)
   expect(isYieldPlaceholder({ ...current, real: true })).toBe(false)
 })
+
+it('실제 active/history 예정은 번호 자리를 보존하고 비선택 빈 자리로 표시한다', () => {
+  for (const history of [false, true]) {
+    const actual = { no: '851', real: true, history, serverState: '예정', state: 'planned', yield: null, end: null, orderId: 5 }
+    const campaign = { real: true, history, batches: [actual] }
+    expect(isYieldPlaceholder(actual)).toBe(true)
+    expect(yieldCampaignDisplay(campaign).slots).toEqual([{ no: '851', yield: null, placeholder: true }])
+    expect(actual.orderId).toBe(5)
+    expect(actual.state).toBe('planned')
+  }
+})

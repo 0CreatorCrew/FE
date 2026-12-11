@@ -1,7 +1,10 @@
+import { YIELD_STATE } from './yieldDashboardApi'
+
 export const DEFAULT_CAMPAIGN_SLOTS = 12
 
 const batchNumber = (value) => (/^\d+$/.test(String(value)) && Number.isSafeInteger(Number(value)) ? Number(value) : null)
-export const isYieldPlaceholder = (batch) => batch?.placeholder === true || (!!batch && !batch.real && batch.yield == null)
+export const isYieldPlaceholder = (batch) =>
+  batch?.placeholder === true || (!!batch && batch.yield == null && (!batch.real || batch.serverState === YIELD_STATE.PLANNED))
 
 // real의 from은 수신 범위다. 확정된 시작 번호를 전달하기 전에는 빈 번호를 만들지 않는다.
 export function yieldCampaignDisplay(run, startBatch) {
