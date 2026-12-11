@@ -68,7 +68,7 @@ function approve() {
 <template>
   <section class="ccsummary" aria-label="CAPA 분석과 조치 계획">
     <template v-if="live.real">
-      <header><h3 id="qa-capa-analysis" ref="capaElement" tabindex="-1">CAPA 분석</h3><div class="ccsummary-actions"><RouterLink v-if="liveTargets?.report" class="btn primary" :to="{ ...liveTargets.report, path: `${auth.user?.role === 'quality' ? '/qa' : ''}/capa/incidents/${live.data.report.incident_id}/analysis` }">자세히 보기</RouterLink><RouterLink v-if="liveTargets?.evaluation && evaluationReady" class="btn" :to="liveTargets.evaluation">유효성 평가 보기</RouterLink><CapaPlanDecision v-if="auth.user?.role === 'quality' && live.data?.report.status === 'CAPA 보고서 작성 중'" :report="live.data.report" @changed="$emit('reload')" /><RouterLink v-else-if="liveTargets?.report && (live.data?.report.report_approved_at || live.data?.report.sections.effectiveness?.approved_at)" class="btn" :to="liveTargets.report">CAPA 보고서 보기</RouterLink><button v-else-if="liveTargets?.evaluation && !evaluationReady" class="btn" type="button" disabled>조치 중</button></div></header>
+      <header><h3 id="qa-capa-analysis" ref="capaElement" tabindex="-1">CAPA 분석</h3><div class="ccsummary-actions"><RouterLink v-if="liveTargets?.report" class="btn btn-lg" :to="{ ...liveTargets.report, path: `${auth.user?.role === 'quality' ? '/qa' : ''}/capa/incidents/${live.data.report.incident_id}/analysis` }">자세히 보기</RouterLink><RouterLink v-if="liveTargets?.evaluation && evaluationReady" class="btn btn-lg" :to="liveTargets.evaluation">유효성 평가 보기</RouterLink><CapaPlanDecision v-if="auth.user?.role === 'quality' && live.data?.report.status === 'CAPA 보고서 작성 중'" :report="live.data.report" @changed="$emit('reload')" /><RouterLink v-else-if="liveTargets?.report && (live.data?.report.report_approved_at || live.data?.report.sections.effectiveness?.approved_at)" class="btn btn-lg" :to="liveTargets.report">CAPA 보고서 보기</RouterLink><button v-else-if="liveTargets?.evaluation && !evaluationReady" class="btn btn-lg" type="button" disabled>조치 중</button></div></header>
       <Sk v-if="live.loading" h="140px" />
       <LoadFail v-else-if="live.error" :error="live.error" @retry="$emit('reload')" />
       <template v-else-if="live.data">
@@ -79,10 +79,10 @@ function approve() {
         </section>
       </template>
       <CapaGenerationPending v-else-if="live.phase === 'writing' && rcaContext?.incident?.incident_id" :incident-id="rcaContext.incident.incident_id" @reload="$emit('reload')" />
-      <p v-else class="ccsummary-empty" role="status">{{ live.phase === 'writing' ? 'CAPA 보고서 생성 대기 · 아직 실제 진행 정보가 제공되지 않았습니다.' : live.phase === 'waiting' ? 'RCA 승인 후 CAPA 계획을 확인할 수 있습니다.' : 'CAPA 계획을 확인하지 못했습니다.' }} <button v-if="live.phase !== 'waiting'" class="btn" type="button" @click="$emit('reload')">다시 조회</button></p>
+      <p v-else class="ccsummary-empty" role="status">{{ live.phase === 'writing' ? 'CAPA 보고서 생성 대기 · 아직 실제 진행 정보가 제공되지 않았습니다.' : live.phase === 'waiting' ? 'RCA 승인 후 CAPA 계획을 확인할 수 있습니다.' : 'CAPA 계획을 확인하지 못했습니다.' }} <button v-if="live.phase !== 'waiting'" class="btn small" type="button" @click="$emit('reload')">다시 불러오기</button></p>
     </template>
     <template v-else>
-    <header v-if="!running"><h3 id="qa-capa-analysis" tabindex="-1">CAPA 분석</h3><div class="ccsummary-actions"><button v-if="ready" class="btn ccsummary-reanalyze" type="button" aria-label="다시 분석" title="다시 분석" :disabled="state.processing || state.loading || !!state.error" @click="$emit('action', CAPA_ACTION.REANALYZE)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.4-6.4L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.4 6.4L3 16M3 21v-5h5" /></svg></button><button v-if="state.unavailableReason" type="button" class="btn" disabled :title="state.unavailableReason">자세히 보기</button><RouterLink v-else-if="approved" class="btn" :to="target">자세히 보기</RouterLink><RouterLink v-if="progress.showEvaluation" class="btn" :to="evaluationTarget">유효성 평가 보기</RouterLink><button v-if="approval.visible" class="btn btn-lg" :class="{ primary: approval.primary }" type="button" :disabled="approval.disabled" @click="approve">{{ approval.label }}</button><QaCapaReportLink v-if="completed" :record="state.record" /></div></header>
+    <header v-if="!running"><h3 id="qa-capa-analysis" tabindex="-1">CAPA 분석</h3><div class="ccsummary-actions"><button v-if="ready" class="btn ccsummary-reanalyze" type="button" aria-label="다시 분석" title="다시 분석" :disabled="state.processing || state.loading || !!state.error" @click="$emit('action', CAPA_ACTION.REANALYZE)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.4-6.4L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.4 6.4L3 16M3 21v-5h5" /></svg></button><button v-if="state.unavailableReason" type="button" class="btn btn-lg" disabled :title="state.unavailableReason">자세히 보기</button><RouterLink v-else-if="approved" class="btn btn-lg" :to="target">자세히 보기</RouterLink><RouterLink v-if="progress.showEvaluation" class="btn btn-lg" :to="evaluationTarget">유효성 평가 보기</RouterLink><button v-if="approval.visible" class="btn btn-lg" :class="{ primary: approval.primary }" type="button" :disabled="approval.disabled" @click="approve">{{ approval.label }}</button><QaCapaReportLink v-if="completed" :record="state.record" /></div></header>
     <QaCapaState v-if="showState" :state="state" :approved="approved" :selected="route.query.capaCause" :show-progress="false" @select="choose" @retry="$emit('action', CAPA_ACTION.RETRY)" @reload="$emit('reload')" />
     <QaCapaProgress v-if="running" id="qa-capa-analysis" tabindex="-1" :record="state.record" :selected="route.query.capaCause" embedded @select="choose" />
     <section v-for="cause in visiblePlan ? causes : []" :key="cause.id" class="ccsummary-group">
@@ -97,7 +97,7 @@ function approve() {
       <p v-else class="ccsummary-empty">연결된 조치 자료가 없습니다.</p>
       </div>
     </section>
-    <p v-if="visiblePlan && !causes.length" class="ccsummary-empty">연결된 확정 원인 자료가 없습니다.</p>
+    <p v-if="visiblePlan && !causes.length" class="ccsummary-empty">연결된 확정 근본원인 자료가 없습니다.</p>
     </template>
   </section>
 </template>
@@ -105,10 +105,10 @@ function approve() {
 <style scoped>
 .ccsummary { grid-column: 1 / -1; display: grid; gap: var(--space-12); min-width: 0; }
 .ccsummary header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
-.ccsummary h3 { margin: 0; font-size: var(--font-20); font-weight: 700; scroll-margin-top: calc(var(--btn-h-lg) + var(--space-24)); }
+.ccsummary h3 { margin: 0; font-size: var(--font-20); font-weight: 600; scroll-margin-top: calc(var(--btn-h-lg) + var(--space-24)); }
 .ccsummary-group { min-width: 0; overflow: hidden; border: 1px solid var(--border-line); border-radius: var(--radius-14); background: var(--surface-sub); }
 .ccsummary-group-head { padding: var(--space-16); }
-.ccsummary-group h4 { flex: 1; min-width: 0; margin: 0; font-size: var(--font-16); font-weight: 600; overflow-wrap: anywhere; }
+.ccsummary-group h4 { flex: 1; min-width: 0; margin: 0; font-size: var(--font-16); font-weight: 700; overflow-wrap: anywhere; }
 .ccsummary-group-body { padding: 0 var(--space-16) var(--space-16); }
 .ccsummary-empty { margin: 0; color: var(--text-secondary); font-size: var(--font-14); }
 .ccsummary-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin-left: auto; }

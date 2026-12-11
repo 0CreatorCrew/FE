@@ -116,7 +116,7 @@ const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes
     </template>
     <template v-else-if="!realRoute && data && bc && flow.analysed && !analysing">
       <button v-if="!flow.sent" class="btn btn-lg" type="button" @click="startRun">다시 분석</button>
-      <RouterLink class="btn btn-lg primary" :to="reportTarget">RCA 보고서 열기</RouterLink>
+      <RouterLink class="btn btn-lg primary" :to="reportTarget">RCA 보고서 보기</RouterLink>
     </template>
   </TopBar>
 
