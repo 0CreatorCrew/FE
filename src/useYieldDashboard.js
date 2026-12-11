@@ -47,6 +47,7 @@ export function useYieldLoad(key, fetch) {
     data: computed(() => (load.data.value?.key === key.value ? load.data.value.value : null)),
     loading: load.loading,
     error: load.error,
+    stale: load.stale,
     reload: load.reload,
     refresh: load.refresh,
   }
@@ -85,6 +86,7 @@ export function useYieldDashboard(code, context) {
     data,
     loading: computed(() => catalog.loading.value || (!!activeKey.value && active.loading.value)),
     catalogLoading: catalog.loading,
+    stale: computed(() => catalog.stale.value ?? active.stale.value),
     error: computed(() => catalog.error.value ?? active.error.value),
     reload: () => (catalog.error.value || !Object.keys(catalog.data.value ?? {}).length ? catalog.reload() : active.reload()),
   }
