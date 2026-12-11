@@ -9,10 +9,15 @@ import { captureNotificationNavigation } from '../notificationNavigation'
 import { alarm as processAlarm, alarmTarget } from '../alarm'
 import AlarmMail from './AlarmMail.vue'
 import { askChartReplay } from '../chartReplay'
+import { generalNotice } from '../notificationPresentation'
 
 const props = defineProps({ source: { type: Object, default: () => processAlarm }, review: Boolean })
 const item = computed(() => props.source.item)
 const documentNotice = computed(() => props.source.server || props.review || !!item.value?.revision)
+// 일반 알림은 종류별 한 줄 설명과 그림 움직임을 쓴다. 보완 요청은 검토 의견을 그대로 보인다
+const general = computed(() => item.value?.revision ? null : generalNotice(item.value?.type))
+// 일반 알림 창: 수율 알림과 보완 요청이 아닌 문서 알림. 사건 색을 물려받지 않고 파랑으로 보인다
+const generalAlarm = computed(() => documentNotice.value && !item.value?.revision && (!props.source.server || !item.value?.kind))
 const router = useRouter(), route = useRoute()
 let mounted = true
 onBeforeUnmount(() => { mounted = false })
@@ -77,7 +82,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 <template>
   <Transition name="alarm">
-    <div v-if="item" class="veil" :class="[item.kind, { 'alarm-unlinked': documentNotice && !item.kind && !item.revision, 'alarm-revision': item.revision }]" @click.self="props.source.close()">
+    <div v-if="item" class="veil" :class="[generalAlarm ? null : item.kind, { 'alarm-unlinked': generalAlarm, 'alarm-revision': item.revision }]" @click.self="props.source.close()">
       <i class="aura" aria-hidden="true"></i>
       <section ref="box" class="box" role="alertdialog" aria-modal="true" aria-labelledby="alarm-head" aria-describedby="alarm-text">
         <!-- 그림: 옅은 빛 번짐 위에서 봉투가 열리고 수율 그래프가 적힌 쪽지가 올라온다 -->
@@ -85,7 +90,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <i class="glow g1"></i><i class="glow g2"></i>
           <i class="beam b1"></i>
           <i class="halo"></i>
-          <AlarmMail v-if="documentNotice || full" :key="documentNotice ? item.id : batch" :request="documentNotice ? item : undefined" :value="yieldNow" :limit="LIMIT" :recent="item.recent" />
+          <AlarmMail v-if="documentNotice || full" :key="documentNotice ? item.id : batch" :request="documentNotice ? { ...item, kind: generalAlarm ? null : item.kind, motion: general?.motion ?? null } : undefined" :value="yieldNow" :limit="LIMIT" :recent="item.recent" />
         </div>
         <h2 id="alarm-head">{{ source.server ? item.popupTitle : documentNotice ? item.title : `Batch ${batch} 수율 일탈` }}</h2>
         <!-- 수율 일탈은 숫자 둘을 나란히: 이번 수율과 하한, 그리고 얼마나 낮은지 -->
@@ -101,7 +106,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <p><small>하한</small><b>{{ serverYield.limit.toFixed(3) }}</b></p>
           <span class="alarm-gap">하한보다 {{ serverYield.gap.toFixed(3) }} 낮음</span>
         </div>
-        <p v-else id="alarm-text" class="text num">{{ item.text }}</p>
+        <p v-else id="alarm-text" class="text num">{{ general?.brief ?? item.text }}</p>
         <p v-if="source.server" class="alarm-identity num">Batch {{ item.target.batchNo }}<template v-if="item.target.processName"> / {{ item.target.processName }}</template></p>
         <p v-else-if="documentNotice" class="alarm-identity num">Code {{ item.code }}, Batch {{ item.batch }}<br>{{ item.docNo }}</p>
         <p v-if="source.server && source.message(item.id)" class="alarm-entry-message" role="status">{{ source.message(item.id) }}</p>
@@ -118,7 +123,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .alarm-entry-message { color: var(--status-danger-strong); font-size: var(--font-14); }
 .veil { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px; background: rgba(8, 10, 18, 0.76); --b1: #ff8a93; --b2: #f04452; --tint: #ffe3e5; --tint2: #e8f3ff; --dot1: #ff8f98; --dot2: #e42939; }
 .veil.trend { --b1: var(--status-warn-surface); --b2: var(--status-warn); --tint: var(--status-warn-surface); --on: var(--text-primary); }
-.veil.alarm-unlinked { --b1: var(--surface-muted); --b2: var(--text-secondary); --tint: var(--surface-muted); }
+/* 일반 알림(수율 알림이 아닌 것): 기준색 파랑 */
+.veil.alarm-unlinked { --b1: var(--action-primary-tint); --b2: var(--action-primary); --tint: var(--action-primary-tint); --on: var(--text-on-accent); }
 .veil.alarm-revision { --b1: var(--action-primary-tint); --b2: var(--action-primary-pressed); --tint: var(--action-primary-tint); --on: var(--text-on-accent); }
 .alarm-identity { margin-top: var(--space-12); color: var(--text-secondary); font-size: var(--font-14); line-height: 1.6; overflow-wrap: anywhere; }
 .box { position: relative; width: min(420px, 100%); max-height: calc(100dvh - var(--space-24) * 2); overflow-y: auto; padding: 0 20px 20px; border-radius: 32px; background: #fff; box-shadow: 0 30px 70px -24px rgba(25, 31, 40, 0.38), 0 0 0 1px rgba(2, 32, 71, 0.04); text-align: center; }
@@ -190,4 +196,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 @media (prefers-reduced-motion: reduce) { .alarm-enter-active .box, .alarm-leave-active .box { transition: none; } }
 /* .aura를 켜는 규칙이 위쪽 끄는 묶음보다 뒤에 있어서, 움직임 줄이기 설정의 끔은 맨 끝에 둔다 */
 @media (prefers-reduced-motion: reduce) { .aura { animation: none; } }
+/* 일반 알림은 경고가 아니라서 도는 빛을 끄고, 창 둘레의 파란 빛이 두 번 천천히 숨 쉰다. 주 단추의 빛도 한 번만 훑는다 */
+.alarm-unlinked .aura { background: radial-gradient(closest-side, color-mix(in srgb, var(--b2) 55%, transparent), transparent 75%); opacity: 0.4; animation: aura 3.4s ease-in-out 2; }
+.alarm-unlinked .beam { display: none; }
+.alarm-unlinked .go, .alarm-unlinked .go::before { animation-iteration-count: 1; }
+@media (prefers-reduced-motion: reduce) { .alarm-unlinked .aura { animation: none; } }
 </style>

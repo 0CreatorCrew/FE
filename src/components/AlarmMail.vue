@@ -48,8 +48,9 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
         </svg>
       </div>
       <div class="amail-note">
-        <svg v-if="request?.category === 'analysis'" viewBox="0 0 116 60" width="116" height="60" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="52" cy="24" r="18" /><path d="m65 37 19 19M40 29l9-12 9 7 7-11" /></svg>
-        <svg v-else-if="request" viewBox="0 0 116 60" width="116" height="60" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M38 2h26l14 14v42H38zM64 2v15h14M46 29h24M46 38h24M46 47h16" /></svg>
+        <!-- 일반 알림의 움직임: 분석 완료는 돋보기가 그래프를 훑고(scan), 승인은 문서에 확인 도장이 찍히고(stamp), 종결은 도장 둘레로 물결이 번진다(close) -->
+        <svg v-if="request?.category === 'analysis'" viewBox="0 0 116 60" width="116" height="60" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="amail-stroke" d="m40 29 9-12 9 7 7-11" pathLength="1" /><g class="amail-lens"><circle cx="52" cy="24" r="18" /><path d="m65 37 19 19" /></g></svg>
+        <svg v-else-if="request" viewBox="0 0 116 60" width="116" height="60" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M38 2h26l14 14v42H38zM64 2v15h14" /><path class="amail-stroke" d="M46 29h24" pathLength="1" /><path class="amail-stroke amail-stroke-2" d="M46 38h24" pathLength="1" /><path class="amail-stroke amail-stroke-3" d="M46 47h16" pathLength="1" /><circle v-if="request.motion === 'close'" class="amail-done" cx="78" cy="46" r="11" /><g v-if="request.motion === 'stamp' || request.motion === 'close'" class="amail-seal"><circle cx="78" cy="46" r="11" /><path class="amail-stroke amail-check" d="m73 46 4 4 7-8" pathLength="1" /></g></svg>
         <svg v-else viewBox="0 0 116 60" width="116" height="60">
           <defs><linearGradient id="amail-u1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity="0.16" /><stop offset="1" stop-color="currentColor" stop-opacity="0" /></linearGradient></defs>
           <rect class="amail-under" x="-14" :y="limitY" width="144" :height="64 - limitY" fill="url(#amail-u1)" />
@@ -79,7 +80,9 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 .amail-float { position: relative; z-index: 2; margin-top: 118px; zoom: 0.86; display: grid; justify-items: center; animation: amail-float 3.4s ease-in-out 3; }
 .amail { position: relative; width: 168px; height: 124px; --a1: #ff8f98; --a2: #e42939; --ac: #f04452; --ag: rgba(240, 68, 82, 0.6); transform-origin: 50% 100%; animation: amail-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .amail.trend { --a1: var(--status-warn-surface); --a2: var(--status-warn); --ac: var(--status-warn); --ag: color-mix(in srgb, var(--status-warn) 60%, transparent); --amail-ink: var(--text-primary); }
-.amail.amail-unlinked { --a1: var(--surface-muted); --a2: var(--text-sub-strong); --ac: var(--text-secondary); --ag: transparent; }
+/* 일반 알림: 기준색 파랑 */
+.amail.amail-unlinked { --a1: color-mix(in srgb, var(--action-primary) 55%, var(--surface-card)); --a2: var(--action-primary-pressed); --ac: var(--action-primary); --ag: color-mix(in srgb, var(--action-primary) 45%, transparent); --amail-ink: var(--text-on-accent); }
+.amail.amail-unlinked .amail-ball { box-shadow: 0 8px 12px -4px var(--ag), inset 0 -4px 6px color-mix(in srgb, var(--action-primary-pressed) 45%, transparent); }
 .amail.amail-revision { --a1: var(--action-primary); --a2: var(--action-primary-pressed); --ac: var(--action-primary-pressed); --ag: color-mix(in srgb, var(--action-primary) 40%, transparent); --amail-ink: var(--text-on-accent); }
 .amail-back { position: absolute; inset: 0; border-radius: 30px; background: linear-gradient(180deg, #a99cf2 0%, #cfc6fa 50%, #ece8ff 100%); box-shadow: inset 0 10px 18px rgba(80, 60, 190, 0.35), 0 18px 26px -14px rgba(80, 70, 160, 0.5); }
 .amail-flap { position: absolute; left: 0; top: 0; z-index: 4; width: 168px; height: 92px; transform-origin: 50% 0; filter: drop-shadow(0 5px 6px rgba(90, 80, 160, 0.22)); animation: amail-flap 0.55s cubic-bezier(0.45, 0, 0.25, 1) 0.45s both; }
@@ -103,6 +106,15 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 .amail-front { position: absolute; left: 0; top: 0; z-index: 2; display: block; filter: drop-shadow(0 -4px 7px rgba(90, 80, 160, 0.22)); }
 .amail-ball { position: absolute; z-index: 5; right: -12px; top: 22px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 34% 30%, #fff 0 6%, var(--a1) 24%, var(--a2) 80%); box-shadow: 0 8px 12px -4px var(--ag), inset 0 -4px 6px rgba(120, 0, 20, 0.22); animation: amail-pop 0.5s cubic-bezier(0.3, 1.7, 0.5, 1) 0.5s both, amail-beat 2.6s ease-in-out 3s 3; }
 .amail-floor { width: 130px; height: 18px; margin-top: 12px; border-radius: 50%; background: radial-gradient(closest-side, rgba(70, 60, 140, 0.35), transparent); filter: blur(4px); }
+.amail-stroke { stroke-dasharray: 1; stroke-dashoffset: 1; animation: amail-draw 0.3s ease-out 1.3s forwards; }
+.amail-stroke-2 { animation-delay: 1.45s; }
+.amail-stroke-3 { animation-delay: 1.6s; }
+.amail-lens { transform-box: fill-box; transform-origin: center; animation: amail-scan 1.6s ease-in-out 1.6s 2; }
+.amail-seal { transform-box: fill-box; transform-origin: center; transform: scale(0); animation: amail-pop 0.4s cubic-bezier(0.3, 1.9, 0.5, 1) 1.85s forwards; }
+.amail-seal circle { fill: var(--ac); stroke: var(--surface-card); stroke-width: 1.4; }
+.amail-seal .amail-check { stroke: var(--text-on-accent); stroke-width: 2.2; animation-duration: 0.25s; animation-delay: 2.15s; }
+.amail-done { fill: none; stroke: var(--ac); stroke-width: 1.4; transform-box: fill-box; transform-origin: center; opacity: 0; animation: amail-ripple 1.7s ease-out 2.3s 2; }
+@keyframes amail-scan { 0%, 100% { transform: translate(0, 0); } 30% { transform: translate(-7px, 3px); } 70% { transform: translate(7px, -3px); } }
 @keyframes amail-in { 0% { opacity: 0; transform: translateY(-46px) scale(0.92); } 55% { opacity: 1; transform: translateY(0) scale(1.03, 0.96); } 78% { transform: translateY(-3px) scale(0.99, 1.02); } 100% { opacity: 1; transform: none; } }
 @keyframes amail-flap { 0% { transform: perspective(900px) rotateX(0deg); z-index: 4; } 49% { z-index: 4; } 50% { z-index: 0; } 100% { transform: perspective(900px) rotateX(-180deg); z-index: 0; } }
 @keyframes amail-side { 0%, 49% { opacity: 0; } 50%, 100% { opacity: 1; } }
@@ -115,4 +127,5 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 @keyframes amail-beat { 0%, 30%, 100% { transform: scale(1); } 8% { transform: scale(1.2); } 16% { transform: scale(0.95); } }
 @keyframes amail-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .amail-float, .amail, .amail-ball, .amail-note, .amail-ripple, .amail-val { animation: none; } .amail-flap { animation: none; transform: rotateX(-180deg); z-index: 0; } .amail-in, .amail-pt { animation: none; opacity: 1; } .amail-line, .amail-drop { animation: none; stroke-dashoffset: 0; } .amail-end { animation: none; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .amail-stroke { animation: none; stroke-dashoffset: 0; } .amail-lens, .amail-done { animation: none; } .amail-seal { animation: none; transform: none; } }
 </style>
