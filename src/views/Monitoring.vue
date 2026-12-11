@@ -18,6 +18,8 @@ import LoadFail from '../components/LoadFail.vue'
 import TopBar from '../components/TopBar.vue'
 import { processReportTarget as reportNavigationTarget } from '../processReportNavigation'
 import BatchCase from '../components/BatchCase.vue'
+import BatchTimeline from '../components/BatchTimeline.vue'
+import { normalBatchSection } from '../batchTimeline'
 import { processTimelineStages } from '../batchTimeline'
 import { agent } from '../agent'
 import { flow } from '../flow'
@@ -603,6 +605,7 @@ function receiveBatchCase(record) {
   if (record?.real && (record.code !== code.value || record.no !== String(detail.value.no))) return
   batchCase[detail.value.no] = record
 }
+const normalSection = computed(() => !props.batchLayoutProps?.loading && !props.batchLayoutProps?.failed && !props.batchLayoutProps?.request && normalBatchSection(detail.value, selectedCardState.value, detailLimit.value, batchCase[detail.value?.no]))
 // 실제 자료는 서버가 준 단계를 쓰고, 목데이터는 생긴 단계만(일탈 발생, 승인하면 RCA, 보내면 CAPA) 한 줄씩 늘린다
 const processStages = computed(() => props.readOnly || !detail.value || detail.value.currentProcess ? [] : detail.value.real ? processTimelineStages(detail.value, selectedCardState.value, batchCase[detail.value.no]) : mockProcessStages(detail.value.kind, flow))
 // 실제 서버 카드: 사건 상태가 발생 보고서 단계를 지났으면 이미 승인된 것이다
@@ -902,7 +905,7 @@ class="tip btip"
             <b>{{ pendingInfo.title }}</b>
             <Sk v-if="selectedCardState?.loading" h="56px" />
               <LoadFail v-else-if="selectedCardState?.error" :error="selectedCardState.error" @retry="selectedCard.reload" />
-              <div v-else class="steps inpanel" aria-label="이 배치의 공정">
+              <div v-else class="steps inpanel" :tabindex="normalSection || detail.currentProcess ? 0 : undefined" aria-label="이 배치의 공정">
                 <template v-for="(st, i) in bandSteps" :key="st.name">
                   <i v-if="i" class="conn" :class="{ on: ['done', 'going', 'alert', 'low'].includes(st.tone) }" aria-hidden="true"></i>
                   <div class="step" :class="st.tone">
@@ -940,11 +943,11 @@ class="tip btip"
                 </slot>
                 <button class="fold" type="button" aria-label="접기" title="접기" @click="closeSelection"><svg width="22" height="13" viewBox="0 0 18 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5l7-7 7 7" /></svg></button>
               </div>
-              <component :is="!detail.currentProcess && batchLayout || PlainBatchContent" v-bind="batchLayoutProps" :batch="detail" :code="code" :record-state="selectedCardState">
+              <component :is="normalSection || detail.currentProcess ? BatchTimeline : batchLayout || PlainBatchContent" v-bind="normalSection || detail.currentProcess ? { standalone: true, standaloneLabel: detail.currentProcess ? '현재 공정' : '정상' } : batchLayoutProps" :batch="detail" :code="code" :record-state="selectedCardState">
               <component :is="detail.currentProcess || detail.real || detail.kind === 'active' ? BatchCase : PlainBatchContent" :current-process="detail.currentProcess" :timeline-stages="processStages" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :summary="detail.kind === 'active' ? undefined : detail" :extra-info="detail.kind === 'active' ? undefined : summaryInfo" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase" @settled="caseSettled = $event">
               <Sk v-if="selectedCardState?.loading" h="56px" />
               <LoadFail v-else-if="selectedCardState?.error" :error="selectedCardState.error" @retry="selectedCard.reload" />
-              <div v-else class="steps inpanel" aria-label="이 배치의 공정">
+              <div v-else class="steps inpanel" :tabindex="normalSection || detail.currentProcess ? 0 : undefined" aria-label="이 배치의 공정">
                 <template v-for="(st, i) in bandSteps" :key="st.name">
                   <i v-if="i" class="conn" :class="{ on: ['done', 'going', 'alert', 'low'].includes(st.tone) }" aria-hidden="true"></i>
                   <div class="step" :class="st.tone">

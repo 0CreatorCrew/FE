@@ -19,3 +19,13 @@ export function processTimelineStages(batch, recordState, localRecord) {
   }
   return batch.kind === 'active' && localRecord?.incidentIdentity ? unknownQaStages() : []
 }
+
+// 정상 표시만 선택한다. 사건·미측정·조회 실패는 기존 상세 분기에 남긴다.
+export function normalBatchSection(batch, recordState, limit, localRecord) {
+  if (batch?.kind !== 'ok' || batch.state !== 'done' || batch.incidentId != null) return false
+  const card = batch.real ? recordState?.data : localRecord
+  if (batch.real && (!card || recordState.loading || recordState.error || String(card.no) !== String(batch.no))) return false
+  if (card?.incident || card?.incidentIdentity || card?.workflow?.stages?.length) return false
+  const value = card?.glance?.y ?? batch.yield, lower = card?.glance?.limit ?? limit
+  return Number.isFinite(value) && Number.isFinite(lower) && value >= lower
+}
