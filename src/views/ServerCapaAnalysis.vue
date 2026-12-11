@@ -1,4 +1,5 @@
 <script setup>
+import { capaListBack, capaAnalysisReportOrigin } from '../qaCapaList'
 import { capaReportVisible } from '../capaReportVisibility'
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -26,17 +27,18 @@ const load = useCapaQueryLoad(selection, async signal => {
 })
 const data = load.data, loading = load.loading, error = load.error
 const record = computed(() => data.value ? capaAnalysisRecord(data.value) : null)
-const back = computed(() => ({ path: quality.value ? '/qa/monitoring' : '/monitoring', query: { code: route.query.code, batch: route.query.batch } }))
+const listBack = computed(() => capaListBack(data.value, window.history.state, auth.user))
+const back = computed(() => listBack.value?.to ?? ({ path: quality.value ? '/qa/monitoring' : '/monitoring', query: { code: route.query.code, batch: route.query.batch } }))
 async function approved() {
  const report = data.value
  if (!quality.value || !report || auth.status !== 'ready' || auth.pending || auth.reloading || auth.recoverable) return
  const target = qaServerWorkflowTarget({ incidentId: report.incident_id, code: report.report.code, batch: report.report.batch }, auth.user, {}, 'capa')
  if (target) await router.push(target)
 }
-const reportTo = computed(() => data.value ? { path: quality.value ? `/qa/capa/incidents/${data.value.incident_id}/report` : `/reports/incidents/${data.value.incident_id}/capa`, query: { code: data.value.report.code, batch: data.value.report.batch, docNo: data.value.capa_no } } : null)
+const reportTo = computed(() => data.value ? { path: quality.value ? `/qa/capa/incidents/${data.value.incident_id}/report` : `/reports/incidents/${data.value.incident_id}/capa`, query: { code: data.value.report.code, batch: data.value.report.batch, docNo: data.value.capa_no }, state: capaAnalysisReportOrigin(data.value, route, auth.user, window.history.state) } : null)
 </script>
 <template>
- <TopBar :crumbs="[{label:'수율 대시보드',to:back},{label:'CAPA 분석'}]"><CapaPlanDecision v-if="quality && data?.status === 'CAPA 보고서 작성 중'" :report="data" reanalyze @changed="approved" /><RouterLink v-else-if="reportTo && capaReportVisible(data)" class="btn btn-lg" :to="reportTo">CAPA 보고서 보기</RouterLink></TopBar>
+ <TopBar :crumbs="[{label:listBack?.label ?? '수율 대시보드',to:back},{label:'CAPA 분석'}]"><CapaPlanDecision v-if="quality && data?.status === 'CAPA 보고서 작성 중'" :report="data" reanalyze @changed="approved" /><RouterLink v-else-if="reportTo && capaReportVisible(data)" class="btn btn-lg" :to="reportTo">CAPA 보고서 보기</RouterLink></TopBar>
  <div class="body"><template v-if="error"><LoadFail :error="error" @retry="load.reload" /><p v-if="error.status === 404" role="status">CAPA 계획을 찾을 수 없습니다.</p></template><Sk v-else-if="loading" h="420px" /><section v-else-if="record" class="card rca-analysis-panel"><h2>CAPA 분석</h2><QaCapaDetail :record="record" /></section></div>
 </template>
 

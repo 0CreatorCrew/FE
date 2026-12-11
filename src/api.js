@@ -1,3 +1,4 @@
+import { mockCapaListRow, readServerCapaList, uniqueCapaRows } from './qaCapaList'
 import { restartRcaAnalysis, createRcaReadApi } from './rcaReadApi'
 import { createRcaReportApi } from './rcaReportApi'
 import { REAL_RCA_REPORT } from './rcaReportConfig'
@@ -401,6 +402,10 @@ const mock = {
     }
     return createQaNoticeStore(businessStorage).mark(identity, action)
   },
+  qaCapaList: async () => {
+    const requests = (await qaRequests()).filter(request => request.review.status === QA_REVIEW.APPROVED)
+    return uniqueCapaRows(await Promise.all(requests.map(async request => mockCapaListRow(request, await readQaCapa(request)))))
+  },
   qaSubmissions: async () => wait(await qaRequests()),
   qaReports: async () => {
     const requests = await qaRequests(), records = await Promise.all(requests.map(readQaCapa))
@@ -596,6 +601,8 @@ for (const [name, call] of Object.entries({ saveCompletionReport: capaFinalRepor
 for (const [name, call] of Object.entries({ saveCapaPlan: capaFinalReportApi.savePlan, approveCapaPlan: capaFinalReportApi.approvePlan })) {
   api[name] = REAL.has(name) ? qualityCapaWrite(call) : unavailable
 }
+// CAPA 상세와 동일한 업무 모드를 사용한다. 실제 조회 실패는 mock으로 대체하지 않는다.
+api.qaCapaList = REAL.has('capaReport') ? options => readServerCapaList(api, options) : mock.qaCapaList
 // 네 인증 API는 업무 API 선택과 독립적이다. 실제 실패를 mock으로 바꾸지 않는다.
 api.login = REAL_AUTH ? real.login : mock.login
 api.authStatus = real.authStatus

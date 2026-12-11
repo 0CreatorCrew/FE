@@ -1,3 +1,4 @@
+import { analysisListBatchVisible } from './analysisListVisibility'
 import { reactive } from 'vue'
 import { http } from './http'
 import { REAL_AUTH } from './authConfig'
@@ -11,7 +12,7 @@ const stamp = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime(
 
 // 사건 한 건을 목록의 한 줄로 바꾼다. state: running 분석 중, failed 분석 실패, closed 사건 종결, done 분석 끝
 export function rcaIncidentRow(incident) {
-  if (!incident || BEFORE_RCA.has(incident.status)) return null
+  if (!incident || !analysisListBatchVisible(incident.batch_no) || BEFORE_RCA.has(incident.status)) return null
   const label = incident.documents?.find((d) => d.kind === 'rca')?.status_label ?? ''
   const state = label.includes('실패') ? 'failed' : incident.status === 'RCA 진행 중' ? 'running' : incident.status === '완료' ? 'closed' : 'done'
   return { id: incident.incident_id, batch: incident.batch_no, type: incident.incident_type_label ?? incident.incident_type, code: incident.product_code,
