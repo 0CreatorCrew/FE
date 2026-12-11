@@ -2,7 +2,17 @@
 
 고형제(정제) 수율 일탈을 알리고, 원인 분석(RCA)과 시정·예방 조치(CAPA)를 담당자가 검토·승인하는 화면입니다.
 
-`Vue 3` `Vite 6` `Vue Router 4` `Vitest 5` `nginx` `Docker` `Amazon EKS` `GitHub Actions`
+![node](https://img.shields.io/badge/Node.js-22-5FA04E?logo=nodedotjs&logoColor=white)
+![vue](https://img.shields.io/badge/Vue-3.5.46-4FC08D?logo=vuedotjs&logoColor=white)
+![vue-router](https://img.shields.io/badge/Vue_Router-4.6.5-4FC08D?logo=vuedotjs&logoColor=white)
+![vite](https://img.shields.io/badge/Vite-6.4.6-646CFF?logo=vite&logoColor=white)
+![vitest](https://img.shields.io/badge/Vitest-5.1.2-6E9F18?logo=vitest&logoColor=white)
+![eslint](https://img.shields.io/badge/ESLint-9.39.5-4B32C3?logo=eslint&logoColor=white)
+![nginx](https://img.shields.io/badge/nginx-1.27-009639?logo=nginx&logoColor=white)
+![docker](https://img.shields.io/badge/Docker-multi--stage-2496ED?logo=docker&logoColor=white)
+![kubernetes](https://img.shields.io/badge/Amazon_EKS-replicas_2-326CE5?logo=kubernetes&logoColor=white)
+![actions](https://img.shields.io/badge/GitHub_Actions-CI%2FCD-2088FF?logo=githubactions&logoColor=white)
+![tests](https://img.shields.io/badge/tests-2%2C823_passed-brightgreen)
 
 | | |
 |---|---|
