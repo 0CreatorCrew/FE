@@ -64,7 +64,7 @@ watch([loading, () => state.loading], async ([first, second]) => { if (first || 
 
 <template>
   <TopBar :crumbs="request || route.params.submission ? [{ label: back.label, to: back.to }, { label: request ? 'Batch ' + request.report.batch : '연결된 RCA 확인' }] : [{ label: 'CAPA 관리' }]">
-    <RouterLink v-if="progress.showEvaluation" class="btn btn-lg" :to="evaluationTarget">평가 내용 보기</RouterLink>
+    <RouterLink v-if="progress.showEvaluation" class="btn btn-lg" :to="evaluationTarget">유효성 평가 보기</RouterLink>
     <button v-if="ready" class="btn btn-lg" type="button" :disabled="state.processing || state.loading || !!state.error" @click="perform(CAPA_ACTION.REANALYZE)">다시 분석</button><button v-if="approval.visible" class="btn btn-lg" :class="{ primary: approval.primary }" type="button" :disabled="approval.disabled" @click="approve">{{ approval.label }}</button>
     <QaCapaReportLink v-if="completed" :record="state.record" />
   </TopBar>
@@ -88,7 +88,7 @@ watch([loading, () => state.loading], async ([first, second]) => { if (first || 
           </tbody>
         </table>
       </section>
-      <section v-else class="card"><EmptyState title="아직 CAPA로 넘어온 사건이 없어요" text="RCA 보고서를 승인하면 그 사건의 CAPA가 여기에 보여요"><RouterLink class="btn" to="/qa/reports">보고서 관리에서 승인하기</RouterLink></EmptyState></section>
+      <section v-else class="card"><EmptyState title="아직 CAPA로 넘어온 사건이 없습니다" text="RCA 보고서를 승인하면 그 사건의 CAPA가 여기에 보입니다."><RouterLink class="btn" to="/qa/reports">보고서 관리에서 승인하기</RouterLink></EmptyState></section>
     </template>
     <section v-else class="ccapav-panel rca-analysis-panel"><header class="ccapav-title"><h2 class="rca-analysis-title">CAPA 분석</h2></header><div class="ccapav-content"><QaCapaState v-if="showState" :state="state" :approved="approved" :selected="route.query.capaCause" @select="choose" @retry="perform(CAPA_ACTION.RETRY)" @reload="load()" /><QaCapaDetail v-if="visible" :record="state.record" /></div></section>
   </div>

@@ -14,7 +14,8 @@ const k = computed(() => props.candidate)
 </template>
 <style scoped>
 .rp-cause[aria-pressed] { font: inherit; text-align: left; cursor: pointer; }
-.rp-cause[aria-pressed='true'] { outline: 2px solid var(--action-primary); outline-offset: 1px; }
+.rp-cause.rp-cause[aria-pressed='true'] { border-color: var(--action-primary); background: var(--action-primary-tint); }
+.rp-cause[aria-pressed]:focus-visible { outline: 2px solid var(--action-primary); outline-offset: 2px; }
 .rp-cause { display: flex; align-items: center; gap: 12px; min-height: 80px; padding: 12px 20px 12px 14px; border-radius: 12px; background: #fff; border: 1px solid rgba(25, 31, 40, 0.08); }
 .rp-tx { display: grid; gap: 6px; min-width: 0; }
 .rp-tx b { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; font-size: 16px; font-weight: 700; color: #191f28; }

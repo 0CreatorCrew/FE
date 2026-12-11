@@ -199,7 +199,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       <p v-if="c.rcaWorkflow?.status" class="bcase-revision-status" role="status">{{ c.rcaWorkflow.status }}</p>
       <RcaPanel v-if="done" ref="rcaPanel" :quality="readOnly" :six="c.six" :no="no" :data="c.rcaWorkflow?.status ? c.rcaWorkflow.analysis?.result ?? c.result : c.result" :report-to="c.rcaWorkflow?.status ? c.rcaWorkflow.to : reportTo"  :analysis-to="analysisTo">
         <template v-if="recordState" #actions>
-          <p class="rp-acts"><RouterLink v-if="reportTo" class="btn primary btn-lg" :to="reportTo">RCA 보고서 보기</RouterLink><RouterLink v-if="analysisTo" class="btn btn-lg" :to="analysisTo">자세히 보기</RouterLink></p>
+          <p class="rp-acts"><RouterLink v-if="analysisTo" class="btn btn-lg" :to="analysisTo">자세히 보기</RouterLink><RouterLink v-if="reportTo" class="btn primary btn-lg" :to="reportTo">RCA 보고서 보기</RouterLink></p>
         </template>
       </RcaPanel>
     </section>

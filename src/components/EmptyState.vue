@@ -21,6 +21,9 @@ defineProps({ title: { type: String, required: true }, text: { type: String, def
 .empty-title { margin: 0; font-size: var(--font-18); font-weight: 700; line-height: 1.5; color: var(--text-primary); word-break: keep-all; }
 .empty-text { margin: 0; font-size: var(--font-15); line-height: 1.5; color: var(--text-sub-strong); word-break: keep-all; }
 .empty-action { margin-top: var(--space-16); display: flex; gap: var(--space-8); }
-.empty-action :deep(.btn) { height: var(--btn-h-md); padding: 0 var(--space-20); border: 0; border-radius: var(--radius-10); background: var(--action-primary); color: var(--text-on-accent); font-weight: 600; }
-.empty-action :deep(.btn:hover) { background: var(--action-primary-pressed); }
+/* 단추가 여럿이면 마지막 하나만 주 단추(파랑)이고 앞의 것은 회색이다 */
+.empty-action :deep(.btn) { height: var(--btn-h-md); padding: 0 var(--space-20); border: 0; border-radius: var(--radius-10); background: var(--action-neutral); color: var(--text-primary); font-weight: 600; text-decoration: none; }
+.empty-action :deep(.btn:last-child) { background: var(--action-primary); color: var(--text-on-accent); }
+.empty-action :deep(.btn:last-child:hover) { background: var(--action-primary-pressed); }
+.empty-action :deep(.btn:disabled) { opacity: 0.5; }
 </style>

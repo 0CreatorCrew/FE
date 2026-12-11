@@ -98,7 +98,7 @@ watch(() => [loading.value, rows.value.length], ([loading, count]) => { if (!loa
     </section>
     <LoadFail v-else-if="REAL_RCA_LIST && rcaIncidents.failed" :error="rcaIncidents.error" @retry="reload" />
     <section v-else ref="emptyTitle" tabindex="-1" class="card rlist-empty">
-      <EmptyState title="아직 분석한 배치가 없어요" text="발생 보고서를 승인하면 그 배치의 RCA 분석이 여기에 보여요">
+      <EmptyState title="아직 분석한 배치가 없습니다" text="발생 보고서를 승인하면 그 배치의 RCA 분석이 여기에 보입니다.">
         <RouterLink v-if="REAL_RCA_LIST || !flow.confirmed" class="btn rlist-to" :to="REAL_RCA_LIST ? '/monitoring' : '/monitoring?batch=851'">수율 대시보드에서 승인하기</RouterLink>
       </EmptyState>
     </section>
