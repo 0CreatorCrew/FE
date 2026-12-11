@@ -1,5 +1,5 @@
 import { beforeEach, expect, it } from 'vitest'
-import { firstEntrance, nextVisit } from './entrance'
+import { entranceOnce, firstEntrance, nextVisit } from './entrance'
 
 beforeEach(() => nextVisit())
 
@@ -15,4 +15,16 @@ it('화면을 바꾸면 다시 한 번 허락한다', () => {
   nextVisit()
   expect(firstEntrance('capa-yield')).toBe(true)
   expect(firstEntrance('capa-yield')).toBe(false)
+})
+
+it('조각별 답을 기억해 다시 물어도 바뀌지 않고, 새로 만든 쪽은 같은 방문에서 거짓을 받는다', () => {
+  const first = entranceOnce('bcase-wave:851:')
+  expect(first('Man')).toBe(true)
+  expect(first('Man')).toBe(true)
+  expect(first('Machine')).toBe(true)
+  const remounted = entranceOnce('bcase-wave:851:')
+  expect(remounted('Man')).toBe(false)
+  expect(remounted('Method')).toBe(true)
+  nextVisit()
+  expect(entranceOnce('bcase-wave:851:')('Man')).toBe(true)
 })

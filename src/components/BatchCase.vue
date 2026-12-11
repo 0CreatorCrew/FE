@@ -2,7 +2,7 @@
 // 수율 대시보드의 배치 카드 안쪽. 위: 알람 직후에 보는 것(타정 수율과 하한의 차이, 모자란 양품 수, 설비와 타정 시각, 원료 번호)과 유사 사례 표. 셋업 값은 유사 사례 표에 나온다.
 // 아래: 발생 보고서를 승인하면 같은 카드에 이어지는 RCA Agent 분석(진행 줄, 6M 여섯 칸, 원인 후보).
 import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { firstEntrance } from '../entrance'
+import { firstEntrance, entranceOnce } from '../entrance'
 import { useRoute } from 'vue-router'
 import { auth } from '../auth'
 import { api, useLoad } from '../api'
@@ -51,6 +51,8 @@ const analysisMissing = computed(() => !!c.value?.actions && !c.value.result && 
 const analysisVisible = computed(() => props.recordState ? !props.readOnly && !!c.value?.rca?.expected : !props.summary && !props.readOnly && (running.value || done.value || analysisMissing.value))
 // 분석 구역이 실제로 나타나는 때에 이번 방문의 첫 등장인지 정한다. 자료가 늦게 와도 움직임이 끊기지 않고, 다시 불러와 새로 그려질 때는 움직이지 않는다
 const rcaEntering = ref(false)
+// 6M 칸이 끝날 때 스치는 빛도 이번 방문에서 처음일 때만 돈다
+const waveOnce = entranceOnce('bcase-wave:' + props.no + ':')
 watch(analysisVisible, visible => { if (visible) rcaEntering.value = firstEntrance('bcase-rca:' + props.no) }, { immediate: true })
 const analysisLabel = computed(() => props.recordState ? c.value?.rca?.snapshot?.stage_label ?? 'RCA 분석' : agent.label)
 const incidentTitle = ref(null), incidentFocusRequest = ref(0)
@@ -185,7 +187,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       <p v-else-if="c.rca?.notice" role="status">{{ c.rca.notice }}</p>
       <Sk v-else-if="c.rca?.loading && !running" h="56px" />
       <div v-if="running" class="bcase-six">
-        <div v-for="h in cells" :key="h.m" class="bcase-m6" :class="[h.tone, { 'wave-once': h.tone !== 'wait' && !h.busy }]">
+        <div v-for="h in cells" :key="h.m" class="bcase-m6" :class="[h.tone, { 'wave-once': h.tone !== 'wait' && !h.busy && waveOnce(h.m) }]">
           <span v-if="h.beam" class="bcase-beam" aria-hidden="true"><i></i></span>
           <p class="m">{{ h.m }}</p>
           <b class="num">{{ h.v }}</b>
