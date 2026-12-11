@@ -5,8 +5,8 @@ import currentIcon from '../assets/qa-stage-current.svg'
 import doneIcon from '../assets/qa-stage-done.svg'
 import waitIcon from '../assets/qa-stage-wait.svg'
 
-const props = defineProps({ stages: { type: Array, default: () => [] }, standalone: Boolean, contentAttrs: { type: Object, default: () => ({}) } })
-const items = computed(() => props.standalone ? [{ id: 'normal', label: '정상', state: null, status: null }] : props.stages.map(timelineStageView))
+const props = defineProps({ stages: { type: Array, default: () => [] }, standalone: Boolean, standaloneLabel: { type: String, default: '정상' }, contentAttrs: { type: Object, default: () => ({}) } })
+const items = computed(() => props.standalone ? [{ id: 'normal', label: props.standaloneLabel, state: null, status: null }] : props.stages.map(timelineStageView))
 </script>
 
 <template>
@@ -65,6 +65,6 @@ const items = computed(() => props.standalone ? [{ id: 'normal', label: '정상'
 .btimeline-stage.wait .btimeline-track { padding-top: calc(var(--space-12) + var(--space-4) / 2); }
 .btimeline-stage.wait .btimeline-content { min-height: 44px; padding: var(--space-12) var(--space-16); align-content: center; }
 @media (max-width: 760px) { .btimeline-stage { grid-template-columns: 1fr; gap: var(--space-16); } .btimeline-content { padding: var(--space-12); margin-left: calc(var(--btimeline-marker-size) + var(--btimeline-marker-gap)); } }
-@media (max-width: 760px) { .btimeline-standalone .btimeline-content :deep(.steps.inpanel) { overflow-x: auto; } .btimeline-standalone .btimeline-content :deep(.step) { flex: none; min-width: max-content; } .btimeline-standalone .btimeline-content :deep(.glance), .btimeline-standalone .btimeline-content :deep(.side2) { min-width: 0; } .btimeline-standalone .btimeline-content :deep(.kv) { grid-template-columns: minmax(0, 1fr); } .btimeline-standalone .btimeline-content :deep(.kv dd) { white-space: normal; overflow-wrap: anywhere; min-width: 0; } }
+@media (max-width: 1100px) { .btimeline-standalone .btimeline-content :deep(.steps.inpanel) { overflow-x: auto; } .btimeline-standalone .btimeline-content :deep(.step) { flex: none; min-width: max-content; } .btimeline-standalone .btimeline-content :deep(.glance), .btimeline-standalone .btimeline-content :deep(.side2) { min-width: 0; } .btimeline-standalone .btimeline-content :deep(.kv) { grid-template-columns: minmax(0, 1fr); } .btimeline-standalone .btimeline-content :deep(.kv dd) { white-space: normal; overflow-wrap: anywhere; min-width: 0; } }
 @media (prefers-reduced-motion: reduce) { .btimeline-stage.current .btimeline-mark::after { animation: none; opacity: 0; } }
 </style>
