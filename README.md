@@ -1066,3 +1066,7 @@ npm run dev -- --host 127.0.0.1 --port 5200 --strictPort
 ## #139 QA 사이드바 신규 이력
 
 QA 메뉴의 신규 자료 점은 공정 업무 flow와 별도로 관리한다. 메뉴 진입 대신 성공한 실제 표시 자료를 기준으로 확인하며, 필터/페이지 밖 문서와 조회 도중 도착한 자료는 남긴다. 사용자·역할별 저장, 메뉴별 API/mock 출처, 초기 접속과 CAPA 계약 한계는 [QA 신규 이력 기록](docs/qa-sidebar-new-history.md)을 따른다.
+
+## #132 전면 알림 유형별 표시
+
+공정 `/system`, QA `/qa/system`에서 같은 Alarm/AlarmMail의 격리 견본을 확인한다. 견본의 mock/API는 자료 형태만 다르며 실제 큐·읽음·업무 요청을 변경하지 않는다. 유형별 조사·기존 역할 정책·설정·검증 범위는 [전면 알림 검토](docs/front-notification-presentation.md)를 따른다.

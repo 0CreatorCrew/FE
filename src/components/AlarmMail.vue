@@ -5,7 +5,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 // 값은 모두 알림이 준다. 여기에 수율이나 하한을 적어 두지 않는다
-const props = defineProps({ value: Number, limit: Number, recent: Array, request: Object })
+const props = defineProps({ value: Number, limit: Number, recent: Array, request: Object, tone: { type: String, default: 'deviation' } })
 const shown = ref('')
 let raf = 0
 // 앞선 네 배치의 타정 수율과 이번 값. 수율 일탈은 하한선 아래로 떨어진다
@@ -35,7 +35,7 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 
 <template>
   <div class="amail-float" aria-hidden="true">
-    <div class="amail" :class="[request?.kind ?? (request ? 'amail-unlinked' : ''), { 'amail-revision': request?.revision }]">
+    <div class="amail" :class="tone">
       <i class="amail-back"></i>
       <div class="amail-flap">
         <svg viewBox="0 0 168 92" width="168" height="92">
@@ -49,6 +49,8 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
       </div>
       <div class="amail-note">
         <svg v-if="request?.category === 'analysis'" viewBox="0 0 116 60" width="116" height="60" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="52" cy="24" r="18" /><path d="m65 37 19 19M40 29l9-12 9 7 7-11" /></svg>
+        <svg v-else-if="request?.category === 'yield'" viewBox="0 0 116 60" width="116" height="60" fill="none" stroke="currentColor" stroke-width="2"><path d="M58 5 88 55H28Z" /><path d="M58 22v15M58 43v2" /></svg>
+        <svg v-else-if="request?.category === 'review'" viewBox="0 0 116 60" width="116" height="60" fill="none" stroke="currentColor" stroke-width="2"><path d="M38 2h26l14 14v42H38zM64 2v15h14M46 30l6 6 14-14M46 47h24" /></svg>
         <svg v-else-if="request" viewBox="0 0 116 60" width="116" height="60" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M38 2h26l14 14v42H38zM64 2v15h14M46 29h24M46 38h24M46 47h16" /></svg>
         <svg v-else viewBox="0 0 116 60" width="116" height="60">
           <defs><linearGradient id="amail-u1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity="0.16" /><stop offset="1" stop-color="currentColor" stop-opacity="0" /></linearGradient></defs>
@@ -69,7 +71,7 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
         </defs>
         <path d="M0 30A30 30 0 0 1 8.800 8.800L75 80.500Q84 86.500 93 80.500L159.200 8.800A30 30 0 0 1 168 30V94A30 30 0 0 1 138 124H30A30 30 0 0 1 0 94Z" fill="url(#amail-b1)" />
       </svg>
-      <i class="amail-ball"><svg width="34" height="34" viewBox="0 0 34 34" fill="none"><path v-if="!request" d="M17 8.500v10" stroke="#fff" stroke-width="3.600" stroke-linecap="round" /><path v-if="request" d="M11 8h8l5 5v14H11zM19 8v6h5M14 18h7M14 22h7" stroke="var(--amail-ink, var(--text-on-accent))" stroke-width="1.8" fill="none" /><circle v-else cx="17" cy="24.500" r="2.200" fill="#fff" /></svg></i>
+      <i class="amail-ball"><svg width="34" height="34" viewBox="0 0 34 34" fill="none"><path v-if="!request || request.category === 'yield'" d="M17 8.500v10" stroke="#fff" stroke-width="3.600" stroke-linecap="round" /><path v-if="request && request.category !== 'yield'" d="M11 8h8l5 5v14H11zM19 8v6h5M14 18h7M14 22h7" stroke="var(--amail-ink, var(--text-on-accent))" stroke-width="1.8" fill="none" /><circle v-else cx="17" cy="24.500" r="2.200" fill="#fff" /></svg></i>
     </div>
     <i class="amail-floor"></i>
   </div>
@@ -79,8 +81,8 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 .amail-float { position: relative; z-index: 2; margin-top: 118px; zoom: 0.86; display: grid; justify-items: center; animation: amail-float 3.4s ease-in-out 3; }
 .amail { position: relative; width: 168px; height: 124px; --a1: #ff8f98; --a2: #e42939; --ac: #f04452; --ag: rgba(240, 68, 82, 0.6); transform-origin: 50% 100%; animation: amail-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .amail.trend { --a1: var(--status-warn-surface); --a2: var(--status-warn); --ac: var(--status-warn); --ag: color-mix(in srgb, var(--status-warn) 60%, transparent); --amail-ink: var(--text-primary); }
-.amail.amail-unlinked { --a1: var(--surface-muted); --a2: var(--text-sub-strong); --ac: var(--text-secondary); --ag: transparent; }
-.amail.amail-revision { --a1: var(--action-primary); --a2: var(--action-primary-pressed); --ac: var(--action-primary-pressed); --ag: color-mix(in srgb, var(--action-primary) 40%, transparent); --amail-ink: var(--text-on-accent); }
+.amail.neutral { --a1: var(--surface-muted); --a2: var(--text-sub-strong); --ac: var(--text-secondary); --ag: transparent; }
+.amail.primary { --a1: var(--action-primary); --a2: var(--action-primary-pressed); --ac: var(--action-primary-pressed); --ag: color-mix(in srgb, var(--action-primary) 40%, transparent); --amail-ink: var(--text-on-accent); }
 .amail-back { position: absolute; inset: 0; border-radius: 30px; background: linear-gradient(180deg, #a99cf2 0%, #cfc6fa 50%, #ece8ff 100%); box-shadow: inset 0 10px 18px rgba(80, 60, 190, 0.35), 0 18px 26px -14px rgba(80, 70, 160, 0.5); }
 .amail-flap { position: absolute; left: 0; top: 0; z-index: 4; width: 168px; height: 92px; transform-origin: 50% 0; filter: drop-shadow(0 5px 6px rgba(90, 80, 160, 0.22)); animation: amail-flap 0.55s cubic-bezier(0.45, 0, 0.25, 1) 0.45s both; }
 .amail-flap svg, .amail-note svg, .amail-ball svg { display: block; }

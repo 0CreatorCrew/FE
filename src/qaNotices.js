@@ -54,7 +54,7 @@ export function capaResultNoticeItems(records, receipts, incidents = []) {
     return {
       id, identity, code: identity.code, batch: identity.batch, docNo: identity.docNo,
       kind: Object.values(INCIDENT_KIND).includes(incident?.kind) ? incident.kind : null,
-      pending: true,
+      pending: true, frontPurpose: 'report',
       title: 'CAPA 조치 결과 도착',
       text: `Batch ${identity.batch}의 CAPA 조치 결과가 도착했습니다. 유효성 평가를 진행해 주세요.`,
       more: [`Code ${identity.code}, Batch ${identity.batch}`, identity.docNo],
@@ -82,6 +82,7 @@ export function qaNoticeItems(requests, receipts, incidents = []) {
       docNo: identity.docNo,
       kind,
       reviewStatus: s.review.status,
+      frontPurpose: pending ? 'review' : 'report',
       title: s.parentSubmission ? 'RCA 보고서 재검토 요청' : QA_NOTICE_TITLE,
       text: QA_NOTICE_TEXT,
       more: [`Code ${identity.code}, Batch ${identity.batch}`, identity.docNo, reviewLabel(s.review, !!s.parentSubmission)],
