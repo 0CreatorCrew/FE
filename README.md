@@ -1061,7 +1061,7 @@ npm run dev -- --host 127.0.0.1 --port 5200 --strictPort
 
 ## #129 현재 공정 표시
 
-공정 엔지니어 실시간 차트의 선택적 현재 공정 표시는 [설정·판정·검증 기록](docs/demo-current-batch-transition.md)을 따른다. 실제 API를 유지하며 `VITE_DEMO_CURRENT_BATCH=true`로 켜고, 실제 기록이 조회되면 서버 상태를 우선한다. 기본값은 off다.
+공정·QA 실시간 차트의 현재 공정 표시는 [설정·판정·검증 기록](docs/demo-current-batch-transition.md)을 따른다. 실제 API를 유지하며 `VITE_DEMO_CURRENT_BATCH`가 미설정·빈 값·`true`이면 기본 on, 명시적 `false`이면 off다. 실제 기록이 조회되면 서버 상태를 우선한다. Dockerfile과 실제 Deploy workflow가 네 시연 설정을 빌드 단계에 전달하며 Kubernetes 런타임 변수만으로는 결과물이 바뀌지 않는다.
 
 ## #132 전면 알림 유형별 표시
 

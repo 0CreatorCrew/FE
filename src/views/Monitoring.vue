@@ -116,7 +116,7 @@ function setSpan(m) {
 }
 if (!REAL_YIELD || !initialSelection.from && !initialSelection.to) setSpan(span.value)
 const liveRuns = computed(() => runs.value.filter(isLive))
-const liveDisplayRuns = computed(() => liveRuns.value.map(run => REAL_YIELD && !props.readOnly ? demoCurrentBatchDisplay(run, code.value, undefined, yieldCampaignDisplay(run).slots) : run))
+const liveDisplayRuns = computed(() => liveRuns.value.map(run => REAL_YIELD ? demoCurrentBatchDisplay(run, code.value, undefined, yieldCampaignDisplay(run).slots) : run))
 // 과거 이력은 제품과 기간을 서버에 보내 받는다. 단추나 날짜를 바꿀 때마다 다시 받고, 늦게 온 앞 응답은 버린다
 const past = reactive({ runs: [], count: 0, below: 0, loading: false, error: null, key: '' })
 const onHistory = computed(() => (route.path.endsWith('/history') && !month.value) || (REAL_YIELD && !!month.value))
