@@ -24,8 +24,6 @@ onBeforeUnmount(() => { mounted = false })
 const rows = computed(() => notificationRows(props.center.items).map(row => row.n && props.center.server
   ? { ...row, message: props.center.message(row.n.id) } : row))
 const line = n => notificationLine(n, props.center.server)
-// 일반 알림: 수율 알림과 보완 요청이 아닌 것. 서버 알림은 범주로, 품질 담당자 목 알림은 제출 건 연결로 가른다
-const general = n => !n.revision && (n.category ? n.category !== 'yield' : !!n.identity)
 // 공정 알림은 제거하고, 검토 요청은 읽음만 저장해 같은 제출 건을 다시 열 수 있게 한다.
 async function go(n) {
   if (props.center.processing) return
@@ -94,16 +92,15 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
       <TransitionGroup v-else name="nc-cards" tag="div" class="nc-list">
         <template v-for="r in rows" :key="r.key">
           <p v-if="r.day" class="nc-day">{{ r.day }}</p>
-          <article v-else class="nc-card" :class="[general(r.n) ? null : r.n.kind, { 'nc-unread-card': r.n.unread, 'nc-revision': r.n.revision, 'nc-general': general(r.n) }]">
-            <span class="nc-icon" :class="!general(r.n) && r.n.kind && (!r.n.category || r.n.category === 'yield') ? 'nc-warn' : 'nc-unlinked'" aria-hidden="true">
-              <svg v-if="!general(r.n) && r.n.kind && (!r.n.category || r.n.category === 'yield')" width="30" height="28" viewBox="0 0 52 48"><path class="nc-tri" d="M26 3.5c1.600 0 3 .8 3.800 2.200l19.600 34c1.700 3-.4 6.800-3.900 6.800h-39c-3.500 0-5.600-3.800-3.900-6.800l19.600-34C23 4.300 24.400 3.500 26 3.500z" /><path class="nc-bang" d="M26 17v13" /><circle class="nc-bang-dot" cx="26" cy="37.500" r="2.600" /></svg>
+          <article v-else class="nc-card" :class="[r.n.kind, { 'nc-unread-card': r.n.unread, 'nc-revision': r.n.revision }]">
+            <span class="nc-icon" :class="r.n.kind && (!r.n.category || r.n.category === 'yield') ? 'nc-warn' : 'nc-unlinked'" aria-hidden="true">
+              <svg v-if="r.n.kind && (!r.n.category || r.n.category === 'yield')" width="30" height="28" viewBox="0 0 52 48"><path class="nc-tri" d="M26 3.5c1.600 0 3 .8 3.800 2.200l19.600 34c1.700 3-.4 6.800-3.900 6.800h-39c-3.500 0-5.600-3.800-3.900-6.800l19.600-34C23 4.300 24.400 3.500 26 3.500z" /><path class="nc-bang" d="M26 17v13" /><circle class="nc-bang-dot" cx="26" cy="37.500" r="2.600" /></svg>
               <svg v-else-if="r.n.category === 'analysis'" width="30" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6" /><path d="m15 15 6 6M6 12l3-4 3 2 2-3" /></svg>
               <svg v-else width="30" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6" /></svg>
             </span>
             <div class="nc-text">
-              <div class="nc-head"><b><span v-if="r.n.unread" class="nc-unread" role="img" aria-label="읽지 않음"></span>{{ r.n.title }}<small v-if="center.server && !general(r.n)" class="nc-read-state">{{ r.n.read ? '읽음' : '읽지 않음' }}</small></b><time v-if="r.n.time" :datetime="r.n.createdAt">{{ r.n.time }}</time><span v-else class="nc-time">일시 기록 없음</span></div>
-              <p v-if="r.n.brief && r.n.docNo" class="nc-doc num">{{ r.n.docNo }}</p>
-              <p>{{ r.n.brief ?? line(r.n) }}</p>
+              <div class="nc-head"><b><span v-if="r.n.unread" class="nc-unread" role="img" aria-label="읽지 않음"></span>{{ r.n.title }}<small v-if="center.server" class="nc-read-state">{{ r.n.read ? '읽음' : '읽지 않음' }}</small></b><time v-if="r.n.time" :datetime="r.n.createdAt">{{ r.n.time }}</time><span v-else class="nc-time">일시 기록 없음</span></div>
+              <p>{{ line(r.n) }}</p>
               <ul v-if="r.n.more?.length" class="nc-more"><li v-for="m in r.n.more" :key="m">{{ m }}</li></ul>
               <button type="button" class="nc-action" :aria-label="r.n.title + ' ' + r.n.action" :disabled="center.processing" @click="go(r.n)">{{ r.n.action }}<svg width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 1l5 5-5 5" /></svg></button>
               <p v-if="r.message" class="nc-entry-message" role="status">{{ r.message }}</p>
@@ -130,7 +127,7 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
 .nc-panel { position: fixed; top: calc(var(--space-24) * 3 + var(--space-12)); right: var(--space-24); max-height: calc(100dvh - var(--space-24) * 4 - var(--space-12)); width: calc(var(--space-16) * 28); max-width: calc(100vw - var(--space-16) * 2); z-index: 21; border-radius: var(--radius-24); display: flex; flex-direction: column; background: var(--surface-muted); color: var(--text-primary); box-shadow: 0 var(--space-24) calc(var(--space-24) * 2) calc(var(--space-16) * -1) color-mix(in srgb, var(--text-primary) 40%, transparent); }
 .nc-header { display: flex; align-items: center; justify-content: space-between; padding: var(--space-24) var(--space-24) var(--space-12); }
 .nc-title { font-size: var(--font-20); font-weight: 500; }
-.nc-close { width: var(--btn-h-sm); height: var(--btn-h-sm); border-radius: 50%; border: 0; background: transparent; color: var(--text-sub-strong); display: grid; place-items: center; transition: background 0.2s var(--ease-out), transform 0.2s var(--ease-out); }
+.nc-close { width: var(--btn-h-sm); height: var(--btn-h-sm); border-radius: var(--radius-10); border: 1px solid var(--border-control); background: var(--surface-card); color: var(--text-primary); display: grid; place-items: center; }
 .nc-close:hover { background: var(--action-neutral); }
 .nc-list { position: relative; overflow-y: auto; overflow-x: hidden; padding: var(--space-4) var(--space-16) var(--space-20); display: flex; flex-direction: column; gap: var(--space-12); }
 .nc-day { font-size: var(--font-13); font-weight: 500; color: var(--text-sub-strong); padding: var(--space-4) var(--space-8) 0; }
@@ -139,9 +136,6 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
 .nc-card.deviation { --nc-accent: var(--status-danger-strong); --nc-soft: var(--status-danger-surface); }
 .nc-card.trend { --nc-accent: var(--status-warn); --nc-soft: var(--status-warn-surface); --nc-on: var(--text-primary); }
 .nc-card.nc-revision { --nc-accent: var(--action-primary-pressed); --nc-soft: var(--action-primary-tint); }
-/* 일반 알림: 기준색 파랑. 읽은 알림의 단추는 옅은 면, 읽지 않은 알림의 단추는 채운 면 */
-.nc-card.nc-general { --nc-accent: var(--action-primary); --nc-soft: var(--action-primary-tint); }
-.nc-general .nc-action { border-color: transparent; background: var(--nc-soft); color: var(--action-primary-pressed); }
 .nc-card:hover, .nc-card:focus-within { border-color: var(--nc-accent); transform: translateY(-2px); }
 .nc-icon { width: calc(var(--space-24) * 2); height: calc(var(--space-24) * 2); border-radius: var(--radius-16); background: var(--nc-soft); color: var(--nc-accent); display: grid; place-items: center; }
 .nc-icon.nc-warn .nc-tri { fill: var(--nc-accent); stroke: none; }
@@ -154,16 +148,13 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
 .nc-head time, .nc-time { flex: none; font-size: var(--font-12); color: var(--text-secondary); }
 .nc-unread { display: inline-block; width: var(--space-8); height: var(--space-8); margin-right: var(--space-8); border-radius: 50%; background: var(--nc-accent); }
 .nc-text p { margin: 0; font-size: var(--font-14); line-height: 1.6; color: var(--text-sub-strong); white-space: pre-wrap; overflow-wrap: anywhere; }
-.nc-text .nc-doc { margin-bottom: calc(var(--space-4) * -1); color: var(--text-secondary); font-size: var(--font-13); }
 .nc-more { margin: 0; padding: var(--space-8) 0 0; list-style: none; border-top: 1px solid var(--border-line); display: grid; gap: var(--space-4); color: var(--text-secondary); font-size: var(--font-13); line-height: 1.6; overflow-wrap: anywhere; }
 .nc-action { align-self: flex-end; max-width: 100%; min-height: var(--btn-h-sm); margin-top: var(--space-4); padding: var(--space-8) var(--space-12); display: inline-flex; align-items: center; justify-content: center; gap: var(--space-12); border-radius: var(--radius-10); border: 1px solid var(--nc-accent); background: var(--surface-card); color: var(--text-primary); font: inherit; font-size: var(--font-14); font-weight: 500; overflow-wrap: anywhere; cursor: pointer; transition: background 0.2s var(--ease-out), transform 0.2s var(--ease-out); }
 .nc-unread-card .nc-action, .nc-action:hover { background: var(--nc-accent); color: var(--nc-on); }
 .nc-action svg { flex: none; }
 .nc-action:disabled { opacity: 0.6; cursor: wait; }
 .nc-action:active, .nc-close:active { transform: scale(var(--press-scale)); }
-.nc-action:focus-visible { outline: 2px solid var(--nc-accent, var(--action-primary-pressed)); outline-offset: 2px; }
-/* 닫기 단추는 테두리 없이, 초점은 옅은 바탕으로 알린다 */
-.nc-close:focus-visible { outline: none; background: var(--action-neutral); }
+.nc-action:focus-visible, .nc-close:focus-visible { outline: 2px solid var(--nc-accent, var(--action-primary-pressed)); outline-offset: 2px; }
 .nc-sk-card > div { display: grid; gap: var(--space-8); }
 .nc-cards-move, .nc-cards-enter-active, .nc-cards-leave-active { transition: transform 0.25s var(--ease-out), opacity 0.2s var(--ease-out); }
 .nc-cards-leave-active { position: absolute; left: var(--space-16); right: var(--space-16); }

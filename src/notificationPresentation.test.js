@@ -84,33 +84,3 @@ it('이동 후 기존 초점이 사라지면 새 화면의 동일 알림 trigger
   previous.isConnected=false;expect(notificationReturnFocus(previous,next)).toBe(next)
   next.isConnected=false;expect(notificationReturnFocus(previous,next)).toBeNull()
 })
-
-it('일반 알림 일곱 종류는 한 줄 설명과 그림 움직임을 갖고 수율 알림은 갖지 않는다', async () => {
-  const { generalNotice } = await import('./notificationPresentation')
-  const types = ['RCA 완료', 'RCA 승인', 'CAPA 완료', 'CAPA 승인', '유효성 평가', 'CAPA 보고서 승인', '완료보고서 승인']
-  for (const type of types) {
-    const notice = generalNotice(type)
-    expect(notice.brief.length).toBeGreaterThan(0)
-    expect(notice.brief.length).toBeLessThanOrEqual(20)
-    expect(['scan', 'stamp', 'close']).toContain(notice.motion)
-  }
-  expect(generalNotice('완료보고서 승인')).toEqual({ brief: '사건이 종결됐습니다', motion: 'close' })
-  expect(generalNotice('수율 일탈')).toBeNull()
-  expect(generalNotice('수율 이상')).toBeNull()
-})
-
-it('알림 센터 줄은 일반 알림에만 한 줄 설명을 붙이고 서버 요약은 그대로 둔다', () => {
-  const general = notificationRow({ ...item, type: 'RCA 승인', title: 'RCA 보고서 승인 완료, Batch 851', text: '타정 RCA-2026-1211-851 승인됐습니다. CAPA 분석을 시작합니다' })
-  expect(general.brief).toBe('CAPA 분석을 시작합니다')
-  expect(general.text).toBe('타정 RCA-2026-1211-851 승인됐습니다. CAPA 분석을 시작합니다')
-  expect(notificationRow({ ...item, type: '수율 일탈' }).brief).toBeUndefined()
-})
-
-it('일반 알림 줄은 서버 요약에서 문서번호를 꺼내고 문서번호 모양이 아니면 비워 둔다', async () => {
-  const { summaryDocumentNo } = await import('./notificationPresentation')
-  expect(summaryDocumentNo('타정 RCA-2026-1211-851 승인됐습니다. CAPA 분석을 시작합니다')).toBe('RCA-2026-1211-851')
-  expect(summaryDocumentNo('타정 CR-POWDER-851 완료보고서가 승인되어 사건이 종결됐습니다')).toBe('CR-POWDER-851')
-  expect(summaryDocumentNo('타정 수율 96.506, 하한 97.684 아래')).toBeNull()
-  expect(summaryDocumentNo(null)).toBeNull()
-  expect(notificationRow({ ...item, type: 'RCA 승인', text: '타정 RCA-2026-1211-851 승인됐습니다. CAPA 분석을 시작합니다' }).docNo).toBe('RCA-2026-1211-851')
-})
