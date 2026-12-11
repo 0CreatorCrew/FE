@@ -92,8 +92,8 @@ const ariaSort = key => props.sortKey === key ? (props.direction === 'asc' ? 'as
                 <th scope="col"><span class="rlp-hidden">펼치기</span></th>
               </tr>
             </thead>
-            <tbody v-if="loading || refreshing" aria-hidden="true"><tr v-for="i in skCount(idPrefix + ':rows', idPrefix.startsWith('qa') ? 1 : 2)" :key="i" class="rlp-sk-row"><td v-for="column in columns" :key="column.key"><Sk w="72px" h="16px" /></td><td><Sk w="10px" /></td></tr></tbody>
-            <tbody v-else>
+            <tbody v-if="loading || (refreshing && !rows.length)" aria-hidden="true"><tr v-for="i in skCount(idPrefix + ':rows', idPrefix.startsWith('qa') ? 1 : 2)" :key="i" class="rlp-sk-row"><td v-for="column in columns" :key="column.key"><Sk w="72px" h="16px" /></td><td><Sk w="10px" /></td></tr></tbody>
+            <tbody v-else :class="{ 'rlp-stale': refreshing }" :inert="refreshing || undefined">
               <template v-for="row in rows" :key="row.id">
                 <tr :data-report-row="row.id" class="rlp-row" :class="{ 'rlp-open': opened.has(row.id) }">
                   <td v-for="(column, index) in columns" :key="column.key" :class="{ num: column.numeric, 'rlp-bold': column.bold }">
@@ -186,6 +186,8 @@ button.rlp-summary:active { transform: scale(var(--press-scale)); }
 .rlp-list td { padding: var(--space-12); white-space: nowrap; }
 .rlp-list td:last-child { width: var(--btn-h-md); padding-right: var(--space-12); color: var(--text-secondary); text-align: right; }
 .rlp-bold { font-weight: 700; }
+/* 검색, 정렬, 쪽 이동으로 다시 받는 동안은 보던 줄을 그대로 두고 조금 흐리게만 한다. 금방 오면 흐려지지도 않는다 */
+.rlp-stale { opacity: 0.5; transition: opacity 0.15s ease 0.15s; }
 .rlp-row, .rlp-document { position: relative; }
 .rlp-row:hover, .rlp-actionable:hover { background: var(--surface-muted); }
 .rlp-go { display: inline-flex; align-items: center; gap: var(--space-12); padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--text-primary); text-decoration: none; cursor: pointer; }
@@ -202,5 +204,5 @@ button.rlp-summary:active { transform: scale(var(--press-scale)); }
 .rlp-list td.rlp-empty { width: auto; padding: var(--space-12); color: var(--text-secondary); text-align: center; vertical-align: middle; white-space: normal; }
 .rlp-empty-message { display: grid; place-items: center; }
 @media (max-width: 900px) { .rlp-cards { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .rlp-chevron { transition: none; } button.rlp-summary:active { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .rlp-stale { transition: none; } .rlp-chevron { transition: none; } button.rlp-summary:active { transform: none; } }
 </style>

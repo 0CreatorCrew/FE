@@ -27,6 +27,8 @@ const { data: request, loading, error, reload } = useLoad(() => route.params.sub
 const { state, load, perform } = useQaCapa(request)
 // 고른 사건이 없는 첫 화면: RCA가 승인되어 CAPA로 넘어온 사건을 줄로 보여 준다. 없으면 빈 화면이다
 const CASE_STATUS = { [CAPA_STATE.STARTING]: 'CAPA 분석 중', [CAPA_STATE.RUNNING]: 'CAPA 분석 중', [CAPA_STATE.READY]: 'CAPA 계획 승인 대기', [CAPA_STATE.ACTIVE]: '조치 진행 중', [CAPA_STATE.FAILED]: 'CAPA 분석 실패', [CAPA_STATE.EMPTY]: 'CAPA 계획 자료 없음' }
+// 지난번 첫 화면의 높이를 적어 두었다가 같은 높이로 스켈레톤을 그린다(빈 화면과 표의 높이가 크게 달라 출렁이지 않게)
+const casesHeight = skCount('qcapa-cases-height', 134, 4000)
 const cases = useLoad(async () => {
   if (route.params.submission || REAL_YIELD) return []
   const approvedRequests = (await api.qaSubmissions()).filter(item => item.review.status === QA_REVIEW.APPROVED)
@@ -56,6 +58,7 @@ const body = ref(null)
 const heightKey = () => 'qcapa-height:' + window.innerWidth
 // 폭 360 이하에서만 글이 두 줄이 된다(폭 390에서 480 사이는 넓은 폭과 같은 134)
 const narrow = () => window.innerWidth <= 375
+watch(() => cases.loading.value, async busy => { if (busy || route.params.submission) return; await nextTick(); skSeen('qcapa-cases-height', Math.round(body.value?.querySelector('.card')?.offsetHeight ?? 0), 4000) }, { flush: 'post' })
 watch([loading, () => state.loading], async ([first, second]) => { if (first || second) return; await nextTick(); skSeen(heightKey(), Math.round(body.value?.querySelector('.ccapav-panel')?.offsetHeight ?? 0), 4000) }, { immediate: true, flush: 'post' })
 </script>
 
@@ -70,7 +73,7 @@ watch([loading, () => state.loading], async ([first, second]) => { if (first || 
     <Sk v-else-if="loading || (!!request && state.loading && !state.record && !state.error)" :h="skCount(heightKey(), narrow() ? 157 : 134, 4000) + 'px'" role="status" aria-label="CAPA 분석 불러오는 중" :aria-hidden="false" />
     <template v-else-if="!request">
       <LoadFail v-if="cases.error.value" :error="cases.error.value" @retry="cases.reload" />
-      <Sk v-else-if="cases.loading.value" h="134px" role="status" aria-label="CAPA 사건 불러오는 중" :aria-hidden="false" />
+      <Sk v-else-if="cases.loading.value" :h="casesHeight + 'px'" role="status" aria-label="CAPA 사건 불러오는 중" :aria-hidden="false" />
       <section v-else-if="cases.data.value?.length" class="card ccapav-cases">
         <h2>CAPA 사건 <span class="num">{{ cases.data.value.length }}</span></h2>
         <table>
@@ -79,7 +82,7 @@ watch([loading, () => state.loading], async ([first, second]) => { if (first || 
             <tr v-for="item in cases.data.value" :key="item.key" class="ccapav-case">
               <td><RouterLink class="ccapav-case-go" :to="item.to">Batch {{ item.batch }}</RouterLink></td>
               <td>{{ item.type }}</td><td class="num">Code {{ item.code }}</td><td class="num">{{ item.docNo }}</td>
-              <td><span class="ccapav-case-status" :class="{ 'ccapav-case-done': item.done }">{{ item.status }}</span></td>
+              <td><span class="status" :class="item.done ? 'done' : 'review'">{{ item.status }}</span></td>
               <td class="ccapav-case-end"><span class="ccapav-case-open">{{ item.action }}</span></td>
             </tr>
           </tbody>
@@ -112,9 +115,6 @@ watch([loading, () => state.loading], async ([first, second]) => { if (first || 
 /* 줄 어디를 눌러도 열리도록 링크의 누르는 자리를 줄 전체로 넓힌다 */
 .ccapav-case-go::after { content: ''; position: absolute; inset: 0; }
 .ccapav-case-go:focus-visible { outline: 2px solid var(--action-primary); outline-offset: 2px; border-radius: var(--radius-8); }
-.ccapav-case-status { display: inline-flex; align-items: center; gap: var(--space-8); font-weight: 600; color: var(--text-primary); }
-.ccapav-case-status::before { content: ''; width: var(--space-8); height: var(--space-8); border-radius: 50%; background: var(--border-control); }
-.ccapav-case-done::before { background: var(--action-primary); }
 .ccapav-case-end { width: 1%; text-align: right; }
 .ccapav-case-open { display: inline-block; padding: var(--space-4) var(--space-8); border-radius: var(--radius-8); background: var(--action-neutral); color: var(--text-primary); font-size: var(--font-13); font-weight: 600; }
 .ccapav-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
