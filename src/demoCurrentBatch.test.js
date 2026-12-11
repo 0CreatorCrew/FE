@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { demoCurrentBatchConfig, demoCurrentBatchDisplay, hasActualBatchRecord } from './demoCurrentBatch'
 import { readActiveCampaigns, withFillerCampaign, YIELD_STATE } from './yieldDashboardApi'
 import { summarizeYieldCampaign } from './yieldPresentation'
+import { yieldCampaignDisplay, isYieldPlaceholder } from './yieldCampaignDisplay'
 import { createYieldRequest } from './yieldRequest'
 
 const config = demoCurrentBatchConfig({ VITE_DEMO_CURRENT_BATCH: 'true' })
@@ -29,8 +30,16 @@ const run = (batch = planned) =>
 const show = (source) => demoCurrentBatchDisplay(source, '13', config)
 
 describe('현재 공정 표시 사본', () => {
-  it('명시적인 true만 활성화하고 대상은 설정으로 바꾼다', () => {
-    expect(demoCurrentBatchConfig({}).enabled).toBe(false)
+  it('미설정·빈 값·true는 켜고 명시적 false는 끄며 대상은 설정으로 바꾼다', () => {
+    expect(demoCurrentBatchConfig({}).enabled).toBe(true)
+    expect(demoCurrentBatchConfig({ VITE_DEMO_CURRENT_BATCH: '' }).enabled).toBe(true)
+    expect(demoCurrentBatchConfig({ VITE_DEMO_CURRENT_BATCH: 'true' }).enabled).toBe(true)
+    expect(demoCurrentBatchConfig({ VITE_DEMO_CURRENT_BATCH: 'false' }).enabled).toBe(false)
+    expect(demoCurrentBatchConfig({ VITE_DEMO_CURRENT_PRODUCT: '', VITE_DEMO_CURRENT_CAMPAIGN: '', VITE_DEMO_CURRENT_BATCH_NO: '' })).toMatchObject({
+      product: '13',
+      campaign: '920013',
+      batch: '851',
+    })
     expect(demoCurrentBatchConfig({ VITE_DEMO_CURRENT_BATCH: '1' }).enabled).toBe(false)
     expect(demoCurrentBatchConfig({ VITE_DEMO_CURRENT_PRODUCT: '17', VITE_DEMO_CURRENT_CAMPAIGN: '144', VITE_DEMO_CURRENT_BATCH_NO: '718' })).toMatchObject({
       product: '17',
@@ -117,3 +126,14 @@ describe('현재 공정 표시 사본', () => {
     expect((await old).name).toBe('AbortError')
   })
 })
+
+it.each([{ start: '2026-12-11T10:00:00+09:00' }, { end: '2026-12-11T11:00:00+09:00' }, { incidentId: 73 }])(
+  '예정 상태라도 실제 근거 %s를 빈 자리로 바꾸지 않는다',
+  (fields) => {
+    const source = run()
+    Object.assign(source.batches[1], fields)
+    const slots = yieldCampaignDisplay(source).slots
+    expect(isYieldPlaceholder(slots[1])).toBe(false)
+    expect(demoCurrentBatchDisplay(source, '13', config, slots)).toBe(source)
+  },
+)
