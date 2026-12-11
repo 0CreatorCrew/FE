@@ -125,16 +125,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .veil { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: var(--space-24); background: color-mix(in srgb, var(--text-primary) 55%, transparent); --tone: var(--status-danger); --tone-strong: var(--status-danger-strong); }
 .veil.trend { --tone: var(--status-warn); --tone-strong: var(--status-warn-text); }
 .veil.alarm-unlinked, .veil.alarm-revision { --tone: var(--action-primary); --tone-strong: var(--action-primary-pressed); }
-.box { width: min(calc(var(--space-24) * 15), 100%); max-height: calc(100dvh - var(--space-24) * 2); overflow-x: hidden; overflow-y: auto; padding: var(--space-24) var(--space-20) var(--space-20); border-radius: var(--radius-24); background: var(--surface-card); box-shadow: 0 var(--space-24) calc(var(--space-24) * 2) calc(var(--space-12) * -1) color-mix(in srgb, var(--text-primary) 40%, transparent); text-align: center; }
-.alarm-art { position: relative; height: calc(var(--space-24) * 9); margin: calc(var(--space-24) * -1) calc(var(--space-20) * -1) var(--space-20); display: grid; place-items: center; overflow: hidden; background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 7%, var(--surface-muted)), var(--surface-card)); }
-.box h2 { margin: 0; font-size: var(--font-20); font-weight: 700; line-height: 1.35; color: var(--text-primary); overflow-wrap: anywhere; }
-.text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: calc(var(--space-24) * 6); overflow-y: auto; margin: var(--space-8) 0 0; font-size: var(--font-16); line-height: 1.5; color: var(--text-sub-strong); }
+.box { width: min(calc(var(--space-24) * 19), 100%); max-height: calc(100dvh - var(--space-24) * 2); overflow-x: hidden; overflow-y: auto; padding: var(--space-24) var(--space-20) var(--space-20); border-radius: var(--radius-24); background: var(--surface-card); box-shadow: 0 var(--space-24) calc(var(--space-24) * 2) calc(var(--space-12) * -1) color-mix(in srgb, var(--text-primary) 40%, transparent); text-align: center; }
+.alarm-art { position: relative; height: calc(var(--space-24) * 11); margin: calc(var(--space-24) * -1) calc(var(--space-20) * -1) var(--space-20); display: grid; place-items: center; overflow: hidden; background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 7%, var(--surface-muted)), var(--surface-card)); }
+.box h2 { margin: 0; font-size: var(--font-24); font-weight: 700; line-height: 1.35; color: var(--text-primary); overflow-wrap: anywhere; }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: calc(var(--space-24) * 6); overflow-y: auto; margin: var(--space-8) 0 0; font-size: var(--font-18); line-height: 1.5; color: var(--text-sub-strong); }
 .alarm-identity { margin-top: var(--space-8); color: var(--text-secondary); font-size: var(--font-13); line-height: 1.6; overflow-wrap: anywhere; }
 .alarm-entry-message { color: var(--status-danger-strong); font-size: var(--font-14); }
 .alarm-nums { margin-top: var(--space-16); display: grid; grid-template-columns: 1fr 1px 1fr; align-items: center; row-gap: var(--space-12); padding: var(--space-12) var(--space-8); border-radius: var(--radius-16); background: var(--surface-muted); }
 .alarm-nums p { margin: 0; display: grid; gap: var(--space-4); justify-items: center; }
 .alarm-nums small { font-size: var(--font-13); font-weight: 500; color: var(--text-secondary); }
-.alarm-nums b { font-size: var(--font-22); font-weight: 700; line-height: 1.2; color: var(--text-primary); }
+.alarm-nums b { font-size: var(--font-28); font-weight: 700; line-height: 1.2; color: var(--text-primary); }
 .alarm-nums p.now b { color: var(--tone-strong); }
 .alarm-nums > i { width: 1px; height: var(--btn-h-sm); background: var(--border-line); }
 .alarm-gap { grid-column: 1 / -1; justify-self: center; padding: var(--space-4) var(--space-12); border-radius: var(--radius-8); background: color-mix(in srgb, var(--tone) 14%, transparent); color: var(--tone-strong); font-size: var(--font-14); font-weight: 700; }

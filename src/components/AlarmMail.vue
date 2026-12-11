@@ -79,7 +79,7 @@ onBeforeUnmount(() => cancelAnimationFrame(raf))
 </template>
 
 <style scoped>
-.amail-float { position: relative; z-index: 2; margin-top: 118px; zoom: 0.86; display: grid; justify-items: center; animation: amail-float 3.4s ease-in-out 3; }
+.amail-float { position: relative; z-index: 2; margin-top: 118px; zoom: 1; display: grid; justify-items: center; animation: amail-float 3.4s ease-in-out 3; }
 .amail { position: relative; width: 168px; height: 124px; --a1: #ff8f98; --a2: #e42939; --ac: #f04452; --ag: rgba(240, 68, 82, 0.6); --am-e1: color-mix(in srgb, var(--ac) 46%, var(--surface-card)); --am-e2: color-mix(in srgb, var(--ac) 28%, var(--surface-card)); --am-e3: color-mix(in srgb, var(--ac) 18%, var(--surface-card)); --am-e4: color-mix(in srgb, var(--ac) 11%, var(--surface-card)); --am-e5: color-mix(in srgb, var(--ac) 5%, var(--surface-card)); transform-origin: 50% 100%; animation: amail-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .amail.trend { --a1: var(--status-warn-surface); --a2: var(--status-warn); --ac: var(--status-warn); --ag: color-mix(in srgb, var(--status-warn) 60%, transparent); --amail-ink: var(--text-primary); }
 /* 일반 알림: 기준색 파랑 */
