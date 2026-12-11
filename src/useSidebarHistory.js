@@ -5,8 +5,8 @@ import { REAL_AUTH } from './authConfig'
 import { REAL_YIELD } from './yieldConfig'
 import { REAL_REPORT_QUERY } from './reportQueryConfig'
 import { api } from './api'
-import { createSidebarHistory } from './sidebarHistory'
-import { sidebarCaseEvidence } from './sidebarHistoryData'
+import { SIDEBAR_MENUS, createSidebarHistory } from './sidebarHistory'
+import { sidebarDocumentEvidence } from './sidebarHistoryData'
 import { createYieldRequest } from './yieldRequest'
 import { createReportQueryRefresh } from './reportQueryRefresh'
 import { useReportListRefresh } from './useReportListRefresh'
@@ -61,7 +61,7 @@ export function useSidebarHistory() {
   })
   return {
     refresh: refreshes.refresh,
-    pending: computed(() => Object.fromEntries(['monitoring', 'reports', 'capa'].map((menu) => [menu, sidebarHistory.pending(menu)]))),
+    pending: computed(() => Object.fromEntries(SIDEBAR_MENUS.map((menu) => [menu, sidebarHistory.pending(menu)]))),
   }
 }
 
@@ -86,7 +86,7 @@ export function useSidebarDisplayed(source, ready, records) {
   })
 }
 
-export function useSidebarCaseDisplayed(source, loading, error, real) {
+export function useSidebarDocumentDisplayed(source, loading, error, real) {
   let snapshot = sidebarHistory.capture(),
     turn = 0
   watch(
@@ -102,9 +102,9 @@ export function useSidebarCaseDisplayed(source, loading, error, real) {
       const mine = ++turn,
         captured = snapshot
       if (!value || pending || failed || !sidebarHistory.token() || !sidebarOwner()) return
-      const evidence = sidebarCaseEvidence(value, real())
+      const evidence = sidebarDocumentEvidence(value, real())
       await nextTick()
-      if (mine === turn && !loading() && !error() && !document.hidden) sidebarHistory.confirmCase(evidence.ref, captured, evidence)
+      if (mine === turn && !loading() && !error() && !document.hidden) sidebarHistory.confirmDocument(evidence, captured)
     },
     { immediate: true, flush: 'post' },
   )

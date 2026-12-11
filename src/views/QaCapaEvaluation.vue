@@ -1,5 +1,4 @@
 <script setup>
-import { useSidebarCaseDisplayed } from '../useSidebarHistory'
 import { formatCapaActionText } from '../capaActionText'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -42,7 +41,6 @@ const currentLoad = computed(() => realQuery.value ? actual.value : mockLoad)
 const data = computed(() => currentLoad.value.data.value)
 const loading = computed(() => currentLoad.value.loading.value)
 const error = computed(() => currentLoad.value.error.value)
-useSidebarCaseDisplayed(() => data.value, () => loading.value, () => error.value, () => realQuery.value)
 const reload = () => currentLoad.value.reload()
 const evaluation = reactive({ summary: '', opinion: '', opinionEdited: false, decision: null, status: EVALUATION_STATE.DRAFT, revision: 0, processing: false, generating: false, error: '' })
 let actions = null

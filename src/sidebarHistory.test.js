@@ -32,14 +32,14 @@ describe('QA 신규 자료와 실제 표시 확인', () => {
     expect(sidebarDotVisible('reports', 'reports', state.pending('reports'))).toBe(false)
     expect(sidebarDotVisible('reports', 'monitoring', state.pending('reports'))).toBe(true)
   })
-  it('조회 중 도착한 자료와 다른 사건은 이전 CAPA 표시 사본으로 지우지 않는다', () => {
+  it('조회 중 도착한 다른 자료는 이전 표시 자료와 함께 지우지 않는다', () => {
     const { state } = setup()
-    add(state, { capa: [material('a', 'capa')] })
-    const snapshot = state.capture()
-    add(state, { capa: [material('a', 'capa'), material('b', 'capa'), material('c', 'capa', 'server:case:2')] })
-    state.confirmCase('server:case:1', snapshot, { documentNo: 'CAPA' })
+    const shown = [material('a')]
+    add(state, { reports: shown })
+    add(state, { reports: [material('a'), material('b'), material('c', 'reports', 'server:case:2')] })
+    state.confirm(shown, state.token())
     expect(state.seen).toEqual({ a: true })
-    expect(state.pending('capa')).toBe(true)
+    expect(state.pending('reports')).toBe(true)
   })
   it('중복·재조회·재접속·새로고침에서 같은 자료를 신규로 되돌리지 않는다', () => {
     const { state, storage } = setup()
@@ -56,12 +56,10 @@ describe('QA 신규 자료와 실제 표시 확인', () => {
   })
   it('사용자·역할 전환과 로그아웃에서 이전 응답·확인 요청을 버린다', () => {
     const { state } = setup()
-    const old = state.token(),
-      capture = state.capture()
+    const old = state.token()
     state.bind(owner(9))
     expect(state.accept({ reports: [material('a')] }, old)).toBe(false)
     expect(state.confirm([material('a')], old)).toBe(false)
-    expect(state.confirmCase('server:case:1', capture)).toBe(false)
     add(state, { reports: [material('a')] })
     expect(state.pending('reports')).toBe(true)
     state.confirm([material('a')], state.token())
@@ -174,12 +172,12 @@ it('전체 보고서 후보 조회는 현재 페이지 필터와 독립적으로
 
 it('같은 CAPA 사건의 다른 문서·보관본을 실제 확인한 문서와 함께 해제하지 않는다', () => {
   const { state } = setup()
-  const a = { ...material('a', 'capa'), documentId: 'v1' },
-    b = { ...material('b', 'capa'), documentId: 'v2' }
-  add(state, { capa: [a, b] })
-  state.confirmCase('server:case:1', state.capture(), { documentId: 'v1' })
+  const a = { ...material('a'), documentId: 'v1' },
+    b = { ...material('b'), documentId: 'v2' }
+  add(state, { reports: [a, b] })
+  state.confirm([a], state.token())
   expect(state.seen).toEqual({ a: true })
-  expect(state.pending('capa')).toBe(true)
+  expect(state.pending('reports')).toBe(true)
 })
 
 it('mock의 종료된 과거 연속 생산과 서버 종료 캠페인은 실시간 확인 대상으로 삼지 않는다', () => {
@@ -198,8 +196,8 @@ it('mock 후보도 실제 기존 조회 함수와 공통 보고서 표시 계산
   const api = { monitoring: async () => ({ products: {} }), qaReports: async () => [group] }
   const result = await readSidebarCatalog(api, { realYield: false, realReports: false })
   expect(result.reports).toHaveLength(1)
-  expect(result.capa).toHaveLength(1)
-  expect(result.capa[0]).toMatchObject({ documentNo: 'CAPA-1', documentId: 'v1', menu: 'capa' })
+  expect(result).not.toHaveProperty('capa')
+  expect(result.reports[0]).toMatchObject({ documentNo: 'CAPA-1', documentId: 'v1', menu: 'reports' })
 })
 
 it('mock 예정 시각은 실제 시작으로 판단하지 않고 저장된 문서 revision은 구분한다', () => {
@@ -210,4 +208,35 @@ it('mock 예정 시각은 실제 시작으로 판단하지 않고 저장된 문�
   old.documents[0].sidebarRevision = 1
   fresh.documents[0].sidebarRevision = 2
   expect(sidebarReportRecords([old], 'mock')[0].key).not.toBe(sidebarReportRecords([fresh], 'mock')[0].key)
+})
+
+it('CAPA 문서를 보고서로만 다루고 CAPA 관리 후보·점·확인은 비활성화한다', () => {
+  const { state } = setup()
+  const report = material('report-capa')
+  add(state, { reports: [report], capa: [material('old-capa', 'capa')] })
+  expect(state.records).not.toHaveProperty('capa')
+  expect(state.pending('capa')).toBe(false)
+  expect(sidebarDotVisible('capa', 'reports', true)).toBe(false)
+  expect(state.pending('reports')).toBe(true)
+  state.confirm([material('old-capa', 'capa')], state.token())
+  expect(state.seen).not.toHaveProperty('old-capa')
+  expect(state.pending('reports')).toBe(true)
+  state.confirm([report], state.token())
+  expect(state.pending('reports')).toBe(false)
+})
+
+it('CAPA 본문 조회는 해당 보고서만 확인하고 같은 사건의 다른 문서와 도중 도착 자료는 남긴다', () => {
+  const { state } = setup()
+  const capa = { ...material('capa-report'), documentNo: 'CAPA-1', documentId: 'v1' }
+  const other = { ...material('rca-report'), documentNo: 'RCA-1', documentId: 'r1' }
+  add(state, { reports: [capa, other] })
+  const snapshot = state.capture()
+  const later = { ...capa, key: 'capa-report-v2', documentId: 'v2' }
+  add(state, { reports: [capa, other, later] })
+  state.confirmDocument({ ref: capa.ref, documentId: 'v1' }, snapshot)
+  expect(state.seen).toEqual({ 'capa-report': true })
+  expect(state.pending('reports')).toBe(true)
+  expect(state.pending('capa')).toBe(false)
+  state.bind(owner(9))
+  expect(state.confirmDocument({ ref: capa.ref, documentId: 'v1' }, snapshot)).toBe(false)
 })

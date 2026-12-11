@@ -120,7 +120,7 @@ watch(() => welcoming.value || logoutState.authenticating || logoutState.process
           <AssetIcon name="search" :size="18" bare :inverse="menu === 'rca'" />
           RCA 분석
         </RouterLink>
-        <RouterLink v-if="qa" :to="capaMenu" :class="{ on: menu === 'capa' }"><AssetIcon name="shield" :size="18" bare :inverse="menu === 'capa'" />{{ CAPA_MENU_LABEL }}<SidebarDot menu="capa" :active="menu" :pending="qaHistory.pending.value.capa" /></RouterLink>
+        <RouterLink v-if="qa" :to="capaMenu" :class="{ on: menu === 'capa' }"><AssetIcon name="shield" :size="18" bare :inverse="menu === 'capa'" />{{ CAPA_MENU_LABEL }}</RouterLink>
       </nav>
       <!-- RCA 분석 메뉴 아래: 분석이 있는 배치가 한 줄씩. 어느 화면에서나 보인다 -->
       <RcaHistory v-if="!qa" :batch="menu === 'rca' && route.params.batch ? Number(route.params.batch) : null" />

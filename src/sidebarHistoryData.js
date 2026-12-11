@@ -1,8 +1,8 @@
 import { hasActualBatchRecord } from './demoCurrentBatch'
 import { incidentReportRows } from './incidentReports'
 import { qaReportListRows } from './qaReportListPresentation'
-import { reportListDocumentTargets } from './reportListDocumentTargets'
 import { reviewKey } from './reviews'
+import { reportListDocumentTargets } from './reportListDocumentTargets'
 import { SIDEBAR_MENU } from './sidebarHistory'
 
 export function sidebarBatchRecords(runs, code, mode) {
@@ -46,16 +46,15 @@ export function sidebarReportRecords(rows, mode, opened = null) {
           key: JSON.stringify([mode, 'document', row.id, doc.id, doc.number, doc.status, doc.sidebarRevision ?? null]),
           documentNo: doc.number,
           documentId: doc.id,
-          capa: (doc.reference?.kind ?? doc.sidebarKind) === 'capa',
         })),
     )
 }
-export function sidebarCaseEvidence(value, real) {
-  const id = value?.incident_id ?? value?.report?.incident_id
+// 직접 연 문서도 보고서 관리의 동일 문서에만 확인을 남긴다.
+export function sidebarDocumentEvidence(value, real) {
   const identity = value?.identity ?? value?.source?.identity
   return {
-    ref: real ? (Number.isSafeInteger(id) ? `server:case:${id}` : null) : identity ? `mock:case:${reviewKey(identity)}` : null,
-    documentNo: value?.capa_no ?? value?.report?.capa_no ?? value?.report?.docNo,
+    ref: real ? (Number.isSafeInteger(value?.incident_id) ? `server:case:${value.incident_id}` : null) : identity ? `mock:case:${reviewKey(identity)}` : null,
+    documentNo: value?.report?.docNo,
     documentId: real ? null : value?.key,
   }
 }
@@ -90,7 +89,6 @@ export async function readSidebarCatalog(api, { realYield, realReports, signal, 
   if (outcomes[1].status === 'fulfilled') {
     const records = sidebarReportRecords(outcomes[1].value, realReports ? 'server' : 'mock')
     result.reports = records
-    result.capa = records.filter((item) => item.capa).map((item) => ({ ...item, menu: SIDEBAR_MENU.CAPA, key: 'capa:' + item.key }))
   }
   if (!Object.keys(result).length) throw outcomes[0].reason
   return result
