@@ -1,8 +1,10 @@
+import { analysisListBatchVisible } from './analysisListVisibility'
 import { ROLE } from './role'
 const filtered = role => role === ROLE.PROCESS || role === ROLE.QUALITY
+export const notificationBatchVisible = item => analysisListBatchVisible(item?.target?.batchNo ?? item?.batch ?? item?.identity?.batch)
 const HIDDEN = new Set(['CAPA 완료', '유효성 평가'])
 export const notificationVisible = (item, role) => {
-  if (!item) return false
+  if (!item || !notificationBatchVisible(item)) return false
   if (item.type === 'CAPA 보고서') return role === ROLE.QUALITY
   return role === ROLE.PROCESS ? !HIDDEN.has(item.type) : role !== ROLE.QUALITY || item.type !== 'RCA 완료' || item.reviewRequestConfirmed === true
 }
@@ -32,7 +34,7 @@ export function visibleNotificationTransport(api, identity) {
     if (typeof api.incidents === 'function') {
       const jobs = new Map()
       page = { ...page, items: await Promise.all(page.items.map(async item => {
-        if (item.kind || !Number.isSafeInteger(item.target?.incidentId)) return item
+        if (!notificationBatchVisible(item) || item.kind || !Number.isSafeInteger(item.target?.incidentId)) return item
         const key = JSON.stringify([item.target.incidentId, item.target.batchNo])
         if (!jobs.has(key)) jobs.set(key, api.incidents({ q: item.target.batchNo, limit: 100, offset: 0 }, options).then(result => {
           const matches = result.items.filter(row => row.incidentId === item.target.incidentId && row.batchNo === item.target.batchNo)
@@ -44,7 +46,7 @@ export function visibleNotificationTransport(api, identity) {
     }
     if (owner.role !== ROLE.QUALITY || import.meta.env.VITE_RCA_REPORT_API !== 'real' || typeof api.serverRcaReport !== 'function') return page
     const items = await Promise.all(page.items.map(async item => {
-      if (item.type !== 'RCA 완료' || item.target.report !== 'rca' || !Number.isSafeInteger(item.target.incidentId)) return item
+      if (!notificationBatchVisible(item) || item.type !== 'RCA 완료' || item.target.report !== 'rca' || !Number.isSafeInteger(item.target.incidentId)) return item
       try {
         const report = await api.serverRcaReport({ incidentId: item.target.incidentId, batch: item.target.batchNo }, options)
         if (identity().personId !== owner.personId || identity().role !== owner.role) return item
