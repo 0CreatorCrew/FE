@@ -23,7 +23,7 @@ const description = computed(() => plot.value.points.map(point => `Batch ${point
       <p v-if="plot.empty">연결된 비교 기록이 없습니다.</p>
       <svg v-else class="qcyield-chart" :style="comparison.points ? { minWidth: Math.max(560, comparison.points.length > 3 ? chart.width : 560) + 'px' } : undefined" :viewBox="`0 0 ${chart.width} ${chart.height}`" role="img" :aria-label="description">
         <desc>세로 점선은 조치 전후 배치의 구분입니다.</desc>
-        <defs><linearGradient id="qcyield-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="qcyield-area-top" /><stop offset="1" class="qcyield-area-bottom" /></linearGradient></defs>
+        <defs><linearGradient id="qcyield-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="qcyield-area-top" /><stop offset="1" class="qcyield-area-bottom" /></linearGradient><template v-for="segment in plot.segments" :key="'g' + segment.x1"><linearGradient v-if="deviation && segment.x2 === deviation.x" id="qcyield-drop" gradientUnits="userSpaceOnUse" :x1="segment.x1" :y1="segment.y1" :x2="segment.x2" :y2="segment.y2"><stop offset="0" class="qcyield-drop-from" /><stop offset="1" class="qcyield-drop-to" /></linearGradient></template></defs>
         <g v-for="band in plot.bands" :key="band.x" :class="{ 'qcyield-after': band.after }">
           <rect :x="band.x" :y="band.y" :width="band.width" :height="band.height" class="qcyield-band" />
           <text :x="band.labelX" :y="chart.bandTop + 18" text-anchor="middle" class="qcyield-phase">{{ band.label }}</text>
@@ -69,7 +69,10 @@ const description = computed(() => plot.value.points.map(point => `Batch ${point
 .qcyield-boundary { stroke-dasharray: 4 4; }
 .qcyield-chart .qcyield-limit-label { fill: var(--text-sub-strong); paint-order: stroke; stroke: var(--surface-muted); stroke-width: 4; stroke-linejoin: round; }
 .qcyield-line { fill: none; stroke: var(--action-primary); stroke-width: 3; stroke-linecap: round; }
-.qcyield-line.qcyield-drop { stroke: var(--status-danger); }
+/* 일탈 배치로 내려가는 구간은 수율 대시보드처럼 파랑에서 빨강으로 물든다 */
+.qcyield-line.qcyield-drop { stroke: url(#qcyield-drop); }
+.qcyield-drop-from { stop-color: var(--action-primary); }
+.qcyield-drop-to { stop-color: var(--status-danger); }
 .qcyield-line.qcyield-after { stroke: var(--action-primary); }
 .qcyield-point { fill: var(--surface-card); stroke: var(--action-primary); stroke-width: 2; }
 .qcyield-dev .qcyield-point { fill: var(--status-danger); stroke: var(--surface-card); }
