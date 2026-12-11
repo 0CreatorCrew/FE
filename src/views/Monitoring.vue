@@ -621,12 +621,12 @@ function blocksProcessScroll() {
   return processFocus.blocksBatchScroll(window.history.state, selection) || incidentFocus.blocksBatchScroll(window.history.state, selection)
 }
 const processReportTarget = computed(() => {
-  if (detail.value?.real) return yieldRcaTargets(selectedCardState.value?.data, route, props.readOnly).report
+  if (detail.value?.real) return yieldRcaTargets(selectedCardState.value?.data, route, props.readOnly, auth.user?.personId).report
   const report = batchCase[detail.value?.no]?.reportIdentity
   return report ? reportNavigationTarget(report, '/reports/' + report.batch + '/rca', { path: route.path, query: { ...route.query, code: code.value, batch: String(detail.value.no), month: month.value || undefined, from: from.value, to: to.value, span: span.value == null ? undefined : String(span.value) } }) : null
 })
 const processAnalysisTarget = computed(() => {
-  if (detail.value?.real) return yieldRcaTargets(selectedCardState.value?.data, route, props.readOnly).analysis
+  if (detail.value?.real) return yieldRcaTargets(selectedCardState.value?.data, route, props.readOnly, auth.user?.personId).analysis
   const report = batchCase[detail.value?.no]?.reportIdentity
   return report && processReportTarget.value ? { ...processReportTarget.value, path: '/rca/' + report.batch } : null
 })

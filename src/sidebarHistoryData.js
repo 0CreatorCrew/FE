@@ -5,6 +5,10 @@ import { reviewKey } from './reviews'
 import { reportListDocumentTargets } from './reportListDocumentTargets'
 import { SIDEBAR_MENU } from './sidebarHistory'
 
+// 과거 시연 배치는 열람을 유지하되 사이드바 신규 표시에서는 제외한다.
+const SIDEBAR_EXCLUDED_BATCHES = new Set(['717'])
+const sidebarBatchEligible = batch => !SIDEBAR_EXCLUDED_BATCHES.has(String(batch))
+
 export function sidebarBatchRecords(runs, code, mode) {
   return runs
     .filter((run) => !run.filler && !run.history && (mode === 'server' ? run.live === true : run.batches.some((batch) => batch.state !== 'done')))
@@ -12,6 +16,7 @@ export function sidebarBatchRecords(runs, code, mode) {
       run.batches
         .filter(
           (batch) =>
+            sidebarBatchEligible(batch.no) &&
             !batch.filler &&
             !batch.demoCurrent &&
             !batch.placeholder &&
@@ -36,7 +41,7 @@ export function sidebarBatchRecords(runs, code, mode) {
 }
 export function sidebarReportRecords(rows, mode, opened = null) {
   return rows
-    .filter((row) => !opened || opened.has(row.id))
+    .filter((row) => sidebarBatchEligible(row.incident?.batchNo ?? row.values?.batch) && (!opened || opened.has(row.id)))
     .flatMap((row) =>
       row.documents
         .filter((doc) => doc.action?.to && doc.number && doc.number !== '기록 없음')
