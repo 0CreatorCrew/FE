@@ -29,7 +29,7 @@ describe('공정 CAPA 경로·식별자·복귀 계약',()=>{
   let ref=processCapaReference(route('capa'),{processCapaOrigin:origin('capa')},7,'capa')
   expect(processCapaBack(body('capa'),ref).to).toMatchObject({path:'/reports',query:{q:'717',offset:'20'},state:{reportQueryListFocus:{personId:7,incidentId:1}}})
   ref={...ref,returnTo:{path:'/monitoring/history',query:{span:'3',from:'2020-01-01',redirect:'https://evil.invalid',code:'13',batch:'851'}}}
-  expect(processCapaBack(body('capa'),ref).to).toEqual({path:'/monitoring/history',query:{span:'3',from:'2020-01-01',code:'17',batch:'717'}})
+  expect(processCapaBack(body('capa'),ref).to).toEqual({path:'/monitoring/history',query:{span:'3',from:'2020-01-01',code:'17',batch:'717'},state:{processCapaFocus:{personId:7,role:'process',incidentId:1,code:'17',batch:'717',stage:'capa'}}})
  })
  it.each(['/qa/reports','https://evil.invalid','//evil.invalid','/reports/851/rca'])('허용되지 않은 복귀 %s와 QA state는 사용하지 않는다',path=>{
   const ref={id:1,personId:7,returnTo:{path}}

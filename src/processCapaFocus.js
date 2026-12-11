@@ -2,13 +2,13 @@ export const PROCESS_CAPA_FOCUS_EVENT = 'process-capa-focus'
 export function processCapaFocus(state, user, selection, incidentId) {
   const focus = state?.processCapaFocus
   if (user?.role !== 'process' || !Number.isSafeInteger(user.personId) || user.personId <= 0 || focus?.personId !== user.personId || focus.role !== user.role ||
-    !Number.isSafeInteger(focus.incidentId) || focus.incidentId <= 0 || focus.stage !== 'capa' ||
+    !Number.isSafeInteger(focus.incidentId) || focus.incidentId <= 0 || !['capa', 'complete'].includes(focus.stage) ||
     focus.code !== selection?.code || focus.batch !== selection?.batch || (incidentId != null && focus.incidentId !== incidentId)) return null
   return focus
 }
-export function consumeProcessCapaFocus(history, user, selection, incidentId, element) {
+export function consumeProcessCapaFocus(history, user, selection, incidentId, element, stage = 'capa') {
   const focus = processCapaFocus(history.state, user, selection, incidentId)
-  if (!focus || incidentId == null || !element?.isConnected) return false
+  if (!focus || focus.stage !== stage || incidentId == null || !element?.isConnected) return false
   element.scrollIntoView({ behavior: 'smooth', block: 'start' }); element.focus({ preventScroll: true })
   const state = { ...history.state }; delete state.processCapaFocus
   history.replaceState(state, '')

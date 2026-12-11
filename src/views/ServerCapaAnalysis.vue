@@ -36,7 +36,7 @@ async function approved() {
 const reportTo = computed(() => data.value ? { path: quality.value ? `/qa/capa/incidents/${data.value.incident_id}/report` : `/reports/incidents/${data.value.incident_id}/capa`, query: { code: data.value.report.code, batch: data.value.report.batch, docNo: data.value.capa_no } } : null)
 </script>
 <template>
- <TopBar :crumbs="[{label:'수율 대시보드',to:back},{label:'CAPA 분석'}]"><CapaPlanDecision v-if="quality && data?.status === 'CAPA 보고서 작성 중'" :report="data" reanalyze @changed="approved" /><RouterLink v-else-if="reportTo && capaReportVisible(data)" class="btn btn-lg" :to="reportTo">CAPA 보고서 보기</RouterLink></TopBar>
+ <TopBar :crumbs="[{label:'수율 대시보드',to:back},{label:'CAPA 분석'}]"><CapaPlanDecision v-if="quality && data?.status === 'CAPA 보고서 작성 중'" :report="data" large reanalyze @changed="approved" /><RouterLink v-else-if="reportTo && capaReportVisible(data)" class="btn btn-lg" :to="reportTo">CAPA 보고서 보기</RouterLink></TopBar>
  <div class="body"><template v-if="error"><LoadFail :error="error" @retry="load.reload" /><p v-if="error.status === 404" role="status">CAPA 계획을 찾을 수 없습니다.</p></template><Sk v-else-if="loading" h="420px" /><section v-else-if="record" class="card rca-analysis-panel"><h2>CAPA 분석</h2><QaCapaDetail :record="record" /></section></div>
 </template>
 

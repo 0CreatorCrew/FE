@@ -7,7 +7,7 @@ import AgentBeam from './AgentBeam.vue'
 import { rcaResultNotice, rcaResultPath, RCA_CATEGORIES, RCA_RUN_STATUS } from '../rcaReadContract'
 import { RCA_CONNECTION, rcaCellView, rcaProgressTitle, rcaProgressMessage } from '../rcaProgressContract'
 
-const props = defineProps({ remote: { type: Object, required: true }, dashboard: Boolean, quality: Boolean, reportTo: [String, Object], analysisTo: [String, Object] })
+const props = defineProps({ remote: { type: Object, required: true }, dashboard: Boolean, reportPrimary: { type: Boolean, default: true }, quality: Boolean, reportTo: [String, Object], analysisTo: [String, Object] })
 const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
 const openLog = ref(false), resultPanel = ref(null)
 defineExpose({ titleElement: computed(() => resultPanel.value?.titleElement) })
@@ -57,7 +57,7 @@ const cells = computed(() => (snapshot.value?.six_m ?? RCA_CATEGORIES.map(item =
       <RcaSk v-else-if="remote.loading" />
       <p v-else-if="notice" class="rca-closed" role="status">{{ notice }}<button type="button" class="btn small" @click="remote.reload">다시 불러오기</button></p>
       <template v-else-if="result">
-        <RcaPanel ref="resultPanel" detail :dashboard="dashboard" :no="result.batch" :data="result" :whys="result.whys" :six="result.six" :quality="quality" :report-to="reportTo"><template v-if="dashboard" #actions><p class="execution-actions"><RouterLink v-if="analysisDestination" class="btn btn-lg" :to="analysisDestination">자세히 보기</RouterLink><RouterLink v-if="reportTo" class="btn primary btn-lg" :to="reportTo">RCA 보고서 보기</RouterLink></p></template></RcaPanel>
+        <RcaPanel ref="resultPanel" detail :dashboard="dashboard" :no="result.batch" :data="result" :whys="result.whys" :six="result.six" :quality="quality" :report-to="reportTo"><template v-if="dashboard" #actions><p class="execution-actions"><RouterLink v-if="analysisDestination" class="btn btn-lg" :to="analysisDestination">자세히 보기</RouterLink><RouterLink v-if="reportTo" class="btn btn-lg" :class="{ primary: reportPrimary }" :to="reportTo">RCA 보고서 보기</RouterLink></p></template></RcaPanel>
         <p v-if="!result.run && progress.connection !== RCA_CONNECTION.MISSING" class="rca-closed">실행 기록 없음</p>
       </template>
     </template>
