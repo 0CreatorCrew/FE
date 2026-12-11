@@ -13,7 +13,7 @@ import Sk from '../components/Sk.vue'
 import { skCount, skSeen } from '../skCount'
 import RcaThread from '../components/RcaThread.vue'
 import LoadFail from '../components/LoadFail.vue'
-import { processReportTarget } from '../processReportNavigation'
+import { processReportTarget, processReportBackLink, processReportFromDashboard } from '../processReportNavigation'
 import { runs } from '../runs'
 import { useRcaRead } from '../useRcaRead'
 import RcaExecutionPanel from '../components/RcaExecutionPanel.vue'
@@ -32,18 +32,22 @@ const remote = useRcaRead(() => realRoute ? route.params.incidentId : null)
 const result = computed(() => remote.data?.result)
 const reanalysisReport = useLoad(() => realRoute && !route.meta.qa ? api.serverRcaReport({ incidentId: Number(route.params.incidentId) }) : Promise.resolve(null))
 const reanalysisAllowed = computed(() => !reanalysisReport.loading.value && !reanalysisReport.error.value && [INCIDENT_STATUS.RCA_RUNNING, INCIDENT_STATUS.RCA_WRITING].includes(reanalysisReport.data.value?.serverRcaReport.status))
-const realReportTarget = computed(() => !remote.loading && !remote.error && serverRcaReportTarget(result.value, !!route.meta.qa, auth.user?.personId, route))
+const realReportTarget = computed(() => !remote.loading && !remote.error && serverRcaReportTarget(result.value, !!route.meta.qa, auth.user?.personId, route, window.history.state))
 const dashboardBack = computed(() => {
   const prefix = route.meta.qa ? '/qa' : '', origin = window.history.state?.rcaAnalysisOrigin
-  if (origin?.incidentId === Number(route.params.incidentId) && [prefix + '/monitoring', prefix + '/monitoring/history'].includes(origin.path) && String(origin.query?.batch) === String(route.query.batch) && String(origin.query?.code) === String(route.query.code)) return { path: origin.path, query: { ...origin.query } }
-  return { path: prefix + '/monitoring', query: { code: route.query.code, batch: route.query.batch ?? result.value?.batch } }
+  const focus = !route.meta.qa ? { processApprovalRcaFocus: { incidentId: Number(route.params.incidentId), code: String(route.query.code ?? result.value?.code ?? ''), batch: String(route.query.batch ?? result.value?.batch ?? '') } } : {}
+  if (origin?.incidentId === Number(route.params.incidentId) && [prefix + '/monitoring', prefix + '/monitoring/history'].includes(origin.path) && String(origin.query?.batch) === String(route.query.batch) && String(origin.query?.code) === String(route.query.code)) return { path: origin.path, query: { ...origin.query }, state: focus }
+  return { path: prefix + '/monitoring', query: { code: route.query.code, batch: route.query.batch ?? result.value?.batch }, state: focus }
 })
-const crumbs = computed(() => realRoute ? [{ label: '수율 대시보드', to: dashboardBack.value }, { label: result.value ? 'Batch ' + result.value.batch : '사건 ' + route.params.incidentId }] : [{ label: 'RCA 분석', to: '/rca' }, { label: 'Batch ' + batch }])
+const crumbs = computed(() => realRoute ? [{ label: '수율 대시보드', to: dashboardBack.value }, { label: result.value ? 'Batch ' + result.value.batch : '사건 ' + route.params.incidentId }] : [mockBack.value, { label: 'Batch ' + batch }])
 const batch = Number(route.params.batch)
 const { data: bc, loading: bcLoading, error: bcError, reload: reloadBc } = useLoad(() => realRoute ? Promise.resolve(null) : api.batchCase(batch))
 const { data, loading, error, reload } = useLoad(() => realRoute ? Promise.resolve(null) : api.rca(batch))
 if (!realRoute) runs.load()
 const run = computed(() => runs.of(batch)[0])
+const mockBack = computed(() => processReportFromDashboard(bc.value?.reportIdentity, window.history.state)
+  ? processReportBackLink(bc.value.reportIdentity, window.history.state, 'rca')
+  : { label: 'RCA 분석', to: '/rca' })
 const reportTarget = computed(() => processReportTarget(bc.value?.reportIdentity, '/reports/' + batch + '/rca', route, window.history.state))
 const busy = computed(() => loading.value || bcLoading.value || runs.loading)
 const failed = computed(() => error.value || bcError.value)
@@ -105,12 +109,12 @@ const stepNote = (i) => (i < agent.step || (i === 2 && agent.step === 2) ? notes
 
 <template>
   <TopBar :crumbs="crumbs">
-    <template v-if="realRoute">
+    <template v-if="realRoute && !route.meta.qa">
       <button class="btn btn-lg" type="button" :disabled="!reanalysisAllowed || !!route.meta.qa || remote.loading || checkingReanalysis || reanalysisSent || remote.progress.snapshot?.run.status === 'running'" @click="checkRealReanalysis">다시 분석</button>
       <RouterLink v-if="realReportTarget" class="btn btn-lg primary" :to="realReportTarget">승인하기</RouterLink>
       <button v-else class="btn btn-lg primary" type="button" disabled title="연결된 실제 RCA 보고서 조회를 확인해 주세요.">승인하기</button>
     </template>
-    <template v-else-if="data && bc && flow.analysed && !analysing">
+    <template v-else-if="!realRoute && data && bc && flow.analysed && !analysing">
       <button v-if="!flow.sent" class="btn btn-lg" type="button" @click="startRun">다시 분석</button>
       <RouterLink class="btn btn-lg primary" :to="reportTarget">RCA 보고서 열기</RouterLink>
     </template>

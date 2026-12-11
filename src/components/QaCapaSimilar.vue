@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import RcaCauseBadge from './RcaCauseBadge.vue'
 import CapaActionCard from './CapaActionCard.vue'
 import chevron from '../assets/qa-capa-chevron.svg'
-const props = defineProps({ data: { type: Object, required: true }, selected: Number, batch: [String, Number], collapsed: Boolean, cards: Boolean })
+const props = defineProps({ data: { type: Object, required: true }, selected: [Number, String], batch: [String, Number], collapsed: Boolean, cards: Boolean })
 defineEmits(['collapse'])
 const item = computed(() => props.data.cases.find(c => c.no === props.selected))
 const expanded = ref([])
@@ -29,8 +29,8 @@ const actions = computed(() => Object.entries(item.value?.actions ?? {}).map(([k
     <p v-else class="ccdetail-empty">선택한 유사 사례의 연결된 비교 자료가 없습니다.</p>
   </section>
   <section v-else class="ccsimilar">
-    <button class="ccsimilar-title" type="button" :aria-expanded="!collapsed" @click="$emit('collapse', !collapsed)">유사 사례 비교 · Batch {{ batch }} / Batch {{ selected }}</button>
-    <template v-if="!collapsed"><template v-if="item?.causes"><dl><div v-for="cause in item.causes" :key="cause.id"><dt>{{ cause.id }} {{ cause.title }}</dt><dd>{{ cause.text }}</dd></div><div v-for="(action, kind) in item.actions" :key="kind"><dt>{{ kind }} · 유사 사례 조치</dt><dd>{{ action }}</dd></div></dl></template><p v-else>선택한 유사 사례의 연결된 비교 자료가 없습니다.</p></template>
+    <button class="ccsimilar-title" type="button" :aria-expanded="!collapsed" @click="$emit('collapse', !collapsed)">유사 사례 비교 · Batch {{ batch }} / {{ item?.label ?? ('Batch ' + selected) }}</button>
+    <template v-if="!collapsed"><template v-if="item?.causes"><dl><div v-for="cause in item.causes" :key="cause.id"><dt>{{ cause.id }} {{ cause.title }}</dt><dd>{{ cause.text }}</dd></div><div v-for="(action, kind) in item.actions" :key="kind"><dt>{{ kind }} · 유사 사례 조치</dt><dd>{{ action }}</dd></div><template v-if="item.actionRows"><div v-for="action in item.actionRows" :key="action.id"><dt>{{ action.type }} {{ action.id }} / {{ action.cause }}</dt><dd>{{ action.content }}<br>적용 범위: {{ action.scope }}<br>도출 이유: {{ action.reason ?? '기록 없음' }}</dd></div></template></dl></template><p v-else>선택한 유사 사례의 연결된 비교 자료가 없습니다.</p></template>
   </section>
 </template>
 

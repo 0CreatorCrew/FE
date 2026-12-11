@@ -1,5 +1,6 @@
+import { reactive } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
-import { mockCapaListRow, serverCapaListRow, uniqueCapaRows, readServerCapaList } from './qaCapaList'
+import { capaListTarget, capaListBack, mockCapaListRow, serverCapaListRow, uniqueCapaRows, readServerCapaList } from './qaCapaList'
 import { createQaCapaList } from './qaCapaListState'
 import { CAPA_STATE } from './qaCapa'
 import { QA_REVIEW } from './reviews'
@@ -75,4 +76,26 @@ describe('공유 CAPA 목록 조회 경합', () => {
     await state.load(); expect(state.failed).toBe(true); expect(state.rows).toEqual([])
     await state.load(); expect(state.failed).toBe(false); expect(state.loaded).toBe(true); expect(state.rows).toEqual([])
   })
+})
+
+
+it('목록 상세 복귀는 같은 QA 계정·사건·제품·배치에만 CAPA 관리로 연결한다', () => {
+  const row = serverCapaListRow(incident()), user = { role: 'quality', personId: 7 }
+  const target = reactive(capaListTarget(row, user))
+  expect(() => structuredClone(target.to.state)).not.toThrow()
+  const data = { incident_id: 1, report: { code: row.code, batch: row.batch } }
+  expect(capaListBack(data, target.to.state, user)).toEqual({ label: 'CAPA 관리', to: { path: '/qa/capa' } })
+  for (const next of [{ ...user, personId: 8 }, { ...user, role: 'process' }]) expect(capaListBack(data, target.to.state, next)).toBeNull()
+  expect(capaListBack({ ...data, incident_id: 2 }, target.to.state, user)).toBeNull()
+  expect(capaListBack({ ...data, report: { ...data.report, batch: 'other' } }, target.to.state, user)).toBeNull()
+  expect(capaListBack(data, {}, user)).toBeNull()
+})
+
+it('신규 대상 갱신은 동일 사건을 중복하지 않고 공유 목록을 교체한다', async () => {
+  const first = serverCapaListRow(incident(1)), next = serverCapaListRow(incident(2))
+  const read = vi.fn().mockResolvedValueOnce([first]).mockResolvedValueOnce(uniqueCapaRows([next, first, next]))
+  const state = createQaCapaList(read, () => 'qa')
+  await state.load(); expect(state.rows.map(row => row.key)).toEqual(['1'])
+  await state.load(); expect(state.rows.map(row => row.key)).toEqual(['2', '1'])
+  expect(state.failed).toBe(false)
 })

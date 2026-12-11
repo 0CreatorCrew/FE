@@ -49,3 +49,29 @@ export const notificationLine = (n, server = false) => !server && !n.revision &&
   ? `타정 수율 ${n.yield.toFixed(3)}, 하한 ${n.limit.toFixed(3)} ${n.kind === INCIDENT_KIND.DEVIATION ? '아래' : '가까움'}` : n.text
 
 export const notificationReturnFocus = (previous, trigger) => previous?.isConnected ? previous : trigger?.isConnected ? trigger : null
+
+// 전면 표시만 결정한다. 알림센터의 색·건수·목적지와 업무 상태는 변경하지 않는다.
+const FRONT_TYPES = new Map([
+  ['수율 일탈', 'deviation'], ['수율 이상', 'trend'],
+  ['RCA 완료', 'analysis'], ['CAPA 완료', 'analysis'], ['유효성 평가', 'analysis'],
+  ['RCA 승인', 'report'], ['CAPA 승인', 'report'], ['CAPA 보고서', 'report'],
+  ['RCA 보고서', 'report'], ['CAPA 수행 완료', 'report'], ['완료 보고서', 'report'], ['CAPA 보고서 승인', 'report'], ['완료보고서 승인', 'report'],
+])
+const FRONT_TITLES = new Map([['RCA 완료', 'RCA 분석 완료'], ['CAPA 완료', 'CAPA 분석 완료'], ['유효성 평가', '유효성 평가 완료'], ['CAPA 보고서 승인', 'CAPA 보고서 승인 완료'], ['완료보고서 승인', '완료 보고서 승인 완료']])
+const FRONT_LABELS = { deviation: '수율 일탈', trend: '이상 추세', report: '보고서 알림', review: '검토 요청', analysis: '분석 완료', revision: '보완 요청', unknown: '알림' }
+export function notificationFront(item, review = false) {
+  if (!item) return null
+  const purpose = item.revision ? 'revision' : item.reviewRequestConfirmed || review && item.reviewStatus === 'pending' ? 'review'
+    : item.frontPurpose ?? FRONT_TYPES.get(item.type) ?? (!item.type && ['deviation', 'trend'].includes(item.kind) ? item.kind : 'unknown')
+  const category = ['deviation', 'trend'].includes(purpose) ? 'yield' : purpose === 'analysis' ? 'analysis' : purpose === 'review' || purpose === 'revision' ? 'review' : purpose === 'report' ? 'report' : 'unknown'
+  const tone = category === 'yield' ? purpose : category === 'unknown' ? 'neutral' : 'primary'
+  const detail = category === 'yield' ? item.yieldDetail : null
+  const value = detail ? detail.yieldPct : category === 'yield' ? item.yield : null
+  const limit = detail ? detail.yieldLowerLimit : category === 'yield' ? item.limit : null
+  const numeric = Number.isFinite(value) && Number.isFinite(limit)
+  const graph = numeric && Array.isArray(item.recent) && item.recent.length >= 4 && item.recent.slice(-4).every(Number.isFinite)
+  const title = (purpose !== 'review' && FRONT_TITLES.get(item.type)) || item.popupTitle || item.title || FRONT_LABELS[purpose] || FRONT_LABELS.unknown
+  return { purpose, category, tone, label: FRONT_LABELS[purpose] ?? FRONT_LABELS.unknown, title,
+    action: item.frontAction ?? (category === 'yield' ? '수율 대시보드에서 보기' : category === 'review' ? '보고서 열기' : category === 'analysis' ? '결과 확인하기' : '지금 확인하기'),
+    measurement: numeric ? { value, limit, process: detail ? detail.processName ?? '공정' : '타정', unit: detail ? detail.unit : '%' } : null, graph }
+}

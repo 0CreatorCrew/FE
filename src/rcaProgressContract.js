@@ -31,6 +31,16 @@ export function readRcaProgress(body, id) {
       && step.data && typeof step.data === 'object' && !Array.isArray(step.data))) throw rcaProgressInvalid()
   return body
 }
+// 진행 6M 한 칸을 어떤 모양으로 그릴지. 대기는 흐리게, 5 Why 중인 칸에는 도는 빛, 견주거나 겹침을 보는 칸은 도는 고리,
+// 결과가 나온 칸은 원인으로 채택된 것(cause_label)만 도드라지고 나머지는 평평하게 판정 글자만 보인다
+export function rcaCellView(cell) {
+  const status = cell?.status
+  if (status === '대기') return { tone: 'wait', text: status }
+  if (status === '5 Why 중') return { tone: 'busy', text: status, beam: true }
+  if (status === '수율과 견주는 중' || status === '겹치는지 확인 중') return { tone: 'busy', text: status, spin: true }
+  if (status === '결과') return cell.cause_label ? { tone: 'cause', text: cell.cause_label } : { tone: 'flat', text: cell.review_status ?? status }
+  return { tone: 'plain', text: status ?? '' }
+}
 export function rcaProgressTitle(snapshot) {
   return { [RCA_RUN_STATUS.RUNNING]: 'RCA Agent가 분석하는 중', [RCA_RUN_STATUS.DONE]: 'RCA 분석 완료',
     [RCA_RUN_STATUS.FAILED]: 'RCA 분석 실패', [RCA_RUN_STATUS.CANCELLED]: 'RCA 분석 취소' }[snapshot?.run.status] ?? ''

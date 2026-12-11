@@ -8,29 +8,36 @@ import { auth, AUTH_STATE } from '../auth'
 import { captureNotificationNavigation } from '../notificationNavigation'
 import { alarm as processAlarm, alarmTarget } from '../alarm'
 import AlarmMail from './AlarmMail.vue'
+import { notificationFront } from '../notificationPresentation'
+import { askChartReplay } from '../chartReplay'
 
-const props = defineProps({ source: { type: Object, default: () => processAlarm }, review: Boolean })
+const props = defineProps({ source: { type: Object, default: () => processAlarm }, review: Boolean, preview: Boolean })
 const item = computed(() => props.source.item)
-const documentNotice = computed(() => props.source.server || props.review || !!item.value?.revision)
+const presentation = computed(() => notificationFront(item.value, props.review))
+const documentNotice = computed(() => presentation.value?.category !== 'yield')
 const router = useRouter(), route = useRoute()
 let mounted = true
 onBeforeUnmount(() => { mounted = false })
 const go = ref(null)
-const batch = computed(() => String(item.value?.batch ?? item.value?.title.match(/\d+/)?.[0] ?? ''))
-const yieldNow = computed(() => item.value?.yield ?? null)
-const LIMIT = computed(() => item.value?.limit ?? null) // 제품마다 다른 하한. 알림이 같이 준다
-// 그림과 숫자는 수율, 하한, 앞 배치 수율이 다 있을 때만 그린다. 하나라도 없으면 알림의 글만 보인다
-const full = computed(() => !documentNotice.value && yieldNow.value != null && LIMIT.value != null && item.value?.recent?.length >= 4)
+const yieldNow = computed(() => presentation.value?.measurement?.value ?? null)
+const LIMIT = computed(() => presentation.value?.measurement?.limit ?? null)
+const full = computed(() => presentation.value?.graph)
+// 그래프 다시 펴기는 도착한 곳이 수율 대시보드일 때만 청한다(보고서로 가는 알림이면 떠나는 그래프가 한 번 더 펴지지 않게)
+const onYieldDashboard = () => /\/monitoring$/.test(router.currentRoute.value.path)
 async function open() {
   const request = item.value, isDocument = documentNotice.value
   if (!request) return
+  if (props.preview) { props.source.close(); return }
   if (props.source.server) {
     const navigation = captureNotificationNavigation(api, router, auth, route, () => mounted && props.source.active && props.source.item?.id === request.id, AUTH_STATE.READY)
-    await props.source.visit(request, navigation); return
+    await props.source.visit(request, navigation)
+    if (onYieldDashboard()) askChartReplay()
+    return
   }
   if (isDocument && !(await props.source.visit(request))) return
   if (!isDocument) void props.source.close()
   await router.push(alarmTarget(request, props.review))
+  if (onYieldDashboard()) askChartReplay()
 }
 
 const box = ref(null)
@@ -65,7 +72,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 <template>
   <Transition name="alarm">
-    <div v-if="item" class="veil" :class="[item.kind, { 'alarm-unlinked': documentNotice && !item.kind && !item.revision, 'alarm-revision': item.revision }]" @click.self="props.source.close()">
+    <div v-if="item" class="veil" :class="[presentation.tone]" @click.self="props.source.close()">
       <i class="aura" aria-hidden="true"></i>
       <section ref="box" class="box" role="alertdialog" aria-modal="true" aria-labelledby="alarm-head" aria-describedby="alarm-text">
         <!-- 그림: 옅은 빛 번짐 위에서 봉투가 열리고 수율 그래프가 적힌 쪽지가 올라온다 -->
@@ -73,23 +80,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <i class="glow g1"></i><i class="glow g2"></i>
           <i class="beam b1"></i>
           <i class="halo"></i>
-          <AlarmMail v-if="documentNotice || full" :key="documentNotice ? item.id : batch" :request="documentNotice ? item : undefined" :value="yieldNow" :limit="LIMIT" :recent="item.recent" />
+          <AlarmMail :key="item.id" :request="full ? undefined : { ...item, category: presentation.category }" :tone="presentation.tone" :value="yieldNow" :limit="LIMIT" :recent="item.recent" />
         </div>
-        <h2 id="alarm-head">{{ source.server ? item.popupTitle : documentNotice ? item.title : `Batch ${batch} 수율 일탈` }}</h2>
-        <!-- 수율 일탈은 숫자 둘을 나란히: 이번 수율과 하한, 그리고 얼마나 낮은지 -->
-        <div v-if="!documentNotice && full" id="alarm-text" class="alarm-nums num">
-          <p class="now"><small>타정 수율</small><b>{{ yieldNow.toFixed(3) }}</b></p>
+        <h2 id="alarm-head">{{ presentation.title }}</h2>
+        <p class="alarm-purpose">{{ presentation.label }}</p>
+        <div v-if="presentation.measurement" id="alarm-text" class="alarm-nums num">
+          <p class="now"><small>{{ presentation.measurement.process }} 수율</small><b>{{ yieldNow.toFixed(3) }} {{ presentation.measurement.unit }}</b></p>
           <i aria-hidden="true"></i>
-          <p><small>하한</small><b>{{ LIMIT.toFixed(3) }}</b></p>
-          <span class="alarm-gap">하한보다 {{ (LIMIT - yieldNow).toFixed(3) }} 낮음</span>
+          <p><small>하한</small><b>{{ LIMIT.toFixed(3) }} {{ presentation.measurement.unit }}</b></p>
+          <span class="alarm-gap">{{ item.text }}</span>
         </div>
         <p v-else id="alarm-text" class="text num">{{ item.text }}</p>
         <p v-if="source.server" class="alarm-identity num">Batch {{ item.target.batchNo }}<template v-if="item.target.processName"> / {{ item.target.processName }}</template></p>
         <p v-else-if="documentNotice" class="alarm-identity num">Code {{ item.code }}, Batch {{ item.batch }}<br>{{ item.docNo }}</p>
-        <p v-if="source.server && source.message(item.id)" class="alarm-entry-message" role="status">{{ source.message(item.id) }}</p>
+        <p v-if="source.server && source.message?.(item.id)" class="alarm-entry-message" role="status">{{ source.message(item.id) }}</p>
         <div class="acts">
           <button type="button" class="later" :disabled="source.processing" @click="props.source.close()">나중에 보기</button>
-          <button ref="go" type="button" class="go" :disabled="source.processing" @click="open"><span>{{ documentNotice ? item.frontAction ?? '지금 확인하기' : '지금 확인하기' }}</span><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4 9h10M10 5l4 4-4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+          <button ref="go" type="button" class="go" :disabled="source.processing" @click="open"><span>{{ presentation.action }}</span><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M4 9h10M10 5l4 4-4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
         </div>
       </section>
     </div>
@@ -98,17 +105,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 <style scoped>
 .alarm-entry-message { color: var(--status-danger-strong); font-size: var(--font-14); }
-.veil { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 24px; background: rgba(8, 10, 18, 0.76); --b1: #ff8a93; --b2: #f04452; --tint: #ffe3e5; --tint2: #e8f3ff; --dot1: #ff8f98; --dot2: #e42939; }
+.veil { position: fixed; inset: 0; z-index: 90; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: var(--space-24); background: rgba(8, 10, 18, 0.76); --b1: var(--status-danger-surface); --b2: var(--status-danger); --tint: var(--status-danger-surface); --tint2: var(--action-primary-tint); }
 .veil.trend { --b1: var(--status-warn-surface); --b2: var(--status-warn); --tint: var(--status-warn-surface); --on: var(--text-primary); }
-.veil.alarm-unlinked { --b1: var(--surface-muted); --b2: var(--text-secondary); --tint: var(--surface-muted); }
-.veil.alarm-revision { --b1: var(--action-primary-tint); --b2: var(--action-primary-pressed); --tint: var(--action-primary-tint); --on: var(--text-on-accent); }
+.veil.neutral { --b1: var(--surface-muted); --b2: var(--text-secondary); --tint: var(--surface-muted); }
+.veil.primary { --b1: var(--action-primary-tint); --b2: var(--action-primary-pressed); --tint: var(--action-primary-tint); --on: var(--text-on-accent); }
+.alarm-purpose { margin: var(--space-8) 0; color: var(--text-secondary); font-size: var(--font-14); }
 .alarm-identity { margin-top: var(--space-12); color: var(--text-secondary); font-size: var(--font-14); line-height: 1.6; overflow-wrap: anywhere; }
-.box { position: relative; width: min(420px, 100%); max-height: calc(100dvh - var(--space-24) * 2); overflow-y: auto; padding: 0 20px 20px; border-radius: 32px; background: #fff; box-shadow: 0 30px 70px -24px rgba(25, 31, 40, 0.38), 0 0 0 1px rgba(2, 32, 71, 0.04); text-align: center; }
+.box { min-width: 0; justify-self: center; position: relative; width: min(420px, 100%); max-height: calc(100dvh - var(--space-24) * 2); overflow-y: auto; padding: 0 20px 20px; border-radius: var(--radius-24); background: #fff; box-shadow: 0 30px 70px -24px rgba(25, 31, 40, 0.38), 0 0 0 1px rgba(2, 32, 71, 0.04); text-align: center; }
 .art { position: relative; height: 240px; margin: 0 -20px 22px; isolation: isolate; display: grid; place-items: center; background: linear-gradient(180deg, #f6f8fc 0%, #fbfcfe 100%); overflow: hidden; }
 .glow { position: absolute; border-radius: 50%; filter: blur(26px); }
 .glow.g1 { width: 220px; height: 170px; left: 50px; top: 36px; background: var(--tint); opacity: 0.95; animation: drift 5s ease-in-out 4 alternate; }
 .glow.g2 { width: 190px; height: 150px; right: 44px; bottom: 16px; background: var(--tint2); opacity: 0.9; animation: drift 6s ease-in-out 3 alternate-reverse; }
-.box h2 { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em; color: #191f28; }
+.box h2 { overflow-wrap: anywhere; margin: 0; font-size: 24px; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em; color: #191f28; }
 .text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: calc(var(--space-24) * 6); overflow-y: auto; margin: 8px 0 0; font-size: 17px; font-weight: 500; line-height: 1.5; color: #6b7684; }
 .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 26px; }
 .acts button { height: 56px; border: 0; border-radius: 16px; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; transition: transform 0.1s ease-in-out, filter 0.1s ease-in-out, box-shadow 0.2s ease; }
@@ -153,13 +161,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </style>
 
 <style scoped>
-.alarm-nums { margin-top: 14px; display: grid; grid-template-columns: 1fr 1px 1fr; align-items: center; row-gap: 12px; padding: 14px 8px 12px; border-radius: 18px; background: #f9fafb; }
+.alarm-nums { margin-top: 14px; display: grid; grid-template-columns: 1fr 1px 1fr; align-items: center; row-gap: 12px; padding: 14px 8px 12px; border-radius: var(--radius-16); background: #f9fafb; }
 .alarm-nums p { margin: 0; display: grid; gap: 2px; justify-items: center; }
 .alarm-nums small { font-size: 13px; font-weight: 500; color: #8b95a1; }
 .alarm-nums b { font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; color: #333d4b; }
 .alarm-nums p.now b { color: var(--b2); }
 .alarm-nums > i { width: 1px; height: 34px; background: #e5e8eb; }
-.alarm-gap { grid-column: 1 / -1; justify-self: center; padding: 4px 12px; border-radius: 9px; background: color-mix(in srgb, var(--b2) 14%, transparent); color: #d22030; font-size: 14px; font-weight: 700; }
+.alarm-gap { grid-column: 1 / -1; justify-self: center; padding: 4px 12px; border-radius: var(--radius-8); background: color-mix(in srgb, var(--b2) 14%, transparent); color: var(--text-secondary); font-size: 14px; font-weight: 700; }
 /* 가벼움: 빛줄기는 한 겹만, 미리 올려 두는 층은 하나만 */
 .halo, .aura { will-change: auto; }
 /* 나타나고 사라지는 움직임. 이름이 템플릿의 name에만 나오므로 지울 때 조심한다 */

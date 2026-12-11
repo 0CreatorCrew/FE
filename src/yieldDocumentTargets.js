@@ -1,11 +1,11 @@
 import { rcaResultPath } from './rcaReadContract'
 import { REAL_RCA_REPORT } from './rcaReportConfig'
 import { ROLE } from './role'
-export function yieldRcaTargets(card, route, quality = false) {
+export function yieldRcaTargets(card, route, quality = false, personId) {
   const result = card?.result
   if (!result) return { report: null, analysis: null }
   const query = { code: card.code, batch: card.no, rcaId: String(result.rca_id), docNo: result.rca_no }
-  return { report: REAL_RCA_REPORT ? { path: `${quality ? '/qa' : ''}/reports/incidents/${result.incident_id}/rca`, query } : null,
+  return { report: REAL_RCA_REPORT ? { path: `${quality ? '/qa' : ''}/reports/incidents/${result.incident_id}/rca`, query, state: { rcaReportOrigin: { personId, incidentId: result.incident_id, code: card.code, batch: card.no, rcaId: result.rca_id, docNo: result.rca_no, path: route.path, query: { ...route.query, code: card.code, batch: card.no } } } } : null,
     analysis: { path: rcaResultPath(result.incident_id, quality), query: { ...route.query, code: card.code, batch: card.no }, state: { rcaAnalysisOrigin: { incidentId: result.incident_id, path: route.path, query: { ...route.query, code: card.code, batch: card.no } } } } }
 }
 export function yieldCapaTarget(card, route, user, quality = false) {

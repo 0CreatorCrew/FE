@@ -7,11 +7,12 @@ import { reportListChanges } from './reportListChanges'
 import { qaNotify } from './qaNotify'
 import { serverNotifications } from './notificationUi'
 import { createReportQueryRefresh } from './reportQueryRefresh'
+import { capaListTarget } from './qaCapaList'
 import { createQaCapaList } from './qaCapaListState'
 
 const owner = () => role.value === ROLE.QUALITY && auth.status === AUTH_STATE.READY && !auth.pending && !auth.reloading && !auth.recoverable && (!REAL_AUTH || auth.user?.role === ROLE.QUALITY)
   ? JSON.stringify([auth.user?.personId, auth.version(), role.version]) : null
-export const qaCapaList = createQaCapaList(options => api.qaCapaList(options), owner)
+export const qaCapaList = createQaCapaList(async options => (await api.qaCapaList(options)).map(row => capaListTarget(row, auth.user)), owner)
 export function useQaCapaList(route) {
   const identity = computed(owner)
   const updates = createReportQueryRefresh(() => qaCapaList.load(), () => identity.value ? { personId: identity.value } : null, () => null)

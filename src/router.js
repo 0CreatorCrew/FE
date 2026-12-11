@@ -47,6 +47,7 @@ const routes = [
   // 옛 주소. 조사 보고서는 보고서 관리 아래에 있다
   { path: '/rca/:batch(\\d+)/report', redirect: (to) => `/reports/${to.params.batch}/rca` },
   // 디자인 토큰과 공통 조각을 한 화면에서 확인한다
+  { path: '/qa/system', component: () => import('./views/DesignSystem.vue'), meta: { title: '디자인 시스템', qa: true } },
   { path: '/system', component: () => import('./views/DesignSystem.vue'), meta: { title: '디자인 시스템' } },
   // 없는 주소는 다른 화면으로 보내지 않고 없다고 알린다
   { path: '/:rest(.*)*', component: () => import('./views/NotFound.vue'), meta: { missing: true } },
@@ -55,7 +56,11 @@ const routes = [
 // 다른 화면으로 옮기면 맨 위에서 시작한다(앞 화면에서 내려 둔 자리가 남아 새 화면이 중간부터 보이던 것을 막는다).
 // 뒤로 가기는 떠날 때의 자리로 돌아가고, 같은 화면에서 고른 값만 바뀔 때(배치 선택, 근거 자료의 탭)는 자리를 그대로 둔다
 const page = (route) => route.params.tab ? route.path.slice(0, route.path.lastIndexOf('/')) : route.path
-const scrollBehavior = (to, from, saved) => saved ?? (page(to) !== page(from) ? { top: 0, left: 0 } : false)
+const scrollBehavior = (to, from, saved) => {
+  // 배치 상세가 자료를 받은 뒤 해당 영역으로 스크롤한다.
+  if (['/monitoring', '/monitoring/history'].includes(to.path) && (window.history.state?.processApprovalRcaFocus || /\/reports\/incidents\/\d+\/rca$/.test(from.path))) return false
+  return saved ?? (page(to) !== page(from) ? { top: 0, left: 0 } : false)
+}
 const router = createRouter({ history: createWebHashHistory(), routes, scrollBehavior })
 const processGuard = createRouteGuard(role, flow, async no => {
   const { api } = await import('./api')

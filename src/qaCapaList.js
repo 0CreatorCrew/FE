@@ -1,3 +1,5 @@
+import { markRaw } from 'vue'
+import { ROLE } from './role'
 import { CAPA_STATE, capaIdentity, capaPath } from './qaCapa'
 import { QA_REVIEW, reviewKey } from './reviews'
 import { capaCauses } from './qaCapaView'
@@ -43,4 +45,18 @@ export async function readServerCapaList(api, options) {
     offset += page.limit; total = page.total
   } while (offset < total)
   return uniqueCapaRows(rows)
+}
+
+export function capaListTarget(row, user) {
+  if (!row.incidentId || user?.role !== ROLE.QUALITY || !user.personId) return row
+  // History state는 반응형 Proxy를 복제할 수 없다.
+  return { ...row, to: markRaw({ ...row.to, state: { qaCapaListOrigin: {
+    personId: user.personId, incidentId: row.incidentId, code: row.code, batch: row.batch,
+  } } }) }
+}
+export function capaListBack(data, state, user) {
+  const origin = state?.qaCapaListOrigin
+  return user?.role === ROLE.QUALITY && user.personId && origin?.personId === user.personId &&
+    origin.incidentId === data?.incident_id && origin.code === data?.report?.code && origin.batch === data?.report?.batch
+    ? { label: 'CAPA 관리', to: { path: '/qa/capa' } } : null
 }

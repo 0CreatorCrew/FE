@@ -49,8 +49,10 @@ const tone = (normal, inverse) => 'var(--' + (props.inverse ? inverse : normal) 
         <rect x="19.6" y="16.4" width="4" height="2.2" rx="1.1" fill="var(--text-on-accent)" />
       </template>
       <template v-else-if="name === 'shield'">
-        <path d="M16 3l10 4v8c0 7-4.4 11.4-10 14V3z" :fill="tone('text-sub-strong', 'text-on-accent')" />
-        <path d="M16 3L6 7v8c0 7 4.4 11.4 10 14V3z" :fill="tone('border-control', 'action-primary-tint')" />
+        <!-- 파란 방패에 확인 표시. 수율 대시보드, RCA 분석 아이콘과 같은 색을 쓴다 -->
+        <path d="M16 3.2c.5 0 1 .1 1.4.3l7.4 3c1 .4 1.7 1.4 1.7 2.5v6.2c0 6.300-3.800 10.800-9.300 13.500a2.700 2.700 0 0 1-2.400 0C9.300 26 5.500 21.500 5.500 15.200V9c0-1.100.7-2.100 1.700-2.500l7.400-3c.4-.2.9-.3 1.400-.3z" :fill="tone('action-primary', 'text-on-accent')" />
+        <path d="M16 3.2c.5 0 1 .1 1.4.3l7.4 3c1 .4 1.7 1.4 1.700 2.500v6.200c0 6.300-3.800 10.800-9.300 13.500-.4.2-.8.3-1.200.3V3.200z" :fill="inverse ? 'color-mix(in srgb, var(--text-on-accent) 78%, var(--action-primary))' : 'var(--action-primary-pressed)'" />
+        <path d="M11.300 15.800l3.300 3.300 6.200-6.600" fill="none" :stroke="inverse ? 'var(--action-primary)' : 'var(--text-on-accent)'" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
       </template>
       <template v-else>
         <path d="M16 4l3.6 7.6 8.4 1-6.2 5.7 1.6 8.3L16 22.4 8.6 26.6l1.6-8.3L4 12.6l8.4-1L16 4z" fill="var(--status-warn)" />

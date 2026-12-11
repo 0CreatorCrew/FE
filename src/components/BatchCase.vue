@@ -129,7 +129,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       <div class="bcase-now">
         <p class="q">{{ processName }} 수율</p>
         <strong class="num" :class="{ red: !summary || measured && g.y < g.limit }">{{ valueText(g.y) }}<i v-if="g.y != null">%</i></strong>
-        <div class="gauge" role="img" :aria-label="processName + ' 수율 ' + valueText(g.y) + ', 하한 ' + valueText(g.limit) + ', ' + differenceText">
+        <div class="gauge" :class="{ 'gauge-ok': measured && g.y >= g.limit }" role="img" :aria-label="processName + ' 수율 ' + valueText(g.y) + ', 하한 ' + valueText(g.limit) + ', ' + differenceText">
           <p v-if="!measured">기록 없음</p>
           <template v-else>
           <p class="gap num" :style="{ left: Math.min(gp(g.y), gp(g.limit)) + '%', width: Math.abs(gp(g.limit) - gp(g.y)) + '%' }"><b>{{ differenceText }}</b></p>
@@ -159,7 +159,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       </template>
       <template v-if="(!stage || stage.id === 'rca') && !loading && !error">
     <!-- 승인하면 Agent가 돈다. 6M 여섯 칸이 차례로 채워지고, 끝나면 그 아래에 원인 후보와 조치가 붙는다 -->
-    <span v-if="recordState && actualRca && !readOnly" ref="approvalRcaAnchor" tabindex="-1" aria-label="RCA 영역" style="scroll-margin-top: 24px; outline: none"></span>
+    <span v-if="recordState && actualRca && !readOnly" ref="approvalRcaAnchor" tabindex="-1" aria-label="RCA 영역" class="bcase-rca-anchor"></span>
     <RcaExecutionPanel v-if="recordState && actualRca && !readOnly" ref="rcaPanel" :remote="actualRca.remote" dashboard :quality="readOnly" :report-to="reportTo" :analysis-to="analysisTo" />
     <section v-else-if="!recordState && analysisVisible" class="bcase-rca" :class="{ 'bcase-run': running }">
       <div class="bcase-think" :class="{ 'bcase-think-run': running }">
@@ -192,7 +192,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       <p v-if="c.rcaWorkflow?.status" class="bcase-revision-status" role="status">{{ c.rcaWorkflow.status }}</p>
       <RcaPanel v-if="done" ref="rcaPanel" :quality="readOnly" :six="c.six" :no="no" :data="c.rcaWorkflow?.status ? c.rcaWorkflow.analysis?.result ?? c.result : c.result" :report-to="c.rcaWorkflow?.status ? c.rcaWorkflow.to : reportTo"  :analysis-to="analysisTo">
         <template v-if="recordState" #actions>
-          <p class="rp-acts"><RouterLink v-if="reportTo" class="btn" :to="reportTo">RCA 보고서 열기</RouterLink><RouterLink v-if="analysisTo" class="btn primary" :to="analysisTo">자세히 보기</RouterLink></p>
+          <p class="rp-acts"><RouterLink v-if="reportTo" class="btn primary btn-lg" :to="reportTo">RCA 보고서 보기</RouterLink><RouterLink v-if="analysisTo" class="btn btn-lg" :to="analysisTo">자세히 보기</RouterLink></p>
         </template>
       </RcaPanel>
     </section>
@@ -242,11 +242,17 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 .kv dd { gap: 10px; font-size: 20px; font-weight: 400; color: var(--ink); white-space: nowrap; }
 .kv dd b { font-weight: 500; }
 .kv dd b.red { color: var(--danger); }
+/* 하한 이상인 정상 배치: 같은 자를 빨강 대신 파랑으로 그린다 */
+.gauge.gauge-ok .gap, .gauge.gauge-ok .gap::before { border-color: var(--action-primary); }
+.gauge.gauge-ok .gap b { color: var(--action-primary-pressed); }
+.gauge.gauge-ok .track .lack { background: color-mix(in srgb, var(--action-primary) 45%, var(--surface-card)); }
+.gauge.gauge-ok .track .me { background: var(--action-primary); box-shadow: 0 0 0 1.5px var(--action-primary); }
 .kv dd i { font-style: normal; color: var(--gray); }
 .kv dd { flex-wrap: wrap; }
 @media (max-width: 1100px) { .glance { grid-template-columns: 1fr; } .bcase-now { padding: 0 0 24px; } .side2 { padding: 0; border-left: 0; } }
 
 .bcase-fail { grid-column: 1 / -1; }
+.bcase-rca-anchor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); scroll-margin-top: 24px; outline: none; }
 .bcase-rca { grid-column: 1 / -1; padding-top: 4px; display: grid; gap: 14px; animation: bcase-in 0.4s ease both; }
 .bcase-think { display: grid; gap: 10px; padding: 4px 0 2px; }
 .bcase-rca.bcase-run { padding: 16px; border-radius: 22px; background: linear-gradient(180deg, #f7f9ff, #fff 60%); }
