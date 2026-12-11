@@ -175,3 +175,44 @@ it('develop의 880~887 표시 줄은 8개 그대로 보존하고 E의 12자리�
   toggle(shown.slots[5], isYieldPlaceholder, clear)
   expect(clear).not.toHaveBeenCalled()
 })
+
+it('G 현재 공정 표시를 E 자리 위에 적용해 851 부재·예정 모두 중복 없이 보존한다', async () => {
+  const { demoCurrentBatchDisplay, demoCurrentBatchConfig } = await import('./demoCurrentBatch')
+  const config = demoCurrentBatchConfig({ VITE_DEMO_CURRENT_BATCH: 'true' })
+  for (const missing of [true, false]) {
+    const rows = Array.from({ length: 12 }, (_, i) => ({ batch_no: String(850 + i), state: i ? '예정' : '정상', yield_pct: i ? null : '98.4' })).filter(
+      (row) => !missing || row.batch_no !== '851',
+    )
+    const [source] = readActiveCampaigns({ product_code: '13', campaigns: [{ campaign_id: 1, campaign_no: '920013', status: '운영 중', batches: rows }] }, '13')
+    const before = structuredClone(source)
+    const view = demoCurrentBatchDisplay(source, '13', config, yieldCampaignDisplay(source).slots)
+    expect(view.batches.map((b) => b.no)).toEqual(Array.from({ length: 12 }, (_, i) => String(850 + i)))
+    expect(view.batches[1]).toMatchObject({ no: '851', demoCurrent: true, placeholder: false, state: 'running', yield: null })
+    expect(isYieldPlaceholder(view.batches[1])).toBe(false)
+    expect(source).toEqual(before)
+    expect(view.sourceRun).toBe(source)
+    expect(summarizeYieldCampaign(view.sourceRun)).toEqual(summarizeYieldCampaign(source))
+    const body = sourceCodeToggle()
+    const clear = vi.fn()
+    new Function('b', 'isYieldPlaceholder', 'clearProcessReturn', body)(view.batches[1], isYieldPlaceholder, clear)
+    expect(clear).not.toHaveBeenCalled()
+  }
+})
+function sourceCodeToggle() {
+  return source.match(/function toggle\(b\) \{([\s\S]*?)\n\}/)[1]
+}
+it.each([
+  ['0', '정상'],
+  ['94.002', '조치 필요'],
+  ['98.3', '종결'],
+])('G 시연 설정이 켜져도 실제851 수율%s·상태%s는 E에서 서버 값으로 유지한다', async (value, state) => {
+  const { demoCurrentBatchDisplay, demoCurrentBatchConfig } = await import('./demoCurrentBatch')
+  const [run] = readActiveCampaigns(
+    { product_code: '13', campaigns: [{ campaign_id: 1, campaign_no: '920013', status: '운영 중', batches: [{ batch_no: '851', state, yield_pct: value }] }] },
+    '13',
+  )
+  const view = demoCurrentBatchDisplay(run, '13', demoCurrentBatchConfig({ VITE_DEMO_CURRENT_BATCH: 'true' }), yieldCampaignDisplay(run).slots)
+  expect(view).toBe(run)
+  expect(yieldCampaignDisplay(view).slots[0]).toMatchObject({ no: '851', yield: Number(value), serverState: state })
+  expect(isYieldPlaceholder(view.batches[0])).toBe(false)
+})
