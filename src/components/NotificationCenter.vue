@@ -24,6 +24,8 @@ onBeforeUnmount(() => { mounted = false })
 const rows = computed(() => notificationRows(props.center.items).map(row => row.n && props.center.server
   ? { ...row, message: props.center.message(row.n.id) } : row))
 const line = n => notificationLine(n, props.center.server)
+// 일반 알림: 수율 알림과 보완 요청이 아닌 것. 서버 알림은 범주로, 품질 담당자 목 알림은 제출 건 연결로 가른다
+const general = n => !n.revision && (n.category ? n.category !== 'yield' : !!n.identity)
 // 공정 알림은 제거하고, 검토 요청은 읽음만 저장해 같은 제출 건을 다시 열 수 있게 한다.
 async function go(n) {
   if (props.center.processing) return
@@ -92,14 +94,14 @@ watch(() => route.query.notify, (v) => { if (props.queryOpen && v && !props.cent
       <TransitionGroup v-else name="nc-cards" tag="div" class="nc-list">
         <template v-for="r in rows" :key="r.key">
           <p v-if="r.day" class="nc-day">{{ r.day }}</p>
-          <article v-else class="nc-card" :class="[r.n.kind, { 'nc-unread-card': r.n.unread, 'nc-revision': r.n.revision, 'nc-general': !r.n.kind && !r.n.revision }]">
-            <span class="nc-icon" :class="r.n.kind && (!r.n.category || r.n.category === 'yield') ? 'nc-warn' : 'nc-unlinked'" aria-hidden="true">
-              <svg v-if="r.n.kind && (!r.n.category || r.n.category === 'yield')" width="30" height="28" viewBox="0 0 52 48"><path class="nc-tri" d="M26 3.5c1.600 0 3 .8 3.800 2.200l19.600 34c1.700 3-.4 6.800-3.900 6.800h-39c-3.500 0-5.600-3.800-3.900-6.800l19.600-34C23 4.300 24.400 3.500 26 3.500z" /><path class="nc-bang" d="M26 17v13" /><circle class="nc-bang-dot" cx="26" cy="37.500" r="2.600" /></svg>
+          <article v-else class="nc-card" :class="[general(r.n) ? null : r.n.kind, { 'nc-unread-card': r.n.unread, 'nc-revision': r.n.revision, 'nc-general': general(r.n) }]">
+            <span class="nc-icon" :class="!general(r.n) && r.n.kind && (!r.n.category || r.n.category === 'yield') ? 'nc-warn' : 'nc-unlinked'" aria-hidden="true">
+              <svg v-if="!general(r.n) && r.n.kind && (!r.n.category || r.n.category === 'yield')" width="30" height="28" viewBox="0 0 52 48"><path class="nc-tri" d="M26 3.5c1.600 0 3 .8 3.800 2.200l19.600 34c1.700 3-.4 6.800-3.900 6.800h-39c-3.500 0-5.600-3.800-3.900-6.800l19.600-34C23 4.300 24.400 3.500 26 3.500z" /><path class="nc-bang" d="M26 17v13" /><circle class="nc-bang-dot" cx="26" cy="37.500" r="2.600" /></svg>
               <svg v-else-if="r.n.category === 'analysis'" width="30" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6" /><path d="m15 15 6 6M6 12l3-4 3 2 2-3" /></svg>
               <svg v-else width="30" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6" /></svg>
             </span>
             <div class="nc-text">
-              <div class="nc-head"><b><span v-if="r.n.unread" class="nc-unread" role="img" aria-label="읽지 않음"></span>{{ r.n.title }}<small v-if="center.server && r.n.kind" class="nc-read-state">{{ r.n.read ? '읽음' : '읽지 않음' }}</small></b><time v-if="r.n.time" :datetime="r.n.createdAt">{{ r.n.time }}</time><span v-else class="nc-time">일시 기록 없음</span></div>
+              <div class="nc-head"><b><span v-if="r.n.unread" class="nc-unread" role="img" aria-label="읽지 않음"></span>{{ r.n.title }}<small v-if="center.server && !general(r.n)" class="nc-read-state">{{ r.n.read ? '읽음' : '읽지 않음' }}</small></b><time v-if="r.n.time" :datetime="r.n.createdAt">{{ r.n.time }}</time><span v-else class="nc-time">일시 기록 없음</span></div>
               <p>{{ r.n.brief ?? line(r.n) }}</p>
               <ul v-if="r.n.more?.length" class="nc-more"><li v-for="m in r.n.more" :key="m">{{ m }}</li></ul>
               <button type="button" class="nc-action" :aria-label="r.n.title + ' ' + r.n.action" :disabled="center.processing" @click="go(r.n)">{{ r.n.action }}<svg width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 1l5 5-5 5" /></svg></button>
