@@ -61,7 +61,7 @@ const parseEvidenceQuery = (value) => {
 
 export function capaEvidenceState(record, query = {}) {
   const cause = selectedCapaCause(record, query.capaCause)
-  const scope = record?.identity && cause ? JSON.stringify([reviewKey(record.identity), cause.id]) : null
+  const scope = record?.identity && cause ? JSON.stringify([record.real ? [record.incidentId, record.identity.code, record.identity.batch, record.identity.docNo] : reviewKey(record.identity), cause.id]) : null
   const documents = cause?.documents ?? []
   // 기존 id는 문서 종류로도 쓰인다. 같은 문서를 인용한 별도 근거는 위치·발췌로 구분한다.
   const items = documents.map((doc) => ({

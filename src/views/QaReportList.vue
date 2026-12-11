@@ -55,5 +55,5 @@ function changeSort(key) { direction.value = sort.value === key && direction.val
 
 <template>
   <TopBar :crumbs="[{ label: '보고서 관리' }]" />
-  <ReportListPanel ref="panel" id-prefix="qa-reports" :cards="cards" :rows="rows" :columns="columns" :document-columns="documentColumns" :filter-options="options" :filter-values="filters" :opened="opened" :sort-key="sort" :direction="direction" :search="query" search-label="문서번호, 제품 코드, 배치 검색" :pending="filters.pending" pending-label="처리 필요" :loading="loading" :error="error" :empty-text="emptyText" @retry="reload" @summary="pickSummary" @filter="applyFilter" @pending="filters = { ...filters, pending: $event }" @search="query = $event" @sort="changeSort" @toggle="toggle" />
+  <ReportListPanel ref="panel" id-prefix="qa-reports" :cards="cards" :rows="rows" :columns="columns" :document-columns="documentColumns" :filter-options="options" :filter-values="filters" :opened="opened" :sort-key="sort" :direction="direction" :search="query" search-label="문서번호, 제품 코드, 배치 검색" :pending="filters.pending" pending-label="처리 필요" :loading="loading" :confirmation-ready="!stale" :error="error" :empty-text="emptyText" @retry="reload" @summary="pickSummary" @filter="applyFilter" @pending="filters = { ...filters, pending: $event }" @search="query = $event" @sort="changeSort" @toggle="toggle" />
 </template>

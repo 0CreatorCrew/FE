@@ -8,8 +8,8 @@ const emit = defineEmits(['select'])
 const chosen = computed(() => props.selected === undefined ? similar.no : props.selected)
 const open = ref(false)
 const root = ref(null)
-const label = computed(() => (chosen.value == null ? '선택 안 됨' : 'Batch ' + chosen.value))
-const options = computed(() => [{ no: null, name: '비교 안 함' }, ...props.cases.map((k) => ({ no: k.no, name: 'Batch ' + k.no, why: k.why }))])
+const label = computed(() => (chosen.value == null ? '선택 안 됨' : props.cases.find(item => item.no === chosen.value)?.label ?? ('Batch ' + chosen.value)))
+const options = computed(() => [{ no: null, name: '비교 안 함' }, ...props.cases.map((k) => ({ no: k.no, name: k.label ?? ('Batch ' + k.no), why: k.why }))])
 function pick(no) { if (props.selected === undefined) { similar.shut = false; similar.no = no } else emit('select', no); open.value = false }
 function outside(e) { if (open.value && !root.value?.contains(e.target)) open.value = false }
 onMounted(() => document.addEventListener('pointerdown', outside))

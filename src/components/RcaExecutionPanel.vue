@@ -7,7 +7,7 @@ import AgentBeam from './AgentBeam.vue'
 import { rcaResultNotice, rcaResultPath, RCA_CATEGORIES, RCA_RUN_STATUS } from '../rcaReadContract'
 import { RCA_CONNECTION, rcaCellView, rcaProgressTitle, rcaProgressMessage } from '../rcaProgressContract'
 
-const props = defineProps({ remote: { type: Object, required: true }, dashboard: Boolean, quality: Boolean, reportTo: [String, Object], analysisTo: [String, Object] })
+const props = defineProps({ remote: { type: Object, required: true }, dashboard: Boolean, reportPrimary: { type: Boolean, default: true }, quality: Boolean, reportTo: [String, Object], analysisTo: [String, Object] })
 const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
 const openLog = ref(false), resultPanel = ref(null)
 defineExpose({ titleElement: computed(() => resultPanel.value?.titleElement) })
@@ -27,7 +27,7 @@ const cells = computed(() => (snapshot.value?.six_m ?? RCA_CATEGORIES.map(item =
 </script>
 
 <template>
-  <div class="rca-execution">
+  <div class="rca-execution" :inert="remote.loading && !!result" :aria-busy="remote.loading">
     <section v-if="starting || snapshot && (snapshot.run.status !== RCA_RUN_STATUS.DONE || !result || remote.error || notice)" class="rca-run" :class="{ card: running || starting }" aria-label="RCA 실행 진행">
       <div class="rca-think" :class="{ 'rca-think-run': running || starting }">
         <button class="rca-run-title" :class="{ on: running || starting }" type="button" :disabled="running || starting" :aria-expanded="running || starting || openLog" @click="openLog = !openLog">
@@ -54,10 +54,10 @@ const cells = computed(() => (snapshot.value?.six_m ?? RCA_CATEGORIES.map(item =
     <p v-if="message" class="rca-closed" role="status">{{ message }}<button v-if="progress.connection === RCA_CONNECTION.ERROR || remote.awaitingRun && !snapshot" type="button" class="btn small" @click="remote.reload">진행 다시 연결</button></p>
     <template v-if="showResult">
       <LoadFail v-if="remote.error" :error="remote.error" @retry="remote.reload" />
-      <RcaSk v-else-if="remote.loading" />
+      <RcaSk v-else-if="remote.loading && !result" />
       <p v-else-if="notice" class="rca-closed" role="status">{{ notice }}<button type="button" class="btn small" @click="remote.reload">다시 불러오기</button></p>
       <template v-else-if="result">
-        <RcaPanel ref="resultPanel" detail :dashboard="dashboard" :no="result.batch" :data="result" :whys="result.whys" :six="result.six" :quality="quality" :report-to="reportTo"><template v-if="dashboard" #actions><p class="execution-actions"><RouterLink v-if="analysisDestination" class="btn primary" :to="analysisDestination">자세히 보기</RouterLink><RouterLink v-if="reportTo" class="btn" :to="reportTo">RCA 보고서 보기</RouterLink></p></template></RcaPanel>
+        <RcaPanel ref="resultPanel" detail :dashboard="dashboard" :no="result.batch" :data="result" :whys="result.whys" :six="result.six" :quality="quality" :report-to="reportTo"><template v-if="dashboard" #actions><p class="execution-actions"><RouterLink v-if="analysisDestination" class="btn btn-lg" :to="analysisDestination">자세히 보기</RouterLink><RouterLink v-if="reportTo" class="btn btn-lg" :class="{ primary: reportPrimary }" :to="reportTo">RCA 보고서 보기</RouterLink></p></template></RcaPanel>
         <p v-if="!result.run && progress.connection !== RCA_CONNECTION.MISSING" class="rca-closed">실행 기록 없음</p>
       </template>
     </template>

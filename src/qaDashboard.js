@@ -122,7 +122,7 @@ export function capaBackLink(request, query = {}, state = {}) {
 export function capaEvaluationBackLink(identity, query = {}, state = {}) {
   const request = { report: identity, id: identity.submission }
   const back = capaBackLink(request, query, state)
-  return { label: '수율 대시보드', to: { ...back.to, state: { ...back.to.state, qaCapaFocus: capaIdentity(request) } } }
+  return { label: '수율 대시보드', to: { ...back.to, state: { ...back.to.state, qaCapaFocus: capaIdentity(request), qaCapaFocusStage: QA_FOCUS_STAGE.CAPA } } }
 }
 export function completionReportBackLink(saved, query = {}, state = {}) {
   if (saved?.status !== COMPLETION_REPORT_STATE.COMPLETED || !canWriteCompletionReport(saved.source)) throw new Error('작성 완료된 완료 보고서를 확인해 주세요')

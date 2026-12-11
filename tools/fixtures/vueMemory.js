@@ -9,7 +9,8 @@ export function compileView(name, modules) {
     components.set(name, compileScript(part, { id: name, inlineTemplate: true }).content)
   }
   const bindings = {}, source = components.get(name).replace(/^import\s+([\s\S]*?)\s+from\s+['"]([^'"]+)['"];?\s*$/gm, (_, clause, from) => {
-    const module = from === 'vue' ? { ...Vue, ...modules.vue } : modules[from]
+    // 들어오는 움직임 장치는 화면 내용과 무관하므로 따로 등록하지 않아도 움직임 없는 상태로 채운다
+    const module = from === 'vue' ? { ...Vue, ...modules.vue } : modules[from] ?? (from === '../entrance' ? { useEntrance: () => Vue.ref(false), firstEntrance: () => false, entranceOnce: () => () => false, nextVisit() {} } : undefined)
     if (!module) throw new Error('Missing isolated test module: ' + from)
     if (clause.trim().startsWith('{')) for (const entry of clause.trim().slice(1, -1).split(',').filter(Boolean)) {
       const [imported, local = imported] = entry.trim().split(/\s+as\s+/); bindings[local] = module[imported]

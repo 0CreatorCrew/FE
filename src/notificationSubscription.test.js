@@ -160,7 +160,8 @@ it('팝업은 같은 수신자 자료라도 서버 유형·제목을 임의 필�
   connections[0].handlers.onEvent({ notification: { ...item(31), type: '서버가 확정할 유형', popupTitle: '실제 제목', text: '실제 요약' }, unreadCount: 999 })
   expect(center.alarm.item).toMatchObject({ popupTitle: '실제 제목', text: '실제 요약' })
   center.suspend(7, 1, 'process'); expect(center.alarm.item).toBeNull()
-  center.setUser(7, 1, 'process'); await flush(); emit(connections[0], 999); expect(center.alarm.item).toBeNull()
+  center.setUser(7, 1, 'process'); await flush(); emit(connections[0], 999); expect(center.alarm.item).toMatchObject({ id: 31 })
+  expect(center.items.some(item => item.id === 999)).toBe(false)
   api.notificationPage.mockResolvedValue(page(8)); center.setUser(8, 2, 'quality'); await flush()
   expect(center.alarm.item).toBeNull(); expect(center.items.every(n => n.recipientId === 8)).toBe(true)
 })
@@ -184,5 +185,29 @@ it('숨김 이벤트도 cursor를 전진시키고 재접속에서 다시 팝업�
   connections[0].pending.resolve(); await flush(); await vi.advanceTimersByTimeAsync(3000)
   expect(connections[1].options.afterId).toBe(200)
   connections[1].handlers.onEvent({ notification: { ...item(200), type: 'CAPA 완료' }, unreadCount: 999 })
+  expect(center.alarm.item).toBeNull()
+})
+
+it('공정 새 수율 일탈 SSE는 전면 알림으로 전달하고 동일 이벤트는 반복하지 않는다', async () => {
+  const { center, connections } = setup()
+  center.setUser(7, 1, 'process'); await flush()
+  const notification = { ...item(83), type: '수율 일탈', kind: 'deviation',
+    target: { batchNo: '851', orderId: 41, incidentId: 10, report: 'incident' } }
+  connections[0].handlers.onEvent({ notification, unreadCount: 1 }); await flush()
+  expect(center.alarm.item).toMatchObject({ id: 83, type: '수율 일탈' })
+  center.alarm.close()
+  connections[0].handlers.onEvent({ notification, unreadCount: 1 }); await flush()
+  expect(center.alarm.item).toBeNull()
+})
+
+
+it('닫은 일탈 전면 알림은 같은 계정 인증 복구 뒤 재표시하지 않는다', async () => {
+  const { center, connections } = setup()
+  center.setUser(7, 1, 'process'); await flush()
+  connections[0].handlers.onEvent({ notification: { ...item(83), type: '수율 일탈', target: { batchNo: '851', report: 'incident', incidentId: 10 } }, unreadCount: 1 })
+  expect(center.alarm.item?.id).toBe(83)
+  center.alarm.close()
+  center.suspend(7, 1, 'process')
+  center.setUser(7, 1, 'process'); await flush()
   expect(center.alarm.item).toBeNull()
 })

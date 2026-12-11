@@ -1,3 +1,4 @@
+import { mockCapaListRow, readServerCapaList, uniqueCapaRows } from './qaCapaList'
 import { restartRcaAnalysis, createRcaReadApi } from './rcaReadApi'
 import { createRcaReportApi } from './rcaReportApi'
 import { REAL_RCA_REPORT } from './rcaReportConfig'
@@ -45,6 +46,7 @@ import { pickHistory } from './yieldHistory'
 import { yieldBatchCardApi } from './yieldBatchCard'
 import { yieldDashboardApi } from './yieldDashboardApi'
 import { REAL_YIELD } from './yieldConfig'
+import { withDemoBatchCard, withDemoCampaign, withDemoHistory } from './demoCampaign'
 import { REAL_INCIDENT_REPORT } from './incidentReportConfig'
 import { createIncidentReportApi } from './incidentReportApi'
 import { readNotificationPage, readNotificationCount, readNotificationReceipt, requireNotificationId, readNotificationBatch, readNotificationEvent, requireNotificationCursor } from './notificationData'
@@ -271,7 +273,7 @@ const mock = {
     const saved = report ? incidentStore().get(report) : null
     if (report) receiveIncidentStatus({ ...report, incidentRevision: saved?.revision ?? 0, incidentApproved: saved?.approved ?? flow.confirmed })
     const workflow = await processRcaWorkflow(batch)
-    return wait(body ? { ...body, rcaWorkflow: workflow ? { status: workflow.status, to: workflow.to, analysis: workflow.request.analysis ?? null } : null, incidentIdentity: report ? { code: report.code, batch: report.batch, docNo: report.docNo } : null } : null, 450)
+    return wait(body ? { ...body, rcaWorkflow: workflow ? { status: workflow.status, approved: workflow.request.review?.status === 'approved', to: workflow.to, analysis: workflow.request.analysis ?? null } : null, incidentIdentity: report ? { code: report.code, batch: report.batch, docNo: report.docNo } : null } : null, 450)
   },
   rca: async (batch) => wait((await processRcaScenario(batch))?.analysis ?? (await load.rca()).rca[batch] ?? null),
   rcaSources: async (batch) => wait((await load.sources()).sources[batch] ?? null),
@@ -400,6 +402,10 @@ const mock = {
       if (!record?.actionResult || record.runId !== identity.runId || record.actionResult.id !== identity.resultId) throw new Error('해당 실행의 조치 결과가 없습니다')
     }
     return createQaNoticeStore(businessStorage).mark(identity, action)
+  },
+  qaCapaList: async () => {
+    const requests = (await qaRequests()).filter(request => request.review.status === QA_REVIEW.APPROVED)
+    return uniqueCapaRows(await Promise.all(requests.map(async request => mockCapaListRow(request, await readQaCapa(request)))))
   },
   qaSubmissions: async () => wait(await qaRequests()),
   qaReports: async () => {
@@ -552,7 +558,8 @@ api.restartRcaAnalysis = (...args) => REAL_RCA_READ ? restartRcaAnalysis(...args
 api.rcaResult = (...args) => REAL_RCA_READ ? rcaRead.result(...args) : unavailable()
 api.rcaEvidence = (...args) => REAL_RCA_READ ? rcaRead.evidence(...args) : unavailable()
 api.rcaEvents = (...args) => REAL_RCA_READ ? streamRcaProgress(...args) : unavailable()
-if (REAL_YIELD) Object.assign(api, { yieldBatchCard: yieldBatchCardApi, yieldProducts: yieldDashboardApi.products, monitoring: real.monitoring, yieldHistory: real.yieldHistory })
+// 서버 캠페인 아래에 합성 캠페인(880~887)을 하나 붙인다. 끄려면 VITE_DEMO_CAMPAIGN=off (demoCampaign.js)
+if (REAL_YIELD) Object.assign(api, { yieldBatchCard: withDemoBatchCard(yieldBatchCardApi), yieldProducts: yieldDashboardApi.products, monitoring: withDemoCampaign(real.monitoring), yieldHistory: withDemoHistory(real.yieldHistory) })
 // 배열을 쓰는 기존 화면과 분리한다. all이나 화면의 로그인 역할로 실제 알림을 켜지 않는다.
 const notificationRequest = (request) => REAL_NOTIFICATIONS ? request() : unavailable()
 api.notificationPage = (query = {}, options) => notificationRequest(async () => readNotificationPage(
@@ -596,6 +603,8 @@ for (const [name, call] of Object.entries({ saveCompletionReport: capaFinalRepor
 for (const [name, call] of Object.entries({ saveCapaPlan: capaFinalReportApi.savePlan, approveCapaPlan: capaFinalReportApi.approvePlan })) {
   api[name] = REAL.has(name) ? qualityCapaWrite(call) : unavailable
 }
+// CAPA 상세와 동일한 업무 모드를 사용한다. 실제 조회 실패는 mock으로 대체하지 않는다.
+api.qaCapaList = REAL.has('capaReport') ? options => readServerCapaList(api, options) : mock.qaCapaList
 // 네 인증 API는 업무 API 선택과 독립적이다. 실제 실패를 mock으로 바꾸지 않는다.
 api.login = REAL_AUTH ? real.login : mock.login
 api.authStatus = real.authStatus
@@ -719,3 +728,5 @@ export function useLoad(fn, { sk = true } = {}) {
   run()
   return { data, loading, error, stale, reload: () => run(), refresh: () => run(true) }
 }
+
+api.sidebarHistory = async options => (await import('./sidebarHistoryData')).readSidebarCatalog(api, options)

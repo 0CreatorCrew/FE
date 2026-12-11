@@ -292,7 +292,7 @@ it('평가 API에서 받은 반응형 식별자도 브라우저 history에 복�
   const { capaEvaluationBackLink } = await import('./qaDashboard')
   const identity = reactive({ code: 13, batch: 851, docNo: 'RCA-851', submission: 'sent' })
   const back = capaEvaluationBackLink(identity)
-  expect(structuredClone(back.to.state)).toEqual({ qaCapaFocus: { code: 13, batch: 851, docNo: 'RCA-851', submission: 'sent' } })
+  expect(structuredClone(back.to.state)).toEqual({ qaCapaFocus: { code: 13, batch: 851, docNo: 'RCA-851', submission: 'sent' }, qaCapaFocusStage: 'capa' })
   identity.batch = 852
   expect(back.to.state.qaCapaFocus.batch).toBe(851)
 })

@@ -9,6 +9,7 @@ export function createNotificationAlarm(requests, context, visit, message) {
     get active() { return context.active },
     get processing() { return context.processing },
     get item() {
+      if (!context.active) return null
       const item = state.queue[0]
       return item ? notificationRow(requests.items.find(value => value.id === item.id) ?? item) : null
     },
@@ -18,7 +19,6 @@ export function createNotificationAlarm(requests, context, visit, message) {
     },
     close() { if (context.processing) return false; state.queue.shift(); return true },
     remove(id) { state.queue = state.queue.filter(item => item.id !== id) },
-    suspend() { state.queue = [] },
     reset() { state.queue = []; seen.clear() },
     visit, message,
   }
