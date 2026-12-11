@@ -73,7 +73,7 @@ watch([c, approvalRcaAnchor], async () => {
   const focus = window.history.state?.processApprovalRcaFocus, element = approvalRcaAnchor.value
   if (props.readOnly || !focus || card !== c.value || !element?.isConnected || auth.user?.role !== 'process' ||
       focus.incidentId !== card?.incident?.incident_id || focus.code !== card.code || focus.batch !== card.no) return
-  element.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  element.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
   element.focus({ preventScroll: true })
   const state = { ...window.history.state }; delete state.processApprovalRcaFocus
   window.history.replaceState(state, '')
