@@ -1066,3 +1066,7 @@ npm run dev -- --host 127.0.0.1 --port 5200 --strictPort
 ## #132 전면 알림 유형별 표시
 
 공정 `/system`, QA `/qa/system`에서 같은 Alarm/AlarmMail의 격리 견본을 확인한다. 견본의 mock/API는 자료 형태만 다르며 실제 큐·읽음·업무 요청을 변경하지 않는다. 유형별 조사·기존 역할 정책·설정·검증 범위는 [전면 알림 검토](docs/front-notification-presentation.md)를 따른다.
+
+## #142 CAPA 분석 근거 연결
+
+실제 CAPA GET의 유사 사례·문서 인용구절을 공정·QA 공통 분석 상세에 연결한다. 실제 발췌는 카드 펼침으로 읽고 별도 발췌 버튼은 제공하지 않는다. 기존 mock 원문 열람은 유지한다. 실제/격리 검증·확인 주소와 한계는 [CAPA 분석 근거 연결](docs/capa-analysis-evidence.md)을 따른다.
