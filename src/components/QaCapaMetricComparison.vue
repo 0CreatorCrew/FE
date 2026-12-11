@@ -39,7 +39,9 @@ const criteria = computed(() => props.comparison.points ? [...props.metric.accep
 .qcmetric-delta { flex: none; padding: var(--space-4) var(--space-8); border-radius: var(--radius-8); background: var(--qcm-soft); color: var(--qcm-tone); font-size: var(--font-13); }
 .qcmetric-values { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4); margin: 0; color: var(--qcm-tone); font-size: var(--font-20); font-weight: 700; line-height: 1.3; }
 .qcmetric-values span { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
-.qcmetric-values svg { flex: none; }
+/* 큰 숫자도 막대와 같은 규칙: 앞(조치 전)은 빨강, 화살표는 회색, 뒤(조치 후)는 카드의 색(기본 파랑) */
+.qcmetric-values span:first-of-type { color: var(--status-danger-strong); }
+.qcmetric-values svg { flex: none; color: var(--text-secondary); }
 .qcmetric-bars { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) fit-content(45%); gap: var(--space-16) var(--space-8); }
 .qcmetric-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; row-gap: var(--space-8); font-size: var(--font-11); }
 .qcmetric-batch { min-width: 0; line-height: 1.5; overflow-wrap: anywhere; word-break: keep-all; }
