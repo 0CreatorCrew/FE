@@ -10,11 +10,14 @@ import { alarm as processAlarm, alarmTarget } from '../alarm'
 import AlarmMail from './AlarmMail.vue'
 import { notificationFront } from '../notificationPresentation'
 import { askChartReplay } from '../chartReplay'
+import { generalNotice } from '../notificationPresentation'
 
 const props = defineProps({ source: { type: Object, default: () => processAlarm }, review: Boolean, preview: Boolean })
 const item = computed(() => props.source.item)
 const presentation = computed(() => notificationFront(item.value, props.review))
 const documentNotice = computed(() => presentation.value?.category !== 'yield')
+// 일반 알림 그림의 움직임(훑기, 도장, 물결)은 알림 종류에서 정한다. 보이는 글과 값은 위의 presentation이 준다
+const motion = computed(() => item.value?.revision ? null : generalNotice(item.value?.type)?.motion ?? null)
 const router = useRouter(), route = useRoute()
 let mounted = true
 onBeforeUnmount(() => { mounted = false })
@@ -73,14 +76,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 <template>
   <Transition name="alarm">
     <div v-if="item" class="veil" :class="[presentation.tone]" @click.self="props.source.close()">
-      <i class="aura" aria-hidden="true"></i>
       <section ref="box" class="box" role="alertdialog" aria-modal="true" aria-labelledby="alarm-head" aria-describedby="alarm-text">
         <!-- 그림: 옅은 빛 번짐 위에서 봉투가 열리고 수율 그래프가 적힌 쪽지가 올라온다 -->
         <div class="art">
-          <i class="glow g1"></i><i class="glow g2"></i>
-          <i class="beam b1"></i>
-          <i class="halo"></i>
-          <AlarmMail :key="item.id" :request="full ? undefined : { ...item, category: presentation.category }" :tone="presentation.tone" :value="yieldNow" :limit="LIMIT" :recent="item.recent" />
+          <AlarmMail :key="item.id" :request="full ? undefined : { ...item, category: presentation.category, motion }" :tone="presentation.tone" :value="yieldNow" :limit="LIMIT" :recent="item.recent" />
         </div>
         <h2 id="alarm-head">{{ presentation.title }}</h2>
         <p class="alarm-purpose">{{ presentation.label }}</p>
@@ -92,7 +91,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         </div>
         <p v-else id="alarm-text" class="text num">{{ item.text }}</p>
         <p v-if="source.server" class="alarm-identity num">Batch {{ item.target.batchNo }}<template v-if="item.target.processName"> / {{ item.target.processName }}</template></p>
-        <p v-else-if="documentNotice" class="alarm-identity num">Code {{ item.code }}, Batch {{ item.batch }}<br>{{ item.docNo }}</p>
+        <div v-else-if="documentNotice" class="alarm-nums alarm-info num"><p><small>배치</small><b>Code {{ item.code }}, Batch {{ item.batch }}</b></p><p><small>문서번호</small><b>{{ item.docNo }}</b></p></div>
         <p v-if="source.server && source.message?.(item.id)" class="alarm-entry-message" role="status">{{ source.message(item.id) }}</p>
         <div class="acts">
           <button type="button" class="later" :disabled="source.processing" @click="props.source.close()">나중에 보기</button>
@@ -104,80 +103,52 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </template>
 
 <style scoped>
+/* 가운데 뜨는 작은 창: 작은 그림, 제목, 한 줄 설명, 단추 둘. 단추 모양은 모든 알림이 같고 그림의 색만 알림마다 다르다 */
+.veil { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: var(--space-24); background: color-mix(in srgb, var(--text-primary) 55%, transparent); --tone: var(--status-danger); --tone-strong: var(--status-danger-strong); }
+.veil.trend { --tone: var(--status-warn); --tone-strong: var(--status-warn-text); }
+.veil.primary { --tone: var(--action-primary); --tone-strong: var(--action-primary-pressed); }
+.veil.neutral { --tone: var(--text-secondary); --tone-strong: var(--text-sub-strong); }
+.box { width: min(calc(var(--space-24) * 19), 100%); max-height: calc(100dvh - var(--space-24) * 2); overflow-x: hidden; overflow-y: auto; padding: var(--space-24) var(--space-20) var(--space-20); border-radius: var(--radius-24); background: var(--surface-card); box-shadow: 0 var(--space-24) calc(var(--space-24) * 2) calc(var(--space-12) * -1) color-mix(in srgb, var(--text-primary) 40%, transparent); text-align: center; }
+.art { position: relative; height: calc(var(--space-24) * 11); margin: calc(var(--space-24) * -1) calc(var(--space-20) * -1) var(--space-20); display: grid; place-items: center; overflow: hidden; background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 7%, var(--surface-muted)), var(--surface-card)); }
+.box h2 { margin: 0; font-size: var(--font-24); font-weight: 700; line-height: 1.35; color: var(--text-primary); overflow-wrap: anywhere; }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: calc(var(--space-24) * 6); overflow-y: auto; margin: var(--space-8) 0 0; font-size: var(--font-18); line-height: 1.5; color: var(--text-sub-strong); }
+.alarm-purpose { margin: var(--space-4) 0 0; font-size: var(--font-14); font-weight: 600; color: var(--tone-strong); }
+.alarm-identity { margin-top: var(--space-8); color: var(--text-secondary); font-size: var(--font-13); line-height: 1.6; overflow-wrap: anywhere; }
 .alarm-entry-message { color: var(--status-danger-strong); font-size: var(--font-14); }
-.veil { position: fixed; inset: 0; z-index: 90; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: var(--space-24); background: rgba(8, 10, 18, 0.76); --b1: var(--status-danger-surface); --b2: var(--status-danger); --tint: var(--status-danger-surface); --tint2: var(--action-primary-tint); }
-.veil.trend { --b1: var(--status-warn-surface); --b2: var(--status-warn); --tint: var(--status-warn-surface); --on: var(--text-primary); }
-.veil.neutral { --b1: var(--surface-muted); --b2: var(--text-secondary); --tint: var(--surface-muted); }
-.veil.primary { --b1: var(--action-primary-tint); --b2: var(--action-primary-pressed); --tint: var(--action-primary-tint); --on: var(--text-on-accent); }
-.alarm-purpose { margin: var(--space-8) 0; color: var(--text-secondary); font-size: var(--font-14); }
-.alarm-identity { margin-top: var(--space-12); color: var(--text-secondary); font-size: var(--font-14); line-height: 1.6; overflow-wrap: anywhere; }
-.box { min-width: 0; justify-self: center; position: relative; width: min(420px, 100%); max-height: calc(100dvh - var(--space-24) * 2); overflow-y: auto; padding: 0 20px 20px; border-radius: var(--radius-24); background: #fff; box-shadow: 0 30px 70px -24px rgba(25, 31, 40, 0.38), 0 0 0 1px rgba(2, 32, 71, 0.04); text-align: center; }
-.art { position: relative; height: 240px; margin: 0 -20px 22px; isolation: isolate; display: grid; place-items: center; background: linear-gradient(180deg, #f6f8fc 0%, #fbfcfe 100%); overflow: hidden; }
-.glow { position: absolute; border-radius: 50%; filter: blur(26px); }
-.glow.g1 { width: 220px; height: 170px; left: 50px; top: 36px; background: var(--tint); opacity: 0.95; animation: drift 5s ease-in-out 4 alternate; }
-.glow.g2 { width: 190px; height: 150px; right: 44px; bottom: 16px; background: var(--tint2); opacity: 0.9; animation: drift 6s ease-in-out 3 alternate-reverse; }
-.box h2 { overflow-wrap: anywhere; margin: 0; font-size: 24px; font-weight: 700; line-height: 1.35; letter-spacing: -0.01em; color: #191f28; }
-.text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: calc(var(--space-24) * 6); overflow-y: auto; margin: 8px 0 0; font-size: 17px; font-weight: 500; line-height: 1.5; color: #6b7684; }
-.acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 26px; }
-.acts button { height: 56px; border: 0; border-radius: 16px; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; transition: transform 0.1s ease-in-out, filter 0.1s ease-in-out, box-shadow 0.2s ease; }
+.alarm-nums { margin-top: var(--space-16); display: grid; grid-template-columns: 1fr 1px 1fr; align-items: center; row-gap: var(--space-12); padding: var(--space-12) var(--space-8); border-radius: var(--radius-16); background: var(--surface-muted); }
+.alarm-nums p { margin: 0; display: grid; gap: var(--space-4); justify-items: center; }
+.alarm-nums small { font-size: var(--font-13); font-weight: 500; color: var(--text-secondary); }
+.alarm-nums b { font-size: var(--font-28); font-weight: 700; line-height: 1.2; color: var(--text-primary); }
+.alarm-nums p.now b { color: var(--tone-strong); }
+.alarm-nums > i { width: 1px; height: var(--btn-h-sm); background: var(--border-line); }
+.alarm-gap { grid-column: 1 / -1; justify-self: center; padding: var(--space-4) var(--space-12); border-radius: var(--radius-8); background: color-mix(in srgb, var(--tone) 14%, transparent); color: var(--tone-strong); font-size: var(--font-14); font-weight: 700; }
+/* 일반 알림의 정보 칸: 이름은 왼쪽, 값은 오른쪽에 한 줄씩 */
+.alarm-nums.alarm-info { grid-template-columns: minmax(0, 1fr); row-gap: var(--space-8); padding: var(--space-12) var(--space-16); }
+.alarm-nums.alarm-info p { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-12); }
+.alarm-nums.alarm-info b { font-size: var(--font-16); font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.alarm-nums.alarm-info > i { display: none; }
+.alarm-nums.alarm-info .alarm-gap { margin-top: var(--space-4); }
+.acts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-8); margin-top: var(--space-24); }
+.acts button { height: var(--btn-h-xl); border: 0; border-radius: var(--radius-16); font: inherit; font-size: var(--font-16); font-weight: 600; cursor: pointer; transition: transform 0.1s ease-in-out, background 0.2s var(--ease-out); }
 .acts button:disabled { cursor: wait; opacity: 0.6; }
-.acts button:active { transform: scale(0.96); }
-.acts button:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 2px; }
-.later { background: rgba(2, 32, 71, 0.05); color: #4e5968; }
-.later:hover { background: rgba(0, 27, 55, 0.1); }
-/* 주 단추: 알림 색(빨강)을 따라간다. 빛이 면을 훑고, 둘레가 숨 쉬듯 번지고, 올리면 떠오르며 화살표가 나아간다 */
-.go { position: relative; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: linear-gradient(180deg, color-mix(in srgb, var(--b2) 88%, #fff) 0%, var(--b2) 100%); color: var(--on, #fff); box-shadow: 0 10px 20px -8px color-mix(in srgb, var(--b2) 75%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35); animation: gopulse 1.7s ease-in-out 3; }
-.go::before { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%); transform: translateX(-120%); animation: gosweep 2.6s cubic-bezier(0.4, 0, 0.2, 1) 3; pointer-events: none; }
-.go::after { content: ''; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; background: rgba(255, 255, 255, 0.5); opacity: 0; transform: scale(1); pointer-events: none; }
-.go span, .go svg { position: relative; z-index: 1; }
-.go svg { transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1); }
-.go:hover { transform: translateY(-2px); box-shadow: 0 16px 26px -10px color-mix(in srgb, var(--b2) 85%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35); animation-play-state: paused; }
-.go:hover svg { transform: translateX(5px); }
-.go:active { transform: scale(0.96); }
-.go:active::after { animation: gotap 0.45s ease-out; }
-.acts .go:focus-visible { outline: 3px solid color-mix(in srgb, var(--b2) 45%, transparent); outline-offset: 3px; }
-@keyframes gopulse { 0%, 100% { box-shadow: 0 10px 20px -8px color-mix(in srgb, var(--b2) 75%, transparent), 0 0 0 0 color-mix(in srgb, var(--b2) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35); } 50% { box-shadow: 0 12px 24px -8px color-mix(in srgb, var(--b2) 85%, transparent), 0 0 0 7px color-mix(in srgb, var(--b2) 0%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35); } }
-@keyframes gosweep { 0%, 55% { transform: translateX(-120%); } 85%, 100% { transform: translateX(120%); } }
-@keyframes gotap { from { opacity: 0.6; transform: scale(1); } to { opacity: 0; transform: scale(22); } }
-@keyframes drift { from { transform: translate(0, 0); } to { transform: translate(14px, -8px); } }
-@media (prefers-reduced-motion: reduce) { .glow.g1, .glow.g2 { animation: none; } }
-/* 도는 불빛: 원뿔 모양 빛 한 겹이 타일 뒤에서 돈다. 바깥으로 갈수록 사라지게 가리고, 움직임은 transform과 opacity만 써서 끊기지 않게 한다 */
-.beam { position: absolute; left: 50%; top: 50%; width: 620px; height: 620px; margin: -310px 0 0 -310px; border-radius: 50%; will-change: transform; -webkit-mask-image: radial-gradient(closest-side, #000 18%, rgba(0, 0, 0, 0.55) 46%, transparent 78%); mask-image: radial-gradient(closest-side, #000 18%, rgba(0, 0, 0, 0.55) 46%, transparent 78%); }
-.beam.b1 { background: conic-gradient(from 0deg, transparent 0deg, color-mix(in srgb, var(--b2) 78%, transparent) 26deg, color-mix(in srgb, var(--b1) 40%, transparent) 46deg, transparent 78deg, transparent 180deg, color-mix(in srgb, var(--b2) 78%, transparent) 206deg, color-mix(in srgb, var(--b1) 40%, transparent) 226deg, transparent 258deg, transparent 360deg); filter: blur(14px); animation: spin 1.7s linear 3; }
-.halo { position: absolute; left: 50%; top: 50%; width: 230px; height: 230px; margin: -115px 0 0 -115px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--b2) 55%, transparent), transparent 72%); will-change: transform, opacity; animation: breathe 1.7s ease-in-out 3; }
-.aura { position: absolute; width: min(420px, 100%); height: 420px; border-radius: 48px; background: radial-gradient(closest-side, color-mix(in srgb, var(--b2) 60%, transparent), transparent 75%); filter: blur(40px); will-change: transform, opacity; animation: aura 1.7s ease-in-out 3; pointer-events: none; }
-@keyframes spin { to { transform: rotate(360deg); } }
-@keyframes breathe { 0%, 100% { transform: scale(0.86); opacity: 0.5; } 50% { transform: scale(1.12); opacity: 0.95; } }
-@keyframes aura { 0%, 100% { transform: scale(0.92); opacity: 0.35; } 50% { transform: scale(1.12); opacity: 0.7; } }
-@media (prefers-reduced-motion: reduce) { .go, .go::before, .go:active::after { animation: none; } .go svg { transition: none; } .go:hover svg { transform: none; } .halo { animation: none; } .beam { display: none; } }
-</style>
-
-<style scoped>
-/* 뒤는 짙게 가리고, 빨강은 창 둘레에서 천천히 은은하게 돈다. 창 안의 빛줄기도 옅고 느리게 */
-.aura { width: 760px; height: 760px; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0deg, color-mix(in srgb, var(--b2) 70%, transparent) 60deg, transparent 140deg, transparent 180deg, color-mix(in srgb, var(--b1) 55%, transparent) 240deg, transparent 320deg); filter: blur(70px); opacity: 0.55; animation: spin 7s linear 3; }
-.beam.b1 { opacity: 0.35; animation-duration: 6s; filter: blur(22px); }
-.halo { opacity: 0.5; animation-duration: 3.4s; }
-.box { box-shadow: 0 40px 90px -30px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06), 0 0 60px -10px color-mix(in srgb, var(--b2) 45%, transparent); }
-</style>
-
-<style scoped>
-.alarm-nums { margin-top: 14px; display: grid; grid-template-columns: 1fr 1px 1fr; align-items: center; row-gap: 12px; padding: 14px 8px 12px; border-radius: var(--radius-16); background: #f9fafb; }
-.alarm-nums p { margin: 0; display: grid; gap: 2px; justify-items: center; }
-.alarm-nums small { font-size: 13px; font-weight: 500; color: #8b95a1; }
-.alarm-nums b { font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; color: #333d4b; }
-.alarm-nums p.now b { color: var(--b2); }
-.alarm-nums > i { width: 1px; height: 34px; background: #e5e8eb; }
-.alarm-gap { grid-column: 1 / -1; justify-self: center; padding: 4px 12px; border-radius: var(--radius-8); background: color-mix(in srgb, var(--b2) 14%, transparent); color: var(--text-secondary); font-size: 14px; font-weight: 700; }
-/* 가벼움: 빛줄기는 한 겹만, 미리 올려 두는 층은 하나만 */
-.halo, .aura { will-change: auto; }
+.acts button:active { transform: scale(var(--press-scale)); }
+.acts button:focus-visible { outline: none; filter: brightness(0.94); }
+.later { background: var(--surface-muted); color: var(--text-sub-strong); }
+.later:hover { background: var(--action-neutral); }
+/* 주 단추: 모양은 같고, 수율 일탈만 빨강, 나머지는 기준색 파랑 */
+.go { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-4); background: var(--action-primary); color: var(--text-on-accent); }
+.go:hover { background: var(--action-primary-pressed); }
+.deviation .go { background: var(--status-danger); }
+.deviation .go:hover { background: var(--status-danger-strong); }
+.go span { white-space: nowrap; }
+.go svg { flex: none; transition: transform 0.2s var(--ease-out); }
+.go:hover svg { transform: translateX(var(--space-4)); }
 /* 나타나고 사라지는 움직임. 이름이 템플릿의 name에만 나오므로 지울 때 조심한다 */
 .alarm-enter-active, .alarm-leave-active { transition: opacity 0.2s ease; }
-.alarm-enter-active .box { transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.2s ease; }
+.alarm-enter-active .box { transition: transform 0.35s cubic-bezier(0.3, 1.4, 0.5, 1), opacity 0.2s ease; }
 .alarm-leave-active .box { transition: transform 0.18s ease-in, opacity 0.18s ease-in; }
 .alarm-enter-from, .alarm-leave-to { opacity: 0; }
-.alarm-enter-from .box { transform: scale(0.8); opacity: 0; }
-.alarm-leave-to .box { transform: scale(0.94); opacity: 0; }
-@media (prefers-reduced-motion: reduce) { .alarm-enter-active .box, .alarm-leave-active .box { transition: none; } }
-/* .aura를 켜는 규칙이 위쪽 끄는 묶음보다 뒤에 있어서, 움직임 줄이기 설정의 끔은 맨 끝에 둔다 */
-@media (prefers-reduced-motion: reduce) { .aura { animation: none; } }
+.alarm-enter-from .box { transform: scale(0.9); opacity: 0; }
+.alarm-leave-to .box { transform: scale(0.96); opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .alarm-enter-active .box, .alarm-leave-active .box, .go svg { transition: none; } .go:hover svg { transform: none; } }
 </style>
