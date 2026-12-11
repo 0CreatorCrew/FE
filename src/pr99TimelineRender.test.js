@@ -1,3 +1,4 @@
+import * as rcaPresentation from './rcaReportPresentation'
 import { afterEach, expect, it, vi } from 'vitest'
 import { h, nextTick, ref } from 'vue'
 import { compileView, mount, nodes, text, unmountViews } from '../tools/fixtures/vueMemory'
@@ -10,7 +11,7 @@ it('공정 공통 단계 안에 RCA/CAPA/완료 본문을 한 번씩 배치하�
  const events = new EventTarget()
  vi.stubGlobal('window', { history: { state: {} }, addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events) })
  const api={batchCase:vi.fn(),qaBatchCase:vi.fn()},marker=key=>({default:{render:()=>h('p',{'data-body':key},key+' 본문')}})
- const view=compileView('components/BatchCase',{
+ const view=compileView('components/BatchCase',{'../rcaReportPresentation':rcaPresentation,
  vue:{defineAsyncComponent:()=>({render:()=>null})},'vue-router':{useRoute:()=>({path:'/monitoring',query:{code:'13',batch:'851'}})},'../auth':{auth:{user:{personId:7,role:'process'}}},'../api':{api,useLoad:()=>({data:ref(null),loading:ref(false),error:ref(null),reload:vi.fn()})},
  '../agent':{agent:{running:false,batch:0}},'../flow':{flow:{}},'../similar':{similar:{no:null}},'../yieldDocumentTargets':targets,
  '../yieldPresentation':{yieldAnalysisState:()=>({running:false,done:true})},'../yieldBatchCard':{yieldGaugePosition:()=>50,yieldSummaryGlance:()=>({y:94,limit:95,theory:100,minGoodQty:95,shortQty:1,start:['기록 없음',''],end:['기록 없음','']})},

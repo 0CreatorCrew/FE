@@ -12,6 +12,7 @@ import { flow } from '../flow'
 import { toast } from '../toast'
 import { REAL_RCA_LIST, rcaIncidents } from '../rcaIncidents'
 import LoadFail from '../components/LoadFail.vue'
+import EmptyState from '../components/EmptyState.vue'
 
 const props = defineProps({ source: { type: Object, default: null }, title: { type: String, default: 'RCA 분석' } })
 
@@ -67,6 +68,7 @@ watch(() => [loading.value, rows.value.length], ([loading, count]) => { if (!loa
   <TopBar :crumbs="[{ label: title }]" />
   <div class="rlist-wrap">
     <section v-if="!failed && (loading || rows.length)" class="card rlist">
+      <header class="rlist-head"><h2>{{ source ? 'CAPA 사건' : '분석 기록' }} <span v-if="!loading" class="num">{{ rows.length }}</span></h2></header>
       <table ref="table" :class="{ 'rlist-table-fixed': source }">
         <colgroup v-if="source"><col class="rlist-col-batch"><col class="rlist-col-type"><col class="rlist-col-product"><col class="rlist-col-cause"><col class="rlist-col-date"><col class="rlist-col-status"></colgroup>
         <thead>
@@ -103,19 +105,20 @@ watch(() => [loading.value, rows.value.length], ([loading, count]) => { if (!loa
       </table>
     </section>
     <LoadFail v-else-if="failed" :error="error" @retry="reload" />
-    <section v-else class="rlist-empty">
-      <span class="rlist-face"><AgentOrb :size="72" still /></span>
-      <h2 ref="emptyTitle" tabindex="-1">{{ source ? 'CAPA 관리' : 'RCA Agent' }}</h2>
-      <p v-if="source">CAPA 대상 배치가 없습니다</p>
-      <p v-else>발생 보고서를 승인하면 그 배치의 분석이 여기에 생깁니다</p>
-      <RouterLink v-if="!source && (REAL_RCA_LIST || !flow.confirmed)" class="btn rlist-to" :to="REAL_RCA_LIST ? '/monitoring' : '/monitoring?batch=851'">수율 대시보드에서 승인하기</RouterLink>
+    <section v-else ref="emptyTitle" tabindex="-1" class="card rlist-empty">
+      <EmptyState :title="source ? 'CAPA 대상 배치가 없습니다' : '아직 분석한 배치가 없습니다'" :text="source ? 'RCA 보고서를 승인하면 그 사건의 CAPA가 여기에 보입니다.' : '발생 보고서를 승인하면 그 배치의 RCA 분석이 여기에 보입니다.'">
+        <RouterLink v-if="!source && (REAL_RCA_LIST || !flow.confirmed)" class="btn rlist-to" :to="REAL_RCA_LIST ? '/monitoring' : '/monitoring?batch=851'">수율 대시보드에서 승인하기</RouterLink>
+      </EmptyState>
     </section>
   </div>
 </template>
 
 <style scoped>
 .rlist-wrap { padding: var(--space-8) var(--space-24) 104px var(--space-8); }
-.rlist { overflow-x: auto; padding: var(--space-8) var(--space-12); }
+.rlist { overflow-x: auto; padding: var(--space-20) var(--space-16) var(--space-16); }
+.rlist-head { padding: 0 var(--space-12) var(--space-12); }
+.rlist-head h2 { margin: 0; font-size: var(--font-18); font-weight: 700; }
+.rlist-head h2 span { margin-left: var(--space-4); color: var(--text-secondary); font-weight: 500; }
 .rlist table { width: 100%; border-collapse: collapse; }
 .rlist .rlist-table-fixed { table-layout: fixed; min-width: 960px; }
 .rlist-col-batch { width: 13%; }
@@ -124,11 +127,13 @@ watch(() => [loading.value, rows.value.length], ([loading, count]) => { if (!loa
 .rlist-col-date { width: 15%; }
 .rlist-col-status { width: 23%; }
 .rlist-cause { overflow: hidden; text-overflow: ellipsis; }
-.rlist th { padding: 14px 16px; text-align: left; font-size: var(--font-13); font-weight: 600; color: var(--text-secondary); }
-.rlist td { padding: 0 16px; height: 60px; font-size: var(--font-15); color: var(--text-sub-strong); border-top: 1px solid var(--surface-muted); white-space: nowrap; }
+.rlist th { padding: var(--space-4) var(--space-12); text-align: left; font-size: var(--font-13); font-weight: 500; color: var(--text-secondary); }
+.rlist td { padding: 0 var(--space-12); height: calc(var(--space-24) * 2); font-size: var(--font-15); color: var(--text-sub-strong); white-space: nowrap; }
+.rlist-row > td:first-child { border-radius: var(--radius-12) 0 0 var(--radius-12); }
+.rlist-row > td:last-child { border-radius: 0 var(--radius-12) var(--radius-12) 0; }
 .rlist td small { font-size: var(--font-13); }
 .rlist-row { cursor: pointer; transition: background 0.12s ease; }
-.rlist-row:hover { background: #f7f8fa; }
+.rlist-row:hover { background: var(--surface-muted); }
 .rlist-go { font-weight: 600; color: var(--text-primary); text-decoration: none; border-radius: 6px; }
 .rlist-go:focus-visible, .rlist-del:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 2px; }
 .rlist .rlist-end { width: 150px; padding: 0 12px 0 0; text-align: right; }
@@ -140,12 +145,7 @@ watch(() => [loading.value, rows.value.length], ([loading, count]) => { if (!loa
 .rlist-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .rlist-run { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: #1b64da; }
 .rlist-orb { flex: none; width: 20px; height: 20px; }
-.rlist-face { width: 72px; height: 72px; }
-.rlist-empty { display: grid; justify-items: center; gap: var(--space-12); padding: 120px var(--space-24); text-align: center; }
-.rlist-empty h2 { margin: var(--space-8) 0 0; font-size: var(--font-24); font-weight: 700; color: var(--text-primary); }
-.rlist-empty p { margin: 0; font-size: var(--font-16); color: var(--text-sub-strong); }
-.rlist-empty h2:focus:not(:focus-visible) { outline: 0; }
-.rlist-empty h2:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 4px; border-radius: 8px; }
+.rlist-empty:focus:not(:focus-visible) { outline: 0; }
 .rlist-to { margin-top: var(--space-8); text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .rlist-row, .rlist-del { transition: none; } }
 </style>

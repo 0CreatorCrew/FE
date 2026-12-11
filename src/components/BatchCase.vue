@@ -2,6 +2,7 @@
 // 수율 대시보드의 배치 카드 안쪽. 위: 알람 직후에 보는 것(타정 수율과 하한의 차이, 모자란 양품 수, 설비와 타정 시각, 원료 번호)과 유사 사례 표. 셋업 값은 유사 사례 표에 나온다.
 // 아래: 발생 보고서를 승인하면 같은 카드에 이어지는 RCA Agent 분석(진행 줄, 6M 여섯 칸, 원인 후보).
 import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { firstEntrance, entranceOnce } from '../entrance'
 import { useRoute } from 'vue-router'
 import { auth } from '../auth'
 import { api, useLoad } from '../api'
@@ -10,6 +11,7 @@ import LoadFail from './LoadFail.vue'
 import { agent } from '../agent'
 import { flow } from '../flow'
 import RcaPanel from './RcaPanel.vue'
+import { rcaDashboardReportPrimary } from '../rcaReportPresentation'
 import RcaExecutionPanel from './RcaExecutionPanel.vue'
 import { qaTimelineRca } from '../qaTimelineRca'
 import QaCapaSummary from './QaCapaSummary.vue'
@@ -24,12 +26,12 @@ import { similar } from '../similar'
 
 // 구슬을 그리는 엔진(13 kB)은 분석이 시작될 때 받는다. 승인하지 않는 사람은 받지 않는다
 const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
-const props = defineProps({ readOnly: Boolean, timelineStages: Array, code: String, reportTo: [String, Object], analysisTo: [String, Object], recordState: Object, summary: Object, extraInfo: { type: Array, default: () => [] }, no: { type: [Number, String], required: true } })
+const props = defineProps({ currentProcess: Boolean, readOnly: Boolean, timelineStages: Array, code: String, reportTo: [String, Object], analysisTo: [String, Object], recordState: Object, summary: Object, extraInfo: { type: Array, default: () => [] }, no: { type: [Number, String], required: true } })
 // 배치 카드의 값은 api로 받는다. 받는 동안에는 같은 자리에 같은 모양의 스켈레톤을 보여 준다
 const PlainBatchContent = (_, { slots }) => slots.default?.({ stage: null })
 const emit = defineEmits(['loaded', 'settled', 'rca-ready', 'incident-ready'])
 const route = useRoute()
-const local = useLoad(() => props.recordState ? Promise.resolve(null) : props.readOnly ? api.qaBatchCase(props.code, props.no) : api.batchCase(props.no))
+const local = useLoad(() => props.recordState || props.currentProcess ? Promise.resolve(null) : props.readOnly ? api.qaBatchCase(props.code, props.no) : api.batchCase(props.no))
 const got = computed(() => props.recordState ? props.recordState.data : local.data.value)
 const loading = computed(() => props.recordState ? props.recordState.loading : local.loading.value)
 const error = computed(() => props.recordState ? props.recordState.error : local.error.value)
@@ -47,6 +49,11 @@ const running = computed(() => analysisState.value.running)
 const done = computed(() => analysisState.value.done)
 const analysisMissing = computed(() => !!c.value?.actions && !c.value.result && !c.value?.rca?.running)
 const analysisVisible = computed(() => props.recordState ? !props.readOnly && !!c.value?.rca?.expected : !props.summary && !props.readOnly && (running.value || done.value || analysisMissing.value))
+// 분석 구역이 실제로 나타나는 때에 이번 방문의 첫 등장인지 정한다. 자료가 늦게 와도 움직임이 끊기지 않고, 다시 불러와 새로 그려질 때는 움직이지 않는다
+const rcaEntering = ref(false)
+// 6M 칸이 끝날 때 스치는 빛도 이번 방문에서 처음일 때만 돈다
+const waveOnce = entranceOnce('bcase-wave:' + props.no + ':')
+watch(analysisVisible, visible => { if (visible) rcaEntering.value = firstEntrance('bcase-rca:' + props.no) }, { immediate: true })
 const analysisLabel = computed(() => props.recordState ? c.value?.rca?.snapshot?.stage_label ?? 'RCA 분석' : agent.label)
 const incidentTitle = ref(null), incidentFocusRequest = ref(0)
 const repeatIncidentFocus = () => { incidentFocusRequest.value++ }
@@ -66,7 +73,7 @@ watch([c, approvalRcaAnchor], async () => {
   const focus = window.history.state?.processApprovalRcaFocus, element = approvalRcaAnchor.value
   if (props.readOnly || !focus || card !== c.value || !element?.isConnected || auth.user?.role !== 'process' ||
       focus.incidentId !== card?.incident?.incident_id || focus.code !== card.code || focus.batch !== card.no) return
-  element.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  element.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
   element.focus({ preventScroll: true })
   const state = { ...window.history.state }; delete state.processApprovalRcaFocus
   window.history.replaceState(state, '')
@@ -89,6 +96,7 @@ const quantityText = value => value == null ? '기록 없음' : fmt(value) + (g.
 const measured = computed(() => g.value?.y != null && g.value?.limit != null)
 const difference = computed(() => measured.value ? Math.abs(g.value.limit - g.value.y) : null)
 const differenceText = computed(() => difference.value == null ? '기록 없음' : `${difference.value.toFixed(3)}%p ${g.value.y < g.value.limit ? '부족' : '높음'}`)
+const currentLimitLabel = computed(() => Number.isFinite(g.value.limit) ? `하한 ${g.value.limit.toFixed(3)}` : '수율 하한')
 const processName = computed(() => g.value?.process ?? '타정')
 // 하한을 채우는 데 필요한 가장 적은 양품 수: 배치 크기 x 하한
 const need = computed(() => g.value.minGoodQty !== undefined ? g.value.minGoodQty : Math.round((g.value.theory * g.value.limit) / 100))
@@ -122,15 +130,19 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
   </div>
   <LoadFail v-else-if="error" class="bcase-fail" :error="error" @retry="reload" />
         <template v-else>
-    <p v-if="!c" class="bcase-empty" role="status">연결된 수율 상세 기록이 없습니다.</p>
+    <p v-if="!c && !currentProcess" class="bcase-empty" role="status">연결된 수율 상세 기록이 없습니다.</p>
     <!-- 알람 직후: 얼마나 낮은가, 얼마나 잃었나, 어느 설비에서 언제 어떤 원료로 찍었나 -->
-    <h3 v-if="!readOnly && (!recordState || c?.incident?.incident_id != null) && (!summary || summary.verdict)" ref="incidentTitle" class="bcase-incident-title" tabindex="-1">일탈 발생</h3>
-    <div class="glance">
+    <h3 v-if="!currentProcess && !readOnly && (!recordState || c?.incident?.incident_id != null) && (!summary || summary.verdict)" ref="incidentTitle" class="bcase-incident-title" tabindex="-1">일탈 발생</h3>
+    <div class="glance" :class="{ 'current-process': currentProcess }">
       <div class="bcase-now">
         <p class="q">{{ processName }} 수율</p>
-        <strong class="num" :class="{ red: !summary || measured && g.y < g.limit }">{{ valueText(g.y) }}<i v-if="g.y != null">%</i></strong>
-        <div class="gauge" :class="{ 'gauge-ok': measured && g.y >= g.limit }" role="img" :aria-label="processName + ' 수율 ' + valueText(g.y) + ', 하한 ' + valueText(g.limit) + ', ' + differenceText">
-          <p v-if="!measured">기록 없음</p>
+        <strong class="num" :class="{ red: !summary || measured && g.y < g.limit }"><template v-if="!currentProcess">{{ valueText(g.y) }}<i v-if="g.y != null">%</i></template></strong>
+        <div class="gauge" :class="{ 'gauge-ok': measured && g.y >= g.limit }" role="img" :aria-label="currentProcess ? '타정 수율 미확정, ' + currentLimitLabel : processName + ' 수율 ' + valueText(g.y) + ', 하한 ' + valueText(g.limit) + ', ' + differenceText">
+          <template v-if="currentProcess">
+            <div class="track"><i class="okz" style="left: 50%"></i><i class="lim" style="left: 50%"></i></div>
+            <p class="lab num"><span style="left: 50%">{{ currentLimitLabel }}</span></p>
+          </template>
+          <p v-else-if="!measured">기록 없음</p>
           <template v-else>
           <p class="gap num" :style="{ left: Math.min(gp(g.y), gp(g.limit)) + '%', width: Math.abs(gp(g.limit) - gp(g.y)) + '%' }"><b>{{ differenceText }}</b></p>
           <div class="track"><i class="lack" :style="{ left: Math.min(gp(g.y), gp(g.limit)) + '%', width: Math.abs(gp(g.limit) - gp(g.y)) + '%' }"></i><i class="okz" :style="{ left: gp(g.limit) + '%' }"></i><i class="me" :style="{ left: gp(g.y) + '%' }"></i><i class="lim" :style="{ left: gp(g.limit) + '%' }"></i></div>
@@ -140,14 +152,14 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       </div>
       <div class="side2 num">
         <dl class="kv">
-          <dt>최소 양품 수</dt><dd><b>{{ quantityText(need) }}</b></dd>
-          <dt>부족한 양품 수</dt><dd><b :class="{ red: !summary || short > 0 }">{{ quantityText(short) }}</b></dd>
-          <dt>설비</dt><dd>{{ g.press ?? '기록 없음' }}</dd>
-          <dt>{{ processName }} 시작</dt><dd>{{ g.start[0] }}<i>{{ g.start[1] }}</i></dd>
-          <dt>{{ processName }} 종료</dt><dd>{{ g.end[0] }}<i>{{ g.end[1] }}</i></dd>
-          <dt>원료 번호</dt><dd>{{ g.lot ?? '기록 없음' }}</dd>
+          <dt>최소 양품 수</dt><dd><template v-if="!currentProcess"><b>{{ quantityText(need) }}</b></template></dd>
+          <dt>부족한 양품 수</dt><dd><template v-if="!currentProcess"><b :class="{ red: !summary || short > 0 }">{{ quantityText(short) }}</b></template></dd>
+          <dt>설비</dt><dd><template v-if="!currentProcess">{{ g.press ?? '기록 없음' }}</template></dd>
+          <dt>{{ processName }} 시작</dt><dd><template v-if="!currentProcess">{{ g.start[0] }}<i>{{ g.start[1] }}</i></template></dd>
+          <dt>{{ processName }} 종료</dt><dd><template v-if="!currentProcess">{{ g.end[0] }}<i>{{ g.end[1] }}</i></template></dd>
+          <dt>원료 번호</dt><dd><template v-if="!currentProcess">{{ g.lot ?? '기록 없음' }}</template></dd>
           <template v-for="item in extraInfo" :key="item.label">
-            <dt>{{ item.label }}</dt><dd :title="item.title">{{ item.value }}<i v-if="item.note">{{ item.note }}</i></dd>
+            <dt>{{ item.label }}</dt><dd :title="currentProcess ? undefined : item.title"><template v-if="!currentProcess">{{ item.value }}<i v-if="item.note">{{ item.note }}</i></template></dd>
           </template>
         </dl>
       </div>
@@ -159,9 +171,9 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       </template>
       <template v-if="(!stage || stage.id === 'rca') && !loading && !error">
     <!-- 승인하면 Agent가 돈다. 6M 여섯 칸이 차례로 채워지고, 끝나면 그 아래에 원인 후보와 조치가 붙는다 -->
-    <span v-if="recordState && actualRca && !readOnly" ref="approvalRcaAnchor" tabindex="-1" aria-label="RCA 영역" class="bcase-rca-anchor"></span>
-    <RcaExecutionPanel v-if="recordState && actualRca && !readOnly" ref="rcaPanel" :remote="actualRca.remote" dashboard :quality="readOnly" :report-to="reportTo" :analysis-to="analysisTo" />
-    <section v-else-if="!recordState && analysisVisible" class="bcase-rca" :class="{ 'bcase-run': running }">
+    <span v-if="!currentProcess && recordState && actualRca && !readOnly" ref="approvalRcaAnchor" tabindex="-1" aria-label="RCA 영역" class="bcase-rca-anchor"></span>
+    <RcaExecutionPanel v-if="!currentProcess && recordState && actualRca && !readOnly" ref="rcaPanel" :remote="actualRca.remote" :report-primary="rcaDashboardReportPrimary(c)" dashboard :quality="readOnly" :report-to="reportTo" :analysis-to="analysisTo" />
+    <section v-else-if="!currentProcess && !recordState && analysisVisible" class="bcase-rca" :class="{ 'bcase-run': running, 'bcase-entered': !rcaEntering }">
       <div class="bcase-think" :class="{ 'bcase-think-run': running }">
         <button class="bcase-th" type="button" :disabled="running || !lines.length" :aria-expanded="running || openLog" @click="openLog = !openLog">
           <span v-if="!analysisMissing" class="bcase-orb"><AgentOrb :size="32" :state="running ? (recordState ? 'working' : agent.orb) : 'working'" :still="!running" /></span>
@@ -178,9 +190,9 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 
       <LoadFail v-if="c.rca?.error" :error="c.rca.error" @retry="reload" />
       <p v-else-if="c.rca?.notice" role="status">{{ c.rca.notice }}</p>
-      <Sk v-else-if="c.rca?.loading && !running" h="56px" />
+      <Sk v-else-if="c.rca?.loading && !running && !c.result" h="56px" />
       <div v-if="running" class="bcase-six">
-        <div v-for="h in cells" :key="h.m" class="bcase-m6" :class="[h.tone, { 'wave-once': h.tone !== 'wait' && !h.busy }]">
+        <div v-for="h in cells" :key="h.m" class="bcase-m6" :class="[h.tone, { 'wave-once': h.tone !== 'wait' && !h.busy && waveOnce(h.m) }]">
           <span v-if="h.beam" class="bcase-beam" aria-hidden="true"><i></i></span>
           <p class="m">{{ h.m }}</p>
           <b class="num">{{ h.v }}</b>
@@ -190,9 +202,9 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       </div>
 
       <p v-if="c.rcaWorkflow?.status" class="bcase-revision-status" role="status">{{ c.rcaWorkflow.status }}</p>
-      <RcaPanel v-if="done" ref="rcaPanel" :quality="readOnly" :six="c.six" :no="no" :data="c.rcaWorkflow?.status ? c.rcaWorkflow.analysis?.result ?? c.result : c.result" :report-to="c.rcaWorkflow?.status ? c.rcaWorkflow.to : reportTo"  :analysis-to="analysisTo">
+      <RcaPanel v-if="done" ref="rcaPanel" :inert="c.rca?.loading" :aria-busy="c.rca?.loading" :quality="readOnly" :report-primary="rcaDashboardReportPrimary(c)" :six="c.six" :no="no" :data="c.rcaWorkflow?.status ? c.rcaWorkflow.analysis?.result ?? c.result : c.result" :report-to="c.rcaWorkflow?.status ? c.rcaWorkflow.to : reportTo"  :analysis-to="analysisTo">
         <template v-if="recordState" #actions>
-          <p class="rp-acts"><RouterLink v-if="reportTo" class="btn primary btn-lg" :to="reportTo">RCA 보고서 보기</RouterLink><RouterLink v-if="analysisTo" class="btn btn-lg" :to="analysisTo">자세히 보기</RouterLink></p>
+          <p class="rp-acts"><RouterLink v-if="analysisTo" class="btn btn-lg" :to="analysisTo">자세히 보기</RouterLink><RouterLink v-if="reportTo" class="btn btn-lg" :class="{ primary: rcaDashboardReportPrimary(c) }" :to="reportTo">RCA 보고서 보기</RouterLink></p>
         </template>
       </RcaPanel>
     </section>
@@ -217,6 +229,9 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 .bcase-timeline :deep(.bcase-incident-title:focus-visible) { position: static; width: auto; height: auto; clip-path: none; }
 .bcase-empty { grid-column: 1 / -1; color: var(--text-sub-strong); font-size: var(--font-14); }
 .glance { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0; align-items: start; }
+.current-process .bcase-now > strong { min-height: 60px; }
+.current-process .gauge { padding-top: 40px; }
+.current-process .track { background: var(--danger-soft); }
 .bcase-now { padding: 0 56px 0 0; }
 .side2 { padding-left: 56px; border-left: 1px solid var(--line); }
 .q { margin: 0 0 12px; font-size: 20px; font-weight: 500; line-height: 28px; letter-spacing: -0.01em; color: var(--ink); display: flex; align-items: baseline; gap: 12px; }
@@ -254,6 +269,8 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 .bcase-fail { grid-column: 1 / -1; }
 .bcase-rca-anchor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); scroll-margin-top: 24px; outline: none; }
 .bcase-rca { grid-column: 1 / -1; padding-top: 4px; display: grid; gap: 14px; animation: bcase-in 0.4s ease both; }
+/* 같은 화면에서 자료를 다시 불러와 구역이 새로 그려질 때는 들어오는 움직임을 다시 하지 않는다 */
+.bcase-rca.bcase-entered { animation: none; }
 .bcase-think { display: grid; gap: 10px; padding: 4px 0 2px; }
 .bcase-rca.bcase-run { padding: 16px; border-radius: 22px; background: linear-gradient(180deg, #f7f9ff, #fff 60%); }
 .bcase-think.bcase-think-run { padding: 14px 18px; border-radius: 16px; background: #fff; border: 1px solid #e3e9f3; }

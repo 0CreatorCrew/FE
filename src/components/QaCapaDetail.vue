@@ -32,7 +32,7 @@ function toggleCause(id) { router.replace({ query: toggleCapaCauseQuery(props.re
   <div class="ccdetail">
     <section class="ccdetail-section">
       <header><h3>확정 근본원인 (RCA)</h3><button v-if="!record.real" class="btn ccdetail-link" type="button" @click="change('capaPreview', 'rca')">RCA 보고서 보기</button></header>
-      <p v-if="!causes.length" class="ccdetail-empty">연결된 확정 원인 자료가 없습니다.</p>
+      <p v-if="!causes.length" class="ccdetail-empty">연결된 확정 근본원인 자료가 없습니다.</p>
       <div v-for="cause in causes" :key="cause.id" class="ccdetail-box rca-analysis-card">
         <div class="ccdetail-root-row" :class="{ 'ccdetail-selected': selected?.id === cause.id }">
           <button class="ccdetail-select" type="button" :aria-pressed="selected?.id === cause.id" @click="selectCause(cause.id)"><RcaCauseBadge :label="cause.id" /><b>{{ cause.title }}</b></button>

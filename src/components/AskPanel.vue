@@ -438,8 +438,9 @@ onBeforeUnmount(() => {
 .askp-flow li { position: relative; font-size: var(--font-14); line-height: 1.45; color: var(--text-secondary); }
 .askp-flow li::before { content: ''; position: absolute; left: -20.5px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--border-control); box-shadow: 0 0 0 3px var(--surface-card); }
 .askp-flow li.now { font-weight: 500; color: var(--action-primary-pressed); }
-.askp-flow li.now::before { background: var(--action-primary); animation: askp-pulse 1.2s ease-in-out infinite; }
-@keyframes askp-pulse { 50% { box-shadow: 0 0 0 3px var(--surface-card), 0 0 0 6px color-mix(in srgb, var(--action-primary) 22%, transparent); } }
+.askp-flow li.now::before { background: var(--action-primary); }
+.askp-flow li.now::after { content: ''; position: absolute; left: -20.5px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--action-primary) 22%, transparent); animation: askp-pulse 1.2s ease-in-out infinite; }
+@keyframes askp-pulse { 0%, 100% { transform: scale(1); opacity: 0; } 50% { transform: scale(2.7); opacity: 1; } }
 
 .askp-foot { padding: 6px 20px 18px; }
 .askp-panel.full .askp-foot { padding: 6px 40px 28px; }
@@ -459,5 +460,5 @@ onBeforeUnmount(() => {
 /* 폭 320에서도 윗줄의 접기 단추가 창 안에 들어오게 줄인다 */
 /* 지난 대화 수는 눈에서만 가리고 화면 읽기 프로그램에는 남긴다 */
 @media (max-width: 400px) { .askp-head { gap: 0; padding: 12px 8px 10px 24px; } .askp-tabs button { padding: 0 8px; } .askp-tool { width: 30px; height: 30px; } .askp-count { position: absolute; width: 1px; height: 1px; min-width: 0; padding: 0; overflow: hidden; clip-path: inset(50%); } }
-@media (prefers-reduced-motion: reduce) { .askp-panel, .askp-bot, .askp-ring, .askp-flow li.now::before { animation: none; } .askp-work svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .askp-panel, .askp-bot, .askp-ring { animation: none; } .askp-flow li.now::after { display: none; } .askp-work svg { transition: none; } }
 </style>

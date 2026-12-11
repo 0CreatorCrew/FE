@@ -39,3 +39,26 @@ it('실제 문서 경로·계획/평가 단계를 분리하고 기존 C 복귀 �
   expect(next.evaluation.path).toBe('/qa/capa/incidents/29/evaluation')
   expect(next.completion).toMatchObject({ path: '/qa/capa/incidents/29/completion', query: { docNo: 'CR-fixture' } })
 })
+
+
+it('평가 승인 후 작성 완료 전 CAPA 보고서만 주 버튼으로 표시한다', async () => {
+  const { pendingCapaReportPrimary } = await import('./qaCapaDashboard')
+  const report = { sections: { effectiveness: { approved_at: '2026-12-11T15:00:00+09:00' } }, report_approved_at: null }
+  expect(pendingCapaReportPrimary(report)).toBe(true)
+  expect(pendingCapaReportPrimary({ ...report, report_approved_at: '2026-12-11T15:01:00+09:00' })).toBe(false)
+  expect(pendingCapaReportPrimary({ ...report, sections: { effectiveness: { approved_at: null } } })).toBe(false)
+  expect(pendingCapaReportPrimary(null)).toBe(false)
+})
+
+
+it('평가 도착 후 평가 승인 전에는 평가만 강조하고 승인 후 보고서로 전환한다', async () => {
+  const { pendingCapaEvaluationPrimary, pendingCapaReportPrimary } = await import('./qaCapaDashboard')
+  const report = { sections: { tracking: { actions: [{ status: '완료' }] }, effectiveness: { overall_judgment: '유효', approved_at: null } }, report_approved_at: null }
+  expect(pendingCapaEvaluationPrimary(report)).toBe(true)
+  expect(pendingCapaReportPrimary(report)).toBe(false)
+  const approved = { ...report, sections: { ...report.sections, effectiveness: { ...report.sections.effectiveness, approved_at: '2026-12-11T15:00:00+09:00' } } }
+  expect(pendingCapaEvaluationPrimary(approved)).toBe(false)
+  expect(pendingCapaReportPrimary(approved)).toBe(true)
+  expect(pendingCapaEvaluationPrimary({ ...report, sections: { ...report.sections, tracking: { actions: [] } } })).toBe(false)
+  expect(pendingCapaEvaluationPrimary(null)).toBe(false)
+})

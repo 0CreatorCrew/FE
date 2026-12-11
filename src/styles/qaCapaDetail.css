@@ -3,8 +3,10 @@
 .ccdetail h3, .ccdetail-section h3 { margin: 0; font-size: var(--font-16); font-weight: 600; line-height: 24px; color: var(--text-primary); }
 .ccdetail header, .ccdetail-action header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); flex-wrap: wrap; }
 .ccdetail-box { padding: 0; overflow: hidden; min-width: 0; }
-.ccdetail-root-row { display: flex; align-items: stretch; border: 1px solid transparent; border-radius: var(--radius-12); }
-.ccdetail-selected { background: var(--action-primary-tint); border-color: var(--action-primary); }
+/* 여기 나오는 원인은 모두 확정된(채택된) 근본원인이라 옅은 파란 바탕과 테두리로 강조한다. 지금 눌러서 보는 원인은 고리만 두른다. 상자가 넘치는 것을 자르므로 고리는 안쪽에 그린다 */
+.ccdetail-root-row { display: flex; align-items: stretch; border: 1px solid var(--action-primary); border-radius: var(--radius-12); background: var(--action-primary-tint); }
+.ccdetail-root-row:hover { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--action-primary) 40%, transparent); }
+.ccdetail-root-row.ccdetail-selected { box-shadow: inset 0 0 0 2px var(--action-primary); }
 .ccdetail-select { display: flex; gap: var(--space-12); align-items: center; flex: 1; min-width: 0; min-height: 80px; padding: var(--space-12) var(--space-20) var(--space-12) 14px; border: 0; border-radius: var(--radius-12); background: none; text-align: left; color: var(--text-primary); font: inherit; }
 .ccdetail-select b { font-size: var(--font-16); font-weight: 700; line-height: 24px; overflow-wrap: anywhere; }
 .ccdetail-expand { display: grid; place-items: center; flex: none; width: var(--btn-h-xl); border: 0; border-left: 1px solid var(--border-line); border-radius: var(--radius-12); background: none; }

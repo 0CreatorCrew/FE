@@ -1,3 +1,4 @@
+import * as rcaPresentation from './rcaReportPresentation'
 import { afterEach, expect, it, vi } from 'vitest'
 import { computed, h, nextTick, reactive } from 'vue'
 import { compileView, mount, nodes, text, unmountViews } from '../tools/fixtures/vueMemory'
@@ -26,7 +27,7 @@ async function page() {
     './RcaCauseBadge.vue': { default: { props: ['label'], setup: p => () => h('span', p.label) } } }
   const summary = compileView('components/QaCapaSummary', summaryModules)
   const timeline = compileView('components/BatchTimeline', { '../batchTimeline': await import('./batchTimeline'), '../assets/qa-stage-current.svg': { default: '' }, '../assets/qa-stage-done.svg': { default: '' }, '../assets/qa-stage-wait.svg': { default: '' } })
-  const modules = { './BatchTimeline.vue': { default: timeline }, './TimelineCompletionSummary.vue': { default: { render: () => h('p', { 'data-completion': true }, '완료보고서 실제 본문') } }, 'vue-router': { useRoute: () => route, useRouter: () => router }, '../qaDashboard': await import('./qaDashboard'), '../submissions': await import('./submissions'),
+  const modules = { '../rcaReportPresentation':rcaPresentation, './BatchTimeline.vue': { default: timeline }, './TimelineCompletionSummary.vue': { default: { render: () => h('p', { 'data-completion': true }, '완료보고서 실제 본문') } }, 'vue-router': { useRoute: () => route, useRouter: () => router }, '../qaDashboard': await import('./qaDashboard'), '../submissions': await import('./submissions'),
     '../qaCapa': await import('./qaCapa'), '../qaCompletionReport': await import('./qaCompletionReport'), '../similar': { similar: { no: null } }, '../yieldBatchCard': await import('./yieldBatchCard'),
     '../qaReportNavigation': await import('./qaReportNavigation'), '../useQaCapaDashboard': { useQaCapaDashboard: () => server }, '../auth': { auth },
     '../qaServerWorkflowNavigation': await import('./qaServerWorkflowNavigation'), '../qaTimelineRca': await import('./qaTimelineRca'), '../rcaReportNavigation': await import('./rcaReportNavigation'),

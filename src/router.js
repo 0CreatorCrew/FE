@@ -8,6 +8,7 @@ import { REAL_INCIDENT_REPORT } from './incidentReportConfig'
 import { auth, authRouteBlocked } from './auth'
 import { role, LOGIN_PATH, ROLE_SELECTION } from './role'
 import { welcoming } from './welcome'
+import { nextVisit } from './entrance'
 
 const routes = [
   ...rcaReadRoutes,
@@ -66,6 +67,8 @@ const processGuard = createRouteGuard(role, flow, async no => {
   const { api } = await import('./api')
   return api.processRcaAccess(no)
 }, REAL_INCIDENT_REPORT)
+// 화면(주소의 길)이 바뀌면 들어오는 움직임을 다시 한 번 허락한다. 같은 화면 안의 주소 변화(검색어 등)는 세지 않는다
+router.afterEach((to, from) => { if (to.path !== from.path) nextVisit() })
 router.beforeEach(async to => {
   await auth.ensure()
   if (authRouteBlocked(auth)) return false

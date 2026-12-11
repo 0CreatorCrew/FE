@@ -181,6 +181,7 @@ npm run dev
 | 명령 | 하는 일 |
 |---|---|
 | `npm run dev` | 개발 서버 |
+| `npm run dev:api` | 연동이 끝난 API를 모두 실제 서버로 켠 개발 서버 |
 | `npm run lint` | 코드 검사 (오류·경고 0이어야 통과) |
 | `npm test` | 테스트 전체 |
 | `npm run build` | 배포용 파일을 `dist/`에 생성 |
