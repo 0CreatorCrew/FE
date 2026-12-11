@@ -66,10 +66,10 @@ function approve() {
 </script>
 
 <template>
-  <section class="ccsummary" aria-label="CAPA 분석과 조치 계획">
+  <section class="ccsummary" :inert="live.real && live.loading && !!live.data" :aria-busy="live.real && live.loading" aria-label="CAPA 분석과 조치 계획">
     <template v-if="live.real">
       <header><h3 id="qa-capa-analysis" ref="capaElement" tabindex="-1">CAPA 분석</h3><div class="ccsummary-actions"><RouterLink v-if="liveTargets?.report" class="btn btn-lg" :to="{ ...liveTargets.report, path: `${auth.user?.role === 'quality' ? '/qa' : ''}/capa/incidents/${live.data.report.incident_id}/analysis` }">자세히 보기</RouterLink><RouterLink v-if="liveTargets?.evaluation && evaluationReady" class="btn btn-lg" :class="{ primary: pendingCapaEvaluationPrimary(live.data?.report) }" :to="liveTargets.evaluation">유효성 평가 보기</RouterLink><CapaPlanDecision v-if="auth.user?.role === 'quality' && live.data?.report.status === 'CAPA 보고서 작성 중'" large :report="live.data.report" @changed="$emit('reload')" /><RouterLink v-else-if="liveTargets?.report && (live.data?.report.report_approved_at || live.data?.report.sections.effectiveness?.approved_at)" class="btn btn-lg" :class="{ primary: pendingCapaReportPrimary(live.data?.report) }" :to="liveTargets.report">CAPA 보고서 보기</RouterLink><button v-else-if="liveTargets?.evaluation && !evaluationReady" class="btn btn-lg" type="button" disabled>조치 중</button></div></header>
-      <Sk v-if="live.loading" h="140px" />
+      <Sk v-if="live.loading && !live.data" h="140px" />
       <LoadFail v-else-if="live.error" :error="live.error" @retry="$emit('reload')" />
       <template v-else-if="live.data">
         <p v-if="!['품질 담당자 작성 중', '승인 완료'].includes(live.data.report.status_label)" class="ccsummary-empty" role="status">{{ live.data.report.status_label }}</p>

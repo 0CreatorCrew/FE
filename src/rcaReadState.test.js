@@ -78,3 +78,20 @@ it('계정·역할 전환 뒤 이전 오류는 새 계정의 빈 결과를 덮�
   next.resolve({ rows: [] }); await b; old.reject({ status: 403 }); await a
   expect(state).toMatchObject({ data: { rows: [] }, loading: false, error: null })
 })
+
+it('같은 계정·사건·범주의 갱신은 본문을 유지하고 실제 오류면 제거한다', async () => {
+  const next = deferred(), fetch = vi.fn().mockResolvedValueOnce({ result: { batch: '851' } }).mockReturnValueOnce(next.promise)
+  const state = createRcaReadState(fetch, () => [1, 'quality', 1])
+  await state.load({ id: 1 }); const before = state.data
+  const pending = state.reload()
+  expect(state.data).toBe(before); expect(state.loading).toBe(true)
+  next.reject({ status: 503 }); await pending
+  expect(state).toMatchObject({data:null,loading:false,error:{status:503}})
+})
+it('다른 실행이 확인되면 같은 사건이라도 이전 완료 결과를 제거한다', async () => {
+  const next = deferred(), run = { run_id: 'old', run_no: 1, status: 'done' }
+  const state = createRcaReadState(vi.fn().mockResolvedValueOnce({ result: { run } }).mockReturnValueOnce(next.promise), () => [1, 'process', 1])
+  await state.load({id:1,expectedRun:run})
+  const pending = state.load({id:1,expectedRun:{...run,run_id:'new',run_no:2}}, true)
+  expect(state.data).toBeNull(); next.resolve({result:{run:{...run,run_id:'new',run_no:2}}}); await pending
+})

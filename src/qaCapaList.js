@@ -1,3 +1,4 @@
+import { capaCauseHeading } from './capaCauseHeading'
 import { analysisListBatchVisible } from './analysisListVisibility'
 import { markRaw } from 'vue'
 import { ROLE } from './role'
@@ -22,11 +23,11 @@ export function mockCapaListRow(request, record) {
     running: [CAPA_STATE.STARTING, CAPA_STATE.RUNNING].includes(status), failed: status === CAPA_STATE.FAILED,
     closed: record?.completionReport?.status === COMPLETION_REPORT_STATE.COMPLETED, to: capaPath(identity), server: true }
 }
-export function serverCapaListRow(incident, report = null) {
+export function serverCapaListRow(incident, report = null, rca = null) {
   if (!analysisListBatchVisible(incident.batchNo) || !CAPA_LIST_STATUSES.includes(incident.status)) return null
   if (report && (report.incident_id !== incident.incidentId || report.report.code !== incident.productCode || report.report.batch !== incident.batchNo)) throw new Error('CAPA 목록의 사건·제품·배치가 보고서와 일치하지 않습니다.')
   return { key: String(incident.incidentId), incidentId: incident.incidentId, code: incident.productCode, batch: incident.batchNo,
-    type: incident.incidentTypeLabel, cause: report?.sections.plan.root_causes.map(cause => cause.cause_desc).filter(Boolean).join(', ') ?? '',
+    type: incident.incidentTypeLabel, cause: report?.sections.plan.root_causes.map(cause => capaCauseHeading(cause.label, report, rca, { real: true, code: incident.productCode, no: incident.batchNo, incident: { incident_id: incident.incidentId } })).filter(Boolean).join(', ') ?? '',
     at: REPORT_DATE_MISSING, statusLabel: incident.status, closed: incident.status === INCIDENT_STATUS.CLOSED, server: true,
     to: { path: `/qa/capa/incidents/${incident.incidentId}/analysis`, query: { code: incident.productCode, batch: incident.batchNo } } }
 }
@@ -41,7 +42,8 @@ export async function readServerCapaList(api, options) {
       if (!analysisListBatchVisible(incident.batchNo) || !CAPA_LIST_STATUSES.includes(incident.status)) continue
       const document = incident.documents.find(doc => doc.kind === 'capa' && doc.available)
       const report = document ? await api.capaReport(incident.incidentId, options) : null
-      rows.push(serverCapaListRow(incident, report))
+      const rca = report ? await api.rcaResult(incident.incidentId, options) : null
+      rows.push(serverCapaListRow(incident, report, rca))
     }
     offset += page.limit; total = page.total
   } while (offset < total)

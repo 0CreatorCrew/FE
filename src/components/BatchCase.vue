@@ -179,7 +179,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 
       <LoadFail v-if="c.rca?.error" :error="c.rca.error" @retry="reload" />
       <p v-else-if="c.rca?.notice" role="status">{{ c.rca.notice }}</p>
-      <Sk v-else-if="c.rca?.loading && !running" h="56px" />
+      <Sk v-else-if="c.rca?.loading && !running && !c.result" h="56px" />
       <div v-if="running" class="bcase-six">
         <div v-for="h in cells" :key="h.m" class="bcase-m6" :class="[h.tone, { 'wave-once': h.tone !== 'wait' && !h.busy }]">
           <span v-if="h.beam" class="bcase-beam" aria-hidden="true"><i></i></span>
@@ -191,7 +191,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       </div>
 
       <p v-if="c.rcaWorkflow?.status" class="bcase-revision-status" role="status">{{ c.rcaWorkflow.status }}</p>
-      <RcaPanel v-if="done" ref="rcaPanel" :quality="readOnly" :report-primary="rcaDashboardReportPrimary(c)" :six="c.six" :no="no" :data="c.rcaWorkflow?.status ? c.rcaWorkflow.analysis?.result ?? c.result : c.result" :report-to="c.rcaWorkflow?.status ? c.rcaWorkflow.to : reportTo"  :analysis-to="analysisTo">
+      <RcaPanel v-if="done" ref="rcaPanel" :inert="c.rca?.loading" :aria-busy="c.rca?.loading" :quality="readOnly" :report-primary="rcaDashboardReportPrimary(c)" :six="c.six" :no="no" :data="c.rcaWorkflow?.status ? c.rcaWorkflow.analysis?.result ?? c.result : c.result" :report-to="c.rcaWorkflow?.status ? c.rcaWorkflow.to : reportTo"  :analysis-to="analysisTo">
         <template v-if="recordState" #actions>
           <p class="rp-acts"><RouterLink v-if="reportTo" class="btn btn-lg" :class="{ primary: rcaDashboardReportPrimary(c) }" :to="reportTo">RCA 보고서 보기</RouterLink><RouterLink v-if="analysisTo" class="btn btn-lg" :to="analysisTo">자세히 보기</RouterLink></p>
         </template>

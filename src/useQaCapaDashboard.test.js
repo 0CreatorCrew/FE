@@ -68,3 +68,28 @@ it('문서 미생성 단계의 코드 없는 404는 대기이며 문서 존재 �
   record.data = { ...card(), capaExpected: true, capa: null, capaError: Object.assign(new Error('찾을 수 없습니다'), { status: 404 }) }
   await flush(); expect(page.state.phase).toBe('error')
 })
+
+
+it('같은 사건 배경 갱신은 본문을 비우지 않고 상태 확인 전 업무 동작을 잠근다', async () => {
+  const before = page.state.data, targets = page.targets.value
+  record.current = false; record.refreshing = true
+  await flush()
+  expect(page.state.data).toBe(before)
+  expect(page.state.loading).toBe(true)
+  expect(page.identity.value).toBeNull()
+  expect(page.targets.value).toEqual(targets)
+  record.current = true; record.refreshing = false
+  await flush()
+  expect(page.state.data.report.incident_id).toBe(29)
+  expect(page.state.loading).toBe(false)
+})
+it('같은 사건의 CAPA 재조회 대기에도 본문을 유지하고 실패는 숨기지 않는다', async () => {
+  const before = page.state.data, pending = Promise.withResolvers()
+  fixture.get.mockReturnValueOnce(pending.promise)
+  const job = page.reload(); await flush()
+  expect(page.state.data).toBe(before)
+  expect(page.state.loading).toBe(true)
+  pending.reject(new Error('실제 조회 실패')); await job
+  expect(page.state.error.message).toBe('실제 조회 실패')
+  expect(page.state.data).toBeNull()
+})
