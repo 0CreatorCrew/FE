@@ -1,6 +1,7 @@
 <script setup>
 import { useSidebarDisplayed } from '../useSidebarHistory'
 import { sidebarBatchRecords } from '../sidebarHistoryData'
+import { isCurrentBatch, currentBatchSteps } from '../currentBatchDetail'
 import { demoCurrentBatchDisplay } from '../demoCurrentBatch'
 import { chartReplay, leaveChart, shouldPlayChart } from '../chartReplay'
 import { hasPendingCapaFocus, withoutCapaContext } from '../qaCapa'
@@ -238,18 +239,20 @@ const skOne = computed(() => ROUTE_BATCH.test(route.query.batch ?? ''))
 const sections = computed(() => (month.value ? [{ kind: 'month', runs: monthRuns.value }] : route.path.endsWith('/history') ? [{ kind: 'past', runs: pastRuns.value }] : [{ kind: 'live', runs: liveDisplayRuns.value }]).map((q) => ({ ...q, has: q.runs.some((r) => r.batches.some((b) => b.no === pickNo.value)), opened: open.value == null ? null : q.runs.find((r) => r.batches.some((b) => b.no === open.value)) })))
 // 과거 이력의 배치는 따로 받으므로(past) 지금 제품이면 그것도 같이 찾는다
 const batchesOf = (c) => [...(data.value?.products[c]?.runs ?? []), ...(c === code.value ? past.runs : [])].flatMap((r) => r.batches)
+const detailBatches = () => onHistory.value ? batchesOf(code.value) : liveDisplayRuns.value.flatMap(run => run.batches)
 // 분을 먼저 내림한 뒤 시간과 분으로 나눈다(따로 반올림하면 "6시간 60분"이 나온다)
 const hm = (m) => { const t = Math.max(1, Math.floor(m)); return t >= 60 ? `${Math.floor(t / 60)}시간 ${t % 60}분` : `${t}분` }
 // 공정 띠에 보일 배치: 지금 고른 배치
 const bandBatch = computed(() => {
   if (!data.value || !pickedNo.value) return null
   if (REAL_YIELD && onHistory.value && (past.loading || past.key !== pastKey.value || past.error)) return null
-  const source = REAL_YIELD && onHistory.value ? past.runs.flatMap(r => r.batches) : batchesOf(code.value)
+  const source = REAL_YIELD && onHistory.value ? past.runs.flatMap(r => r.batches) : detailBatches()
   const b = source.find((v) => v.no === pickedNo.value)
   return b && !isYieldPlaceholder(b) ? { ...b, code: code.value } : null
 })
 // 타정만 값이 있다. 앞 공정은 지났다는 것만, 뒤 공정은 아직이라는 것만 적는다(레크에 타정 기록만 있다).
 const bandSteps = computed(() => {
+  if (isCurrentBatch(bandBatch.value)) return currentBatchSteps(selectedCardState.value?.data, bandBatch.value)
   if (selectedCardState.value) return yieldProcessSteps(selectedCardState.value.data)
   const b = bandBatch.value
   if (!b) return []
@@ -280,7 +283,7 @@ const bandSteps = computed(() => {
 const pendingInfo = computed(() => {
   // 직접 고른 배치일 때만 보인다. 처음에 기본으로 잡힌 배치로는 안내를 띄우지 않는다
   const b = picked.value ? bandBatch.value : null
-  if (!b || b.state === 'done') return null
+  if (!b || b.state === 'done' || isCurrentBatch(b)) return null
   if (b.state === 'running') {
     if (b.real) return { title: `Batch ${b.no}, ${b.serverState ?? '기록 없음'}` }
     const start = new Date(b.start.replace(' ', 'T')).getTime(), el = (nowMin.value - start) / 60000
@@ -413,8 +416,8 @@ watch(() => chartCard.value, (el) => {
 }, { flush: 'post' })
 const picked = ref(null)
 const cardSelection = computed(() => {
-  const batch = picked.value == null ? null : batchesOf(code.value).find(item => item.no === picked.value)
-  if (batch && !onHistory.value && liveDisplayRuns.value.some(run => run.batches.some(item => item.demoCurrent && item.no === picked.value))) return null
+  const batch = picked.value == null ? null : detailBatches().find(item => item.no === picked.value)
+  if (batch?.filler || batch?.demoCurrent) return null
   return batch && (open.value != null || batch.state !== 'done') ? { code: code.value, batch: batch.no } : null
 })
 const emit = defineEmits(['rca-context'])
@@ -491,14 +494,14 @@ function closeSelection() {
 }
 function toggle(b) {
   if (!b || isYieldPlaceholder(b)) return
-  if (b.filler || b.demoCurrent) return // 화면을 채우는 만든 배치는 서버에 카드가 없어 열지 않는다
+  if ((b.filler || b.demoCurrent) && !isCurrentBatch(b)) return // 결과가 있는 시연 배치는 서버 카드가 없으므로 기존 비선택 상태를 유지한다
   clearProcessReturn()
   picked.value = b.no
-  if (b.state === 'done') open.value = open.value === b.no ? null : b.no
+  if (b.state === 'done' || isCurrentBatch(b)) open.value = open.value === b.no ? null : b.no
   else open.value = null
   if (open.value || b.state !== 'done') focusRun()
   // 주소에 남은 배치 번호가 지금 고른 배치와 다르면 지운다. 남겨 두면 알림에서 그 주소로 다시 올 때 카드가 안 바뀐다
-  if (props.readOnly) router.replace({ query: selectionQuery(open.value || b.state !== 'done' ? b.no : undefined) })
+  if (props.readOnly || isCurrentBatch(b)) router.replace({ query: selectionQuery(open.value || !isCurrentBatch(b) && b.state !== 'done' ? b.no : undefined) })
   else if (route.query.batch && String(route.query.batch) !== String(b.no)) router.replace({ query: { ...route.query, batch: undefined } })
 }
 function pick(c) {
@@ -526,8 +529,9 @@ function openRun(r) {
 // 펼친 배치의 내용. 모든 값이 자료에서 나온다.
 const detail = computed(() => {
   if (!open.value || !product.value) return null
-  const b = batchesOf(code.value).find((v) => v.no === open.value)
+  const b = detailBatches().find((v) => v.no === open.value)
   if (!b) return null
+  if (isCurrentBatch(b)) return { ...b, currentProcess: true, kind: 'current', verdict: '현재 공정' }
   if (b.real) return yieldBatchDetail(b, selectedCardState.value?.data)
   const kind = active(b) ? 'active' : below(b) ? 'closed' : 'ok'
   return {
@@ -603,7 +607,7 @@ function receiveBatchCase(record) {
 }
 const normalSection = computed(() => !props.batchLayoutProps?.loading && !props.batchLayoutProps?.failed && !props.batchLayoutProps?.request && normalBatchSection(detail.value, selectedCardState.value, detailLimit.value, batchCase[detail.value?.no]))
 // 실제 자료는 서버가 준 단계를 쓰고, 목데이터는 생긴 단계만(일탈 발생, 승인하면 RCA, 보내면 CAPA) 한 줄씩 늘린다
-const processStages = computed(() => props.readOnly || !detail.value ? [] : detail.value.real ? processTimelineStages(detail.value, selectedCardState.value, batchCase[detail.value.no]) : mockProcessStages(detail.value.kind, flow))
+const processStages = computed(() => props.readOnly || !detail.value || detail.value.currentProcess ? [] : detail.value.real ? processTimelineStages(detail.value, selectedCardState.value, batchCase[detail.value.no]) : mockProcessStages(detail.value.kind, flow))
 // 실제 서버 카드: 사건 상태가 발생 보고서 단계를 지났으면 이미 승인된 것이다
 const serverApproved = computed(() => !!detail.value?.real && !!selectedCardState.value?.data?.workflow?.status && !/^발생보고서/.test(selectedCardState.value.data.workflow.status))
 // 승인한 뒤 서버의 RCA가 도는 동안. 첫 진행을 받기 전(RCA 진행 중인데 아직 스냅샷이 없을 때)도 도는 것으로 본다. 연결이 끊겼거나 실패했으면 아니다
@@ -679,9 +683,9 @@ function openFromQuery() {
     if (data.value?.products[route.query.code]) code.value = String(route.query.code)
     const no = route.query.batch ? String(route.query.batch) : null
     picked.value = no
-    const b = batchesOf(code.value).find(item => String(item.no) === no && !item.filler)
+    const b = detailBatches().find(item => String(item.no) === no && (!item.filler || isCurrentBatch(item)))
     if (!b) picked.value = null
-    open.value = b?.state === 'done' ? b.no : null
+    open.value = b && (b.state === 'done' || isCurrentBatch(b)) ? b.no : null
     const m = /^\d{4}-\d{2}$/.test(route.query.month ?? '') ? route.query.month : ''
     if (m && month.value !== m) setMonth(m)
     return
@@ -717,7 +721,7 @@ function openFromQuery() {
     return router.replace({ query: { ...route.query, batch: undefined } })
   }
   const sameSelection = picked.value === no && open.value === no
-  picked.value = no; open.value = b.state === 'done' ? no : null
+  picked.value = no; open.value = b.state === 'done' || isCurrentBatch(b) ? no : null
   // 끝난 연속 생산의 배치인데 지금 기간 밖이면 기간을 전체로 넓힌다
   const own = data.value.products[c].runs.find((r) => r.batches.some((v) => v.no === no))
   if (!isLive(own) && span.value !== 0 && !(own.batches[0].start.slice(0, 10) <= pastTo.value && own.batches[own.batches.length - 1].end.slice(0, 10) >= from.value)) setSpan(0)
@@ -847,7 +851,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
                   <polyline v-for="(segment, segmentIndex) in plotSegments(r)" :key="segmentIndex" :points="segment" class="yline" :style="{ stroke: 'url(#ytone-' + r.from + ')' }" />
                   <g
 v-for="(b, i) in slotsOf(r)" :key="b.no" class="b" :class="[b.state, { 'yield-placeholder': isYieldPlaceholder(b), off: !isYieldPlaceholder(b) && month && !inMonth(b), sel: !isYieldPlaceholder(b) && b.no === open, pick: !isYieldPlaceholder(b) && b.no === pickedNo, act: active(b), low: below(b) && !active(b) }]"
-                    :tabindex="isYieldPlaceholder(b) ? null : 0" :role="isYieldPlaceholder(b) ? 'img' : 'button'" :aria-disabled="b.filler || b.demoCurrent || undefined" :aria-label="'Batch ' + b.no + (isYieldPlaceholder(b) ? ', 미수신' : b.yield != null ? ', 수율 ' + fx(b.yield) : '')"
+                    :tabindex="isYieldPlaceholder(b) ? null : 0" :role="isYieldPlaceholder(b) ? 'img' : 'button'" :aria-disabled="(b.filler || b.demoCurrent) && !isCurrentBatch(b) || undefined" :aria-label="'Batch ' + b.no + (isYieldPlaceholder(b) ? ', 미수신' : b.yield != null ? ', 수율 ' + fx(b.yield) : '')"
                     @click="toggle(b)" @keydown.enter="toggle(b)" @keydown.space.prevent="toggle(b)" @mouseenter="hoverOn(b, $event)" @mouseleave="hover = null" @focus="hoverOn(b, $event)" @blur="hover = null">
                     <rect class="hit" :x="i * cw(r) + 3" y="0" :width="cw(r) - 6" :height="H" rx="14" />
                     <template v-if="b.yield != null">
@@ -901,7 +905,7 @@ class="tip btip"
             <b>{{ pendingInfo.title }}</b>
             <Sk v-if="selectedCardState?.loading" h="56px" />
               <LoadFail v-else-if="selectedCardState?.error" :error="selectedCardState.error" @retry="selectedCard.reload" />
-              <div v-else class="steps inpanel" :tabindex="normalSection ? 0 : undefined" aria-label="이 배치의 공정">
+              <div v-else class="steps inpanel" :tabindex="normalSection || detail.currentProcess ? 0 : undefined" aria-label="이 배치의 공정">
                 <template v-for="(st, i) in bandSteps" :key="st.name">
                   <i v-if="i" class="conn" :class="{ on: ['done', 'going', 'alert', 'low'].includes(st.tone) }" aria-hidden="true"></i>
                   <div class="step" :class="st.tone">
@@ -924,7 +928,7 @@ class="tip btip"
               <div class="dhead">
                 <p class="who"><b>Batch {{ detail.no }}</b><span v-if="detail.verdict" class="chip" :class="{ danger: detail.kind === 'active', ok: detail.kind === 'ok' }">{{ detail.verdict }}</span></p>
                 <span class="sp"></span>
-                <slot name="batch-actions" :detail="detail" :code="code" :record-state="selectedCardState" :incident-report-to="incidentReportTarget" :rca-analysis-to="processAnalysisTarget">
+                <slot v-if="!detail.currentProcess" name="batch-actions" :detail="detail" :code="code" :record-state="selectedCardState" :incident-report-to="incidentReportTarget" :rca-analysis-to="processAnalysisTarget">
                 <template v-if="!readOnly && (detail.kind === 'active' || detail.real && incidentReportTarget)">
                   <RouterLink v-if="incidentReportTarget" class="btn btn-lg" :to="incidentReportTarget">발생 보고서 보기</RouterLink>
                   <button v-else type="button" class="btn btn-lg" disabled :title="unavailableYieldAction">발생 보고서 보기</button>
@@ -939,11 +943,11 @@ class="tip btip"
                 </slot>
                 <button class="fold" type="button" aria-label="접기" title="접기" @click="closeSelection"><svg width="22" height="13" viewBox="0 0 18 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9.5l7-7 7 7" /></svg></button>
               </div>
-              <component :is="normalSection ? BatchTimeline : batchLayout || PlainBatchContent" v-bind="normalSection ? { standalone: true } : batchLayoutProps" :batch="detail" :code="code" :record-state="selectedCardState">
-              <component :is="detail.real || detail.kind === 'active' ? BatchCase : PlainBatchContent" :timeline-stages="processStages" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :summary="detail.kind === 'active' ? undefined : detail" :extra-info="detail.kind === 'active' ? undefined : summaryInfo" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase" @settled="caseSettled = $event">
+              <component :is="normalSection || detail.currentProcess ? BatchTimeline : batchLayout || PlainBatchContent" v-bind="normalSection || detail.currentProcess ? { standalone: true, standaloneLabel: detail.currentProcess ? '현재 공정' : '정상' } : batchLayoutProps" :batch="detail" :code="code" :record-state="selectedCardState">
+              <component :is="detail.currentProcess || detail.real || detail.kind === 'active' ? BatchCase : PlainBatchContent" :current-process="detail.currentProcess" :timeline-stages="processStages" :read-only="readOnly" :code="code" :no="detail.no" :record-state="selectedCardState" :summary="detail.kind === 'active' ? undefined : detail.currentProcess ? { ...detail, limit: detailLimit } : detail" :extra-info="detail.kind === 'active' ? undefined : summaryInfo" :report-to="processReportTarget" :analysis-to="processAnalysisTarget" @incident-ready="focusProcessIncident" @rca-ready="focusProcessRca" @loaded="receiveBatchCase" @settled="caseSettled = $event">
               <Sk v-if="selectedCardState?.loading" h="56px" />
               <LoadFail v-else-if="selectedCardState?.error" :error="selectedCardState.error" @retry="selectedCard.reload" />
-              <div v-else class="steps inpanel" :tabindex="normalSection ? 0 : undefined" aria-label="이 배치의 공정">
+              <div v-else class="steps inpanel" :tabindex="normalSection || detail.currentProcess ? 0 : undefined" aria-label="이 배치의 공정">
                 <template v-for="(st, i) in bandSteps" :key="st.name">
                   <i v-if="i" class="conn" :class="{ on: ['done', 'going', 'alert', 'low'].includes(st.tone) }" aria-hidden="true"></i>
                   <div class="step" :class="st.tone">
@@ -957,7 +961,7 @@ class="tip btip"
                   </div>
                 </template>
               </div>
-              <div v-if="!detail.real && detail.kind !== 'active'" class="sum">
+              <div v-if="!detail.currentProcess && !detail.real && detail.kind !== 'active'" class="sum">
                 <p class="big num">{{ fx(detail.yield) }}<small>%</small></p>
                 <p class="line kw"><span>하한 {{ fx(detailLimit, 3) }}</span><b :class="{ bad: detail.yield != null && detailLimit != null && detail.yield < detailLimit }"><svg v-if="detailGap != null" width="9" height="8" viewBox="0 0 10 8" :class="{ dn: detail.yield < detailLimit }"><path d="M5 0l5 8H0z" fill="currentColor" /></svg>{{ detailGap == null ? '기록 없음' : detailGap + '%p' }}</b></p>
                 <dl>
