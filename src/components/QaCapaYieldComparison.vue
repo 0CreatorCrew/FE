@@ -6,7 +6,8 @@ import { useEntrance } from '../entrance'
 const props = defineProps({ comparison: { type: Object, required: true } })
 const plot = computed(() => props.comparison.points ? capaQueryYieldPlot(props.comparison) : capaYieldPlot(props.comparison))
 const chart = computed(() => plot.value.chart ?? CAPA_YIELD_CHART)
-const gain = computed(() => formatCapaMetric(props.comparison.points ? capaQueryYieldGain(props.comparison) : capaYieldGain(props.comparison), '%p'))
+const gainValue = computed(() => props.comparison.points ? capaQueryYieldGain(props.comparison) : capaYieldGain(props.comparison))
+const gain = computed(() => formatCapaMetric(gainValue.value, '%p'))
 // 화면에 들어왔을 때 한 번만: 선이 왼쪽부터 그려지고 점과 값이 차례로 나타난다
 const entering = useEntrance('capa-yield')
 // 수율 대시보드의 가로 그래프와 같은 모양: 선 아래 옅은 면, 하한 아래로 떨어지는 구간과 일탈 점은 빨강
@@ -54,7 +55,7 @@ const description = computed(() => plot.value.points.map(point => `Batch ${point
         </g>
       </svg>
     </div>
-    <p v-if="!comparison.points || capaQueryYieldGain(comparison) != null" class="qcyield-change">수율 개선 {{ gain }}</p>
+    <p v-if="!comparison.points || capaQueryYieldGain(comparison) != null" class="qcyield-change" :class="{ 'qcyield-worse': gainValue < 0 }">{{ gainValue < 0 ? '수율 하락' : '수율 개선' }} {{ gain }}</p>
   </section>
 </template>
 
@@ -90,5 +91,6 @@ const description = computed(() => plot.value.points.map(point => `Batch ${point
 .qcyield-enter .qcyield-line, .qcyield-enter .qcyield-area, .qcyield-enter .qcyield-mark circle, .qcyield-enter .qcyield-mark .qcyield-value { transform-box: view-box; transform-origin: 50% var(--qc-mid); animation: qcyield-rise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes qcyield-rise { from { transform: scaleY(0.02); } }
 @media (prefers-reduced-motion: reduce) { .qcyield-enter .qcyield-line, .qcyield-enter .qcyield-area, .qcyield-enter .qcyield-mark circle, .qcyield-enter .qcyield-mark .qcyield-value { animation: none; } }
+.qcyield-change.qcyield-worse { color: var(--status-danger-strong); }
 .qcyield-change { margin: 0; color: var(--action-primary-pressed); font-size: var(--font-12); line-height: 1.5; }
 </style>

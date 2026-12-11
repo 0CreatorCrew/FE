@@ -33,7 +33,9 @@ const items = computed(() => props.stages.map(timelineStageView))
 .btimeline-stage.current { border-color: transparent; background: transparent; }
 /* 아이콘 아래부터 다음 카드 상단까지만 잇고, 카드 상단과 아이콘 사이는 비운다. */
 .btimeline-stage::after { content: ''; position: absolute; left: calc(var(--space-16) + var(--btimeline-marker-size) / 2 - 0.5px); top: calc(var(--btimeline-marker-offset) + var(--btimeline-marker-size) / 2); bottom: calc(-1 * var(--btimeline-stage-gap) - var(--btimeline-stage-border)); border-left: 1px solid var(--border-qa-timeline); z-index: 1; pointer-events: none; }
-.btimeline-stage:not(.done):not(.current)::after { border-left-style: dashed; border-color: var(--border-line); }
+/* 끝난 단계에서 내려가는 선은 굵은 파랑, 지금 단계부터 아래는 회색 점선 */
+.btimeline-stage.done::after { border-left: 2px solid var(--action-primary); left: calc(var(--space-16) + var(--btimeline-marker-size) / 2 - 1px); }
+.btimeline-stage:not(.done)::after { border-left: 2px dashed var(--border-control); left: calc(var(--space-16) + var(--btimeline-marker-size) / 2 - 1px); }
 .btimeline-stage:last-child::after { display: none; }
 .btimeline-track { position: relative; display: flex; gap: var(--btimeline-marker-gap); align-items: flex-start; padding-top: var(--space-12); }
 .btimeline-labels { display: grid; flex: 1; align-content: start; gap: calc(var(--space-4) / 2); min-width: 0; padding-right: var(--space-12); }
@@ -47,7 +49,11 @@ const items = computed(() => props.stages.map(timelineStageView))
 .btimeline-stage.current .btimeline-mark::after { content: ''; position: absolute; inset: -1px; border: 1px solid var(--action-primary); border-radius: 50%; pointer-events: none; animation: btimeline-current-ring 2.6s var(--ease-out) infinite; }
 @keyframes btimeline-current-ring { 0% { transform: scale(0.85); opacity: 0.6; } 85%, 100% { transform: scale(1.6); opacity: 0; } }
 .btimeline-content { min-width: 0; border: 1px solid var(--border-line); border-radius: var(--radius-14); background: var(--surface-card); padding: var(--space-20); display: grid; gap: var(--space-24); }
+.btimeline-stage.done .btimeline-labels > b { color: var(--text-primary); }
+.btimeline-stage.done .btimeline-labels small { color: var(--action-primary-pressed); font-weight: 600; }
+.btimeline-stage.current .btimeline-labels > b { color: var(--action-primary-pressed); }
 .btimeline-stage.wait { color: var(--text-secondary); }
+.btimeline-stage.wait .btimeline-mark { opacity: 0.55; }
 .btimeline-stage.wait .btimeline-labels small { color: var(--text-secondary); }
 .btimeline-stage.wait { padding-block: var(--space-8); --btimeline-marker-offset: calc(var(--space-8) + var(--space-12) + var(--space-4) / 2 + var(--btimeline-marker-size) / 2); }
 .btimeline-stage.wait .btimeline-track { padding-top: calc(var(--space-12) + var(--space-4) / 2); }
