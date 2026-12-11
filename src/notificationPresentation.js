@@ -4,13 +4,25 @@ import { INCIDENT_KIND } from './status'
 const REPORT_NAMES = new Map([['incident', '발생 보고서'], ['rca', 'RCA 보고서'], ['capa', 'CAPA 보고서'],
   ['effectiveness', '유효성 평가'], ['completion', '완료 보고서']])
 
+// 일반 알림(수율 알림이 아닌 것)의 한 줄 설명과 전면 알림 그림의 움직임. 설명은 서버 요약에서 공정 이름과 문서번호를 뺀 마지막 구절이다
+const GENERAL_NOTICES = new Map([
+  ['RCA 완료', { brief: 'RCA 보고서를 확인해 주세요', motion: 'scan' }],
+  ['RCA 승인', { brief: 'CAPA 분석을 시작합니다', motion: 'stamp' }],
+  ['CAPA 완료', { brief: 'CAPA 보고서를 확인해 주세요', motion: 'scan' }],
+  ['CAPA 승인', { brief: 'CAPA 조치를 시작합니다', motion: 'stamp' }],
+  ['유효성 평가', { brief: '평가 결과를 확인해 주세요', motion: 'scan' }],
+  ['CAPA 보고서 승인', { brief: 'CAPA 보고서가 승인됐습니다', motion: 'stamp' }],
+  ['완료보고서 승인', { brief: '사건이 종결됐습니다', motion: 'close' }],
+])
+export const generalNotice = (type) => GENERAL_NOTICES.get(type) ?? null
+
 export function notificationRow(item) {
   if (item.type === 'CAPA 보고서 승인') item = { ...item, title: item.title?.replace('CAPA 보고서 승인 완료', 'CAPA 보고서 작성 완료'), popupTitle: item.popupTitle?.replace('CAPA 보고서 승인 완료', 'CAPA 보고서 작성 완료') }
   if (item.type === '완료보고서 승인') item = { ...item, title: item.title?.replace('완료보고서 승인 완료', '완료 보고서 작성 완료'), popupTitle: item.popupTitle?.replace('완료보고서 승인 완료', '완료 보고서 작성 완료') }
   const date = reportListDate(Date.parse(item.createdAt))
   const analysisComplete = item.type === 'RCA 완료' && !item.reviewRequestConfirmed
   return { ...item, category: ['수율 일탈', '수율 이상'].includes(item.type) ? 'yield' : ['RCA 완료', 'CAPA 완료', '유효성 평가'].includes(item.type) && !item.reviewRequestConfirmed ? 'analysis' : 'report', ...(analysisComplete ? { title: item.title.replace('RCA 보고서 작성 완료', 'RCA 분석 완료'), popupTitle: item.popupTitle?.replace('RCA 보고서 작성 완료', 'RCA 분석 완료') } : {}), day: date === '기록 없음' ? date : date.slice(0, 10),
-    time: date === '기록 없음' ? '' : date.slice(11), more: [], action: '지금 확인하기' }
+    time: date === '기록 없음' ? '' : date.slice(11), more: [], action: '지금 확인하기', ...(generalNotice(item.type) ?? {}) }
 }
 
 export function notificationBadge(unread, error = false) {
