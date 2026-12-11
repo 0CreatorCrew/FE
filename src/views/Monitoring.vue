@@ -609,7 +609,6 @@ const serverRcaRunning = computed(() => {
   if (!data?.rca) return false
   return !!data.rca.running || data.incident?.status === 'RCA 진행 중' && !data.rca.snapshot && !data.rca.error && !['missing', 'denied', 'error'].includes(data.rca.connection)
 })
-const serverRcaTo = computed(() => serverApproved.value ? '/rca/incidents/' + selectedCardState.value.data.workflow.incident_id : null)
 const incidentApproved = computed(() => !detail.value?.real && (!!batchCase[detail.value?.no]?.rcaWorkflow?.status || incidentIsApproved(batchCase[detail.value?.no]?.incidentIdentity)))
 const incidentReportTarget = computed(() => {
   if (detail.value?.real) return serverIncidentTarget(selectedCardState.value?.data, route, props.readOnly) ?? detail.value.actions.reportTo
@@ -928,7 +927,6 @@ class="tip btip"
                   <button v-else type="button" class="btn btn-lg" disabled :title="unavailableYieldAction">발생 보고서 보기</button>
                   <DashboardIncidentApproval v-if="detail.real && REAL_INCIDENT_REPORT && selectedCardState?.data && [INCIDENT_STATUS.DRAFT, INCIDENT_STATUS.REVIEW].includes(selectedCardState.data.incident?.status)" :key="selectedCardState.data.incident.incident_id" :card="selectedCardState.data" @approved="selectedCard.reload()" />
                   <button v-else-if="serverRcaRunning" class="btn btn-lg tonal think-btn" type="button" aria-disabled="true"><AgentThinking label="RCA 분석 중" /></button>
-                  <RouterLink v-else-if="serverRcaTo" class="btn primary btn-lg" :to="serverRcaTo">RCA 분석 확인</RouterLink>
                   <template v-else-if="!detail.real && detail.kind === 'active' && !batchCase[detail.no]?.rcaWorkflow?.status">
                   <button v-if="!incidentApproved" ref="rcaBtn" class="btn primary btn-lg" type="button" :disabled="REAL_INCIDENT_REPORT || approvingIncident || !batchCase[detail.no]?.incidentIdentity" :title="detail.actions?.reason" @click="approve(detail.no)">승인하기</button>
                   <button v-else-if="rcaRunning" ref="rcaBtn" class="btn btn-lg tonal think-btn" type="button" aria-disabled="true"><AgentThinking label="RCA 분석 중" /></button>
