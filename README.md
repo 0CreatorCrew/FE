@@ -1062,3 +1062,7 @@ npm run dev -- --host 127.0.0.1 --port 5200 --strictPort
 ## #129 현재 공정 표시
 
 공정 엔지니어 실시간 차트의 선택적 현재 공정 표시는 [설정·판정·검증 기록](docs/demo-current-batch-transition.md)을 따른다. 실제 API를 유지하며 `VITE_DEMO_CURRENT_BATCH=true`로 켜고, 실제 기록이 조회되면 서버 상태를 우선한다. 기본값은 off다.
+
+## #132 전면 알림 유형별 표시
+
+공정 `/system`, QA `/qa/system`에서 같은 Alarm/AlarmMail의 격리 견본을 확인한다. 견본의 mock/API는 자료 형태만 다르며 실제 큐·읽음·업무 요청을 변경하지 않는다. 유형별 조사·기존 역할 정책·설정·검증 범위는 [전면 알림 검토](docs/front-notification-presentation.md)를 따른다.
