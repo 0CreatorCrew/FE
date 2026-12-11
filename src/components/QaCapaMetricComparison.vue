@@ -14,13 +14,9 @@ const delta = computed(() => {
   const change = Number((props.metric.after - props.metric.before).toFixed(3)) || 0
   return `${change > 0 ? '+' : ''}${formatCapaMetric(change, props.metric.unit)}`
 })
-// 좋아졌는지 나빠졌는지. 서버가 기준 충족 여부(met)를 주면 그것을 따르고, 없으면 값이 줄어든 쪽을 좋아진 것으로 본다(원인 지표는 클수록 나쁘다). higherIsBetter가 참이면 반대다
-const verdict = computed(() => {
-  if (typeof props.metric.met === 'boolean') return props.metric.met ? 'better' : 'worse'
-  const { before, after } = props.metric
-  if (!Number.isFinite(before) || !Number.isFinite(after) || before === after) return 'same'
-  return (after < before) !== !!props.metric.higherIsBetter ? 'better' : 'worse'
-})
+// 지표마다 줄어야 좋은지 늘어야 좋은지가 달라 화면이 값만 보고 좋고 나쁨을 정하지 않는다. 기본은 파랑이고,
+// 서버가 기준 미충족(met이 false)이라고 알려 준 때만 빨강으로 보인다
+const verdict = computed(() => props.metric.met === false ? 'worse' : 'better')
 const criteria = computed(() => props.comparison.points ? [...props.metric.acceptance_criteria, props.metric.met == null ? '미판정' : props.metric.met ? '기준 충족' : '기준 미충족'].join(' / ') : undefined)
 </script>
 
