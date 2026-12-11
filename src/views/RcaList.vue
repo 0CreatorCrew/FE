@@ -11,6 +11,7 @@ import { flow } from '../flow'
 import { toast } from '../toast'
 import { REAL_RCA_LIST, rcaIncidents } from '../rcaIncidents'
 import LoadFail from '../components/LoadFail.vue'
+import EmptyState from '../components/EmptyState.vue'
 
 // 구슬은 그릴 때 받는다(엔진이 따로 떨어진 묶음이다). 받는 동안에도 자리는 잡아 둔다
 const AgentOrb = defineAsyncComponent(() => import('../components/AgentOrb.vue'))
@@ -95,11 +96,10 @@ watch(() => [loading.value, rows.value.length], ([loading, count]) => { if (!loa
       </table>
     </section>
     <LoadFail v-else-if="REAL_RCA_LIST && rcaIncidents.failed" :error="rcaIncidents.error" @retry="reload" />
-    <section v-else class="rlist-empty">
-      <span class="rlist-face"><AgentOrb :size="72" still /></span>
-      <h2 ref="emptyTitle" tabindex="-1">RCA Agent</h2>
-      <p>발생 보고서를 승인하면 그 배치의 분석이 여기에 생깁니다</p>
-      <RouterLink v-if="REAL_RCA_LIST || !flow.confirmed" class="btn rlist-to" :to="REAL_RCA_LIST ? '/monitoring' : '/monitoring?batch=851'">수율 대시보드에서 승인하기</RouterLink>
+    <section v-else ref="emptyTitle" tabindex="-1" class="card rlist-empty">
+      <EmptyState title="아직 분석한 배치가 없어요" text="발생 보고서를 승인하면 그 배치의 RCA 분석이 여기에 보여요">
+        <RouterLink v-if="REAL_RCA_LIST || !flow.confirmed" class="btn rlist-to" :to="REAL_RCA_LIST ? '/monitoring' : '/monitoring?batch=851'">수율 대시보드에서 승인하기</RouterLink>
+      </EmptyState>
     </section>
   </div>
 </template>
@@ -124,12 +124,7 @@ watch(() => [loading.value, rows.value.length], ([loading, count]) => { if (!loa
 .rlist-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .rlist-run { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: #1b64da; }
 .rlist-orb { flex: none; width: 20px; height: 20px; }
-.rlist-face { width: 72px; height: 72px; }
-.rlist-empty { display: grid; justify-items: center; gap: var(--space-12); padding: 120px var(--space-24); text-align: center; }
-.rlist-empty h2 { margin: var(--space-8) 0 0; font-size: var(--font-24); font-weight: 700; color: var(--text-primary); }
-.rlist-empty p { margin: 0; font-size: var(--font-16); color: var(--text-sub-strong); }
-.rlist-empty h2:focus:not(:focus-visible) { outline: 0; }
-.rlist-empty h2:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 4px; border-radius: 8px; }
+.rlist-empty:focus:not(:focus-visible) { outline: 0; }
 .rlist-to { margin-top: var(--space-8); text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .rlist-row, .rlist-del { transition: none; } }
 </style>

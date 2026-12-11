@@ -4,6 +4,7 @@ import { reportListScrollTop } from '../reportListScroll'
 import { useSidebarDisplayed } from '../useSidebarHistory'
 import { sidebarReportRecords } from '../sidebarHistoryData'
 import Sk from './Sk.vue'
+import EmptyState from './EmptyState.vue'
 import AssetIcon from './AssetIcon.vue'
 import { skCount, skSeen } from '../skCount'
 import LoadFail from './LoadFail.vue'
@@ -123,7 +124,7 @@ const ariaSort = key => props.sortKey === key ? (props.direction === 'asc' ? 'as
                   </td>
                 </tr>
               </template>
-              <tr v-if="!rows.length"><td :colspan="columns.length + 1" class="rlp-empty" role="status"><div class="rlp-empty-message">{{ emptyText }}</div></td></tr>
+              <tr v-if="!rows.length"><td :colspan="columns.length + 1" class="rlp-empty" role="status"><EmptyState class="rlp-empty-message" :title="emptyText" tag="p" /></td></tr>
             </tbody>
           </table>
         </div>
