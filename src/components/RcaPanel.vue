@@ -47,7 +47,7 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
   <div class="rp rca-analysis-panel">
     <header class="rp-top">
       <h3 ref="titleElement" class="rca-analysis-title" tabindex="-1">RCA 분석</h3>
-      <slot name="actions"><p v-if="!detail" class="rp-acts"><RouterLink class="btn rp-btn" :to="analysisTo ?? `/rca/${no}`">자세히 보기</RouterLink><RouterLink class="btn primary rp-btn" :to="reportTo ?? `/reports/${no}/rca`">RCA 보고서 열기</RouterLink></p></slot>
+      <slot name="actions"><p v-if="!detail" class="rp-acts"><RouterLink class="btn btn-lg" :to="analysisTo ?? `/rca/${no}`">자세히 보기</RouterLink><RouterLink class="btn primary btn-lg" :to="reportTo ?? `/reports/${no}/rca`">RCA 보고서 보기</RouterLink></p></slot>
     </header>
 
     <h4>{{ data.causeHeading ?? '원인 후보' }}</h4>
@@ -108,7 +108,7 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
       <header class="rp-top gap">
         <h4>CAPA</h4>
         <span v-if="capa.sent" class="rp-done">요청함, {{ picked.length }}건</span>
-        <button v-else class="btn primary rp-btn" type="button" :disabled="!picked.length" @click="send">CAPA 요청 {{ picked.length }}건</button>
+        <button v-else class="btn primary btn-lg" type="button" :disabled="!picked.length" @click="send">CAPA 요청 {{ picked.length }}건</button>
       </header>
       <ul class="rp-capa" :class="{ sent: capa.sent }">
         <li v-for="a in actions" :key="a.text" :class="{ off: capa.off.has(a.text) }">
@@ -133,10 +133,6 @@ function send() { capa.sent = true; toast.show('ok', `Batch ${props.no} CAPA ${p
 .rp h4.gap { margin-top: 28px; margin-bottom: 14px; }
 .rp-top h4 { margin: 0; }
 .rp-acts { margin: 0; display: flex; gap: 8px; }
-.rp-btn { height: 48px; padding: 0 18px; border-radius: 14px; font-size: 17px; text-decoration: none; }
-.rp-btn:focus-visible { outline: 2px solid rgba(49, 130, 246, 0.55); outline-offset: 2px; }
-button.rp-btn { border: 0; cursor: pointer; font-family: inherit; }
-button.rp-btn:disabled { background: #c9cdd5; cursor: default; }
 .rp-done { font-size: 13px; font-weight: 500; color: #1b64da; background: #e8f3ff; height: 30px; padding: 0 14px; border-radius: 15px; display: inline-flex; align-items: center; }
 /* 원인 후보 카드. 근거 한 줄이 잘리지 않게 두 줄까지 내려 쓴다 */
 .rp-causes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }

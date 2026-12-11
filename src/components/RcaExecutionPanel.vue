@@ -57,7 +57,7 @@ const cells = computed(() => (snapshot.value?.six_m ?? RCA_CATEGORIES.map(item =
       <RcaSk v-else-if="remote.loading" />
       <p v-else-if="notice" class="rca-closed" role="status">{{ notice }}<button type="button" class="btn small" @click="remote.reload">다시 불러오기</button></p>
       <template v-else-if="result">
-        <RcaPanel ref="resultPanel" detail :dashboard="dashboard" :no="result.batch" :data="result" :whys="result.whys" :six="result.six" :quality="quality" :report-to="reportTo"><template v-if="dashboard" #actions><p class="execution-actions"><RouterLink v-if="analysisDestination" class="btn primary" :to="analysisDestination">자세히 보기</RouterLink><RouterLink v-if="reportTo" class="btn" :to="reportTo">RCA 보고서 보기</RouterLink></p></template></RcaPanel>
+        <RcaPanel ref="resultPanel" detail :dashboard="dashboard" :no="result.batch" :data="result" :whys="result.whys" :six="result.six" :quality="quality" :report-to="reportTo"><template v-if="dashboard" #actions><p class="execution-actions"><RouterLink v-if="analysisDestination" class="btn btn-lg" :to="analysisDestination">자세히 보기</RouterLink><RouterLink v-if="reportTo" class="btn primary btn-lg" :to="reportTo">RCA 보고서 보기</RouterLink></p></template></RcaPanel>
         <p v-if="!result.run && progress.connection !== RCA_CONNECTION.MISSING" class="rca-closed">실행 기록 없음</p>
       </template>
     </template>
