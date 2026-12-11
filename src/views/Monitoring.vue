@@ -1,4 +1,5 @@
 <script setup>
+import { chartReplay, leaveChart, shouldPlayChart } from '../chartReplay'
 import { hasPendingCapaFocus, withoutCapaContext } from '../qaCapa'
 import { processCapaFocus } from '../processCapaFocus'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
@@ -478,6 +479,7 @@ function closeSelection() {
 }
 function toggle(b) {
   if (!b || isYieldPlaceholder(b)) return
+  if (b.filler) return // 화면을 채우는 만든 배치는 서버에 카드가 없어 열지 않는다
   clearProcessReturn()
   picked.value = b.no
   if (b.state === 'done') open.value = open.value === b.no ? null : b.no
@@ -497,6 +499,7 @@ function pick(c) {
 }
 // 묶음을 누르면 그 묶음에서 먼저 봐야 할 배치를 연다: 조치할 일탈, 없으면 하한 아래, 없으면 마지막으로 끝난 배치
 function openRun(r) {
+  if (r.filler) return // 화면을 채우는 만든 줄은 서버에 카드가 없어 열지 않는다
   clearProcessReturn()
   const done = r.batches.filter((b) => b.state === 'done')
   const target = done.find(active) ?? done.find(below) ?? done[done.length - 1]
@@ -551,8 +554,23 @@ const alone = (sec, r) => !sec.opened || sec.opened === r
 const route = useRoute()
 // (route를 쓰므로 선언 뒤에 둔다. 앞에 두면 화면이 열릴 때마다 오류가 나 실패 안내가 뜬다)
 // 그래프가 새로 보일 때마다 편다: 스켈레톤이 걷힐 때, 제품을 바꿀 때, 실시간과 과거 이력을 오갈 때, 달이나 기간을 바꿀 때, 과거 이력 자료가 도착할 때
-watch([() => !loading.value && !firstAll.value && (!onHistory.value || pastReady.value), code, () => route.path, () => route.query.month, () => past.key], ([shown]) => { if (shown) playRise() }, { immediate: true, flush: 'post' })
+// 다만 같은 화면에서 자료만 다시 받은 것(승인 뒤 새로 고침 같은 것)이면 다시 펴지 않는다. 전면 알림에서 확인하러 오면 한 번 더 편다
+const chartShown = () => !loading.value && !firstAll.value && (!onHistory.value || pastReady.value)
+// 이 화면이 마지막으로 보던 주소. 실시간과 과거 이력은 같은 화면이 주소만 바꿔 쓰므로 따라가며 기억한다
+let chartPath = route.path
+watch([chartShown, code, () => route.path, () => route.query.month, () => past.key], ([shown]) => {
+  if (/\/monitoring(\/history)?$/.test(route.path)) chartPath = route.path
+  if (!shown) return
+  if (shouldPlayChart(JSON.stringify([route.path, code.value, route.query.month ?? null, past.key ?? null]))) playRise()
+  // 펴지 않기로 했는데 선이 아직 시작 자리(하한선 위 한 줄)에 있으면 바로 끝 모양으로 둔다. 같은 주소에서 화면만 다시 만들어진 경우다
+  else if (!growFrame && grow.value === 0) grow.value = RISE_SECONDS
+}, { immediate: true, flush: 'post' })
+watch(() => chartReplay.asked, () => {
+  if (chartShown()) playRise()
+  else chartReplay.played = null
+}, { flush: 'post' })
 const router = useRouter()
+onBeforeUnmount(() => leaveChart(chartPath, router.currentRoute.value.path))
 // 배치 카드 머리의 유사 사례 고르기에 쓰는 값. 배치 카드(BatchCase)가 받은 것을 올려 준다(호출은 한 번)
 const batchCase = reactive({})
 watch(() => [route.query.span, route.query.from, route.query.to], () => {
@@ -575,6 +593,12 @@ function receiveBatchCase(record) {
 const processStages = computed(() => props.readOnly || !detail.value ? [] : detail.value.real ? processTimelineStages(detail.value, selectedCardState.value, batchCase[detail.value.no]) : mockProcessStages(detail.value.kind, flow))
 // 실제 서버 카드: 사건 상태가 발생 보고서 단계를 지났으면 이미 승인된 것이다
 const serverApproved = computed(() => !!detail.value?.real && !!selectedCardState.value?.data?.workflow?.status && !/^발생보고서/.test(selectedCardState.value.data.workflow.status))
+// 승인한 뒤 서버의 RCA가 도는 동안. 첫 진행을 받기 전(RCA 진행 중인데 아직 스냅샷이 없을 때)도 도는 것으로 본다. 연결이 끊겼거나 실패했으면 아니다
+const serverRcaRunning = computed(() => {
+  const data = serverApproved.value ? selectedCardState.value.data : null
+  if (!data?.rca) return false
+  return !!data.rca.running || data.incident?.status === 'RCA 진행 중' && !data.rca.snapshot && !data.rca.error && !['missing', 'denied', 'error'].includes(data.rca.connection)
+})
 const serverRcaTo = computed(() => serverApproved.value ? '/rca/incidents/' + selectedCardState.value.data.workflow.incident_id : null)
 const incidentApproved = computed(() => !detail.value?.real && (!!batchCase[detail.value?.no]?.rcaWorkflow?.status || incidentIsApproved(batchCase[detail.value?.no]?.incidentIdentity)))
 const incidentReportTarget = computed(() => {
@@ -643,7 +667,8 @@ function openFromQuery() {
     if (data.value?.products[route.query.code]) code.value = String(route.query.code)
     const no = route.query.batch ? String(route.query.batch) : null
     picked.value = no
-    const b = batchesOf(code.value).find(item => String(item.no) === no)
+    const b = batchesOf(code.value).find(item => String(item.no) === no && !item.filler)
+    if (!b) picked.value = null
     open.value = b?.state === 'done' ? b.no : null
     const m = /^\d{4}-\d{2}$/.test(route.query.month ?? '') ? route.query.month : ''
     if (m && month.value !== m) setMonth(m)
@@ -785,7 +810,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
       <div v-else-if="!(loading || firstLoad || (onHistory && !pastReady && (!past.key || !past.runs.length)))" class="runs" :class="{ stale: onHistory && !pastReady, held: caseHold }" :aria-busy="caseHold || (onHistory && !pastReady)" :inert="caseHold || (onHistory && !pastReady)">
         <article v-for="r in sec.runs" v-show="alone(sec, r)" :key="r.id ?? r.from" :data-run="r.from" class="run" :class="{ open: sec.opened === r || r.batches.some((b) => b.no === pickNo) }">
           <div class="row">
-            <button type="button" class="info" :disabled="!r.batches.length" :aria-label="'Batch ' + r.from + '부터 ' + r.to + ' 열기'" @click="openRun(r)">
+            <button type="button" class="info" :disabled="!r.batches.length" :aria-label="'Batch ' + r.from + '부터 ' + r.to + (r.filler ? '' : ' 열기')" :aria-disabled="r.filler || undefined" @click="openRun(r)">
               <p><b>Batch {{ r.from === r.to ? r.from : r.from + '~' + r.to }}</b></p>
               <time class="when num">{{ period(r) }}</time>
               <span v-if="summary(r).active" class="chip danger">조치 필요</span>
@@ -810,7 +835,7 @@ watch(() => sections.value.map((sec) => [sec.kind, sec.runs.length, !loading.val
                   <polyline v-for="(segment, segmentIndex) in plotSegments(r)" :key="segmentIndex" :points="segment" class="yline" :style="{ stroke: 'url(#ytone-' + r.from + ')' }" />
                   <g
 v-for="(b, i) in slotsOf(r)" :key="b.no" class="b" :class="[b.state, { 'yield-placeholder': isYieldPlaceholder(b), off: !isYieldPlaceholder(b) && month && !inMonth(b), sel: !isYieldPlaceholder(b) && b.no === open, pick: !isYieldPlaceholder(b) && b.no === pickedNo, act: active(b), low: below(b) && !active(b) }]"
-                    :tabindex="isYieldPlaceholder(b) ? null : 0" :role="isYieldPlaceholder(b) ? 'img' : 'button'" :aria-label="'Batch ' + b.no + (isYieldPlaceholder(b) ? ', 미수신' : b.yield != null ? ', 수율 ' + fx(b.yield) : '')"
+                    :tabindex="isYieldPlaceholder(b) ? null : 0" :role="isYieldPlaceholder(b) ? 'img' : 'button'" :aria-disabled="b.filler || undefined" :aria-label="'Batch ' + b.no + (isYieldPlaceholder(b) ? ', 미수신' : b.yield != null ? ', 수율 ' + fx(b.yield) : '')"
                     @click="toggle(b)" @keydown.enter="toggle(b)" @keydown.space.prevent="toggle(b)" @mouseenter="hoverOn(b, $event)" @mouseleave="hover = null" @focus="hoverOn(b, $event)" @blur="hover = null">
                     <rect class="hit" :x="i * cw(r) + 3" y="0" :width="cw(r) - 6" :height="H" rx="14" />
                     <template v-if="b.yield != null">
@@ -892,6 +917,7 @@ class="tip btip"
                   <RouterLink v-if="incidentReportTarget" class="btn btn-lg" :to="incidentReportTarget">발생 보고서 보기</RouterLink>
                   <button v-else type="button" class="btn btn-lg" disabled :title="unavailableYieldAction">발생 보고서 보기</button>
                   <DashboardIncidentApproval v-if="detail.real && REAL_INCIDENT_REPORT && selectedCardState?.data && [INCIDENT_STATUS.DRAFT, INCIDENT_STATUS.REVIEW].includes(selectedCardState.data.incident?.status)" :key="selectedCardState.data.incident.incident_id" :card="selectedCardState.data" @approved="selectedCard.reload()" />
+                  <button v-else-if="serverRcaRunning" class="btn btn-lg tonal think-btn" type="button" aria-disabled="true"><AgentThinking label="RCA 분석 중" /></button>
                   <RouterLink v-else-if="serverRcaTo" class="btn primary btn-lg" :to="serverRcaTo">RCA 분석 확인</RouterLink>
                   <template v-else-if="!detail.real && detail.kind === 'active' && !batchCase[detail.no]?.rcaWorkflow?.status">
                   <button v-if="!incidentApproved" ref="rcaBtn" class="btn primary btn-lg" type="button" :disabled="REAL_INCIDENT_REPORT || approvingIncident || !batchCase[detail.no]?.incidentIdentity" :title="detail.actions?.reason" @click="approve(detail.no)">승인하기</button>

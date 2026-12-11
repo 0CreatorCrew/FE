@@ -129,7 +129,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
       <div class="bcase-now">
         <p class="q">{{ processName }} 수율</p>
         <strong class="num" :class="{ red: !summary || measured && g.y < g.limit }">{{ valueText(g.y) }}<i v-if="g.y != null">%</i></strong>
-        <div class="gauge" role="img" :aria-label="processName + ' 수율 ' + valueText(g.y) + ', 하한 ' + valueText(g.limit) + ', ' + differenceText">
+        <div class="gauge" :class="{ 'gauge-ok': measured && g.y >= g.limit }" role="img" :aria-label="processName + ' 수율 ' + valueText(g.y) + ', 하한 ' + valueText(g.limit) + ', ' + differenceText">
           <p v-if="!measured">기록 없음</p>
           <template v-else>
           <p class="gap num" :style="{ left: Math.min(gp(g.y), gp(g.limit)) + '%', width: Math.abs(gp(g.limit) - gp(g.y)) + '%' }"><b>{{ differenceText }}</b></p>
@@ -242,6 +242,11 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 .kv dd { gap: 10px; font-size: 20px; font-weight: 400; color: var(--ink); white-space: nowrap; }
 .kv dd b { font-weight: 500; }
 .kv dd b.red { color: var(--danger); }
+/* 하한 이상인 정상 배치: 같은 자를 빨강 대신 파랑으로 그린다 */
+.gauge.gauge-ok .gap, .gauge.gauge-ok .gap::before { border-color: var(--action-primary); }
+.gauge.gauge-ok .gap b { color: var(--action-primary-pressed); }
+.gauge.gauge-ok .track .lack { background: color-mix(in srgb, var(--action-primary) 45%, var(--surface-card)); }
+.gauge.gauge-ok .track .me { background: var(--action-primary); box-shadow: 0 0 0 1.5px var(--action-primary); }
 .kv dd i { font-style: normal; color: var(--gray); }
 .kv dd { flex-wrap: wrap; }
 @media (max-width: 1100px) { .glance { grid-template-columns: 1fr; } .bcase-now { padding: 0 0 24px; } .side2 { padding: 0; border-left: 0; } }

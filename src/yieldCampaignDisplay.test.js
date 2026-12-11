@@ -4,7 +4,7 @@ import * as Vue from 'vue'
 import source from './views/Monitoring.vue?raw'
 import { DEFAULT_CAMPAIGN_SLOTS, isYieldPlaceholder, yieldCampaignDisplay } from './yieldCampaignDisplay'
 import { summarizeYieldCampaign, yieldPlotLayout, yieldPlotSegments } from './yieldPresentation'
-import { readActiveCampaigns } from './yieldDashboardApi'
+import { readActiveCampaigns, withFillerCampaign } from './yieldDashboardApi'
 
 const batch = (no, value = 98) => ({ no, yield: value, state: 'done' })
 const run = (batches = [], from = 850) => ({ from, to: batches.at(-1)?.no, batches })
@@ -116,7 +116,7 @@ it('실제 SVG 미수신은 포커스·측정값 없이 hover 영역과 정렬�
   const flatten = (node) => [node, ...(Array.isArray(node?.children) ? node.children.flatMap(flatten) : [])]
   const nodes = flatten(vnode)
   expect(nodes.some((n) => n.props?.class === 'hit')).toBe(true)
-  const stem = nodes.find(n => n.type === 'line' && n.props.class === 'stem')
+  const stem = nodes.find((n) => n.type === 'line' && n.props.class === 'stem')
   expect(stem.props.y1).toBe(20)
   expect(stem.props.y2).toBe(128)
   expect(nodes.some((n) => n.type === 'line' && n.props.class === 'stem')).toBe(true)
@@ -158,4 +158,20 @@ it('실제 active/history 예정은 번호 자리를 보존하고 비선택 빈 
     expect(actual.orderId).toBe(5)
     expect(actual.state).toBe('planned')
   }
+})
+
+it('develop의 880~887 표시 줄은 8개 그대로 보존하고 E의 12자리를 덧붙이지 않는다', () => {
+  const actual = { id: 1, live: true, status: '운영 중', limit: 95, batches: [{ no: '850', real: true, yield: 98.4 }] }
+  const [original, filler] = withFillerCampaign([actual])
+  const shown = yieldCampaignDisplay(filler)
+  expect(original).toBe(actual)
+  expect(shown.slots.map((b) => b.no)).toEqual(['880', '881', '882', '883', '884', '885', '886', '887'])
+  expect(shown.slots.filter(isYieldPlaceholder)).toHaveLength(3)
+  expect(shown.slots[4]).toMatchObject({ no: '884', state: 'running', yield: null })
+  const body = source.match(/function toggle\(b\) \{([\s\S]*?)\n\}/)[1]
+  const clear = vi.fn()
+  const toggle = new Function('b', 'isYieldPlaceholder', 'clearProcessReturn', body)
+  toggle(filler.batches[0], isYieldPlaceholder, clear)
+  toggle(shown.slots[5], isYieldPlaceholder, clear)
+  expect(clear).not.toHaveBeenCalled()
 })

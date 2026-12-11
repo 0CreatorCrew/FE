@@ -70,6 +70,28 @@ export function historyQuery({ code, span = 3, from, to }) {
 export function readActiveCampaigns(body, code) {
   return campaigns(body, code, false)
 }
+// 화면을 채우는 만든 값: 지금 도는 연속 생산 아래에 보일, 그와 상관없는 진행 중 연속 생산 하나(Batch 880~887).
+// 서버 자료가 아니다. 앞의 넷은 끝난 정상 배치(수율 있음), 다섯째는 현재 공정, 나머지 셋은 예정이다.
+// 누를 수 없다(filler). 서버에 그 배치의 카드가 없기 때문이다. 운영 중인 연속 생산이 없거나 서버에 같은 번호가 있으면 만들지 않는다
+const FILLER_FIRST = 880
+// 끝난 네 배치의 수율: 하한과 100 사이에서 이만큼 올라간 자리. 하한이 95.000이면 98.215, 98.470, 97.970, 98.335다(어느 제품이든 하한 위에 놓인다)
+const FILLER_RISE = [0.643, 0.694, 0.594, 0.667]
+const FILLER_PLANNED = 3
+export function withFillerCampaign(runs) {
+  const top = runs.find((run) => run.live)
+  const size = FILLER_RISE.length + 1 + FILLER_PLANNED
+  const taken = runs.some((run) => run.batches.some((b) => Number(b.no) >= FILLER_FIRST && Number(b.no) < FILLER_FIRST + size))
+  if (!top || taken || !Number.isFinite(top.limit) || top.limit >= 100) return runs
+  const nextDay = (value) => { const d = new Date(value); if (Number.isNaN(d.getTime())) return null; d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10) }
+  const batches = Array.from({ length: size }, (_, at) => {
+    const value = at < FILLER_RISE.length ? Number((top.limit + (100 - top.limit) * FILLER_RISE[at]).toFixed(3)) : null, running = at === FILLER_RISE.length
+    return { no: String(FILLER_FIRST + at), yield: value, start: null, end: null, state: value != null ? 'done' : running ? 'running' : 'planned',
+      serverState: value != null ? YIELD_STATE.NORMAL : running ? YIELD_STATE.CURRENT : YIELD_STATE.PLANNED, orderId: null, incidentId: null, process: null,
+      limit: top.limit, upper: top.upper, campaignLimit: top.limit, history: false, real: true, filler: true }
+  })
+  return [...runs, { id: 'filler', name: null, status: top.status, live: true, startedAt: top.startedAt ? nextDay(top.startedAt) : null, limit: top.limit, upper: top.upper, history: false, needsAction: false,
+    from: batches[0].no, to: batches.at(-1).no, batches, filler: true }]
+}
 export function readYieldHistory(body, code) {
   const runs = campaigns(body, code, true)
   if (!Number.isInteger(body.batch_count) || body.batch_count < 0) throw invalid()
@@ -112,7 +134,7 @@ export function createYieldDashboardApi(transport = http) {
   }
   return {
     products,
-    active: async ({ code, signal }) => readActiveCampaigns(await transport.get('/campaigns/active', { product_code: code }, { signal }), code),
+    active: async ({ code, signal }) => withFillerCampaign(readActiveCampaigns(await transport.get('/campaigns/active', { product_code: code }, { signal }), code)),
     history: async ({ signal, ...query }) => readYieldHistory(await transport.get('/campaigns/history', historyQuery(query), { signal }), query.code),
   }
 }

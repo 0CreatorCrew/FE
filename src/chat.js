@@ -12,6 +12,8 @@ export const TALK = 60 // 대화 하나에 남겨 두는 말 수(문답 30번). 
 export const ROOM = 1_500_000
 export const LOST = '답을 받지 못했습니다. 다시 물어봐 주세요'
 const EMPTY = Object.freeze([])
+// 서버가 준 대화 번호(thread_id). 실제 연결에서만 생기고, 같은 대화의 다음 질문을 이어 보낼 때 쓴다
+const SERVER = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i
 
 // 저장된 말 하나를 지금 화면이 그리는 모양으로 맞춘다. 모양이 틀리면 null
 function said(m) {
@@ -40,7 +42,7 @@ export function restore(saved, old) {
   const seen = new Set()
   const threads = (Array.isArray(saved?.threads) ? saved.threads : [])
     .filter((t) => Number.isInteger(t?.id) && !seen.has(t.id) && seen.add(t.id))
-    .map((t) => ({ id: t.id, title: String(t.title ?? ''), at: String(t.at ?? ''), log: talk(t.log) }))
+    .map((t) => ({ id: t.id, title: String(t.title ?? ''), at: String(t.at ?? ''), log: talk(t.log), ...(SERVER.test(t.server) ? { server: t.server } : {}) }))
     .filter((t) => t.log.length)
     .slice(0, KEEP)
   return { threads, current: threads.some((t) => t.id === saved?.current) ? saved.current : null }
@@ -51,6 +53,7 @@ export function makeChat({ threads = [], current = null } = {}) {
     threads, // { id, title(첫 질문), at(시작한 시각), log }
     current, // 열려 있는 대화. 새 대화는 첫 질문을 보낼 때 생긴다
     busy: null, // 답을 기다리는 대화
+    live: null, // 지금 받고 있는 답 { id, steps(살펴보는 과정), text(이어 붙는 답) }. 저장하지 않는다
     turn: 0, // 비울 때마다 올린다. 답을 기다리던 질문이 비운 뒤에 끼어들지 않게 한다
     last: Math.max(0, ...threads.map((t) => t.id)), // 마지막으로 쓴 대화 번호. 지운 번호를 다시 쓰지 않는다
     // 말 하나는 { me: true, text } 또는 { text, sources, steps, sec, link: [글자, 주소] }, 못 찾았으면 { none: true, text }
@@ -69,13 +72,22 @@ export function makeChat({ threads = [], current = null } = {}) {
       if (log.length >= TALK) log.splice(0, log.length - TALK + 2)
       log.push({ me: true, text })
       this.busy = this.current
+      this.live = { id: this.current, steps: [], text: '' }
       return this.current
+    },
+    // 받는 중인 답에 살펴보는 과정 한 줄을 더하거나(note) 답 조각을 이어 붙인다(grow). 그사이 비웠거나 지운 대화면 버린다
+    note(id, turn, step) {
+      if (turn === this.turn && this.live?.id === id && this.live.steps.at(-1) !== step) this.live.steps.push(step)
+    },
+    grow(id, turn, piece) {
+      if (turn === this.turn && this.live?.id === id) this.live.text += piece
     },
     // 받은 답을 질문한 대화에 넣는다. 그사이 다른 대화를 열었어도 제자리에 들어간다
     // 그사이 비웠거나(turn) 그 대화를 지웠으면 버린다. 넣었으면 true
     settle(id, turn, entry) {
       if (turn !== this.turn) return false
       if (this.busy === id) this.busy = null
+      if (this.live?.id === id) this.live = null
       const thread = this.threads.find((t) => t.id === id)
       thread?.log.push(entry)
       return !!thread
@@ -91,11 +103,13 @@ export function makeChat({ threads = [], current = null } = {}) {
       this.threads = this.threads.filter((t) => t.id !== id)
       if (this.current === id) this.current = null
       if (this.busy === id) this.busy = null
+      if (this.live?.id === id) this.live = null
     },
     reset() {
       this.threads = []
       this.current = null
       this.busy = null
+      this.live = null
       this.turn++
     },
   })

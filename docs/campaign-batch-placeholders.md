@@ -114,3 +114,13 @@ VITE_AUTH_MODE=mock VITE_REPORT_QUERY_MODE=mock VITE_API_REAL= VITE_NOTIFICATION
 ```
 
 전체2695개 테스트·lint·실제모드build 통과. 실제모드 .env.local을 그대로 물려받은 최초 회귀는65건 실패했으며, 기본 mock 사례에 real 미지원 함수가 선택된 환경 충돌이었다. 테스트 내용이나 검증을 삭제/약화하지 않고 위 명령으로 기존 기본 환경을 분리해 재검증했다.
+
+## PR #130 고정 develop 통합
+
+2026-12-11, E HEAD aba1365에 확인한 develop 4468c7e2e0171f48c386815bb0ac7e306e22e188을 no-commit/no-ff로 병합했다. Monitoring.vue 3블록과 yieldDashboardApi.test.js 1블록을 양쪽 내용 보존으로 해소했다. merge/rebase의 자동 ours/theirs 선택이나 테스트 삭제는 하지 않았다.
+
+- toggle은 빈 자리·undefined와 filler를 각각 차단한다. 캠페인 단추는 E의 빈 목록 비활성화와 develop의 filler 접근성/선택 차단을 유지한다. SVG는 E slots·팝업과 develop filler aria-disabled를 함께 쓴다.
+- API의 자동 병합 결과는 E의 #73 변환·집계·nullable 필드를 유지하면서 develop의 withFillerCampaign 연결을 보존한다. 표시용 880~887은 서버가 반환한 제조지시가 아니라 develop에서 추가한 filler이며, 실제 850~861 목록·이력 집계와 구분한다.
+- 통합 회귀는 filler 8개 유지(12칸 임의 확장 없음), 현재 공정884 유지, 예정3개, 원본 객체 보존과 두 종류 배치의 상세 차단을 추가 확인한다.
+- 실제 모드 브라우저에서 원본 캠페인12개와 filler8개, 예정 상태 팝업을 확인했고 콘솔error0이었다. 이 시점 서버에서851 실적94.002%가 조회돼 원본 줄은 측정2/빈10으로 표시됐다. 이 실적 적재는 E 작업에서 실행하지 않았다.
+- 최신 develop을 다시 바꾸거나 G #129 구현을 가져오지 않았다. 공유 BE/DB 쓰기·재기동도 이번 충돌 해결에서 하지 않았다.
