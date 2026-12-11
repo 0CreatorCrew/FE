@@ -2,7 +2,7 @@
 // 수율 대시보드의 배치 카드 안쪽. 위: 알람 직후에 보는 것(타정 수율과 하한의 차이, 모자란 양품 수, 설비와 타정 시각, 원료 번호)과 유사 사례 표. 셋업 값은 유사 사례 표에 나온다.
 // 아래: 발생 보고서를 승인하면 같은 카드에 이어지는 RCA Agent 분석(진행 줄, 6M 여섯 칸, 원인 후보).
 import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { useEntrance } from '../entrance'
+import { firstEntrance } from '../entrance'
 import { useRoute } from 'vue-router'
 import { auth } from '../auth'
 import { api, useLoad } from '../api'
@@ -27,7 +27,6 @@ import { similar } from '../similar'
 const AgentOrb = defineAsyncComponent(() => import('./AgentOrb.vue'))
 const props = defineProps({ readOnly: Boolean, timelineStages: Array, code: String, reportTo: [String, Object], analysisTo: [String, Object], recordState: Object, summary: Object, extraInfo: { type: Array, default: () => [] }, no: { type: [Number, String], required: true } })
 // RCA 구역이 들어오는 움직임은 화면에 들어왔을 때 한 번만
-const rcaEntering = useEntrance('bcase-rca:' + props.no, 600)
 // 배치 카드의 값은 api로 받는다. 받는 동안에는 같은 자리에 같은 모양의 스켈레톤을 보여 준다
 const PlainBatchContent = (_, { slots }) => slots.default?.({ stage: null })
 const emit = defineEmits(['loaded', 'settled', 'rca-ready', 'incident-ready'])
@@ -50,6 +49,9 @@ const running = computed(() => analysisState.value.running)
 const done = computed(() => analysisState.value.done)
 const analysisMissing = computed(() => !!c.value?.actions && !c.value.result && !c.value?.rca?.running)
 const analysisVisible = computed(() => props.recordState ? !props.readOnly && !!c.value?.rca?.expected : !props.summary && !props.readOnly && (running.value || done.value || analysisMissing.value))
+// 분석 구역이 실제로 나타나는 때에 이번 방문의 첫 등장인지 정한다. 자료가 늦게 와도 움직임이 끊기지 않고, 다시 불러와 새로 그려질 때는 움직이지 않는다
+const rcaEntering = ref(false)
+watch(analysisVisible, visible => { if (visible) rcaEntering.value = firstEntrance('bcase-rca:' + props.no) }, { immediate: true })
 const analysisLabel = computed(() => props.recordState ? c.value?.rca?.snapshot?.stage_label ?? 'RCA 분석' : agent.label)
 const incidentTitle = ref(null), incidentFocusRequest = ref(0)
 const repeatIncidentFocus = () => { incidentFocusRequest.value++ }

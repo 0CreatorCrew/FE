@@ -9,7 +9,11 @@ const entering = useEntrance('capa-metric:' + props.metric.causeId + ':' + props
 const rows = computed(() => props.comparison.points ? capaQueryMetricRows(props.metric, props.comparison) : capaMetricRows(props.metric, props.comparison))
 const afterText = computed(() => props.comparison.points ? formatCapaMetric(props.metric.after, props.metric.unit) : rows.value[1].text)
 // 조치 전과 후의 차이. 숫자가 둘 다 있을 때만 보인다
-const delta = computed(() => Number.isFinite(props.metric.before) && Number.isFinite(props.metric.after) ? `${props.metric.after - props.metric.before > 0 ? '+' : ''}${formatCapaMetric(Number((props.metric.after - props.metric.before).toFixed(3)), props.metric.unit)}` : null)
+const delta = computed(() => {
+  if (!Number.isFinite(props.metric.before) || !Number.isFinite(props.metric.after)) return null
+  const change = Number((props.metric.after - props.metric.before).toFixed(3)) || 0
+  return `${change > 0 ? '+' : ''}${formatCapaMetric(change, props.metric.unit)}`
+})
 const criteria = computed(() => props.comparison.points ? [...props.metric.acceptance_criteria, props.metric.met == null ? '미판정' : props.metric.met ? '기준 충족' : '기준 미충족'].join(' / ') : undefined)
 </script>
 
@@ -35,8 +39,9 @@ const criteria = computed(() => props.comparison.points ? [...props.metric.accep
 .qcmetric-batch { min-width: 0; line-height: 1.5; overflow-wrap: anywhere; word-break: keep-all; }
 .qcmetric-track { min-width: 0; height: var(--space-24); display: block; border-radius: var(--radius-8); background: var(--surface-muted); overflow: hidden; }
 .qcmetric-track i { height: 100%; display: block; border-radius: var(--radius-8); background: var(--status-danger); transform-origin: left center; }
-.qcmetric-enter .qcmetric-track i { transform: scaleX(0); animation: qcmetric-grow 0.6s cubic-bezier(0.2, 0.7, 0.3, 1) calc(0.2s + var(--qc-step) * 0.18s) forwards; }
-@keyframes qcmetric-grow { to { transform: scaleX(1); } }
+/* 추이 그래프(QaCapaPlot)와 같은 시간과 빠르기로 막대가 펴진다 */
+.qcmetric-enter .qcmetric-track i { animation: qcmetric-grow 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes qcmetric-grow { from { transform: scaleX(0.02); } }
 @media (prefers-reduced-motion: reduce) { .qcmetric-enter .qcmetric-track i { animation: none; transform: none; } }
 .qcmetric-track .qcmetric-after { background: var(--action-primary); }
 .qcmetric-number { min-width: 0; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }

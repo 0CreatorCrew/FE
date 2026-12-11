@@ -25,7 +25,7 @@ const description = computed(() => plot.value.points.map(point => `Batch ${point
     <h2>{{ comparison.yield.label }}</h2>
     <div class="qcyield-chart-scroll">
       <p v-if="plot.empty">연결된 비교 기록이 없습니다.</p>
-      <svg v-else class="qcyield-chart" :style="comparison.points ? { minWidth: Math.max(560, comparison.points.length > 3 ? chart.width : 560) + 'px' } : undefined" :viewBox="`0 0 ${chart.width} ${chart.height}`" role="img" :aria-label="description">
+      <svg v-else class="qcyield-chart" :style="{ '--qc-mid': (chart.top + chart.bottom) / 2 + 'px', minWidth: comparison.points ? Math.max(560, comparison.points.length > 3 ? chart.width : 560) + 'px' : undefined }" :viewBox="`0 0 ${chart.width} ${chart.height}`" role="img" :aria-label="description">
         <desc>세로 점선은 조치 전후 배치의 구분입니다.</desc>
         <defs>
           <linearGradient id="qcyield-tone" gradientUnits="userSpaceOnUse" x1="0" x2="0" :y1="chart.top" :y2="chart.bottom"><stop offset="0" class="qcyield-above" /><stop :offset="split" class="qcyield-above" /><stop :offset="split" class="qcyield-below" /><stop offset="1" class="qcyield-below" /></linearGradient>
@@ -44,12 +44,12 @@ const description = computed(() => plot.value.points.map(point => `Batch ${point
         <text x="12" :y="chart.top + 4" class="qcyield-tick">{{ formatCapaNumber(plot.high) }}%</text><text x="12" :y="chart.bottom" class="qcyield-tick">{{ formatCapaNumber(plot.low) }}%</text>
         <template v-if="comparison.points"><text v-for="limit in plot.limits" :key="limit.x1" :x="limit.x1 + 8" :y="limit.y - 8" class="qcyield-limit-label">하한선 {{ formatCapaNumber(limit.value) }}%</text></template>
         <text v-else :x="chart.left + 8" :y="plot.limitY - 8" class="qcyield-limit-label">하한선 {{ formatCapaNumber(comparison.yield.limit) }}%</text>
-        <line v-for="(segment, index) in plot.segments" :key="segment.x1" :x1="segment.x1" :y1="segment.y1" :x2="segment.x2" :y2="segment.y2" pathLength="1" class="qcyield-line" :class="{ 'qcyield-after': segment.after }" :style="{ '--qc-step': index }" />
+        <line v-for="(segment, index) in plot.segments" :key="segment.x1" :x1="segment.x1" :y1="segment.y1" :x2="segment.x2" :y2="segment.y2" class="qcyield-line" :class="{ 'qcyield-after': segment.after }" :style="{ '--qc-step': index }" />
         <g v-for="(point, index) in plot.points" :key="point.order_id ?? point.batch" class="qcyield-mark" :class="{ 'qcyield-after': point.after, 'qcyield-dev': point === deviation }" :style="{ '--qc-step': index }">
           <title>{{ `Batch ${point.batch} ${point.label}: ${point.text}` }}{{ point.work_end ? ` / ${point.work_end}` : '' }}</title>
           <circle v-if="point.after && point.y != null" :cx="point.x" :cy="point.y" r="12" class="qcyield-halo" />
           <circle v-if="point.y != null" :cx="point.x" :cy="point.y" r="5" class="qcyield-point" />
-          <text v-if="point.y != null || comparison.points" :x="point.x" :y="point.y != null ? (point === deviation ? point.y + 24 : point.y - 16) : chart.top + 20" text-anchor="middle" class="qcyield-value">{{ point.text }}</text>
+          <text v-if="point.y != null || comparison.points" :x="point.x" :y="point.y != null ? (point === deviation && point.y + 24 <= chart.batchLabelY - 14 ? point.y + 24 : point.y - 16) : chart.top + 20" text-anchor="middle" class="qcyield-value">{{ point.text }}</text>
           <text :x="point.x" :y="chart.batchLabelY" text-anchor="middle">Batch {{ point.batch }} {{ point.label }}</text>
         </g>
       </svg>
@@ -77,7 +77,7 @@ const description = computed(() => plot.value.points.map(point => `Batch ${point
 .qcyield-limit, .qcyield-boundary { fill: none; stroke: var(--border-control); stroke-width: 1; }
 .qcyield-limit { stroke-dasharray: 2 4; stroke: var(--text-secondary); }
 .qcyield-boundary { stroke-dasharray: 4 4; }
-.qcyield-chart .qcyield-limit-label { fill: var(--text-sub-strong); paint-order: stroke; stroke: var(--surface-muted); stroke-width: 4; stroke-linejoin: round; }
+.qcyield-chart .qcyield-limit-label { fill: var(--text-sub-strong); paint-order: stroke; stroke: var(--surface-card); stroke-width: 4; stroke-linejoin: round; }
 .qcyield-line { fill: none; stroke: url(#qcyield-tone); stroke-width: 3; stroke-linecap: round; }
 .qcyield-point { fill: var(--surface-card); stroke: var(--action-primary); stroke-width: 2; }
 .qcyield-dev .qcyield-point { fill: var(--status-danger); stroke: var(--surface-card); }
@@ -86,17 +86,9 @@ const description = computed(() => plot.value.points.map(point => `Batch ${point
 .qcyield-halo { fill: var(--action-primary); opacity: 0.12; }
 .qcyield-chart .qcyield-value { fill: var(--text-strong); font-size: 14px; font-weight: 700; }
 .qcyield-chart .qcyield-after .qcyield-value { fill: var(--action-primary-pressed); }
-/* 들어오는 움직임: 선은 구간마다 0.35초씩 이어서 그려지고, 점과 값은 선이 닿는 때에 맞춰 나타난다 */
-.qcyield-enter .qcyield-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: qcyield-draw 0.35s ease-out calc(0.25s + var(--qc-step) * 0.35s) forwards; }
-.qcyield-enter .qcyield-mark circle, .qcyield-enter .qcyield-mark .qcyield-value { opacity: 0; animation: qcyield-show 0.3s ease-out calc(0.2s + var(--qc-step) * 0.35s) forwards; }
-.qcyield-enter .qcyield-area { opacity: 0; animation: qcyield-band 0.6s ease-out 0.9s forwards; }
-.qcyield-enter .qcyield-after .qcyield-band { opacity: 0; animation: qcyield-band 0.5s ease-out 0.1s forwards; }
-.qcyield-enter .qcyield-mark .qcyield-halo { animation-name: qcyield-halo; }
-@keyframes qcyield-halo { from { opacity: 0; } to { opacity: 0.12; } }
-.qcyield-enter .qcyield-change { opacity: 0; animation: qcyield-show 0.3s ease-out 1.2s forwards; }
-@keyframes qcyield-draw { to { stroke-dashoffset: 0; } }
-@keyframes qcyield-show { from { opacity: 0; transform: translateY(var(--space-4)); } to { opacity: 1; transform: none; } }
-@keyframes qcyield-band { to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .qcyield-enter .qcyield-line { animation: none; stroke-dashoffset: 0; } .qcyield-enter .qcyield-mark circle, .qcyield-enter .qcyield-mark .qcyield-value, .qcyield-enter .qcyield-after .qcyield-band, .qcyield-enter .qcyield-area, .qcyield-enter .qcyield-change { animation: none; opacity: 1; } .qcyield-enter .qcyield-halo { opacity: 0.12; } }
+/* 들어오는 움직임: RCA 패널의 추이 그래프(QaCapaPlot)와 같다. 눈금이 먼저 보이고 선, 면, 점, 값이 가운데 한 줄에서 제 모양으로 펴진다 */
+.qcyield-enter .qcyield-line, .qcyield-enter .qcyield-area, .qcyield-enter .qcyield-mark circle, .qcyield-enter .qcyield-mark .qcyield-value { transform-box: view-box; transform-origin: 50% var(--qc-mid); animation: qcyield-rise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes qcyield-rise { from { transform: scaleY(0.02); } }
+@media (prefers-reduced-motion: reduce) { .qcyield-enter .qcyield-line, .qcyield-enter .qcyield-area, .qcyield-enter .qcyield-mark circle, .qcyield-enter .qcyield-mark .qcyield-value { animation: none; } }
 .qcyield-change { margin: 0; color: var(--action-primary-pressed); font-size: var(--font-12); line-height: 1.5; }
 </style>
