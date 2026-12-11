@@ -42,3 +42,13 @@ it('정상 → 현재 공정 → 정상 전환에서 우측의 모든 값과 단
   ctx.currentProcess = false
   expect(text(show(ctx, []))).toContain('95000정')
 })
+
+it('시연과 mock은 칭량·혼합 완료를 표시하고 실제 배치의 미제공 상태는 만들지 않는다', () => {
+  for (const batch of [{ real: true, filler: true }, { real: true, demoCurrent: true }, { state: 'running' }]) {
+    const steps = currentBatchSteps(null, batch)
+    expect(steps.slice(0, 2)).toEqual(['칭량', '혼합'].map(name => ({ name, tone: 'done', note: '완료' })))
+    expect(steps.slice(2).every(step => step.tone === 'wait' && !step.note && !step.value)).toBe(true)
+  }
+  expect(currentBatchSteps(null, { real: true }).every(step => step.tone === 'wait')).toBe(true)
+  expect(currentBatchSteps({ steps: [{ name: '칭량', state: '진행 중', yield: null }] }, { real: true, filler: true })[0].tone).toBe('going')
+})

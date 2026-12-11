@@ -252,7 +252,7 @@ const bandBatch = computed(() => {
 })
 // 타정만 값이 있다. 앞 공정은 지났다는 것만, 뒤 공정은 아직이라는 것만 적는다(레크에 타정 기록만 있다).
 const bandSteps = computed(() => {
-  if (isCurrentBatch(bandBatch.value)) return currentBatchSteps(selectedCardState.value?.data)
+  if (isCurrentBatch(bandBatch.value)) return currentBatchSteps(selectedCardState.value?.data, bandBatch.value)
   if (selectedCardState.value) return yieldProcessSteps(selectedCardState.value.data)
   const b = bandBatch.value
   if (!b) return []

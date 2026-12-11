@@ -196,9 +196,6 @@ it('G 현재 공정 표시를 E 자리 위에 적용해 851 부재·예정 모�
     expect(isCurrentBatch(view.batches[1])).toBe(true)
   }
 })
-function sourceCodeToggle() {
-  return source.match(/function toggle\(b\) \{([\s\S]*?)\n\}/)[1]
-}
 it.each([
   ['0', '정상'],
   ['94.002', '조치 필요'],

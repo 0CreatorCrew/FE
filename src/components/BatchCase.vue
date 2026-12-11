@@ -131,7 +131,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
         <strong class="num" :class="{ red: !summary || measured && g.y < g.limit }"><template v-if="!currentProcess">{{ valueText(g.y) }}<i v-if="g.y != null">%</i></template></strong>
         <div class="gauge" :class="{ 'gauge-ok': measured && g.y >= g.limit }" role="img" :aria-label="currentProcess ? '타정 수율 미확정, 수율 하한' : processName + ' 수율 ' + valueText(g.y) + ', 하한 ' + valueText(g.limit) + ', ' + differenceText">
           <template v-if="currentProcess">
-            <div class="track"><i class="lim" style="left: 50%"></i></div>
+            <div class="track"><i class="okz" style="left: 50%"></i><i class="lim" style="left: 50%"></i></div>
             <p class="lab"><span style="left: 50%">수율 하한</span></p>
           </template>
           <p v-else-if="!measured">기록 없음</p>
@@ -223,7 +223,7 @@ const cells = computed(() => (c.value?.six ?? []).map((h, i) => ({ ...h, ...cell
 .glance { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0; align-items: start; }
 .current-process .bcase-now > strong { min-height: 60px; }
 .current-process .gauge { padding-top: 40px; }
-.current-process .track { background: var(--line); }
+.current-process .track { background: var(--danger-soft); }
 .bcase-now { padding: 0 56px 0 0; }
 .side2 { padding-left: 56px; border-left: 1px solid var(--line); }
 .q { margin: 0 0 12px; font-size: 20px; font-weight: 500; line-height: 28px; letter-spacing: -0.01em; color: var(--ink); display: flex; align-items: baseline; gap: 12px; }
