@@ -9,6 +9,7 @@ it('배치 번호나 수율로 현재 공정을 추정하지 않고 기존 상�
   expect(isCurrentBatch({ no: 999, serverState: '현재 공정', yield: 98 })).toBe(true)
   expect(isCurrentBatch({ no: 851, state: 'done', serverState: '정상' })).toBe(false)
   expect(isCurrentBatch({ state: 'running' })).toBe(true)
+  expect(isCurrentBatch({ state: 'running', serverState: '조치 필요', incidentId: 12 })).toBe(false)
   expect(isYieldPlaceholder({ state: 'running', yield: null })).toBe(false)
   expect(isYieldPlaceholder({ state: 'planned', yield: null })).toBe(true)
 })

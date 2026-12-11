@@ -1,7 +1,9 @@
 import { YIELD_STATE } from './yieldDashboardApi'
 import { yieldProcessSteps } from './yieldBatchCard'
 
-export const isCurrentBatch = batch => !!batch && (batch.displayState === YIELD_STATE.CURRENT || batch.serverState === YIELD_STATE.CURRENT || batch.state === 'running')
+export const isCurrentBatch = batch => !!batch && ((batch.displayState ?? batch.serverState) != null
+  ? (batch.displayState ?? batch.serverState) === YIELD_STATE.CURRENT
+  : batch.state === 'running')
 
 // 현재 공정의 결과는 아직 확정되지 않았다. 원본 수율과 상태는 변경하지 않는다.
 export function currentBatchSteps(card) {

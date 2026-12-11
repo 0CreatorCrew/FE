@@ -494,7 +494,7 @@ function closeSelection() {
 }
 function toggle(b) {
   if (!b || isYieldPlaceholder(b)) return
-  if ((b.filler || b.demoCurrent) && !isCurrentBatch(b)) return // 화면을 채우는 만든 배치는 서버에 카드가 없어 열지 않는다
+  if ((b.filler || b.demoCurrent) && !isCurrentBatch(b)) return // 결과가 있는 시연 배치는 서버 카드가 없으므로 기존 비선택 상태를 유지한다
   clearProcessReturn()
   picked.value = b.no
   if (b.state === 'done' || isCurrentBatch(b)) open.value = open.value === b.no ? null : b.no
